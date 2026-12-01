@@ -35,12 +35,12 @@ import {
   weekDays,
 } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
-import { type CSSProperties, type ReactElement, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, Fragment, type ReactElement, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type CalendarBox, choiceColor, TimeGrid } from './Calendar';
 import { type CalendarRange, loadCalendarRange, loadUpcomingView, pageBox, pageWindow, saveCalendarRange, saveUpcomingView, type UpcomingView } from './device';
 import type { TaskPlaceChoice } from './dialogs';
-import { type Choices, type FilterPlace, personText, ScopeButton, SearchBox, useFilter } from './FilterBar';
+import { type FilterPlace, keepingWho, personText, ScopeButton, SearchBox, useFilter, withWho } from './FilterBar';
 import { placeHeading } from './items';
 import { StillOpening } from './Loading';
 import { Icon } from './Icon';
@@ -116,7 +116,7 @@ interface Props {
 /** What a view of it is given besides: Add task's presses, whether it is as it opens, and what a task added starts with. */
 type ViewProps = Props & { asked: number; plain: boolean; start: TaskStart };
 
-const countOf = (undated: Undated[]) => undated.reduce((sum, group) => sum + group.tasks.length + group.cards.length, 0);
+export const countOf = (undated: Undated[]) => undated.reduce((sum, group) => sum + group.tasks.length + group.cards.length, 0);
 
 /** A month as `YYYY-MM`, `by` months on. */
 function shiftMonth(month: string, by: number): string {
@@ -233,18 +233,12 @@ export function Upcoming(props: Props) {
   // Under whom it is given to, where that is more than the user (design/tasks.md 2.7).
   const people = !!team && !mine && chosen.group === 'person';
   /** Filter and Search leave whose work it is, and how it is grouped, as they were: Clear too. */
-  const change = (next: Choices) => {
-    const { assignees: _assignees, mine: _mine, ...rest } = next;
-    onLook({ ...look, choices: { ...rest, folders: next.folders ?? [], ...(who.length > 0 && { assignees: who }), ...(chosen.group && { group: chosen.group }) } });
-  };
+  const change = (next: Parameters<typeof keepingWho>[1]) => onLook({ ...look, choices: keepingWho(chosen, next) });
   const groupBy = (group: 'person' | null) => {
     const { group: _group, ...rest } = chosen;
     onLook({ ...look, choices: group ? { ...rest, group } : rest });
   };
-  const changeWho = (next: string[]) => {
-    const { assignees: _assignees, mine: _mine, ...rest } = chosen;
-    onLook({ ...look, choices: { ...rest, ...(next.length > 0 && { assignees: next }) } });
-  };
+  const changeWho = (next: string[]) => onLook({ ...look, choices: withWho(chosen, next) });
   const filter = useFilter(props.place, chosen, change, props.end);
   const noDate = countOf(props.undated);
   // A task added while it is filtered starts with what is picked (design/filters.md 2.4); one the view then hides says so.
@@ -374,8 +368,6 @@ interface Adding {
 
 function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, asked, plain, start, look, onLook, undated }: ViewProps) {
   const [adding, setAdding] = useKept<Adding | null>('open\u0000upcoming', null);
-  // Filtered, No date is unfolded, and folds until the view is left.
-  const [folded, setFolded] = useState(false);
   const [rescheduling, setRescheduling] = useState<HTMLElement | null>(null);
   const due = dueToday(lists, today);
   const cards = splitDueCards(boards, today);
@@ -399,7 +391,7 @@ function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, 
   useAsked(asked, () => open(today, today));
   // What has no day ends the list (design/tasks.md 2.6): folded as the view opens, unfolded while it is filtered.
   const noDate = countOf(undated);
-  const unfolded = plain ? !!look.noDate : !folded;
+  const { unfolded, fold } = useNoDate(plain, look, onLook);
   // The status bar counts what the list shows: what has no day too, while it is unfolded.
   const shownUndated = unfolded ? undated : [];
   const taskCount =
@@ -515,53 +507,8 @@ function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, 
   }
   rows.push(...place(true));
 
-  // Each under the list or the board it is in.
-  const fold = () => {
-    if (!plain) return setFolded(!folded);
-    const { noDate: _was, ...rest } = look;
-    onLook(look.noDate ? rest : { ...rest, noDate: true });
-  };
-  if (noDate > 0) {
-    const name = t('tasks.noDate');
-    rows.push(
-      <div key="sec:none" className={unfolded ? 'sec fold fl-head up-none' : 'sec fold fl-head up-none closed'}>
-        <button type="button" className="chev" aria-expanded={unfolded} aria-label={t(unfolded ? 'sections.fold' : 'sections.unfold', { name })} onClick={fold}>
-          {unfolded ? '▾' : '▸'}
-        </button>
-        <button type="button" className="fl-name" onClick={fold}>
-          {name}
-          <small>{noDate}</small>
-        </button>
-      </div>,
-    );
-    for (const group of unfolded ? undated : []) {
-      const { where, name: called } = placeHeading(group.path);
-      rows.push(
-        <div key={`grp:${group.path}`} className="up-grp">
-          <span>
-            {where} › <b>{called}</b>
-          </span>
-          <span>{group.tasks.length + group.cards.length}</span>
-        </div>,
-        <div key={`in:${group.path}`} className="up-in">
-          {group.tasks.map((task) => (
-            <TaskItem key={task.id} list={group.path} task={task} tasks={lists[group.path] ?? []} today={today} showDone={false} actions={actions} flat grouped />
-          ))}
-          {group.cards.map((card) => (
-            <CardRow key={card.id} board={group.path} whole={boards[group.path]!} card={card} today={today} actions={actions} grouped />
-          ))}
-        </div>,
-      );
-    }
-  }
-  if (!plain && late.length === 0 && runs.length === 0 && noDate === 0) {
-    rows.push(
-      <div key="none" className="up-empty">
-        <b>{t('tasks.noMatch')}</b>
-        <span>{t('tasks.noMatchHint')}</span>
-      </div>,
-    );
-  }
+  if (noDate > 0) rows.push(<NoDate key="sec:none" undated={undated} lists={lists} boards={boards} today={today} actions={actions} unfolded={unfolded} onFold={fold} />);
+  if (!plain && late.length === 0 && runs.length === 0 && noDate === 0) rows.push(<NoMatch key="none" />);
 
   return (
     <>
@@ -586,9 +533,34 @@ function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, 
  * user and no one; under each what is late first, then by day, what has no day last, the day said
  * on its row. Add task adds on today, above them.
  */
-function UpcomingPeople({ lists, boards, today, actions, places, onAdd, onStatus, asked, start, team }: ViewProps) {
+function UpcomingPeople(props: ViewProps) {
+  const { today, actions, places, onAdd, asked, start } = props;
   const [adding, setAdding] = useState<number | null>(null);
   useAsked(asked, () => setAdding((n) => (n ?? 0) + 1));
+  return (
+    <>
+      {adding !== null && (
+        <TaskComposer
+          key={`composer:${adding}`}
+          keep={'upcoming\u0000people'}
+          start={{ ...start, due: today, list: INBOX_TASKS, section: null }}
+          today={today}
+          places={places}
+          recordChoices={actions.recordChoices}
+          recordName={actions.recordTitle}
+          menu={actions.menu}
+          description={actions.description}
+          onAdd={onAdd}
+          onClose={() => setAdding(null)}
+        />
+      )}
+      <PeopleRows {...props} />
+    </>
+  );
+}
+
+/** The work under whom it is given to, each with their picture and how many; on a computer the status bar counts it. */
+export function PeopleRows({ lists, boards, today, actions, team, onStatus }: Pick<Props, 'lists' | 'boards' | 'today' | 'actions' | 'team'> & { onStatus?: Props['onStatus'] }) {
   const me = team?.me;
   // In the personal space what is given to no one is the user's.
   const whose = (path: string, ref: PersonRef | null | undefined) => ref ?? (me && !spaceOf(path) ? { id: me } : null);
@@ -621,7 +593,7 @@ function UpcomingPeople({ lists, boards, today, actions, places, onAdd, onStatus
   const groups = byPerson(work, (each) => each, me);
   const taskCount = work.length - Object.values(boards).reduce((sum, whole) => sum + whole.cards.length, 0);
   const cardCount = work.length - taskCount;
-  useEffect(() => onStatus(countWords(taskCount, cardCount)), [taskCount, cardCount]);
+  useEffect(() => onStatus?.(countWords(taskCount, cardCount)), [taskCount, cardCount]);
   const nameOf = (who: PersonRef | null) => {
     if (!who) return t('people.nobody');
     if (who.id === me) return t('filter.me');
@@ -630,21 +602,6 @@ function UpcomingPeople({ lists, boards, today, actions, places, onAdd, onStatus
   };
   return (
     <>
-      {adding !== null && (
-        <TaskComposer
-          key={`composer:${adding}`}
-          keep={'upcoming\u0000people'}
-          start={{ ...start, due: today, list: INBOX_TASKS, section: null }}
-          today={today}
-          places={places}
-          recordChoices={actions.recordChoices}
-          recordName={actions.recordTitle}
-          menu={actions.menu}
-          description={actions.description}
-          onAdd={onAdd}
-          onClose={() => setAdding(null)}
-        />
-      )}
       {groups.map(({ who, items }) => (
         <div key={who ? (who.id ?? `name:${who.name}`) : ''}>
           <div className="sec up-person">
@@ -659,13 +616,69 @@ function UpcomingPeople({ lists, boards, today, actions, places, onAdd, onStatus
           <div className="up-theirs">{items.map((each) => each.row)}</div>
         </div>
       ))}
-      {groups.length === 0 && (
-        <div className="up-empty">
-          <b>{t('tasks.noMatch')}</b>
-          <span>{t('tasks.noMatchHint')}</span>
-        </div>
-      )}
+      {groups.length === 0 && <NoMatch />}
     </>
+  );
+}
+
+/** Whether No date is unfolded, and what folds it: as Tasks opens it is folded and the device keeps it; filtered it is unfolded, and folds until the view is left. */
+export function useNoDate(plain: boolean, look: TasksLook, onLook: (look: TasksLook) => void) {
+  const [folded, setFolded] = useState(false);
+  const fold = () => {
+    if (!plain) return setFolded(!folded);
+    const { noDate: _was, ...rest } = look;
+    onLook(look.noDate ? rest : { ...rest, noDate: true });
+  };
+  return { unfolded: plain ? !!look.noDate : !folded, fold };
+}
+
+/** What has no day, at the list's end (design/tasks.md 2.6): how many, and unfolded each under the list or the board it is in. */
+export function NoDate({ undated, lists, boards, today, actions, unfolded, onFold }: Pick<Props, 'undated' | 'lists' | 'boards' | 'today' | 'actions'> & { unfolded: boolean; onFold: () => void }) {
+  const name = t('tasks.noDate');
+  return (
+    <>
+      <div className={unfolded ? 'sec fold fl-head up-none' : 'sec fold fl-head up-none closed'}>
+        <button type="button" className="chev" aria-expanded={unfolded} aria-label={t(unfolded ? 'sections.fold' : 'sections.unfold', { name })} onClick={onFold}>
+          {unfolded ? '▾' : '▸'}
+        </button>
+        <button type="button" className="fl-name" onClick={onFold}>
+          {name}
+          <small>{countOf(undated)}</small>
+        </button>
+      </div>
+      {unfolded &&
+        undated.map((group) => {
+          const { where, name: called } = placeHeading(group.path);
+          return (
+            <Fragment key={group.path}>
+              <div className="up-grp">
+                <span>
+                  {where} › <b>{called}</b>
+                </span>
+                <span>{group.tasks.length + group.cards.length}</span>
+              </div>
+              <div className="up-in">
+                {group.tasks.map((task) => (
+                  <TaskItem key={task.id} list={group.path} task={task} tasks={lists[group.path] ?? []} today={today} showDone={false} actions={actions} flat grouped />
+                ))}
+                {group.cards.map((card) => (
+                  <CardRow key={card.id} board={group.path} whole={boards[group.path]!} card={card} today={today} actions={actions} grouped />
+                ))}
+              </div>
+            </Fragment>
+          );
+        })}
+    </>
+  );
+}
+
+/** What a filtered view says when nothing matches. */
+export function NoMatch() {
+  return (
+    <div className="up-empty">
+      <b>{t('tasks.noMatch')}</b>
+      <span>{t('tasks.noMatchHint')}</span>
+    </div>
   );
 }
 

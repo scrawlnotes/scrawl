@@ -280,7 +280,8 @@ export function SectionSheet({ list, start, onSave, onClose }: { list: string; s
 }
 
 export function QuickAdd({ initial, places, today, recordChoices, recordName, description: host, onAdd, onClose }: {
-  initial: { list: string; section: string | null; due: string | null };
+  /** Where it adds and on what day; from a filtered Tasks, the labels and the priority that make the task show there. */
+  initial: { list: string; section: string | null; due: string | null; priority?: Priority; labels?: string[] };
   places: TaskPlaceChoice[];
   today: string;
   recordChoices: () => { dir: string; records: CollectionRecord[] }[];
@@ -292,9 +293,9 @@ export function QuickAdd({ initial, places, today, recordChoices, recordName, de
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [due, setDue] = useState(initial.due);
-  const [priority, setPriority] = useState<Priority>(4);
+  const [priority, setPriority] = useState<Priority>(initial.priority ?? 4);
   const [record, setRecord] = useState<TaskRecord | null>(null);
-  const [labels, setLabels] = useState<string[]>([]);
+  const [labels, setLabels] = useState<string[]>(initial.labels ?? []);
   const [place, setPlace] = useState({ list: initial.list, section: initial.section });
   const [picking, setPicking] = useState<'date' | 'priority' | 'labels' | 'record' | 'place' | null>(null);
   const added = useAdded();
@@ -308,9 +309,9 @@ export function QuickAdd({ initial, places, today, recordChoices, recordName, de
     onAdd(place.list, { title, description: description.trim() || undefined, section: place.section, due, priority, record, ...(labels.length > 0 && { labels }) });
     // The next one starts as the sheet opened: a date carried over unseen went on tasks given none.
     setDue(initial.due);
-    setPriority(4);
+    setPriority(initial.priority ?? 4);
     setRecord(null);
-    setLabels([]);
+    setLabels(initial.labels ?? []);
     added.say(t('phone.addedTo', { name: title.trim(), place: placeLabel(places, place.list, place.section) }));
     setTitle('');
     setDescription('');

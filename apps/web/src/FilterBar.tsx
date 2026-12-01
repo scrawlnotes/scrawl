@@ -1,6 +1,7 @@
 import {
   assigneesOf,
   type Condition,
+  type FilterChoices,
   type ConditionOp,
   DUE_RULES,
   type DueRule,
@@ -513,6 +514,22 @@ export function FilterMenu({ anchor, place, start, choices, onChange, onClose }:
   );
 }
 
+/**
+ * What Filter or Search made of Tasks' choices, with whose work it is and how it is grouped left as
+ * they were: those are picked beside the title, and Clear takes off only what Filter put on.
+ */
+export function keepingWho(chosen: FilterChoices, next: Choices): FilterChoices {
+  const { assignees: _assignees, mine: _mine, group: _group, ...rest } = next;
+  const who = assigneesOf(chosen);
+  return { ...rest, folders: next.folders ?? [], ...(who.length > 0 && { assignees: who }), ...(chosen.group && { group: chosen.group }) };
+}
+
+/** The choices with whose work is shown set anew; no one asked for is everyone's. */
+export function withWho(chosen: FilterChoices, who: string[]): FilterChoices {
+  const { assignees: _assignees, mine: _mine, ...rest } = chosen;
+  return { ...rest, ...(who.length > 0 && { assignees: who }) };
+}
+
 /** A person or an agent as whose work is shown: an agent with whose it is, `Claude Code · Kaan`. */
 export function personText(person: Person, people: Person[]): string {
   const owner = isAgent(person) ? ownerName(person, people) : undefined;
@@ -550,13 +567,11 @@ export function ScopeButton({ team, who, onChange }: { team: SpacePeople; who: s
   );
 }
 
-function ScopeMenu({ anchor, team, who, onChange, onClose }: { anchor: HTMLElement; team: SpacePeople; who: string[]; onChange: (who: string[]) => void; onClose: () => void }) {
-  const pop = useRef<HTMLDivElement>(null);
-  const style = usePopPlace(anchor, 248, 400);
-  useAway(pop, anchor, onClose);
+/** Whose work can be shown: the user's own, others', no one's, everyone's (''), then the people and the agents of the spaces by name. The first four are the kinds. */
+function scopeRows(team: SpacePeople): { value: string; text: string; lead?: ReactNode }[] {
   const others = team.people.filter((person) => person.active && person.id !== team.me);
   const byName = (a: Person, b: Person) => personText(a, team.people).localeCompare(personText(b, team.people));
-  const rows: { value: string; text: string; lead?: ReactNode }[] = [
+  return [
     { value: GIVEN.me, text: t('filter.mine') },
     { value: GIVEN.others, text: t('scope.others') },
     { value: GIVEN.nobody, text: t('scope.nobody') },
@@ -564,7 +579,55 @@ function ScopeMenu({ anchor, team, who, onChange, onClose }: { anchor: HTMLEleme
     ...others.filter((person) => !isAgent(person)).sort(byName).map((person) => ({ value: person.id, text: personText(person, team.people), lead: <Who id={person.id} name={person.name} /> })),
     ...others.filter(isAgent).sort(byName).map((person) => ({ value: person.id, text: personText(person, team.people), lead: <Who name={person.agent?.client ?? person.name} agent /> })),
   ];
-  const picked = who.length === 1 ? who[0]! : who.length === 0 ? '' : null;
+}
+
+/** The one row that is picked; null when an older filter asks for more than one. */
+const pickedScope = (who: string[]) => (who.length === 1 ? who[0]! : who.length === 0 ? '' : null);
+
+/** On a phone, whose work Tasks shows, as a sheet (design/tasks.md 5): the four kinds, then People. A touch picks one and closes it. */
+export function ScopeSheet({ team, who, onChange, onClose }: { team: SpacePeople; who: string[]; onChange: (who: string[]) => void; onClose: () => void }) {
+  const rows = scopeRows(team);
+  const picked = pickedScope(who);
+  const row = (each: (typeof rows)[number]) => (
+    <button
+      key={each.value}
+      type="button"
+      className="mb-fr pick"
+      onClick={() => {
+        onChange(each.value ? [each.value] : []);
+        onClose();
+      }}
+    >
+      {each.lead}
+      <span className="in">{each.text}</span>
+      <span className="tick">{each.value === picked && <Icon name="check" />}</span>
+    </button>
+  );
+  return (
+    <Sheet label={t('scope.show')} className="mb-create fx-sheet" onClose={onClose}>
+      <div className="mb-sh">
+        <b>{t('scope.show')}</b>
+        <SheetClose onClose={onClose} />
+      </div>
+      <div className="mb-form">
+        <div className="mb-group">{rows.slice(0, 4).map(row)}</div>
+        {rows.length > 4 && (
+          <>
+            <div className="mb-cap">{t('scope.people')}</div>
+            <div className="mb-group">{rows.slice(4).map(row)}</div>
+          </>
+        )}
+      </div>
+    </Sheet>
+  );
+}
+
+function ScopeMenu({ anchor, team, who, onChange, onClose }: { anchor: HTMLElement; team: SpacePeople; who: string[]; onChange: (who: string[]) => void; onClose: () => void }) {
+  const pop = useRef<HTMLDivElement>(null);
+  const style = usePopPlace(anchor, 248, 400);
+  useAway(pop, anchor, onClose);
+  const rows = scopeRows(team);
+  const picked = pickedScope(who);
   const [at, setAt] = useState(() => Math.max(0, rows.findIndex((row) => row.value === picked)));
   useEffect(() => pop.current?.focus({ preventScroll: true }), []);
   const pick = (value: string) => {
@@ -835,6 +898,28 @@ export function FilterSheet({ place, about, start = null, choices, onChange, onC
                   {t('filter.clearFilter')}
                 </button>
               </div>
+            )}
+            {!!place.saved?.length && (
+              <>
+                <div className="mb-cap">{t('filters.saved')}</div>
+                <div className="mb-group">
+                  {place.saved.map((row) => (
+                    <button
+                      key={row.id}
+                      type="button"
+                      className="mb-fr"
+                      onClick={() => {
+                        onClose();
+                        row.open();
+                      }}
+                    >
+                      <Icon name="filter" />
+                      <span className="in">{row.name}</span>
+                      <Icon name="chevron" />
+                    </button>
+                  ))}
+                </div>
+              </>
             )}
           </>
         ) : (

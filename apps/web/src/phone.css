@@ -11209,3 +11209,117 @@ html:has(.phone-app) .ch-view .go.next {
   line-height: 22px;
   text-align: center;
 }
+
+/* Tasks on a phone (design/scheduled-filters.html): Filter, with how many it asks, and ··· beside
+   its title; whose work it shows under it, in the accent; List, Day or Month as chips in a row of
+   their own; then what it is filtered by. A saved filter's and a label's page are the same. */
+.mb-head.split .mb-tk-acts {
+  display: flex;
+  flex: none;
+  margin: -4px -10px -4px 0;
+  color: var(--sl-accent);
+}
+
+.mb-tk-acts button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: inherit;
+}
+
+.mb-tk-acts .icon {
+  width: 21px;
+  height: 21px;
+}
+
+.mb-tk-acts .n {
+  position: absolute;
+  top: 5px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--sl-accent);
+  color: var(--sl-bg);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.mb-tk-scope {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  margin: 0 16px;
+  color: var(--sl-accent);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+/* touched from 44 px */
+.mb-tk-scope::after {
+  content: '';
+  position: absolute;
+  inset: -5px -8px;
+}
+
+.mb-tk-scope .icon {
+  width: 14px;
+  height: 14px;
+  transform: rotate(90deg);
+}
+
+.mb-tk-views {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  padding: 2px 16px 10px;
+}
+
+.mb-tk-views button {
+  position: relative;
+  padding: 6px 13px;
+  border-radius: 16px;
+  background: var(--sl-side);
+  color: var(--sl-dim);
+  font-size: 14px;
+}
+
+.mb-tk-views button::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+
+.mb-tk-views button[aria-selected='true'] {
+  background: color-mix(in srgb, var(--sl-accent) 22%, transparent);
+  color: var(--sl-accent);
+  font-weight: 600;
+}
+
+/* No date and nothing matching, as a phone has them: the place a step out, the words in the middle. */
+.mb-tasks .sec.up-none {
+  min-height: 44px;
+  margin: 14px 0 0;
+  padding: 0 16px;
+}
+
+.mb-tasks .up-grp {
+  padding: 12px 16px 2px;
+  font-size: 13px;
+}
+
+.mb-tasks .up-in {
+  padding-left: 0;
+}
+
+.mb-tasks .up-empty {
+  padding: 60px 8px;
+  text-align: center;
+}

@@ -2,7 +2,7 @@
 
 Durum: 28 Kasım 2026'da kullanıcı Filters & Labels sayfasını kullanışsız buldu: yalnız ad ve sayı gösteren bir dizin, iş hep bir tık ötede. Bu ekranlar için Todoist'e uyma zorunluluğunu kaldırdı. 1 Aralık'ta kararlar: tek görev ekranı Scheduled'in kendisi olur ve adı **Tasks** olur; kimin işlerini gösterdiği başlıkta yazar; süzme ve sonda No date bölümü gelir; Filters & Labels sayfası kalkar. Mockup onaylı: `design/scheduled-filters.html` (dokuz görünüm). Bu belge `design/filters.md`'nin 4. bölümünün ve 13'teki "Today ve Upcoming'de süzme yok" kararının yerine geçer; liste ve panodaki yerinde süzme (filters.md 2 ve 3) değişmez.
 
-1. ve 2. dilim kodda (1 Aralık); 3 ve 4 yazılmadı. 1 Aralık'ta dört karar daha verildi (13. bölüm). PLAN'a işlendi (4.1, 4.3, 4.4, 4.9); Roadmap'te ROA-406, dilimler alt görevleri.
+1., 2. ve 3. dilim kodda (1–2 Aralık); 4 yazılmadı. 1 Aralık'ta dört karar daha verildi (13. bölüm). PLAN'a işlendi (4.1, 4.3, 4.4, 4.9); Roadmap'te ROA-406, dilimler alt görevleri.
 
 ## 1. Kapsam
 
@@ -127,6 +127,16 @@ Kapsam Mine değilse ya da Filter'da ya da Search'te bir şey varsa:
 - **··· menüsü:** Group (By day, By person; kapsam Mine değilken), Save as filter.
 - **Day ve Month:** yalnız kapsam ve süzme uygulanır.
 - **Browse:** Filters & Labels satırı kalkar; Favorites kalır.
+
+Kodlarken mockup'a göre netleşenler (2 Aralık):
+
+- **Başlık:** sağda süzme simgesi (seçili ölçüt sayısıyla) ve ···; kapsam başlığın altında. Kişisi olan bir space yokken kapsam yoktur, yerinde bugünkü gibi tarih yazar.
+- **Kapsam sheet'i:** adı Show.
+- **··· menüsü:** By day / By person (kapsam Mine değilken), Save as filter (açılıştaki hâlde değilken), Reschedule overdue (geciken varken). Gösterecek bir şey yoksa ··· görünmez.
+- **Arama:** Filter sheet'inin başındaki arama satırı; başlıkta ayrı arama yok.
+- **Kayıtlı filtre ve etiket sayfası:** aynı görünüm. Sayfanın ··· menüsünde önce By day / By person ve değişmişse Revert, sonra Add to favorites, Rename, Delete. Save üst barda.
+- **Saved:** Filter sheet'inde soruların altında; dokununca filtrenin sayfası açılır.
+- **+:** süzme açıkken süzmenin etiketlerini ve tek seçiliyse önceliğini alır; süzme gizliyorsa "Added to Inbox. The filter hides it."
 
 ## 6. Kalkanlar
 

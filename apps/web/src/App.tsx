@@ -71,6 +71,7 @@ import {
   dueUpcoming,
   filterTasks,
   filterFields,
+  GIVEN,
   isOpening,
   matchesFilter,
   matchesFilterCard,
@@ -261,7 +262,7 @@ import { hostOf, pendingJoin, useServerUpdates } from './servers';
 import { type FavoriteRow, Sidebar } from './Sidebar';
 import type { Exported, ExportFormat } from './exporting';
 import { type SearchAction, SearchWindow, type Target, type Thing, thingsOf } from './Search';
-import { type Dated, dueLabel, type DueSubtask, FilterPage, isSubtaskRef, type SubtaskRef, type TaskActions, TaskList } from './Tasks';
+import { type Dated, dueLabel, type DueSubtask, isSubtaskRef, splitDueCards, splitDueSubtasks, type SubtaskRef, subtaskRefOf, type TaskActions, TaskList } from './Tasks';
 import { Upcoming } from './Upcoming';
 import { titleOf } from './ChatFaces';
 import { type ChatLinks, type ChipState, ChatView } from './Chat';
@@ -269,11 +270,11 @@ import { store as chatStore, useChat } from './chatStore';
 import { onNotificationClick, startNotifications } from './notify';
 import { showComment } from './commentFocus';
 import type { Hit } from './messageSearch';
-import { PhoneUpcoming } from './PhoneUpcoming';
+import { PhoneScope, PhoneUpcoming, type PhoneUpcomingView, PhoneViews } from './PhoneUpcoming';
 import { setMyId, type SpacePeople } from './People';
 import { contentsText, quote, writtenText } from './text';
 import { LabelDot, type Labels, LabelSheet, LabelsContext, LabelsWindow } from './labels';
-import { type Choices, type FilterPlace, FilterSheet, type FilterStep, type FolderChoice as FilterFolder } from './FilterBar';
+import { askedSteps, type Choices, type FilterPlace, FilterSheet, type FilterStep, type FolderChoice as FilterFolder, keepingWho, PhoneFilterChips, ScopeSheet, scopeText, withWho } from './FilterBar';
 import { FiltersAndLabels, type LabelGroup, SaveFilterDialog } from './FiltersPage';
 import { type TrashChoice, type TrashSpace, TrashView } from './Trash';
 import { TrashPreviewDialog, TrashPreviewPage } from './TrashPreview';
@@ -1375,12 +1376,18 @@ export function App() {
       // A note's own page, where there is no status bar, says when it was last written under its menu.
       ...(page && id === active && written !== null && { foot: writtenText(written) }),
     };
-    if (filter) return showSheet(filterMenuItems(filter), head);
+    // On its page, a saved view's menu starts with how it is grouped, and Revert once it is changed.
+    const viewed = page ? pageOf(id) : null;
+    const viewItems: MenuItem[] = viewed
+      ? [...tasksMenuItems(viewed), ...(viewed.saved && viewed.changed ? [{ label: t('filters.revert'), icon: 'undo' as const, run: () => setFilterDrafts(({ [viewed.saved!.id]: _put, ...rest }) => rest) }] : [])]
+      : [];
+    const own = (items: MenuItem[]) => [...viewItems, ...items.map((item, index) => (index === 0 && viewItems.length > 0 ? { ...item, apart: true } : item))];
+    if (filter) return showSheet(own(filterMenuItems(filter)), head);
     // A label's view, and its row held in Filters & Labels: its star.
     const label = labelOfTab(id);
     if (label !== null) {
       const { space: where, name } = splitLabel(label);
-      return showSheet([starItem(favoriteOf(id)!)], { icon: 'tag', title: name, sub: t('phone.kindIn', { kind: t('filters.label'), folder: spaceLabel(where) }) });
+      return showSheet(own([starItem(favoriteOf(id)!)]), { icon: 'tag', title: name, sub: t('phone.kindIn', { kind: t('filters.label'), folder: spaceLabel(where) }) });
     }
     const path = collectionPathOf(id) ?? pathOf(id);
     // A note's own page has Find and Markdown; its history opens as pages over it.
@@ -1758,10 +1765,14 @@ export function App() {
   const [taskPicker, setTaskPicker] = useState<{ kind: 'date' | 'record' | 'assignee' | 'labels'; list: string; id: string } | null>(null);
   // On a phone, what a list or a board is filtered by, in a sheet: from the bar's button, or a chip's step.
   const [filterSheet, setFilterSheet] = useState<{ tab: string; step: FilterStep | null } | null>(null);
+  // On a phone, something asked to be shown as a page whatever was open last.
+  const [itemAsked, setItemAsked] = useState<{ id: string; at: number } | null>(null);
+  // On a phone, the sheet that picks whose work Tasks, a saved filter or a label shows, by its tab.
+  const [scopeSheet, setScopeSheet] = useState<string | null>(null);
   // A filter being made, until it is saved; a saved filter changed on its page, until it is saved or put back.
   const [newFilter, setNewFilter] = useState<FilterChoices>(EVERYTHING);
   const [filterDrafts, setFilterDrafts] = useState<Record<string, FilterChoices>>({});
-  const [quickAdd, setQuickAdd] = useState<{ list: string; section: string | null; due: string | null } | null>(null);
+  const [quickAdd, setQuickAdd] = useState<{ list: string; section: string | null; due: string | null; priority?: 1 | 2 | 3 | 4; labels?: string[]; tasks?: true } | null>(null);
   const serverUpdates = useServerUpdates();
   // On a phone, how Upcoming shows, and the day chosen in its month, which + adds to there; tomorrow until one is chosen.
   const [upcomingView, setUpcomingView] = useState(loadUpcomingView);
@@ -2102,7 +2113,12 @@ export function App() {
       const view = schema?.views?.find((v) => v.id === (viewId === undefined ? schema.defaultView : viewId));
       return setNewRecord({ dir: collectionDir, ...(schema && view && { values: viewValues(view, schema) }) });
     }
-    if (id === UPCOMING) return setQuickAdd({ list: INBOX_TASKS, section: null, due: upcomingView === 'calendar' ? upDay : today });
+    if (id === UPCOMING) {
+      // Filtered, a task added from Tasks starts with what is picked (design/tasks.md 7.3).
+      const asked = tasksLook.choices;
+      const start = isOpening(asked) ? {} : { ...(asked.labels?.length && { labels: asked.labels }), ...(asked.priorities.length === 1 && { priority: asked.priorities[0]! }) };
+      return setQuickAdd({ list: INBOX_TASKS, section: null, due: upcomingView === 'calendar' ? upDay : today, ...start, tasks: true });
+    }
     const list = listOf(id);
     if (list === null) return;
     // Into the section picked over the list, if it is still there; from All, into none.
@@ -2779,15 +2795,6 @@ export function App() {
     const { space, name } = splitLabel(label);
     return { title: name, label, choices: { ...EVERYTHING, ...labelLooks[label] }, base: { labels: [name], folders: [inSpace(space, '')] }, onChange: (next) => session.lookAtLabel(label, next) };
   };
-  /** What a filter page asks about: where it can look, every space's labels or a label's space's people, and the boards' fields. */
-  const filterPlace = (page: FilterPageModel): FilterPlace => ({
-    path: page.label ?? '',
-    team: page.label ? peopleOf(page.label) : everyone,
-    folders: filterFolders,
-    ...(page.label ? { skip: ['labels', 'in'] } : { labels: everyLabel() }),
-    fields: filterFields({ ...page.choices, ...page.base }, boards),
-    used: (key) => [...new Set(Object.entries(boards).flatMap(([path, whole]) => boardPlace(path, whole, null).used!(key)))],
-  });
   /** What keeps a filter page: Save for a saved filter changed, Save as filter for a new one or a label's view that picks something here. */
   const keepOf = (tab: string, page: FilterPageModel): { label: string; run: () => void } | null => {
     const { saved } = page;
@@ -2822,7 +2829,27 @@ export function App() {
       </>
     );
   };
-  /** What Filter's sheet filters on a phone, by the tab it was opened for: a list, a board or a filter page. */
+  /**
+   * What Filter asks in Tasks, and in a saved filter's or a label's view of it (design/tasks.md 2.3):
+   * whose work is asked beside the title, not here, and when it is due is what the list is by. A
+   * label's view does not ask for its label, nor where. The saved filters are under the questions.
+   */
+  const tasksPlace = (page: FilterPageModel | null): FilterPlace => ({
+    path: page?.label ?? '',
+    team: null,
+    folders: filterFolders,
+    ...(page?.label ? { skip: ['labels', 'in', 'due'] } : { labels: everyLabel(), skip: ['due'] }),
+    fields: filterFields({ ...(page ? page.choices : tasksLook.choices), ...page?.base }, boards),
+    used: (key) => [...new Set(Object.entries(boards).flatMap(([path, whole]) => boardPlace(path, whole, null).used!(key)))],
+    // A phone shows it as a page, also when it was the last thing open.
+    saved: filters.map((each) => ({
+      id: each.id,
+      name: each.name,
+      open: () => (phone ? setItemAsked({ id: filterTab(each.id), at: Date.now() }) : void session.open(filterTab(each.id))),
+      menu: (event) => filterMenu(event, each),
+    })),
+  });
+  /** What Filter's sheet filters on a phone, by the tab it was opened for: a list, a board, Tasks or a saved view of it. */
   const sheetOf = (tab: string): { place: FilterPlace; about: string; choices: Choices; onChange: (choices: Choices) => void } | null => {
     const list = listOf(tab);
     if (list !== null) return { place: { path: list, team: peopleOf(list) }, about: listName(list), choices: listLooks[list]?.filter ?? NO_CHOICES, onChange: (filter) => session.lookAtList(list, { filter }) };
@@ -2830,17 +2857,18 @@ export function App() {
     if (boardAt !== null && boards[boardAt]) {
       return { place: boardPlace(boardAt, boards[boardAt], peopleOf(boardAt)), about: boardName(boardAt), choices: boardLooks[boardAt]?.filter ?? NO_CHOICES, onChange: (filter) => session.filterBoard(boardAt, filter) };
     }
+    if (tab === UPCOMING) {
+      return { place: tasksPlace(null), about: t('side.scheduled'), choices: tasksLook.choices, onChange: (next) => session.lookAtTasks({ ...tasksLook, choices: keepingWho(tasksLook.choices, next) }) };
+    }
     const page = pageOf(tab);
-    return page ? { place: filterPlace(page), about: page.title, choices: page.choices, onChange: (next) => page.onChange({ ...next, folders: next.folders ?? [] }) } : null;
+    return page ? { place: tasksPlace(page), about: page.title, choices: page.choices, onChange: (next) => page.onChange(keepingWho(page.choices, next)) } : null;
   };
   const filterPageOn = pageOf(active);
   // Tasks on a computer (design/tasks.md): whose work its look asks for, filtered as it asks. As it
   // opens that is the user's own, as the sidebar counts it, with the calendars' records and events.
-  // A saved filter's and a label's tab are the same view, kept: what they pick is theirs.
-  const tasksView = (() => {
-    if (phone) return null;
-    const page = active === UPCOMING ? null : filterPageOn;
-    if (!active || (active !== UPCOMING && !page)) return null;
+  // A saved filter's and a label's tab are the same view, kept: what they pick is theirs. A phone
+  // shows the same, worked out when its page is drawn.
+  const tasksViewOf = (page: FilterPageModel | null) => {
     const chosen = page ? page.choices : tasksLook.choices;
     const asked: FilterChoices = { ...chosen, ...page?.base };
     const plain = !page && isOpening(chosen);
@@ -2866,36 +2894,32 @@ export function App() {
     walk('', tree);
     for (const each of spaces) walk(inSpace(each.id, ''), each.tree);
     // Whose work is asked beside the title, not in Filter; when it is due is what the list is by.
-    // A label's view does not ask for its label, nor where. The saved filters are under the questions.
-    const place: FilterPlace = {
-      path: page?.label ?? '',
-      team: null,
-      folders: filterFolders,
-      ...(page?.label ? { skip: ['labels', 'in', 'due'] } : { labels: everyLabel(), skip: ['due'] }),
-      fields: filterFields(asked, boards),
-      used: (key) => [...new Set(Object.entries(boards).flatMap(([path, whole]) => boardPlace(path, whole, null).used!(key)))],
-      saved: filters.map((each) => ({ id: each.id, name: each.name, open: () => void session.open(filterTab(each.id)), menu: (event) => filterMenu(event, each) })),
-    };
     const actions: TaskActions = plain ? taskActions : { ...taskActions, dueSubtasks: () => subtasks, dueRecords: () => [] };
-    // What keeps it: Tasks not as it opens is saved as a filter; a filter changed is saved or reverted.
+    // What keeps it on a computer: Tasks not as it opens is saved as a filter; a filter changed is saved or reverted.
     const end: ReactNode = page ? (
-      filterEnd(active, page)
+      active && filterEnd(active, page)
     ) : plain ? null : (
       <button type="button" className="ghost" onClick={() => setDialog({ kind: 'saveFilter', choices: chosen, from: UPCOMING })}>
         {t('filters.saveAs')}
       </button>
     );
+    // Whose work: of a label's space its people, else everyone's.
+    const team = page?.label ? peopleOf(page.label) : everyone;
+    const who = assigneesOf(chosen);
     return {
       lists,
       boards: shown,
       undated: undatedByPlace(lists, shown, order),
-      place,
+      place: tasksPlace(page),
       actions,
       end,
+      plain,
+      chosen,
+      // Under whom it is given to, where that is more than the user (design/tasks.md 2.7).
+      people: !!team && chosen.group === 'person' && !(who.length === 1 && who[0] === GIVEN.me),
       look: page ? { choices: page.choices } : tasksLook,
       onLook: page ? (look: TasksLook) => page.onChange(look.choices) : (look: TasksLook) => session.lookAtTasks(look),
-      // Whose work: of a label's space its people, else everyone's.
-      team: page?.label ? peopleOf(page.label) : everyone,
+      team,
       ...(page && {
         page: {
           title: page.title,
@@ -2904,7 +2928,79 @@ export function App() {
       }),
       ...(page?.base && { base: page.base }),
     };
-  })();
+  };
+  const tasksView = phone ? null : active === UPCOMING ? tasksViewOf(null) : filterPageOn ? tasksViewOf(filterPageOn) : null;
+
+  // ---- Tasks on a phone (design/tasks.md 5) ----
+  const setPhoneView = (view: PhoneUpcomingView) => {
+    const shown = view === 'list' ? 'list' : 'calendar';
+    setUpcomingView(shown);
+    saveUpcomingView(shown);
+    if (view !== 'list') {
+      setCalendarRange(view);
+      saveCalendarRange(view);
+    }
+  };
+  /** What the ··· of Tasks, or of a saved view of it, has besides its own: how it is grouped, Save as filter, and a day for everything late. */
+  const tasksMenuItems = (page: FilterPageModel | null): MenuItem[] => {
+    const view = tasksViewOf(page);
+    const who = assigneesOf(view.chosen);
+    const groupBy = (group: 'person' | null) => {
+      const { group: _group, ...rest } = view.chosen;
+      view.onLook({ ...view.look, choices: group ? { ...rest, group } : rest });
+    };
+    const late: Dated[] = [
+      ...dueToday(view.lists, today).overdue.map(({ list, task }) => ({ list, id: task.id })),
+      ...splitDueCards(view.boards, today).overdue.map(({ board, card }) => ({ board, id: card.id })),
+      ...splitDueSubtasks(view.actions.dueSubtasks(), today).overdue.map(subtaskRefOf),
+    ];
+    return [
+      ...(view.team && !(who.length === 1 && who[0] === GIVEN.me)
+        ? [
+            { label: t('tasks.byDay'), checked: !view.people, run: () => groupBy(null) },
+            { label: t('tasks.byPerson'), checked: view.people, run: () => groupBy('person') },
+          ]
+        : []),
+      ...(!page && !view.plain ? [{ label: t('filters.saveAs'), icon: 'filter' as const, apart: true, run: () => setDialog({ kind: 'saveFilter', choices: view.chosen, from: UPCOMING }) }] : []),
+      ...(late.length > 0
+        ? [{ label: t('tasks.rescheduleOverdue'), icon: 'calendar' as const, run: () => taskActions.pickDay?.(t('tasks.rescheduleTitle', { count: late.length }), (day) => taskActions.reschedule(late, day)) }]
+        : []),
+    ];
+  };
+  /** Under a phone's title of Tasks or of a saved view of it: whose work, List, Day or Month, and what it is filtered by. */
+  const phoneTasksHead = (tab: string, page: FilterPageModel | null) => {
+    const chosen = page ? page.choices : tasksLook.choices;
+    const team = page?.label ? peopleOf(page.label) : everyone;
+    const place = tasksPlace(page);
+    const target = sheetOf(tab);
+    return {
+      scope: team && <PhoneScope text={scopeText(assigneesOf(chosen), team)} onOpen={() => setScopeSheet(tab)} />,
+      views: <PhoneViews view={phoneUpcoming} onView={setPhoneView} />,
+      chips: target && <PhoneFilterChips place={place} choices={chosen} onChange={target.onChange} onOpen={(step) => setFilterSheet({ tab, step })} />,
+      asked: askedSteps(place, chosen).length,
+    };
+  };
+  const phoneTasksView = (page: FilterPageModel | null) => {
+    const view = tasksViewOf(page);
+    return (
+      <PhoneUpcoming
+        view={phoneUpcoming}
+        lists={view.lists}
+        boards={view.boards}
+        plain={view.plain}
+        look={view.look}
+        onLook={view.onLook}
+        undated={view.undated}
+        people={view.people}
+        team={view.team}
+        today={today}
+        actions={view.actions}
+        day={upDay}
+        onDay={setUpcomingDay}
+        still={still}
+      />
+    );
+  };
   /**
    * Favorites as the sidebar and Browse show them, in their order: what is in the trash or gone, a
    * filter deleted, a label nothing has, a space not on this device, is left out, and comes back
@@ -3255,24 +3351,26 @@ export function App() {
       />
     )}
     {filterPageOn && active && phone && (
-      <FilterPage
-        key={active}
-        title={filterPageOn.title}
-        lead={filterPageOn.label ? <LabelDot path={filterPageOn.label} name={filterPageOn.title} /> : undefined}
-        {...(filterPageOn.label && { detail: spaceLabel(splitLabel(filterPageOn.label).space) })}
-        place={filterPlace(filterPageOn)}
-        choices={filterPageOn.choices}
-        base={filterPageOn.base}
-        onChange={filterPageOn.onChange}
-        end={filterEnd(active, filterPageOn)}
-        onSheet={(step) => setFilterSheet({ tab: active, step })}
-        still={still}
-        lists={tasks}
-        boards={boards}
-        today={today}
-        {...(me && { me: me.id })}
-        actions={taskActions}
-      />
+      <section key={active} className="mb-tasks-page">
+        <header className="mb-head">
+          <h1>
+            {filterPageOn.label && <LabelDot path={filterPageOn.label} name={filterPageOn.title} />}
+            {filterPageOn.title}
+          </h1>
+          {filterPageOn.label && <small>{spaceLabel(splitLabel(filterPageOn.label).space)}</small>}
+        </header>
+        {(() => {
+          const head = phoneTasksHead(active, filterPageOn);
+          return (
+            <>
+              {head.scope}
+              {head.views}
+              {head.chips}
+            </>
+          );
+        })()}
+        <div className="mb-due">{phoneTasksView(filterPageOn)}</div>
+      </section>
     )}
     {!phone && active === TRASH && (
       <TrashView
@@ -3426,18 +3524,20 @@ export function App() {
             filters={filters}
             counts={counts}
             item={itemLayer}
-            dueView={() => <PhoneUpcoming view={phoneUpcoming} lists={myTasks} boards={myBoards} today={today} actions={taskActions} day={upDay} onDay={setUpcomingDay} still={still} />}
+            itemAsked={itemAsked}
+            dueView={() => phoneTasksView(null)}
+            dueHead={() => {
+              const head = phoneTasksHead(UPCOMING, null);
+              const items = tasksMenuItems(null);
+              return {
+                ...head,
+                filter: () => setFilterSheet({ tab: UPCOMING, step: null }),
+                ...(items.length > 0 && { menu: () => showSheet(items) }),
+              };
+            }}
             upcomingView={phoneUpcoming}
             upcomingDay={upDay}
-            onUpcomingView={(view) => {
-              const shown = view === 'list' ? 'list' : 'calendar';
-              setUpcomingView(shown);
-              saveUpcomingView(shown);
-              if (view !== 'list') {
-                setCalendarRange(view);
-                saveCalendarRange(view);
-              }
-            }}
+            onUpcomingView={setPhoneView}
             canAdd={(id) => listOf(id) !== null || boardPathOf(id) !== null || (keysPathOf(id) !== null && keysLooks[keysPathOf(id)!]?.view !== 'text') || (collectionPathOf(id) !== null && (collections[collectionPathOf(id)!]?.schema.fields.length ?? 0) > 0)}
             onAdd={phoneAdd}
             trashView={<TrashView items={trash} today={today} spaces={trashSpaces} choice={trashChoice} onOpen={setTrashOpen} onRestore={restoreTrashed} onDelete={(item) => deleteForever(item)} onEmpty={askEmptyTrash} />}
@@ -3718,6 +3818,15 @@ export function App() {
                 />
               );
             })()}
+          {scopeSheet &&
+            (() => {
+              const page = scopeSheet === UPCOMING ? null : pageOf(scopeSheet);
+              const team = page?.label ? peopleOf(page.label) : everyone;
+              if (!team || (scopeSheet !== UPCOMING && !page)) return null;
+              const chosen = page ? page.choices : tasksLook.choices;
+              const change = (who: string[]) => (page ? page.onChange(withWho(chosen, who)) : session.lookAtTasks({ ...tasksLook, choices: withWho(chosen, who) }));
+              return <ScopeSheet team={team} who={assigneesOf(chosen)} onChange={change} onClose={() => setScopeSheet(null)} />;
+            })()}
           {filterSheet &&
             (() => {
               const { tab, step } = filterSheet;
@@ -3779,7 +3888,15 @@ export function App() {
               recordChoices={taskActions.recordChoices}
               recordName={taskActions.recordTitle}
               description={descriptionHost}
-              onAdd={(list, task) => session.addTask(list, task)}
+              onAdd={(list, task) => {
+                session.addTask(list, task);
+                // Added from a filtered Tasks that then hides it: said, with the way back to how it opens.
+                const asked = tasksLook.choices;
+                const shows = matchesFilter(asked, list, { id: '', title: task.title, done: false, priority: task.priority, due: task.due, parent: null, order: 0, created: '', updated: '', completed: null, ...(task.labels && { labels: task.labels }) }, today, me?.id);
+                if (quickAdd.tasks && !isOpening(asked) && !shows) {
+                  taskActions.notify?.(t('filter.hidden', { list: listName(list) }), { label: t('filter.clearFilter'), run: () => session.lookAtTasks({ ...tasksLook, choices: TASKS_OPENING }) });
+                }
+              }}
               onClose={() => setQuickAdd(null)}
             />
           )}

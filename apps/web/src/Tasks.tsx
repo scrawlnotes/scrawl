@@ -21,8 +21,6 @@ import {
   dueCards,
   depthOf,
   dirname,
-  filterCards,
-  filterTasks,
   keyOf,
   parseCardRef,
   GIVEN,
@@ -37,7 +35,6 @@ import {
   type Section,
   sectionTasks,
   type Task,
-  type FilterChoices,
   taskMatches,
   taskPicks,
   type TaskList as List,
@@ -75,11 +72,10 @@ import { DatePop, forgetKept, PlacePop, placeName, TaskComposer, useKept } from 
 import { AttachButton, type DescriptionHost, DescriptionField } from './Description';
 import { remindLabel, remindOf } from './Remind';
 import { ContextMenu } from './dialogs';
-import { type Choices, type FilterPlace, type FilterStep, PhoneFilterChips, SearchBox, useFilter } from './FilterBar';
+import { type FilterPlace, type FilterStep, PhoneFilterChips, SearchBox, useFilter } from './FilterBar';
 import { LabelChip, LabelDot, LabelPop, useAtLabels } from './labels';
 import { Icon, type IconName } from './Icon';
-import { StillOpening } from './Loading';
-import { boardHeading, boardLabel, boardWhere, collectionLabel, collectionWhere, folderLabel, listHeading, listLabel, listWhere } from './items';
+import { boardLabel, boardWhere, collectionLabel, collectionWhere, folderLabel, listLabel, listWhere } from './items';
 import { TaskActivity } from './Activity';
 import { AssigneeChip, NameOf, PersonPicker, type SpacePeople, WhoOf } from './People';
 import { Empty, liftUntilTouch, suppressClick } from './sheets';
@@ -734,7 +730,7 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
       </span>
     ),
     task.assignee && (
-      <span key="who">
+      <span key="who" className="given">
         <Icon name="person" />
         <NameOf who={task.assignee} people={actions.people?.(list)?.people} first />
       </span>
@@ -2208,95 +2204,6 @@ export function TaskList({ list, tasks, sections, today, actions, places, reveal
 }
 
 /**
- * A filter over every list and board (design/filters.md 4): the open tasks and the unfinished
- * cards that match, by the list or the board they are in, under the Search, Filter and chips a
- * list has. A saved filter, a new one and a label's view are all this page; the chips end with
- * what keeps it, `end`.
- */
-export function FilterPage({ title, lead, detail, place, choices, base, onChange, end, onSheet, lists, boards, today, me, actions, still = null }: {
-  title: string;
-  /** Before the title: a label's dot. */
-  lead?: ReactNode;
-  /** After the title: a label's space. */
-  detail?: string;
-  place: FilterPlace;
-  /** What is picked here. */
-  choices: FilterChoices;
-  /** What the page asks besides, not picked here: a label's view its label in its space. */
-  base?: Partial<FilterChoices>;
-  onChange: (choices: FilterChoices) => void;
-  /** At the chips' end: Save as filter, or Revert and Save. */
-  end?: ReactNode;
-  /** On a phone: a chip opens its step in Filter's sheet. */
-  onSheet?: (step: FilterStep) => void;
-  /** The spaces still read as the app opens, said under what is found so far. */
-  still?: string | null;
-  lists: Record<string, Task[]>;
-  boards: Record<string, Board>;
-  today: string;
-  /** The user's id, for what is given to them. */
-  me?: string;
-  actions: TaskActions;
-}) {
-  const asked: FilterChoices = { ...choices, ...base };
-  const change = (next: Choices) => onChange({ ...next, folders: next.folders ?? [] });
-  const filter = useFilter(place, choices, change, isPhone() ? undefined : end);
-  const groups = filterTasks(asked, lists, today, me);
-  const cardGroups = filterCards(asked, boards, today, me);
-  return (
-    <TaskPage
-      title={title}
-      lead={lead}
-      {...(detail && { sub: detail })}
-      footer={<StillOpening text={still} />}
-      extra={
-        !isPhone() && (
-          <>
-            <SearchBox value={choices.text} onChange={(text) => change({ ...choices, text })} />
-            {filter.button}
-          </>
-        )
-      }
-      bar={isPhone() ? <PhoneFilterChips place={place} choices={choices} onChange={change} onOpen={(step) => onSheet?.(step)} /> : filter.chips}
-    >
-      {filter.menu}
-      {groups.map(({ list, tasks }) => (
-        <div key={list}>
-          <div className="sec">
-            {listHeading(list)} <small>{tasks.length}</small>
-          </div>
-          {tasks.map((task) => (
-            <TaskItem
-              key={task.id}
-              list={list}
-              task={task}
-              tasks={lists[list] ?? []}
-              today={today}
-              showDone={false}
-              actions={actions}
-              flat
-              grouped
-            />
-          ))}
-        </div>
-      ))}
-      {cardGroups.map(({ board, cards }) => (
-        <div key={board}>
-          <div className="sec">
-            {boardHeading(board)} <small>{cards.length}</small>
-          </div>
-          {cards.map((card) => (
-            <CardRow key={card.id} board={board} whole={boards[board]!} card={card} today={today} actions={actions} grouped />
-          ))}
-        </div>
-      ))}
-      {groups.length + cardGroups.length === 0 &&
-        (isPhone() ? <Empty icon="filter" title={t('phone.emptyFilter')} text={t('filter.nothing')} /> : <p className="task-empty">{t('filter.nothing')}</p>)}
-    </TaskPage>
-  );
-}
-
-/**
  * A card among tasks, in the views over everything: its key and title, with a square box that
  * moves it to its board's done column, or asks which one when the board has more than one. The
  * board is named unless the rows are grouped by it.
@@ -2349,7 +2256,7 @@ export function CardRow({ board, whole, card, today, actions, grouped, byDay }: 
               {column && <span>{column.name}</span>}
               {phase && <span>{phase.name}</span>}
               {card.assignee && (
-                <span>
+                <span className="given">
                   <Icon name="person" />
                   <NameOf who={card.assignee} people={actions.people?.(board)?.people} first />
                 </span>

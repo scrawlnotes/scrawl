@@ -17614,7 +17614,8 @@ div.ol-cal {
   line-height: 18px;
 }
 
-.up-theirs .assignee {
+/* under a person's heading a row does not say again whom it is given to; `.given` is a phone's */
+.up-theirs :is(.assignee, .given) {
   display: none;
 }
 

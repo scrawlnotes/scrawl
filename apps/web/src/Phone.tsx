@@ -135,8 +135,10 @@ export interface PhoneProps {
   counts: Record<string, number>;
   /** Where the app draws what is open; moved into the page that shows it. */
   item: HTMLElement;
-  /** Scheduled. */
+  /** Tasks. */
   dueView: () => ReactNode;
+  /** What Tasks' page has around its title (design/tasks.md 5): whose work under it, List, Day or Month, the chips of what it is filtered by and how many, Filter's sheet, and its ··· when that has anything. */
+  dueHead: () => { scope: ReactNode; views: ReactNode; chips: ReactNode; asked: number; filter: () => void; menu?: () => void };
   /** How Scheduled shows: its days, a day, or the month. */
   upcomingView: PhoneUpcomingView;
   onUpcomingView: (view: PhoneUpcomingView) => void;
@@ -261,6 +263,8 @@ export interface PhoneProps {
   chat: { links: ChatLinks; menu: (event: MouseEvent, items: MenuItem[]) => void; sheet: (items: MenuItem[], head?: MenuHead) => void; goTo: { href: string; at: number } | null };
   /** When the morning's notification asked for Today (design/notifications.md 6); 0 when it never did. */
   todayAsked?: number;
+  /** Something the app asks to be shown as a page, also when it is what was open last and left with Back: a saved filter picked in Filter's sheet. */
+  itemAsked?: { id: string; at: number } | null;
   /**
    * Quick notes (design/quick-notes.md 4): how many, beside their row in Browse; `list` draws their
    * page's cards, opening one as a page; `note` draws a note's page, a new one with `path` null;
@@ -732,6 +736,13 @@ export function Phone(props: PhoneProps) {
     push({ kind: 'item', id });
     props.onOpen(id);
   };
+
+  const itemAsked = props.itemAsked;
+  useEffect(() => {
+    if (itemAsked && !(top.kind === 'item' && top.id === itemAsked.id)) openItem(itemAsked.id);
+    // Each asking once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itemAsked?.at]);
 
   // What the app opens by itself (a link in a note, a task's note, what was just made) opens as a
   // page over the one on screen. What is renamed or moved keeps its page; what is closed loses it.
@@ -1467,18 +1478,31 @@ export function Phone(props: PhoneProps) {
     }
     if (page.kind === 'root') {
       const day = new Date().toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' });
+      const head = props.dueHead();
       return (
         <PageFrame
           title={t('side.scheduled')}
-          sub={props.upcomingView === 'day' ? new Date(`${props.upcomingDay}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' }) : day}
+          // Whose work it shows is under the title; with no one to give work to, the day.
+          {...(!head.scope && { sub: props.upcomingView === 'day' ? new Date(`${props.upcomingDay}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' }) : day })}
           side={
-            <div className="mb-seg" role="tablist">
-              {(['list', 'day', 'month'] as const).map((view) => (
-                <button key={view} type="button" role="tab" aria-selected={props.upcomingView === view} onClick={() => props.onUpcomingView(view)}>
-                  {view === 'list' ? t('tasks.viewList') : t(`calendar.${view}`)}
+            <span className="mb-tk-acts">
+              <button type="button" aria-label={t('filter.button')} title={t('filter.button')} onClick={head.filter}>
+                <Icon name="filter" />
+                {head.asked > 0 && <b className="n">{head.asked}</b>}
+              </button>
+              {head.menu && (
+                <button type="button" aria-label={t('side.more')} title={t('side.more')} onClick={head.menu}>
+                  <Icon name="more" />
                 </button>
-              ))}
-            </div>
+              )}
+            </span>
+          }
+          head={
+            <>
+              {head.scope}
+              {head.views}
+              {head.chips}
+            </>
           }
         >
           <div className="mb-due">{props.dueView()}</div>

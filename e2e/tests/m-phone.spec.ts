@@ -395,6 +395,74 @@ async function phoneTeam(app: Page, second: Page, name: string) {
   return space;
 }
 
+test('on a phone Tasks says whose work it shows, puts others’ under them, and is saved as a filter that opens from Saved', async ({ app, second, phone }) => {
+  test.skip(!phone);
+  const space = await phoneTeam(app, second, 'Team');
+  await browse(app, true);
+  await app.getByRole('button', { name: 'Create' }).last().click();
+  await app.getByRole('dialog', { name: 'Create' }).getByRole('button', { name: /^Board/ }).click();
+  await app.getByRole('button', { name: /^Template/ }).click();
+  await app.getByRole('button', { name: /^Simple/ }).click();
+  const dialog = app.getByRole('dialog', { name: 'New board' });
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Launch');
+  await dialog.getByRole('button', { name: /^Folder/ }).click();
+  await app.getByRole('option', { name: space.name }).or(app.getByRole('button', { name: space.name })).last().click();
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(app.getByRole('heading', { name: 'Launch', level: 1 })).toBeVisible();
+  await app.getByRole('button', { name: /Add card$/ }).first().click();
+  await app.getByRole('dialog').last().getByRole('textbox', { name: 'Card title' }).fill('Book the venue');
+  await app.keyboard.press('Enter');
+  await app.keyboard.press('Escape');
+  await app.getByText('Book the venue', { exact: true }).first().click();
+  await app.getByRole('button', { name: /^Assignee/ }).click();
+  await app.getByRole('button', { name: /^Ben/ }).or(app.getByRole('option', { name: /Ben/ })).last().click();
+  await expect(app.getByRole('button', { name: /^Assignee/ })).toContainText('Ben');
+
+  // The card's page and its board's are left for the tab bar.
+  const places = app.getByRole('navigation', { name: 'Places' });
+  while (!(await places.isVisible())) await app.getByRole('button', { name: /^Back/ }).last().click();
+  await places.getByRole('button', { name: 'Tasks' }).click();
+  const scope = app.locator('.mb-tk-scope');
+  const acts = app.locator('.mb-tk-acts');
+  const row = app.locator('.mb-due').getByText('Book the venue');
+  // As it opens it shows one's own work, and says so under its title: Ben's card is not there.
+  await expect(scope).toHaveText('Mine');
+  await expect(row).toHaveCount(0);
+  // Whose work is picked in a sheet; others' shows with No date unfolded.
+  await scope.click();
+  const show = app.getByRole('dialog', { name: 'Show' });
+  await show.getByRole('button', { name: 'Given to others' }).click();
+  await expect(scope).toHaveText('Given to others');
+  await expect(row).toBeVisible();
+  // Its menu groups it by person, and saves it.
+  await acts.getByRole('button', { name: 'More' }).click();
+  await app.getByRole('menuitem', { name: 'By person' }).click();
+  await expect(app.locator('.mb-due .up-person')).toContainText('Ben');
+  await acts.getByRole('button', { name: 'More' }).click();
+  await app.getByRole('menuitem', { name: 'Save as filter' }).click();
+  const save = app.getByRole('dialog', { name: 'Save as filter' });
+  await expect(save.getByRole('checkbox', { name: 'Add to favorites' })).not.toBeChecked();
+  await save.getByRole('textbox', { name: 'Name' }).fill('Waiting on others');
+  await save.getByRole('button', { name: 'Save', exact: true }).click();
+  // Saved, it opens: the same view under its name.
+  const page = app.locator('.mb-tasks-page');
+  await expect(app.getByRole('heading', { name: 'Waiting on others', level: 1 })).toBeVisible();
+  await expect(page.locator('.mb-tk-scope')).toHaveText('Given to others');
+  await expect(page.locator('.up-person')).toContainText('Ben');
+  await app.getByRole('button', { name: /^Back/ }).last().click();
+  // Filter's sheet asks Labels, Priority and In, and lists what is saved, which opens from there too.
+  await acts.getByRole('button', { name: 'Filter' }).click();
+  const filter = app.getByRole('dialog', { name: 'Filter' });
+  // Three questions: when it is due is what the list is by, and whose it is is asked under the title.
+  const questions = filter.locator('.mb-group').first().getByRole('button');
+  await expect(questions).toHaveCount(3);
+  await expect(questions.nth(0)).toContainText('Labels');
+  await expect(questions.nth(1)).toContainText('Priority');
+  await expect(questions.nth(2)).toContainText('In');
+  await filter.getByRole('button', { name: 'Waiting on others' }).click();
+  await expect(app.getByRole('heading', { name: 'Waiting on others', level: 1 })).toBeVisible();
+});
+
 test('on a phone a card is given from its Assignee row, Remind is on its page, and @ offers Ben', async ({ app, second, phone }) => {
   test.skip(!phone);
   const space = await phoneTeam(app, second, 'Team');
