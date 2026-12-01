@@ -3,7 +3,7 @@ import { basename, dirname, type VaultFs } from './fs';
 import { type Board, type Card, cardValues, isFinished } from './board';
 import { type Condition, type Field, isComplete, matchesCondition, readCondition } from './collection';
 import { sameLabel } from './labels';
-import { isMyWork, type PersonRef } from './people';
+import { isAgentId, isMyWork, type PersonRef } from './people';
 import { spaceOf } from './spaces';
 import type { Subtask } from './subtasks';
 import { addDays, type Priority, type Task } from './tasks';
@@ -35,6 +35,8 @@ export interface TaskFilter {
   mine?: true;
   /** Conditions on the boards' own fields, by key. They are about cards: with any, the filter shows no tasks. */
   fields?: Condition[];
+  /** In Tasks, what it shows is put under whom it is given to (design/tasks.md 2.7); by day when left out. */
+  group?: 'person';
   /** The folder it sits in, in the sidebar; none for the top of the personal space. Not what it looks in: that is `folders`. */
   folder?: string;
 }
@@ -76,6 +78,7 @@ export function readChoices(raw: unknown): PlaceChoices {
     ...(assignees && { assignees }),
     ...(data.mine === true && { mine: true }),
     ...(fields.length > 0 && { fields }),
+    ...(data.group === 'person' && { group: 'person' as const }),
   };
 }
 
@@ -102,7 +105,7 @@ export function parseFiltersFile(text: string): FiltersFile {
   for (const raw of data.filters as Partial<TaskFilter>[]) {
     if (!raw || typeof raw.id !== 'string' || typeof raw.name !== 'string') continue;
     // Unknown fields are kept, so a newer version's choices survive an older one saving.
-    const { labels: _labels, assignees: _assignees, mine: _mine, fields: _fields, ...rest } = raw;
+    const { labels: _labels, assignees: _assignees, mine: _mine, fields: _fields, group: _group, ...rest } = raw;
     filters.push({
       ...rest,
       id: raw.id,
@@ -379,6 +382,33 @@ export function undatedByPlace(lists: Record<string, Task[]>, boards: Record<str
   ].filter((group) => group.tasks.length + group.cards.length > 0);
   const at = (path: string) => (order.includes(path) ? order.indexOf(path) : order.length);
   return groups.sort((a, b) => at(a.path) - at(b.path));
+}
+
+/** What is given to one person or agent, or to no one: `who` null. */
+export interface PersonWork<T> {
+  who: PersonRef | null;
+  items: T[];
+}
+
+/**
+ * Work under whom it is given to (design/tasks.md 2.7): each one's by day, what is late first and
+ * what has no day last, then by priority. The people go by name, then the agents, then the user
+ * `me`, then what is given to no one.
+ */
+export function byPerson<T>(items: T[], of: (item: T) => { assignee?: PersonRef | null | undefined; due: string | null; priority: Priority }, me?: string): PersonWork<T>[] {
+  const groups = new Map<string, PersonWork<T>>();
+  for (const item of items) {
+    const ref = of(item).assignee;
+    const who = ref?.id || ref?.name ? ref : null;
+    const key = who ? (who.id ?? `name:${who.name}`) : '';
+    if (!groups.has(key)) groups.set(key, { who, items: [] });
+    groups.get(key)!.items.push(item);
+  }
+  const rank = (who: PersonRef | null) => (!who ? 3 : who.id === me ? 2 : isAgentId(who.id) ? 1 : 0);
+  for (const group of groups.values()) {
+    group.items.sort((a, b) => (of(a).due ?? '\uffff').localeCompare(of(b).due ?? '\uffff') || of(a).priority - of(b).priority);
+  }
+  return [...groups.values()].sort((a, b) => rank(a.who) - rank(b.who) || (a.who?.name ?? '').localeCompare(b.who?.name ?? ''));
 }
 
 /**

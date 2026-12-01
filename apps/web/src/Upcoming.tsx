@@ -2,6 +2,7 @@ import {
   addDays,
   assigneesOf,
   type Board,
+  byPerson,
   dayInToday,
   dayOf,
   type DueRecord,
@@ -16,6 +17,8 @@ import {
   dueToday,
   dueUpcoming,
   eventsOn,
+  type FilterChoices,
+  GIVEN,
   INBOX_TASKS,
   isOpening,
   keyOf,
@@ -23,6 +26,8 @@ import {
   matchesFilter,
   monthDays,
   type NewTask,
+  type PersonRef,
+  spaceOf,
   type Task,
   type TasksLook,
   TASKS_OPENING,
@@ -35,13 +40,13 @@ import { createPortal } from 'react-dom';
 import { type CalendarBox, choiceColor, TimeGrid } from './Calendar';
 import { type CalendarRange, loadCalendarRange, loadUpcomingView, pageBox, pageWindow, saveCalendarRange, saveUpcomingView, type UpcomingView } from './device';
 import type { TaskPlaceChoice } from './dialogs';
-import { type Choices, type FilterPlace, ScopeButton, SearchBox, useFilter } from './FilterBar';
+import { type Choices, type FilterPlace, personText, ScopeButton, SearchBox, useFilter } from './FilterBar';
 import { placeHeading } from './items';
 import { StillOpening } from './Loading';
 import { Icon } from './Icon';
 import { dateWords, DatePop, TaskComposer, useKept } from './TaskComposer';
 import { useCalendarEvents } from './calendars';
-import type { SpacePeople } from './People';
+import { type SpacePeople, WhoOf } from './People';
 import { AllDayEvents, EventBox, eventBoxes, EventChip, openEventBox } from './OutlookEvents';
 import {
   asAdded,
@@ -91,6 +96,12 @@ interface Props {
   team: SpacePeople | null;
   /** What is shown that has no day, by its list or board. */
   undated: Undated[];
+  /** A saved filter's or a label's view, which is this view kept (design/tasks.md 3 and 4): its name, a label's dot and space. It is never as Tasks opens. */
+  page?: { title: string; lead?: ReactNode; detail?: string };
+  /** What it asks besides what is picked here: a label's view its label, in its space. */
+  base?: Partial<FilterChoices>;
+  /** At the chips' end: Save as filter, or Revert and Save. */
+  end?: ReactNode;
   today: string;
   actions: TaskActions;
   /** Every list and section, for the list a new task goes in. */
@@ -214,27 +225,36 @@ function useAsked(asked: number, open: () => void) {
 }
 
 export function Upcoming(props: Props) {
-  const { today, onStatus, look, onLook, team } = props;
+  const { today, onStatus, look, onLook, team, page } = props;
   const chosen = look.choices;
-  const plain = isOpening(chosen);
+  const plain = !page && isOpening(chosen);
   const who = assigneesOf(chosen);
-  /** Filter and Search leave whose work it is as it was: Clear too. */
+  const mine = who.length === 1 && who[0] === GIVEN.me;
+  // Under whom it is given to, where that is more than the user (design/tasks.md 2.7).
+  const people = !!team && !mine && chosen.group === 'person';
+  /** Filter and Search leave whose work it is, and how it is grouped, as they were: Clear too. */
   const change = (next: Choices) => {
     const { assignees: _assignees, mine: _mine, ...rest } = next;
-    onLook({ ...look, choices: { ...rest, folders: next.folders ?? [], ...(who.length > 0 && { assignees: who }) } });
+    onLook({ ...look, choices: { ...rest, folders: next.folders ?? [], ...(who.length > 0 && { assignees: who }), ...(chosen.group && { group: chosen.group }) } });
+  };
+  const groupBy = (group: 'person' | null) => {
+    const { group: _group, ...rest } = chosen;
+    onLook({ ...look, choices: group ? { ...rest, group } : rest });
   };
   const changeWho = (next: string[]) => {
     const { assignees: _assignees, mine: _mine, ...rest } = chosen;
     onLook({ ...look, choices: { ...rest, ...(next.length > 0 && { assignees: next }) } });
   };
-  const filter = useFilter(props.place, chosen, change);
+  const filter = useFilter(props.place, chosen, change, props.end);
   const noDate = countOf(props.undated);
   // A task added while it is filtered starts with what is picked (design/filters.md 2.4); one the view then hides says so.
-  const start = plain ? {} : filteredStart(chosen, today, null);
+  const asking: FilterChoices = { ...chosen, ...props.base };
+  const start = plain ? {} : filteredStart(asking, today, null);
   const onAdd = (list: string, task: NewTask) => {
     props.onAdd(list, task);
-    if (plain || matchesFilter(chosen, list, asAdded(task), today, team?.me)) return;
-    props.actions.notify?.(t('filter.hidden', { list: listName(list) }), { label: t('filter.clearFilter'), run: () => onLook({ ...look, choices: TASKS_OPENING }) });
+    if (plain || matchesFilter(asking, list, asAdded(task), today, team?.me)) return;
+    // Tasks goes back to how it opens; a saved filter's or a label's view stays what it is.
+    props.actions.notify?.(t('filter.hidden', { list: listName(list) }), page ? undefined : { label: t('filter.clearFilter'), run: () => onLook({ ...look, choices: TASKS_OPENING }) });
   };
   const [view, setView] = useState<UpcomingView>(loadUpcomingView);
   const [range, setRange] = useState<CalendarRange>(loadCalendarRange);
@@ -294,6 +314,16 @@ export function Upcoming(props: Props) {
           </span>
         </>
       )}
+      {view === 'list' && !!team && !mine && (
+        <span className="vsw" role="tablist" aria-label={t('tasks.grouping')}>
+          <button type="button" role="tab" aria-selected={!people} onClick={() => groupBy(null)}>
+            {t('tasks.byDay')}
+          </button>
+          <button type="button" role="tab" aria-selected={people} onClick={() => groupBy('person')}>
+            {t('tasks.byPerson')}
+          </button>
+        </span>
+      )}
       <SearchBox value={chosen.text} onChange={(typed) => change({ ...chosen, text: typed })} />
       {filter.button}
     </>
@@ -304,9 +334,19 @@ export function Upcoming(props: Props) {
     setAsked(asked + 1);
   };
   return (
-    <TaskPage title={t('side.scheduled')} extra={header} bar={filter.chips} onAddClick={add} footer={<StillOpening text={props.still ?? null} />}>
+    <TaskPage
+      title={page?.title ?? t('side.scheduled')}
+      lead={page?.lead}
+      {...(page?.detail && { detail: page.detail })}
+      extra={header}
+      bar={filter.chips}
+      onAddClick={add}
+      footer={<StillOpening text={props.still ?? null} />}
+    >
       {filter.menu}
-      {view === 'list' ? (
+      {view === 'list' && people ? (
+        <UpcomingPeople {...props} onAdd={onAdd} asked={asked} plain={plain} start={start} />
+      ) : view === 'list' ? (
         <UpcomingList {...props} onAdd={onAdd} asked={asked} plain={plain} start={start} />
       ) : range === 'month' ? (
         <UpcomingCalendar {...props} onAdd={onAdd} month={month} asked={asked} plain={plain} start={start} />
@@ -536,6 +576,94 @@ function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, 
           }}
           onClose={() => setRescheduling(null)}
         />
+      )}
+    </>
+  );
+}
+
+/**
+ * The same work under whom it is given to (design/tasks.md 2.7): each person, then each agent, the
+ * user and no one; under each what is late first, then by day, what has no day last, the day said
+ * on its row. Add task adds on today, above them.
+ */
+function UpcomingPeople({ lists, boards, today, actions, places, onAdd, onStatus, asked, start, team }: ViewProps) {
+  const [adding, setAdding] = useState<number | null>(null);
+  useAsked(asked, () => setAdding((n) => (n ?? 0) + 1));
+  const me = team?.me;
+  // In the personal space what is given to no one is the user's.
+  const whose = (path: string, ref: PersonRef | null | undefined) => ref ?? (me && !spaceOf(path) ? { id: me } : null);
+  const work = [
+    ...Object.entries(lists).flatMap(([list, tasks]) =>
+      tasks
+        .filter((task) => !task.done)
+        .map((task) => ({
+          assignee: whose(list, task.assignee),
+          due: task.due,
+          priority: task.priority,
+          row: <TaskItem key={`${list}/${task.id}`} list={list} task={task} tasks={tasks} today={today} showDone={false} actions={actions} flat />,
+        })),
+    ),
+    ...Object.entries(boards).flatMap(([board, whole]) =>
+      whole.cards.map((card) => ({
+        assignee: whose(board, card.assignee),
+        due: card.due,
+        priority: card.priority,
+        row: <CardRow key={`${board}#${card.id}`} board={board} whole={whole} card={card} today={today} actions={actions} />,
+      })),
+    ),
+    ...actions.dueSubtasks().map((due) => ({
+      assignee: whose(placeOf(due), due.subtask.assignee ?? ('card' in due ? due.card.assignee : null)),
+      due: due.subtask.due,
+      priority: due.subtask.priority,
+      row: <SubtaskRow key={`${placeOf(due)}~${due.subtask.id}`} due={due} today={today} actions={actions} />,
+    })),
+  ];
+  const groups = byPerson(work, (each) => each, me);
+  const taskCount = work.length - Object.values(boards).reduce((sum, whole) => sum + whole.cards.length, 0);
+  const cardCount = work.length - taskCount;
+  useEffect(() => onStatus(countWords(taskCount, cardCount)), [taskCount, cardCount]);
+  const nameOf = (who: PersonRef | null) => {
+    if (!who) return t('people.nobody');
+    if (who.id === me) return t('filter.me');
+    const person = team?.people.find((each) => each.id === who.id);
+    return person ? personText(person, team!.people) : (who.name ?? t('card.someone'));
+  };
+  return (
+    <>
+      {adding !== null && (
+        <TaskComposer
+          key={`composer:${adding}`}
+          keep={'upcoming\u0000people'}
+          start={{ ...start, due: today, list: INBOX_TASKS, section: null }}
+          today={today}
+          places={places}
+          recordChoices={actions.recordChoices}
+          recordName={actions.recordTitle}
+          menu={actions.menu}
+          description={actions.description}
+          onAdd={onAdd}
+          onClose={() => setAdding(null)}
+        />
+      )}
+      {groups.map(({ who, items }) => (
+        <div key={who ? (who.id ?? `name:${who.name}`) : ''}>
+          <div className="sec up-person">
+            {who && (
+              <span className="assignee">
+                <WhoOf who={who} {...(team && { people: team.people })} />
+              </span>
+            )}
+            {nameOf(who)} <small>{items.length}</small>
+          </div>
+          {/* Whom a row is given to is its heading. */}
+          <div className="up-theirs">{items.map((each) => each.row)}</div>
+        </div>
+      ))}
+      {groups.length === 0 && (
+        <div className="up-empty">
+          <b>{t('tasks.noMatch')}</b>
+          <span>{t('tasks.noMatchHint')}</span>
+        </div>
       )}
     </>
   );

@@ -2,7 +2,7 @@
 
 Durum: 28 Kasım 2026'da kullanıcı Filters & Labels sayfasını kullanışsız buldu: yalnız ad ve sayı gösteren bir dizin, iş hep bir tık ötede. Bu ekranlar için Todoist'e uyma zorunluluğunu kaldırdı. 1 Aralık'ta kararlar: tek görev ekranı Scheduled'in kendisi olur ve adı **Tasks** olur; kimin işlerini gösterdiği başlıkta yazar; süzme ve sonda No date bölümü gelir; Filters & Labels sayfası kalkar. Mockup onaylı: `design/scheduled-filters.html` (dokuz görünüm). Bu belge `design/filters.md`'nin 4. bölümünün ve 13'teki "Today ve Upcoming'de süzme yok" kararının yerine geçer; liste ve panodaki yerinde süzme (filters.md 2 ve 3) değişmez.
 
-1. dilim kodda (1 Aralık); 2–4 yazılmadı. 1 Aralık'ta dört karar daha verildi (13. bölüm). PLAN'a işlendi (4.1, 4.3, 4.4, 4.9); Roadmap'te ROA-406, dilimler alt görevleri.
+1. ve 2. dilim kodda (1 Aralık); 3 ve 4 yazılmadı. 1 Aralık'ta dört karar daha verildi (13. bölüm). PLAN'a işlendi (4.1, 4.3, 4.4, 4.9); Roadmap'te ROA-406, dilimler alt görevleri.
 
 ## 1. Kapsam
 
@@ -166,9 +166,8 @@ Yeni kural: `me` sorulan her yerde `isMyWork` geçerlidir. `others`: birine veri
 ```ts
 interface TasksLook {
   /** Kapsam ve süzme. Kapsam `assignees`'tedir: ['me'] Mine, [] Everyone. */
+  /** Dizilim de buradadır: `choices.group`, yazılmamışsa güne göre. */
   choices: FilterChoices;
-  /** Yazılmamışsa güne göre. */
-  group?: 'person';
   /** No date açık. */
   noDate?: true;
 }
@@ -181,7 +180,7 @@ interface TasksLook {
 
 ### 8.2 Kayıtlı: `.scrawl/filters.json`
 
-- `TaskFilter`'a `group?: 'person'` eklenir. Bilinmeyen alanlar bugün de korunuyor; eski sürüm dosyayı bozmaz.
+- `TaskFilter`'a `group?: 'person'` eklenir; Tasks'in bu cihazdaki bakışı da dizilimi aynı alanda tutar. Bilinmeyen alanlar bugün de korunuyor; eski sürüm dosyayı bozmaz.
 - Kapsam var olan `assignees` alanındadır; yeni alan yok.
 - `folder` okunur, kullanılmaz (bugünkü gibi).
 

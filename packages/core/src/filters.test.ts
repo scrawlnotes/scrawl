@@ -17,6 +17,7 @@ import {
   taskMatches,
   taskPicks,
   addPresetFilters,
+  byPerson,
   isOpening,
   matchesFilterSubtask,
   TASKS_OPENING,
@@ -184,6 +185,37 @@ describe('filtering a list where it is (design/filters.md)', () => {
     expect(asked({ labels: ['bug'] })).toBe(false);
     expect(asked({ text: 'call' })).toBe(true);
     expect(asked({ folders: ['Home'] })).toBe(false);
+  });
+
+  it('puts work under whom it is given to: people, agents, the user, no one; each by day, the late first, the undated last', () => {
+    const agent = { id: `${mert.id}:claude`, name: 'Claude Code' };
+    const work = [
+      task('later', { assignee: mert, due: '2026-10-09' }),
+      task('nobodys'),
+      task('mine', { assignee: kaan }),
+      task('late', { assignee: mert, due: '2026-10-01', priority: 3 }),
+      task('undated', { assignee: mert, priority: 1 }),
+      task('lateToo', { assignee: mert, due: '2026-10-01', priority: 1 }),
+      task('agents', { assignee: agent }),
+      task('named', { assignee: { name: 'Ada' } }),
+    ];
+    const groups = byPerson(work, (each) => each, kaan.id);
+    expect(groups.map((g) => [g.who?.name ?? null, ...g.items.map((each) => each.id)])).toEqual([
+      ['Ada', 'named'],
+      ['Mert', 'lateToo', 'late', 'later', 'undated'],
+      ['Claude Code', 'agents'],
+      ['Kaan', 'mine'],
+      [null, 'nobodys'],
+    ]);
+  });
+
+  it('keeps that a filter is by person, and nothing else for how it is grouped', () => {
+    expect(readChoices({ group: 'person' }).group).toBe('person');
+    expect('group' in readChoices({ group: 'day' })).toBe(false);
+    const saved = parseFilters(JSON.stringify({ filters: [{ id: 'f', name: 'Waiting', due: 'any', priorities: [], folders: [], text: '', assignees: [GIVEN.others], group: 'person' }, { id: 'g', name: 'Odd', group: 'week' }] }));
+    expect(saved[0]!.group).toBe('person');
+    expect('group' in saved[1]!).toBe(false);
+    expect(parseFilters(serializeFilters(saved))[0]!.group).toBe('person');
   });
 
   it('knows Tasks as it opens: the user’s own work and nothing else', () => {

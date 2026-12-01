@@ -77,6 +77,7 @@ import {
   matchesFilterSubtask,
   sortedNodes,
   TASKS_OPENING,
+  type TasksLook,
   undatedByPlace,
   inSpace,
   spaceOf,
@@ -367,7 +368,7 @@ const EVERYTHING: FilterChoices = { ...NO_CHOICES, folders: [] };
 
 /** Whether two filters pick the same: a saved filter's page changed or not. */
 const sameChoices = (a: FilterChoices, b: FilterChoices) => {
-  const key = (c: FilterChoices) => JSON.stringify([c.due, [...c.priorities].sort(), c.text.trim(), c.labels ?? [], assigneesOf(c), c.fields ?? [], c.folders]);
+  const key = (c: FilterChoices) => JSON.stringify([c.due, [...c.priorities].sort(), c.text.trim(), c.labels ?? [], assigneesOf(c), c.fields ?? [], c.folders, c.group ?? '']);
   return key(a) === key(b);
 };
 
@@ -2835,10 +2836,14 @@ export function App() {
   const filterPageOn = pageOf(active);
   // Tasks on a computer (design/tasks.md): whose work its look asks for, filtered as it asks. As it
   // opens that is the user's own, as the sidebar counts it, with the calendars' records and events.
+  // A saved filter's and a label's tab are the same view, kept: what they pick is theirs.
   const tasksView = (() => {
-    if (phone || active !== UPCOMING) return null;
-    const asked = tasksLook.choices;
-    const plain = isOpening(asked);
+    if (phone) return null;
+    const page = active === UPCOMING ? null : filterPageOn;
+    if (!active || (active !== UPCOMING && !page)) return null;
+    const chosen = page ? page.choices : tasksLook.choices;
+    const asked: FilterChoices = { ...chosen, ...page?.base };
+    const plain = !page && isOpening(chosen);
     const lists = plain ? myTasks : Object.fromEntries(Object.entries(tasks).map(([path, list]) => [path, list.filter((task) => matchesFilter(asked, path, task, today, me?.id))]));
     const shown = plain
       ? myBoards
@@ -2861,17 +2866,44 @@ export function App() {
     walk('', tree);
     for (const each of spaces) walk(inSpace(each.id, ''), each.tree);
     // Whose work is asked beside the title, not in Filter; when it is due is what the list is by.
+    // A label's view does not ask for its label, nor where. The saved filters are under the questions.
     const place: FilterPlace = {
-      path: '',
+      path: page?.label ?? '',
       team: null,
       folders: filterFolders,
-      labels: everyLabel(),
-      skip: ['due'],
+      ...(page?.label ? { skip: ['labels', 'in', 'due'] } : { labels: everyLabel(), skip: ['due'] }),
       fields: filterFields(asked, boards),
       used: (key) => [...new Set(Object.entries(boards).flatMap(([path, whole]) => boardPlace(path, whole, null).used!(key)))],
+      saved: filters.map((each) => ({ id: each.id, name: each.name, open: () => void session.open(filterTab(each.id)), menu: (event) => filterMenu(event, each) })),
     };
     const actions: TaskActions = plain ? taskActions : { ...taskActions, dueSubtasks: () => subtasks, dueRecords: () => [] };
-    return { lists, boards: shown, undated: undatedByPlace(lists, shown, order), place, actions };
+    // What keeps it: Tasks not as it opens is saved as a filter; a filter changed is saved or reverted.
+    const end: ReactNode = page ? (
+      filterEnd(active, page)
+    ) : plain ? null : (
+      <button type="button" className="ghost" onClick={() => setDialog({ kind: 'saveFilter', choices: chosen, from: UPCOMING })}>
+        {t('filters.saveAs')}
+      </button>
+    );
+    return {
+      lists,
+      boards: shown,
+      undated: undatedByPlace(lists, shown, order),
+      place,
+      actions,
+      end,
+      look: page ? { choices: page.choices } : tasksLook,
+      onLook: page ? (look: TasksLook) => page.onChange(look.choices) : (look: TasksLook) => session.lookAtTasks(look),
+      // Whose work: of a label's space its people, else everyone's.
+      team: page?.label ? peopleOf(page.label) : everyone,
+      ...(page && {
+        page: {
+          title: page.title,
+          ...(page.label && { lead: <LabelDot path={page.label} name={page.title} />, detail: spaceLabel(splitLabel(page.label).space) }),
+        },
+      }),
+      ...(page?.base && { base: page.base }),
+    };
   })();
   /**
    * Favorites as the sidebar and Browse show them, in their order: what is in the trash or gone, a
@@ -2963,12 +2995,6 @@ export function App() {
       ...(cardCount > 0 ? [t('count.cards', { count: cardCount })] : []),
       ...besides(0, overdue),
     ];
-    if (filterPageOn) {
-      const asked = { ...filterPageOn.choices, ...filterPageOn.base };
-      const found = filterTasks(asked, tasks, today, me?.id).flatMap((group) => group.tasks);
-      const cards = filterCards(asked, boards, today, me?.id).flatMap((group) => group.cards);
-      return counted(found.length, cards.length, found.filter((task) => late(task.due)).length + cards.filter((card) => late(card.due)).length);
-    }
     if (active === FILTERS) return [t('count.filters', { count: filters.length }), t('count.labels', { count: labelGroups.reduce((sum, group) => sum + group.labels.length, 0) })];
     if (active === QUICK) return [t('quick.statusCount', { count: quick.length })];
     if (active === TRASH) return [t('count.items', { count: trash.length })];
@@ -3192,14 +3218,17 @@ export function App() {
     {!phone && active === CHAT && <ChatView snapshot={chat} menu={openMenu} onStatus={setViewStatus} links={chatLinks} goTo={chatGoTo} />}
     {tasksView && (
       <Upcoming
-        key={todayAsked}
+        key={active === UPCOMING ? todayAsked : active}
         lists={tasksView.lists}
         boards={tasksView.boards}
-        look={tasksLook}
-        onLook={(look) => session.lookAtTasks(look)}
+        look={tasksView.look}
+        onLook={tasksView.onLook}
         place={tasksView.place}
-        team={everyone}
+        team={tasksView.team}
         undated={tasksView.undated}
+        {...(tasksView.page && { page: tasksView.page })}
+        {...(tasksView.base && { base: tasksView.base })}
+        end={tasksView.end}
         today={today}
         actions={tasksView.actions}
         places={allPlaces()}
@@ -3225,7 +3254,7 @@ export function App() {
         onEditLabels={(group) => setLabelsOpen(group.path)}
       />
     )}
-    {filterPageOn && active && (
+    {filterPageOn && active && phone && (
       <FilterPage
         key={active}
         title={filterPageOn.title}
@@ -3895,7 +3924,7 @@ export function App() {
             {stats && <span>{t('count.words', { count: stats.words })}</span>}
             {stats && <span>{t('count.characters', { count: stats.chars })}</span>}
             {stats && written !== null && <span>{writtenText(written)}</span>}
-            {(keysText !== undefined || collection || active === UPCOMING || active === CHAT || boardPath !== null) && viewStatus?.map((part, i) => <span key={i}>{part}</span>)}
+            {(keysText !== undefined || collection || !!tasksView || active === CHAT || boardPath !== null) && viewStatus?.map((part, i) => <span key={i}>{part}</span>)}
             {taskStatus?.map((part, i) => <span key={`task-${i}`}>{part}</span>)}
             {notice && !notice.toast && (
               <span className="notice" role="status">

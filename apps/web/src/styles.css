@@ -12591,13 +12591,15 @@ button.st-li:hover,
 
 /* ---------- people: who a task or a card is given to, and the picker of a space's people ---------- */
 
-.meta .assignee {
+.meta .assignee,
+.up-person .assignee {
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
 
-.meta .assignee .who {
+.meta .assignee .who,
+.up-person .assignee .who {
   flex: none;
   width: 14px;
   height: 14px;
@@ -16951,7 +16953,7 @@ div.ol-cal {
   font-weight: 400;
 }
 
-:is(.kc, .lrow, .meta, .rpick, .st-field, .tl-ev, .tl-cm, .worked, .mb-kc, .mb-row) .who.bot {
+:is(.kc, .lrow, .meta, .rpick, .st-field, .tl-ev, .tl-cm, .worked, .mb-kc, .mb-row, .up-person) .who.bot {
   border-radius: 4px;
   background: color-mix(in srgb, var(--sl-accent) 22%, transparent);
   color: var(--sl-accent);
@@ -17595,6 +17597,25 @@ div.ol-cal {
 .sec.up-none .fl-name {
   font-size: 12px;
   font-weight: 600;
+}
+
+/* By person: whom the work under it is given to, with their picture. */
+.sec.up-person {
+  align-items: center;
+  padding-top: 18px;
+  color: var(--sl-fg);
+  font-size: 13px;
+}
+
+.up-person .assignee .who {
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+  line-height: 18px;
+}
+
+.up-theirs .assignee {
+  display: none;
 }
 
 .up-grp {

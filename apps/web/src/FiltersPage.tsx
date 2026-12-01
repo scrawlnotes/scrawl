@@ -210,8 +210,8 @@ function PhoneRow({ lead, name, star, count, onClick, onHold }: { lead: ReactNod
 /** Save as filter: its name, made of what it picks until another is typed, and Add to favorites. */
 export function SaveFilterDialog({ name, onSave, onClose }: { name: string; onSave: (name: string, favorite: boolean) => void; onClose: () => void }) {
   const [value, setValue] = useState(name);
-  // Ticked, as the Save as filter view of design/mockups.html has it.
-  const [favorite, setFavorite] = useState(true);
+  // Not ticked: nothing goes into Favorites by itself (design/tasks.md 3).
+  const [favorite, setFavorite] = useState(false);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     onSave(value.trim() || name, favorite);

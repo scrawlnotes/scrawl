@@ -95,6 +95,45 @@ test('Tasks says whose work it shows: one’s own as it opens, and others’ whe
   await expect(row).toHaveCount(0);
 });
 
+test('Tasks puts others’ work under whom it is given to, and is saved as a filter that opens from Saved', async ({ app, second, phone }) => {
+  test.skip(phone, 'On a phone Tasks has no scope yet (design/tasks.md 12, the third slice).');
+  const card = await teamBoard(app, second);
+  await card.locator('#card-assignee').click();
+  await app.getByRole('option', { name: /Ben/ }).first().click();
+  await expect(card.locator('#card-assignee')).toContainText('Ben');
+  await app.keyboard.press('Escape');
+  await app.getByRole('button', { name: 'Tasks', exact: true }).first().click();
+  const scope = app.locator('.th .scope');
+  const row = app.locator('.tl').getByRole('button', { name: /Book the venue$/ });
+  // One's own work is not grouped by person: there is only one.
+  await expect(app.getByRole('tab', { name: 'By person' })).toHaveCount(0);
+  await scope.click();
+  await app.getByRole('option', { name: 'Given to others' }).click();
+  await app.getByRole('tab', { name: 'By person' }).click();
+  await expect(app.locator('.up-person')).toContainText('Ben');
+  await expect(row).toBeVisible();
+  // Saved as it is; nothing goes into Favorites by itself.
+  await app.getByRole('button', { name: 'Save as filter' }).click();
+  const save = app.getByRole('dialog', { name: 'Save as filter' });
+  await expect(save.getByRole('checkbox', { name: 'Add to favorites' })).not.toBeChecked();
+  await save.getByRole('textbox', { name: 'Name' }).fill('Waiting on others');
+  await save.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(app.getByText('Favorites', { exact: true })).toHaveCount(0);
+  // It is under Saved in Filter's menu, and opens as the same view with its name.
+  await app.locator('.th').getByRole('button', { name: /^Filter/ }).click();
+  await app.getByRole('menuitem', { name: 'Waiting on others' }).click();
+  await expect(app.locator('.th b')).toHaveText('Waiting on others');
+  await expect(scope).toHaveText('Given to others');
+  await expect(app.getByRole('tab', { name: 'By person' })).toHaveAttribute('aria-selected', 'true');
+  await expect(row).toBeVisible();
+  // Changed, it offers Save and Revert; reverted, it is as it was saved.
+  await scope.click();
+  await app.getByRole('option', { name: 'Everyone' }).click();
+  await expect(app.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+  await app.getByRole('button', { name: 'Revert' }).click();
+  await expect(scope).toHaveText('Given to others');
+});
+
 test('a card given to someone can be reminded of, once in a while', async ({ app, second, phone }) => {
   test.skip(phone, 'The phone’s own way: m-phone.spec.ts.');
   const card = await teamBoard(app, second);

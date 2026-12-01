@@ -65,18 +65,28 @@ export interface FilterPlace {
   folders?: FolderChoice[];
   /** The labels offered, when they are every space's and not the path's space's. */
   labels?: LabelUse[];
-  /** Questions not asked: a label's view does not ask for its label nor where. */
+  /** Questions not in the menu: a label's view does not ask for its label nor where, Tasks not when it is due. One asked all the same, an older filter's Due, still has its chip. */
   skip?: Question[];
+  /** In Tasks: the saved filters, under the questions (design/tasks.md 2.3). A click opens one, a right click its menu. */
+  saved?: SavedRow[];
+}
+
+/** A saved filter as Filter's menu lists it. */
+export interface SavedRow {
+  id: string;
+  name: string;
+  open: () => void;
+  menu: (event: MouseEvent) => void;
 }
 
 const STEP_NAME: Record<Question, MessageKey> = { in: 'filter.in', labels: 'card.labels', priority: 'filter.priority', due: 'filter.due', assignee: 'filter.assignee' };
 const STEP_ICON: Record<Question, IconName> = { in: 'folder', labels: 'tag', priority: 'flag', due: 'calendar', assignee: 'person' };
 
-/** The questions in the menu's order; In only for a filter over everything, Given to only where there are people to give work to. */
-const questionsOf = (place: FilterPlace): Question[] =>
-  (['labels', 'priority', 'due', ...(place.folders ? (['in'] as const) : []), ...(place.team ? (['assignee'] as const) : [])] as Question[]).filter(
-    (question) => !place.skip?.includes(question),
-  );
+/** What can be asked in a place, in the menu's order; In only for a filter over everything, Given to only where there are people to give work to. */
+const everyQuestion = (place: FilterPlace): Question[] => ['labels', 'priority', 'due', ...(place.folders ? (['in'] as const) : []), ...(place.team ? (['assignee'] as const) : [])];
+
+/** The questions of the menu. */
+const questionsOf = (place: FilterPlace): Question[] => everyQuestion(place).filter((question) => !place.skip?.includes(question));
 
 /** A board's fields as steps of the menu; a formula still without its formula asks nothing. */
 const fieldStepsOf = (place: FilterPlace): FilterStep[] => (place.fields ?? []).filter((f) => f.type !== 'formula' || f.formula).map((f) => `field:${f.key}` as const);
@@ -141,7 +151,7 @@ function asks(step: FilterStep, choices: Choices): boolean {
 }
 
 /** The steps something is asked in: the chips under the header. */
-export const askedSteps = (place: FilterPlace, choices: Choices) => [...questionsOf(place), ...fieldStepsOf(place)].filter((step) => asks(step, choices));
+export const askedSteps = (place: FilterPlace, choices: Choices) => [...everyQuestion(place), ...fieldStepsOf(place)].filter((step) => asks(step, choices));
 
 /** Whether a picked value is the one a row stands for; a label whatever its case. */
 const same = (step: Question, a: string, b: string) => (step === 'labels' ? sameLabel(a, b) : a === b);
@@ -345,8 +355,13 @@ export function FilterMenu({ anchor, place, start, choices, onChange, onClose }:
   const questions = questionsOf(place);
   const fields = fieldStepsOf(place);
   const steps = [...questions, ...fields];
+  const saved = place.saved ?? [];
   const { rows, finds, box } = useStep(step, place, choices, onChange, query, first);
-  const count = step ? rows.length : steps.length;
+  const count = step ? rows.length : steps.length + saved.length;
+  const openSaved = (row: SavedRow) => {
+    onClose();
+    row.open();
+  };
 
   useEffect(() => {
     if (finds) search.current?.focus({ preventScroll: true });
@@ -367,6 +382,7 @@ export function FilterMenu({ anchor, place, start, choices, onChange, onClose }:
     } else if (event.key === 'Enter') {
       if (step) rows[at]?.run();
       else if (steps[at]) open(steps[at]);
+      else if (saved[at - steps.length]) openSaved(saved[at - steps.length]!);
     } else if (event.key === 'ArrowRight' && !step && steps[at]) {
       open(steps[at]);
     } else if ((event.key === 'ArrowLeft' || event.key === 'Backspace') && step && !query) {
@@ -407,6 +423,31 @@ export function FilterMenu({ anchor, place, start, choices, onChange, onClose }:
               <div className="fx-sep" />
               <div className="fx-cap">{t('filter.fields')}</div>
               {fields.map((each, index) => stepRow(each, questions.length + index))}
+            </>
+          )}
+          {saved.length > 0 && (
+            <>
+              <div className="fx-sep" />
+              <div className="fx-cap">{t('filters.saved')}</div>
+              {saved.map((row, index) => (
+                <button
+                  key={row.id}
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  className={steps.length + index === at ? 'at' : undefined}
+                  onMouseDown={keepFocus}
+                  onMouseMove={() => steps.length + index !== at && setAt(steps.length + index)}
+                  onClick={() => openSaved(row)}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    row.menu(event);
+                  }}
+                >
+                  <Icon name="filter" />
+                  <span className="nm">{row.name}</span>
+                </button>
+              ))}
             </>
           )}
         </div>
@@ -473,7 +514,7 @@ export function FilterMenu({ anchor, place, start, choices, onChange, onClose }:
 }
 
 /** A person or an agent as whose work is shown: an agent with whose it is, `Claude Code · Kaan`. */
-function personText(person: Person, people: Person[]): string {
+export function personText(person: Person, people: Person[]): string {
   const owner = isAgent(person) ? ownerName(person, people) : undefined;
   return owner ? `${nameOf(person)} · ${owner}` : nameOf(person);
 }
