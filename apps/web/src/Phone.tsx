@@ -5,7 +5,7 @@ import { type FormEvent, Fragment, type MouseEvent, type ReactNode, type TouchEv
 import { createPortal } from 'react-dom';
 import type { PhoneUpcomingView } from './PhoneUpcoming';
 import { Icon, type IconName } from './Icon';
-import { boardOf, CHAT, collectionPathOf, collectionTab, countItems, FILES, filterOf, FILTERS, MENTIONS, folderLabel, folderOf, iconOf, isNote, nameOf, NEW_FILTER, pathOf, seenText, spaceLabel, spaceWhere, tabOf, tasksOf, TRASH, UPCOMING } from './items';
+import { boardOf, CHAT, collectionPathOf, collectionTab, countItems, FILES, filterOf, MENTIONS, folderLabel, folderOf, iconOf, isNote, nameOf, pathOf, seenText, spaceLabel, spaceWhere, tabOf, tasksOf, TRASH, UPCOMING } from './items';
 import type { SpaceView } from './session';
 import type { FavoriteRow } from './Sidebar';
 import { PhoneAbout, type Section, sectionValue, SettingsSection, settingsSections, type SettingsValues } from './Settings';
@@ -445,7 +445,7 @@ function NavBar({ back, onBack, title, scrolled, filter, onMenu, action, choose 
   /** A list's or a board's Filter, before its menu; lit while it is filtered. */
   filter?: { on: boolean; open: () => void } | null;
   onMenu?: (event: MouseEvent) => void;
-  /** A word at the right, Save; with an icon, a button of it, Filters & Labels' +. */
+  /** A word at the right, Save; with an icon, a button of it. */
   action?: { label: string; icon?: IconName; run: () => void };
   /** Rows being chosen: Select all on the left, how many in the middle, Done on the right. */
   choose?: { count: number; all: boolean; onAll: () => void; onDone: () => void };
@@ -1097,7 +1097,7 @@ export function Phone(props: PhoneProps) {
 
   /** Where something opened is: its folder, or its space's name at the top of one; a filter is everywhere. */
   const whereOf = (id: string): ReactNode => {
-    if (filterOf(id) !== null || id === FILTERS || id === NEW_FILTER) return '';
+    if (filterOf(id) !== null) return '';
     // Something of another space says the space before its folder: `Acme · Sales`.
     const where = spaceWhere(pathOf(id) ?? collectionPathOf(id) ?? '');
     if (where) return where;
@@ -1245,7 +1245,7 @@ export function Phone(props: PhoneProps) {
   const browsePage = () => {
     // The personal space's own list, Inbox, first; it has no menu.
     const personalFirst = <Row icon="tasks" label={listName(INBOX_TASKS)} right={counts[tasksOf(INBOX_TASKS)] || ''} onClick={() => openItem(tasksOf(INBOX_TASKS))} />;
-    // After the Phone spaces view of design/mockups.html: Favorites at the top, then Filters & Labels,
+    // After the Phone spaces view of design/mockups.html: Favorites at the top, then Quick notes,
     // then each space as a section, the personal one first, the others in the sidebar's order, each
     // with what is at its top. A favorite held has its menu, with Remove from favorites.
     return (
@@ -1263,8 +1263,7 @@ export function Phone(props: PhoneProps) {
           </>
         )}
         <div className={props.favorites.length > 0 ? 'mb-list fl-mgap' : 'mb-list'}>
-          <Row icon="filter" label={t('filters.title')} onClick={() => openItem(FILTERS)} />
-          {/* Quick notes, with how many there are, under Filters & Labels (design/quick-notes.md 4). */}
+          {/* Quick notes, with how many there are (design/quick-notes.md 4). */}
           <Row icon="quick" label={t('quick.title')} right={props.quick.count || ''} onClick={() => push({ kind: 'quick' })} />
         </div>
         {spaceSection(
@@ -1761,8 +1760,7 @@ export function Phone(props: PhoneProps) {
           scrolled={false}
           filter={props.itemFilter(page.id)}
           action={props.itemAction(page.id) ?? undefined}
-          // Filters & Labels and a new filter have no menu.
-          {...(page.id !== FILTERS && page.id !== NEW_FILTER && { onMenu: () => props.onItemMenu(page.id, true) })}
+          onMenu={() => props.onItemMenu(page.id, true)}
         />
         <div
           className="mb-holder"

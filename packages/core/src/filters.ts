@@ -83,8 +83,8 @@ export function readChoices(raw: unknown): PlaceChoices {
 }
 
 /**
- * The saved filters as their file has them, and which set of the ready filters the person has been
- * given (`PRESETS`), 0 for none yet.
+ * The saved filters as their file has them, and `presets`: 1 while it holds the ready filters the
+ * app gave before Tasks, `PRESETS` once those were taken away, 0 for a file that never had them.
  */
 export interface FiltersFile {
   filters: TaskFilter[];
@@ -143,38 +143,38 @@ export async function saveFilters(fs: VaultFs, filters: TaskFilter[]): Promise<v
   await fs.writeText(FILE, serializeFilters(filters, presets));
 }
 
-/** The set of ready filters there is now; a later set with new ones adds them once more. */
-export const PRESETS = 1;
+/** What the filters file says once the ready filters were taken away: an older version, which gave them at 1, gives none again. */
+export const PRESETS = 2;
 
-/**
- * The ready filters a person is given (design/filters.md 4.3), as Todoist's: ordinary filters,
- * changed, renamed and deleted as any. Each has its own id, so that two devices adding them before
- * they meet keep one of each.
- */
-export function presetFilters(): TaskFilter[] {
-  const base = { due: 'any' as DueRule, priorities: [] as Priority[], folders: [] as string[], text: '' };
-  return [
-    { ...base, id: 'p1', name: t('filter.preset.p1'), priorities: [1] },
-    { ...base, id: 'p2', name: t('filter.preset.p2'), priorities: [2] },
-    { ...base, id: 'p3', name: t('filter.preset.p3'), priorities: [3] },
-    { ...base, id: 'given-me', name: t('filter.preset.givenMe'), assignees: [GIVEN.me] },
-    { ...base, id: 'given-others', name: t('filter.preset.givenOthers'), assignees: [GIVEN.others] },
-    { ...base, id: 'no-date', name: t('filter.preset.noDate'), due: 'none' },
-  ];
+/** The ready filters the app gave before Tasks (design/filters.md 4.3), by id: their names and what each picked. */
+const GIVEN_BEFORE: Record<string, { name: string; picks: Partial<FilterChoices> }> = {
+  p1: { name: 'Priority 1', picks: { priorities: [1] } },
+  p2: { name: 'Priority 2', picks: { priorities: [2] } },
+  p3: { name: 'Priority 3', picks: { priorities: [3] } },
+  'given-me': { name: 'Given to me', picks: { assignees: [GIVEN.me] } },
+  'given-others': { name: 'Given to others', picks: { assignees: [GIVEN.others] } },
+  'no-date': { name: 'No date', picks: { due: 'none' } },
+};
+
+/** Whether a filter is a ready one still as it was given: its name, and what it picks. */
+function asGiven(filter: TaskFilter): boolean {
+  const given = GIVEN_BEFORE[filter.id];
+  if (!given || filter.name !== given.name) return false;
+  const picks = (c: Partial<FilterChoices>) => JSON.stringify([c.due ?? 'any', c.priorities ?? [], c.folders ?? [], (c.text ?? '').trim(), c.labels ?? [], assigneesOf(c), c.fields ?? [], c.group ?? '']);
+  return picks(filter) === picks(given.picks);
 }
 
 /**
- * Gives the person the ready filters once, also when they have a filters file and filters of their
- * own: those they do not have go before theirs, and the file says they were given, so that one
- * deleted does not come back. Returns the filters; null when they were given already.
+ * Takes the ready filters away, once (design/tasks.md 8.3): Tasks shows what they showed, and they
+ * would fill Saved. One changed or renamed stays, and so does one `starred` says is in Favorites.
+ * Returns the filters left; null when it was done already, or there is no file to do it in.
  */
-export async function addPresetFilters(fs: VaultFs): Promise<TaskFilter[] | null> {
+export async function clearPresetFilters(fs: VaultFs, starred: (id: string) => boolean): Promise<TaskFilter[] | null> {
   const { filters, presets } = await readFiltersFile(fs);
-  if (presets >= PRESETS) return null;
-  const added = presetFilters().filter((preset) => !filters.some((each) => each.id === preset.id));
-  const given = [...added, ...filters];
-  await fs.writeText(FILE, serializeFilters(given, PRESETS));
-  return given;
+  if (presets >= PRESETS || (presets === 0 && filters.length === 0)) return null;
+  const left = filters.filter((filter) => !asGiven(filter) || starred(filter.id));
+  await fs.writeText(FILE, serializeFilters(left, PRESETS));
+  return left;
 }
 
 /** The last day of the week `today` is in. Weeks run from Monday to Sunday. */
@@ -204,7 +204,7 @@ function dueMatches(rule: DueRule, due: string | null, today: string): boolean {
 const fieldConditions = (filter: Pick<FilterChoices, 'fields'>) => (filter.fields ?? []).filter(isComplete);
 
 /** Who the choices take, as given to; an older filter's `mine` is the user. */
-export const assigneesOf = (choices: Pick<FilterChoices, 'assignees' | 'mine'>): string[] =>
+export const assigneesOf = (choices: Pick<Partial<FilterChoices>, 'assignees' | 'mine'>): string[] =>
   choices.assignees?.length ? choices.assignees : choices.mine ? [GIVEN.me] : [];
 
 /** Whether choices ask anything: with none, a list or a board filtered by them shows all it has. */

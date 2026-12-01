@@ -4,7 +4,7 @@ Quick notes are for a few lines you want to keep: a door code, a gift idea, a ph
 
 ## Take one
 
-Open **Quick notes** in the sidebar, under Filters & Labels, and click **Take a note…**. Write a title if you like, then the note. It is saved when you close it or click outside it; one with nothing in it leaves nothing behind.
+Open **Quick notes** in the sidebar, under Tasks, and click **Take a note…**. Write a title if you like, then the note. It is saved when you close it or click outside it; one with nothing in it leaves nothing behind.
 
 **Quick note** is also the first choice in **+**: it opens an empty one over what you are doing.
 

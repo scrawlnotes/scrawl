@@ -130,7 +130,8 @@ import {
   relabelFavorites,
   saveFavorites,
   starFavorite,
-  addPresetFilters,
+  clearPresetFilters,
+  isFavorite,
   loadLabels,
   colorLabel,
   relabelBoard,
@@ -384,7 +385,7 @@ import {
   toggleStrike,
   type TransactionSpec,
 } from '@scrawlnotes/editor';
-import { appPathOf, appTab, boardPathOf, CHAT, collectionPathOf, collectionTab, FILES, MENTIONS, filterOf, filterTab, folderLabel, folderOf, isBoardPath, isKeysPath, isNote, isTaskListPath, keysPathOf, listOf, pathOf, QUICK, spaceOfTab, tabOf, TODAY, TRASH, UPCOMING } from './items';
+import { appPathOf, appTab, boardPathOf, CHAT, collectionPathOf, collectionTab, FILES, FILTERS, MENTIONS, NEW_FILTER, filterOf, filterTab, folderLabel, folderOf, isBoardPath, isKeysPath, isNote, isTaskListPath, keysPathOf, listOf, pathOf, QUICK, spaceOfTab, tabOf, TODAY, TRASH, UPCOMING } from './items';
 import { JobQueue } from './jobs';
 import { type OpeningMeasure, openingMeasure, seconds } from './opening';
 import welcomeComputer from './welcome.md?raw';
@@ -1005,8 +1006,10 @@ export class Session {
     this.welcomeClosed = workspace.welcomeClosed === true;
     if (!this.welcomeClosed) await this.personal.writeText(WELCOME_NOTE, this.welcomeText());
     const welcomeHere = await welcomeThere(this.personal);
-    const filters = (keptConnection() === null && (await addPresetFilters(this.personal).catch(() => null))) || (await loadFilters(this.personal));
     const favorites = await loadFavorites(this.personal);
+    // The ready filters given before are taken away once (design/tasks.md 8.3); with a sync connection kept, after its first turn has brought the file.
+    const starredFilter = (id: string) => isFavorite(favorites, { filter: id });
+    const filters = (keptConnection() === null && (await clearPresetFilters(this.personal, starredFilter).catch(() => null))) || (await loadFilters(this.personal));
     const calendarChoice = await loadCalendarChoice(this.personal);
     const quickOrder = await loadQuickOrder(this.personal);
     const space = await loadSpace(this.personal);
@@ -1047,9 +1050,9 @@ export class Session {
 
     // The shell comes now, with last time's tabs: a space's are checked once it is read, as each
     // space's items come as they are read (`readOpening`). Those of a space no longer on this
-    // device, a filter gone, Today (a view no more), or the onboarding note not there, go now.
+    // device, a filter gone, Today, Filters & Labels or a new filter (views no more), or the onboarding note not there, go now.
     let tabs = workspace.tabs.filter((id) => {
-      if (id === TODAY) return false;
+      if (id === TODAY || id === FILTERS || id === NEW_FILTER) return false;
       const where = spaceOfTab(id);
       if (where && !this.opened.has(where)) return false;
       const filter = filterOf(id);
@@ -3104,11 +3107,11 @@ export class Session {
     const changed = [report.downloaded, report.merged, report.conflicts, report.moved, report.removedHere].some((paths) => paths.length > 0);
     // Only this space changed: the others are not read again.
     if (changed) await this.rescan(space);
-    // The personal space's first turn has brought its filters, if it has any, and whether the ready
-    // ones were given on another device; where they were not, they are given now (design/filters.md 4.3).
+    // The personal space's first turn has brought its filters, if it has any: the ready ones given
+    // before are taken away now, once, where they were not yet (design/tasks.md 8.3).
     if (space === null) {
-      const given = await addPresetFilters(this.personal).catch(() => null);
-      if (given) this.set({ filters: given });
+      const left = await clearPresetFilters(this.personal, (id) => isFavorite(this.snapshot.favorites, { filter: id })).catch(() => null);
+      if (left) this.set({ filters: left, tabs: this.snapshot.tabs.filter((id) => filterOf(id) === null || left.some((each) => each.id === filterOf(id))) });
     }
   }
 

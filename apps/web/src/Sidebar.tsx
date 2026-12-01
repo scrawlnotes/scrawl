@@ -5,7 +5,7 @@ import { LATEST_RELEASE, openUpdate, useUpdateView } from './desktopUpdate';
 import { cutShort, useHoverTip } from './HoverTip';
 import { Icon, type IconName } from './Icon';
 import { Spin } from './Loading';
-import { appTab, CHAT, collectionTab, countItems, FILES, FILTERS, MENTIONS, pathOf, QUICK, tabOf, tasksOf, TRASH, UPCOMING } from './items';
+import { appTab, CHAT, collectionTab, countItems, FILES, MENTIONS, pathOf, QUICK, tabOf, tasksOf, TRASH, UPCOMING } from './items';
 import type { SpaceView } from './session';
 import { isDesktop } from './storage';
 import type { SpaceSyncView } from './sync';
@@ -711,7 +711,7 @@ export function Sidebar({
   });
 
   /**
-   * A favorite, under Filters & Labels: a row as an item's, its space's name faint after its name.
+   * A favorite, under Quick notes: a row as an item's, its space's name faint after its name.
    * It is dragged before or after another, by the half it is over; its menu is its item's, with
    * Remove from favorites.
    */
@@ -856,7 +856,6 @@ export function Sidebar({
         {viewRow(UPCOMING, <span>{t('side.scheduled')}</span>, 0)}
         <div className="side-div" role="separator" />
         {chat && viewRow(CHAT, <span>{t('chat.title')}</span>, 0)}
-        {viewRow(FILTERS, <span>{t('filters.title')}</span>, 0)}
         {/* Quick notes, with how many there are: they are in no folder (design/quick-notes.md 3.1). */}
         {viewRow(QUICK, <span>{t('quick.title')}</span>, 0)}
         {favorites.length > 0 && <div className="grp">{t('favorites.title')}</div>}

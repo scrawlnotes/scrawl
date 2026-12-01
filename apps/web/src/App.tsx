@@ -275,7 +275,7 @@ import { setMyId, type SpacePeople } from './People';
 import { contentsText, quote, writtenText } from './text';
 import { LabelDot, type Labels, LabelSheet, LabelsContext, LabelsWindow } from './labels';
 import { askedSteps, type Choices, type FilterPlace, FilterSheet, type FilterStep, type FolderChoice as FilterFolder, keepingWho, PhoneFilterChips, ScopeSheet, scopeText, withWho } from './FilterBar';
-import { FiltersAndLabels, type LabelGroup, SaveFilterDialog } from './FiltersPage';
+import { SaveFilterDialog } from './FiltersPage';
 import { type TrashChoice, type TrashSpace, TrashView } from './Trash';
 import { TrashPreviewDialog, TrashPreviewPage } from './TrashPreview';
 import type { DescriptionHost } from './Description';
@@ -364,7 +364,10 @@ interface FilterPageModel {
   changed?: boolean;
 }
 
-/** A filter over everything that asks nothing yet: a new one. */
+/** A label of the space a path is in, as Favorites keeps it. */
+const labelFavorite = (path: string, name: string): Favorite => ({ label: name, ...(spaceOf(path) && { space: inSpace(spaceOf(path), '') }) });
+
+/** A filter over everything that asks nothing: what a label's view picks besides its label. */
 const EVERYTHING: FilterChoices = { ...NO_CHOICES, folders: [] };
 
 /** Whether two filters pick the same: a saved filter's page changed or not. */
@@ -599,9 +602,15 @@ export function App() {
       add: (path, name) => session.addLabel(path, name),
       color: (path, name, color) => session.colorLabel(path, name, color),
       relabel: (path, from, to) => session.relabel(path, from, to),
-      edit: setLabelsOpen,
+      // On a phone Labels is a page: a task's sheet over it is put away, so that it shows.
+      edit: (path) => {
+        setTaskSheet(null);
+        setLabelsOpen(path);
+      },
+      starred: (path, name) => isFavorite(favorites, labelFavorite(path, name)),
+      star: (path, name) => session.star(labelFavorite(path, name), !isFavorite(favorites, labelFavorite(path, name))),
     };
-  }, [session, tasks, boards, spaceLabels]);
+  }, [session, tasks, boards, spaceLabels, favorites]);
   // `target` is the sidebar row the menu was opened on, which stays marked while it is open.
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[]; target?: string; head?: MenuHead } | null>(null);
   const tabBar = useRef<HTMLDivElement>(null);
@@ -1372,7 +1381,7 @@ export function App() {
     const head: MenuHead = {
       icon,
       title: nameOf(id, tabTitles, filters),
-      sub: t('phone.kindIn', { kind, folder: filter ? t('filters.title') : folderLabel(folderOf(id) ?? '') }),
+      sub: t('phone.kindIn', { kind, folder: filter ? t('side.scheduled') : folderLabel(folderOf(id) ?? '') }),
       // A note's own page, where there is no status bar, says when it was last written under its menu.
       ...(page && id === active && written !== null && { foot: writtenText(written) }),
     };
@@ -1383,7 +1392,7 @@ export function App() {
       : [];
     const own = (items: MenuItem[]) => [...viewItems, ...items.map((item, index) => (index === 0 && viewItems.length > 0 ? { ...item, apart: true } : item))];
     if (filter) return showSheet(own(filterMenuItems(filter)), head);
-    // A label's view, and its row held in Filters & Labels: its star.
+    // A label's view: its star.
     const label = labelOfTab(id);
     if (label !== null) {
       const { space: where, name } = splitLabel(label);
@@ -1770,7 +1779,6 @@ export function App() {
   // On a phone, the sheet that picks whose work Tasks, a saved filter or a label shows, by its tab.
   const [scopeSheet, setScopeSheet] = useState<string | null>(null);
   // A filter being made, until it is saved; a saved filter changed on its page, until it is saved or put back.
-  const [newFilter, setNewFilter] = useState<FilterChoices>(EVERYTHING);
   const [filterDrafts, setFilterDrafts] = useState<Record<string, FilterChoices>>({});
   const [quickAdd, setQuickAdd] = useState<{ list: string; section: string | null; due: string | null; priority?: 1 | 2 | 3 | 4; labels?: string[]; tasks?: true } | null>(null);
   const serverUpdates = useServerUpdates();
@@ -2789,7 +2797,6 @@ export function App() {
       const draft = filterDrafts[saved.id];
       return { title: saved.name, saved, choices: draft ?? saved, onChange: (next) => setFilterDrafts((was) => ({ ...was, [saved.id]: next })), changed: !!draft && !sameChoices(draft, saved) };
     }
-    if (tab === NEW_FILTER) return { title: t('filters.new'), choices: newFilter, onChange: setNewFilter };
     const label = labelOfTab(tab);
     if (label === null) return null;
     const { space, name } = splitLabel(label);
@@ -3064,16 +3071,9 @@ export function App() {
     let at = 0;
     session.orderFavorites(favorites.map((each) => (shown.has(favoriteKey(each)) ? next[at++]! : each)));
   };
-  // Filters & Labels: each filter's count, and every space's labels under its name, the personal space's first.
-  const filterCounts = Object.fromEntries(filters.map((filter) => [filter.id, counts[filterTab(filter.id)] ?? 0]));
-  const labelGroups: LabelGroup[] = [
-    { space: null, name: spaceLabel(null), path: '', labels: labelsApi.of('') },
-    ...spaces.map((each) => ({ space: each.id, name: each.name, path: inSpace(each.id, ''), labels: labelsApi.of(inSpace(each.id, '')) })),
-  ].filter((group, index, all) => group.labels.length > 0 || (index === 0 && all.every((each) => each.labels.length === 0)));
   /**
    * What the status bar says of a task view, after the mockups: a list's open tasks, with those due
-   * today and those late; Today's and a filter's tasks and cards, with the late ones; Filters & Labels'
-   * filters and labels; the trash's items.
+   * today and those late; the trash's items.
    */
   const taskViewStatus = (): string[] | null => {
     const late = (day: string | null | undefined) => !!day && day < today;
@@ -3091,7 +3091,6 @@ export function App() {
       ...(cardCount > 0 ? [t('count.cards', { count: cardCount })] : []),
       ...besides(0, overdue),
     ];
-    if (active === FILTERS) return [t('count.filters', { count: filters.length }), t('count.labels', { count: labelGroups.reduce((sum, group) => sum + group.labels.length, 0) })];
     if (active === QUICK) return [t('quick.statusCount', { count: quick.length })];
     if (active === TRASH) return [t('count.items', { count: trash.length })];
     return null;
@@ -3105,7 +3104,7 @@ export function App() {
     nodes.some((node) => (node.kind === 'folder' ? holdsItems(node.children ?? []) : node.path !== INBOX_TASKS));
   const nothingYet = reading.size === 0 && !holdsItems(tree) && spaces.every((each) => !holdsItems(each.tree)) && (tasks[INBOX_TASKS]?.length ?? 0) === 0;
   const stillThere = (id: string) => {
-    if (id === FILTERS || id === NEW_FILTER || labelOfTab(id) !== null) return true;
+    if (labelOfTab(id) !== null) return true;
     const filter = filterOf(id);
     if (filter !== null) return filters.some((each) => each.id === filter);
     const list = listOf(id);
@@ -3333,23 +3332,6 @@ export function App() {
         still={still}
       />
     )}
-    {active === FILTERS && (
-      <FiltersAndLabels
-        filters={filters}
-        counts={filterCounts}
-        groups={labelGroups}
-        onOpenFilter={(filter) => void session.open(filterTab(filter.id))}
-        labelCount={(group, name) => shownBy({ ...EVERYTHING, labels: [name], folders: [group.path] })}
-        onOpenLabel={(group, name) => void session.open(labelTab(labelIn(group.space, name)))}
-        onAdd={() => void session.open(NEW_FILTER)}
-        onFilterMenu={filterMenu}
-        onFilterHold={(filter) => phoneItemMenu(filterTab(filter.id))}
-        onLabelHold={(group, name) => phoneItemMenu(labelTab(labelIn(group.space, name)))}
-        starred={(favorite) => isFavorite(favorites, favorite)}
-        onStar={(favorite) => session.star(favorite, !isFavorite(favorites, favorite))}
-        onEditLabels={(group) => setLabelsOpen(group.path)}
-      />
-    )}
     {filterPageOn && active && phone && (
       <section key={active} className="mb-tasks-page">
         <header className="mb-head">
@@ -3413,7 +3395,7 @@ export function App() {
         onOpen={(path) => setQuickWindow({ path, made: Date.now() })}
       />
     )}
-    {!phone && !showingEditor && !itemLoading && list === null && !board && keysText === undefined && !collection && appPath === null && !isDueView && !filterPageOn && active !== FILTERS && active !== TRASH && active !== FILES && active !== MENTIONS && active !== CHAT && active !== QUICK &&
+    {!phone && !showingEditor && !itemLoading && list === null && !board && keysText === undefined && !collection && appPath === null && !isDueView && !filterPageOn && active !== TRASH && active !== FILES && active !== MENTIONS && active !== CHAT && active !== QUICK &&
       (active ? (
         <section className="placeholder">
           <h1>{labelOf(active, tabTitles, filters)}</h1>
@@ -3621,7 +3603,6 @@ export function App() {
               return target && { on: asksAnything(target.choices), open: () => setFilterSheet({ tab: id, step: null }) };
             }}
             itemAction={(id) => {
-              if (id === FILTERS) return { label: t('filters.add'), icon: 'plus', run: () => void session.open(NEW_FILTER) };
               const page = pageOf(id);
               return page && keepOf(id, page);
             }}
@@ -4353,15 +4334,9 @@ export function App() {
           // A name made of what it picks, until another is typed: "bug · Scrawl".
           name={filterName(dialog.choices, folderLabel, (id) => everyone?.people.find((person) => person.id === id)?.name ?? t('card.someone'))}
           onSave={(name, favorite) => {
-            const from = dialog.from;
             const id = crypto.randomUUID();
             session.saveFilter({ ...dialog.choices, id, name });
             if (favorite) session.star({ filter: id }, true);
-            // A new filter becomes the one saved; a label's view stays as it is.
-            if (from === NEW_FILTER) {
-              setNewFilter(EVERYTHING);
-              void session.close(NEW_FILTER);
-            }
             setDialog(null);
           }}
           onClose={closeDialog}

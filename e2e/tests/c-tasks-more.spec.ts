@@ -205,24 +205,35 @@ async function addWith(page: Page, phone: boolean, title: string, label: string)
   if (phone) await page.keyboard.press('Escape');
 }
 
-test('a label in Filters & Labels shows its tasks, and a favorite one is a tap away', async ({ app, phone }) => {
+test('a label starred in Labels is in Favorites, and opens its tasks there', async ({ app, phone }) => {
   await openInbox(app, phone);
   await addWith(app, phone, 'Buy paint', 'home');
   await expect.poll(async () => (await titled(app, 'Buy paint'))?.labels).toEqual(['home']);
-  await browse(app, phone);
-  await app.getByRole('button', { name: /^Filters & Labels/ }).first().click();
-  // A computer's row has a star; a phone's label page has it in its menu.
-  if (!phone) await app.getByRole('button', { name: 'Add to favorites' }).first().click();
-  await app.getByRole('button', { name: /^home/ }).first().click();
-  await expect(app.getByText('Buy paint', { exact: true }).first()).toBeVisible();
+  // Labels opens from the label picker; nothing is in Favorites until the person stars it.
+  await expect(app.getByText('Favorites', { exact: true })).toHaveCount(0);
+  const composer = await openComposer(app, phone);
+  await composer.getByRole('button', { name: 'Labels' }).last().click();
   if (phone) {
-    await app.getByRole('button', { name: 'More' }).click();
-    await app.getByRole('menuitem', { name: 'Add to favorites' }).click();
+    await app.getByRole('dialog', { name: /^Labels/ }).getByRole('button', { name: 'Edit labels' }).click();
+    // The task being added is put away: Labels is a page under its sheet.
+    await app.locator('.mb-sheet-back').last().click({ position: { x: 20, y: 20 } });
+    await app.getByRole('button', { name: /^home/ }).last().click();
+    await app.getByRole('dialog', { name: 'Label' }).getByRole('button', { name: 'Add to favorites' }).click();
+    await expect(app.getByRole('dialog', { name: 'Label' }).getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
+    await app.getByRole('dialog', { name: 'Label' }).getByRole('button', { name: 'Cancel' }).click();
+  } else {
+    await app.getByRole('button', { name: 'Edit labels…' }).click();
+    const labels = app.getByRole('dialog', { name: 'Labels' });
+    await labels.getByRole('button', { name: 'Add to favorites' }).click();
+    await expect(labels.getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
+    await labels.getByRole('button', { name: 'Close' }).click();
+    await app.keyboard.press('Escape');
   }
-  // Starred, it is in Favorites: on a computer's sidebar, on a phone's Browse.
+  // Starred, it is in Favorites, on a computer's sidebar and on a phone's Browse, and opens its tasks.
   await browse(app, phone);
   await expect(app.getByText('Favorites', { exact: true }).first()).toBeVisible();
-  await expect(app.getByRole('button', { name: /^home/ }).first()).toBeVisible();
+  await app.getByRole('button', { name: /^home/ }).first().click();
+  await expect(app.getByText('Buy paint', { exact: true }).first()).toBeVisible();
 });
 
 test('a task’s Activity says who worked on it', async ({ app, phone }) => {

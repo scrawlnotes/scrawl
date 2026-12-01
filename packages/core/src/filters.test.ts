@@ -16,7 +16,7 @@ import {
   serializeFilters,
   taskMatches,
   taskPicks,
-  addPresetFilters,
+  clearPresetFilters,
   byPerson,
   isOpening,
   matchesFilterSubtask,
@@ -289,36 +289,37 @@ describe('filtering a list where it is (design/filters.md)', () => {
     expect(filterName({ ...all, assignees: [GIVEN.me, 'u-mert'] }, undefined, () => 'Mert')).toBe('Mine, Mert');
   });
 
-  it('gives the ready filters once, each with its own id, and one deleted does not come back', async () => {
+  it('takes the ready filters away once: those still as given and not starred go, the others stay', async () => {
+    const ready = { due: 'any' as const, priorities: [], folders: [], text: '' };
+    const given = [
+      { ...ready, id: 'p1', name: 'Priority 1', priorities: [1 as const] },
+      { ...ready, id: 'p2', name: 'Priority 2', priorities: [2 as const], labels: ['bug'] },
+      { ...ready, id: 'p3', name: 'Urgent', priorities: [3 as const] },
+      { ...ready, id: 'given-me', name: 'Given to me', assignees: [GIVEN.me] },
+      { ...ready, id: 'given-others', name: 'Given to others', assignees: [GIVEN.others] },
+      { ...ready, id: 'no-date', name: 'No date', due: 'none' as const },
+      { ...ready, id: 'mine', name: 'Priority 1', priorities: [1 as const] },
+    ];
     const fs = new MemoryFs();
-    const presets = await addPresetFilters(fs);
-    expect(presets?.map((f) => [f.id, f.name])).toEqual([
-      ['p1', 'Priority 1'],
-      ['p2', 'Priority 2'],
-      ['p3', 'Priority 3'],
-      ['given-me', 'Given to me'],
-      ['given-others', 'Given to others'],
-      ['no-date', 'No date'],
-    ]);
-    expect(await loadFilters(fs)).toEqual(presets);
-    // One deleted stays deleted: the file says they were given, and saving keeps that.
-    await saveFilters(fs, presets!.slice(1));
-    expect(await addPresetFilters(fs)).toBe(null);
-    expect((await loadFilters(fs)).map((f) => f.id)).not.toContain('p1');
-    const given = presets!.find((f) => f.id === 'given-others')!;
-    expect(matchesFilter(given, '@sp-00000001/Work.tasks.json', task('his', { assignee: { id: 'u-mert', name: 'Mert' } }), today, 'u-kaan')).toBe(true);
+    await fs.writeText('.scrawl/filters.json', serializeFilters(given, 1));
+    // Changed, renamed, starred, and one of the person's own that only looks like one: they stay.
+    const left = await clearPresetFilters(fs, (id) => id === 'given-others');
+    expect(left?.map((f) => f.id)).toEqual(['p2', 'p3', 'given-others', 'mine']);
+    expect(await loadFilters(fs)).toEqual(left);
+    expect(JSON.parse(await fs.readText('.scrawl/filters.json')).presets).toBe(2);
+    // Once: one put back by a device that had them still is the person's now.
+    await saveFilters(fs, [...left!, given[0]!]);
+    expect(await clearPresetFilters(fs, () => false)).toBe(null);
+    expect((await loadFilters(fs)).map((f) => f.id)).toContain('p1');
+    // A file from before the ready filters is cleaned too; with no file there is nothing to do, and none is made.
+    const older = new MemoryFs();
+    await older.writeText('.scrawl/filters.json', serializeFilters([given[0]!, given[6]!]));
+    expect((await clearPresetFilters(older, () => false))?.map((f) => f.id)).toEqual(['mine']);
+    const none = new MemoryFs();
+    expect(await clearPresetFilters(none, () => false)).toBe(null);
+    await expect(none.readText('.scrawl/filters.json')).rejects.toThrow();
   });
 
-  it('gives the ready filters to a file there before them, empty or with filters of its own, before those', async () => {
-    const empty = new MemoryFs();
-    await empty.writeText('.scrawl/filters.json', serializeFilters([]));
-    expect((await addPresetFilters(empty))?.map((f) => f.id)).toEqual(['p1', 'p2', 'p3', 'given-me', 'given-others', 'no-date']);
-    expect(await addPresetFilters(empty)).toBe(null);
-    const own = new MemoryFs();
-    const mine = { id: 'bugs', name: 'Bugs', due: 'any' as const, priorities: [], folders: [], text: '', labels: ['bug'] };
-    await own.writeText('.scrawl/filters.json', serializeFilters([mine, { ...mine, id: 'p2', name: 'Urgent' }]));
-    expect((await addPresetFilters(own))?.map((f) => f.name)).toEqual(['Priority 1', 'Priority 3', 'Given to me', 'Given to others', 'No date', 'Bugs', 'Urgent']);
-  });
 });
 
 describe('filterCards', () => {

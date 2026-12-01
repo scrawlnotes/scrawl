@@ -19,31 +19,38 @@ Click a task to change it. The bar under it has **Date**, **Priority**, **Labels
 
 **Add section** at the end of the list splits it. A section folds; click its name to rename it, and its menu has **Add task** and **Delete section**. Sections are dragged like tasks.
 
-## Scheduled
+## The Tasks view
 
-**Scheduled**, at the top of the sidebar, gathers what has a day from every list, board and collection, in every space. A task added in Scheduled starts in the Inbox, due today; its date and list can be changed before it is added.
+**Tasks**, at the top of the sidebar, gathers the work of every list, board and collection, in every space, by day. It opens on your own work, and says so beside its title: **Mine**. A task added in Tasks starts in the Inbox, due today; its date and list can be changed before it is added.
 
 - Late ones come first, under **Overdue**. **Reschedule** gives them all a new day at once.
 - Then **Today**, even when nothing is due, with what you finished today under it; a tick opens one again.
 - Then **Tomorrow** and each day after that has something.
+- **No date**, at the end, holds what has no day, under the list or the board it is in. It is folded until you open it.
 - **List** and **Calendar** at the top show the days as a list or a calendar.
 - The two numbers beside it in the sidebar count what is late or due today, red when something is late, and, faint, what comes after.
 - With Google Calendar or Outlook connected in Settings › Calendars, your meetings are there too, hollow in the calendar; a click opens one where it is.
 
+**Whose work.** Click **Mine** for **Given to others**, **Given to nobody**, **Everyone**, or one person's or agent's work. Yours is what is given to you or to your agent, and what you made and gave to no one; in your personal space everything is yours. With other work than your own, **By person** puts it under whom it is given to.
+
+**Filter and Search.** **Filter** narrows Tasks by **Labels**, **Priority** and **In**, a space or a folder; **Search** finds by words. While something is picked, or the work is not your own, only the days that match show, without your meetings, and **No date** is open.
+
+**Saved filters.** **Save as filter** keeps whose work, what is picked and how it is grouped under a name. Saved filters are under **Saved** in Filter's menu; one opens in a tab of its own, and a right click on it there renames it, deletes it or adds it to your favorites.
+
 ## Labels
 
-Labels are words you put on tasks and cards, each in a color, such as `bug` or `waiting`. A space's tasks and cards share its labels. Type `@` in a task's title to pick one, or press **Labels**. **Edit labels…** renames them, changes their colors or deletes them.
+Labels are words you put on tasks and cards, each in a color, such as `bug` or `waiting`. A space's tasks and cards share its labels. Type `@` in a task's title to pick one, or press **Labels**. **Edit labels…** renames them, changes their colors or deletes them; the star beside a label there puts it under **Favorites**, where it opens everyone's tasks and cards with that label.
 
 ## Filtering
 
 **Filter** at the top of a list narrows it by labels, priority, date and who it is given to; **Search** beside it finds tasks by their words.
 
-**Filters & Labels** in the sidebar keeps filters across every list and board: ready ones such as **Priority 1**, **Given to me** and **No date**, and your own. Each label has its page there too.
+To filter across every list and board, use **Filter** in **Tasks**.
 
 ## Favorites
 
-**Add to favorites**, on a list's tab or in its menu, puts it under **Favorites** in the sidebar. Notes, boards, collections, keys files, filters and labels are starred the same way.
+**Add to favorites**, on a list's tab or in its menu, puts it under **Favorites** in the sidebar. Notes, boards, collections and keys files are starred the same way; a saved filter from **Saved**, a label in **Edit labels…**. Nothing goes there by itself.
 
 ## With notes and records
 
-A task made with **To task** from a note links back to it. **Record** links a task to a record of a collection, such as a customer: the task shows with the record's name in Scheduled.
+A task made with **To task** from a note links back to it. **Record** links a task to a record of a collection, such as a customer: the task shows with the record's name in Tasks.

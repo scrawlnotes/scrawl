@@ -37,10 +37,13 @@ export interface Labels {
   relabel: (path: string, from: string, to: string | null) => void;
   /** Opens Labels for the space a path is in. */
   edit: (path: string) => void;
+  /** Whether a label of the space a path is in is in Favorites, and what puts it there or takes it out: only the person does (design/tasks.md 4). */
+  starred: (path: string, name: string) => boolean;
+  star: (path: string, name: string) => void;
 }
 
 const nothing = () => undefined;
-export const LabelsContext = createContext<Labels>({ of: () => [], add: nothing, color: nothing, relabel: nothing, edit: nothing });
+export const LabelsContext = createContext<Labels>({ of: () => [], add: nothing, color: nothing, relabel: nothing, edit: nothing, starred: () => false, star: nothing });
 
 export const useLabels = () => useContext(LabelsContext);
 
@@ -540,6 +543,7 @@ export function LabelsWindow({ path, onClose }: { path: string; onClose: () => v
                 </button>
               )}
               <small>{usesText(use)}</small>
+              <StarButton on={labels.starred(path, use.name)} onClick={() => labels.star(path, use.name)} />
               <button
                 type="button"
                 className="labels-more"
@@ -717,7 +721,17 @@ export function LabelsPage({ path }: { path: string }) {
   );
 }
 
-/** One label on a phone: its name, its color and Delete; Save keeps them. A new one has no Delete. */
+/** A label's star in Labels: filled while it is in Favorites, else shown on the row under the pointer. */
+function StarButton({ on, onClick }: { on: boolean; onClick: () => void }) {
+  const label = t(on ? 'favorites.remove' : 'favorites.add');
+  return (
+    <button type="button" className={on ? 'labels-star on' : 'labels-star'} title={label} aria-label={label} aria-pressed={on} onClick={onClick}>
+      <Icon name={on ? 'starOn' : 'star'} />
+    </button>
+  );
+}
+
+/** One label on a phone: its name, its color, its place in Favorites and Delete; Save keeps the first two. A new one has neither of the last. */
 function LabelEditSheet({ path, use, uses, onClose }: { path: string; use: LabelUse | null; uses: LabelUse[]; onClose: () => void }) {
   const labels = useLabels();
   const [name, setName] = useState(use?.name ?? '');
@@ -811,6 +825,12 @@ function LabelEditSheet({ path, use, uses, onClose }: { path: string; use: Label
         {use && (
           <>
             <p className="labels-uses">{use.tasks + use.cards > 0 ? t('labels.on', { uses: usesSentence(use) }) : t('labels.deleteUnused')}</p>
+            <div className="mb-group">
+              <button type="button" className="mb-fr" aria-pressed={labels.starred(path, use.name)} onClick={() => labels.star(path, use.name)}>
+                <Icon name={labels.starred(path, use.name) ? 'starOn' : 'star'} />
+                <span className="in">{t(labels.starred(path, use.name) ? 'favorites.remove' : 'favorites.add')}</span>
+              </button>
+            </div>
             <div className="mb-group">
               <button type="button" className="mb-fr labels-del" onClick={() => setAsking('delete')}>
                 {t('labels.deleteLabel')}

@@ -17,11 +17,11 @@ Everyone who opens a shared space is in its **People**, on its page in **Setting
 
 ## Giving work
 
-**Given to** gives a task, a card or a subtask to someone in the space, or to an agent. **Given to me** in Filters & Labels gathers what is yours, across every space.
+**Given to** gives a task, a card or a subtask to someone in the space, or to an agent. **Tasks** gathers what is yours across every space, and shows others' work when you pick it beside its title.
 
 ## Mentions and notifications
 
-With a Scrawl server, people are told of what is theirs, on their phone and their computer. A notification's title says first what it is about: 💬 a Chat message, 📋 a card by its key and title, ✅ a task, 📅 the day's due work; under it, who did what. It opens what it is about: a card at its comment, a task, or Scheduled at today.
+With a Scrawl server, people are told of what is theirs, on their phone and their computer. A notification's title says first what it is about: 💬 a Chat message, 📋 a card by its key and title, ✅ a task, 📅 the day's due work; under it, who did what. It opens what it is about: a card at its comment, a task, or Tasks at today.
 
 - **Mentions:** type `@` in a card's description or comment, or a task's description, and pick someone in the space.
 - **Given to:** whoever a card or a task is given to.

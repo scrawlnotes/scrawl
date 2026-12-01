@@ -46,7 +46,7 @@ For writing. What you type stays as you typed it; the bar above the note handles
 
 ### ✅ Task lists
 
-Tasks with dates, priorities and subtasks. **Scheduled** gathers dated tasks and cards from all your lists and boards, late ones first, then day by day, as a list or a calendar. A **Filter** saves a view of tasks by date, priority or place.
+Tasks with dates, priorities and subtasks. **Tasks** gathers the tasks and cards of all your lists and boards, late ones first, then day by day, as a list or a calendar, and what has no date at the end. **Filter** narrows it by label, priority or place, and **Save as filter** keeps the view.
 
 ### 📋 Boards
 

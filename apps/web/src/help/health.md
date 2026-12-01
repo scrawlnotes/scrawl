@@ -38,11 +38,11 @@ Check-ups and vaccines that come again: each with how often as **Every**, its **
 
 A lab result, a report, a prescription: its **Name**, its **Kind** (**Lab result**, **Report**, **Prescription**, **Imaging** or **Other**) and its **Date**, today to start. Put its file in its notes.
 
-## Scheduled
+## Tasks
 
-- A medicine you are taking comes to Scheduled 5 days before it runs out, saying how many days are left, with **Refilled**. Until it is refilled, it stays in Overdue.
-- An appointment comes to Scheduled on its day, saying where.
-- A check-up comes to Scheduled on its **Next** day with **Done**. Until it is done, it stays in Overdue.
+- A medicine you are taking comes to Tasks 5 days before it runs out, saying how many days are left, with **Refilled**. Until it is refilled, it stays in Overdue.
+- An appointment comes to Tasks on its day, saying where.
+- A check-up comes to Tasks on its **Next** day with **Done**. Until it is done, it stays in Overdue.
 
 With a family, each row says whose it is.
 

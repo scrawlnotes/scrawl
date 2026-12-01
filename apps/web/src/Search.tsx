@@ -227,7 +227,7 @@ export function thingsOf(data: SearchData): Thing[] {
     }
   }
   for (const filter of data.filters) {
-    things.push({ kind: 'filter', name: filter.name, target: { kind: 'tab', id: filterTab(filter.id) }, icon: 'filter', trail: [t('filters.title')] });
+    things.push({ kind: 'filter', name: filter.name, target: { kind: 'tab', id: filterTab(filter.id) }, icon: 'filter', trail: [t('side.scheduled'), t('filters.saved')] });
   }
   for (const file of data.files) {
     const kind = kindOf(file);

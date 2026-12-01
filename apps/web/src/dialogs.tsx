@@ -504,7 +504,7 @@ export type ItemKind = Exclude<NewKind, 'app' | 'quick'>;
 
 // A quick note comes first and apart: it has no second step, and goes to the personal space from
 // anywhere (design/quick-notes.md 3.5). Keys come after Board; what they are for is said beside
-// them, as the kind least known. Filters are made in Filters & Labels, not here (design/filters.md 6).
+// them, as the kind least known. Filters are saved from Tasks, not here (design/tasks.md 3).
 export const KINDS: { kind: NewKind; label: MessageKey; icon: IconName; text?: MessageKey }[] = [
   { kind: 'quick', label: 'create.quick', icon: 'quick', text: 'create.quickText' },
   { kind: 'note', label: 'create.note', icon: 'note', text: 'create.noteText' },

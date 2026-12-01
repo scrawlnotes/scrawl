@@ -9,9 +9,8 @@ export const TODAY = 'view:today';
 export const UPCOMING = 'view:upcoming';
 export const TRASH = 'view:trash';
 export const FILES = 'view:files';
-/** Filters & Labels: the saved filters and every space's labels (design/filters.md 4). */
+/** Views no more (design/tasks.md 6): Filters & Labels and a filter being made; a tab of either kept from before closes. */
 export const FILTERS = 'view:filters';
-/** A filter being made, over every list and board, until it is saved. */
 export const NEW_FILTER = 'view:new-filter';
 /** Chat: the conversations of every server with messaging, and the one open (design/chat.md, 8.1). */
 export const CHAT = 'view:chat';
@@ -222,7 +221,7 @@ export function iconOf(id: string): IconName {
   if (id === MENTIONS) return 'at';
   if (id.startsWith(COLLECTION)) return 'collection';
   if (id.startsWith(APP)) return 'app';
-  if (id.startsWith(FILTER) || id === FILTERS || id === NEW_FILTER) return 'filter';
+  if (id.startsWith(FILTER)) return 'filter';
   if (id.startsWith(LABEL)) return 'tag';
   if (id.startsWith(KEYS)) return 'keys';
   return isNote(id) ? 'note' : id.startsWith(BOARD) ? 'board' : 'tasks';
@@ -232,8 +231,6 @@ export function labelOf(id: string, titles: Record<string, string>, filters: Tas
   const filter = filterOf(id);
   if (filter !== null) return filters.find((f) => f.id === filter)?.name ?? t('filter.title');
   if (id === UPCOMING) return t('side.scheduled');
-  if (id === FILTERS) return t('filters.title');
-  if (id === NEW_FILTER) return t('filters.new');
   const label = labelOfTab(id);
   if (label !== null) {
     const { space, name } = splitLabel(label);

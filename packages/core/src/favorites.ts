@@ -2,7 +2,7 @@ import type { VaultFs } from './fs';
 import { sameLabel } from './labels';
 import { isUnder } from './vault';
 
-// Favorites (design/filters.md 5): what the person starred, in the sidebar under Filters & Labels
+// Favorites (design/filters.md 5): what the person starred, in the sidebar under Quick notes
 // and at the top of a phone's Browse, in the order they were starred or dragged into. A note, a
 // task list, a board, a keys file or a collection by its path as the app has it; a saved filter by
 // its id; a label by its name in its space; a conversation of Chat by its server and its id

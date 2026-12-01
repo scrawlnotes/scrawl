@@ -2,7 +2,7 @@
 
 Durum: 28 Kasım 2026'da kullanıcı Filters & Labels sayfasını kullanışsız buldu: yalnız ad ve sayı gösteren bir dizin, iş hep bir tık ötede. Bu ekranlar için Todoist'e uyma zorunluluğunu kaldırdı. 1 Aralık'ta kararlar: tek görev ekranı Scheduled'in kendisi olur ve adı **Tasks** olur; kimin işlerini gösterdiği başlıkta yazar; süzme ve sonda No date bölümü gelir; Filters & Labels sayfası kalkar. Mockup onaylı: `design/scheduled-filters.html` (dokuz görünüm). Bu belge `design/filters.md`'nin 4. bölümünün ve 13'teki "Today ve Upcoming'de süzme yok" kararının yerine geçer; liste ve panodaki yerinde süzme (filters.md 2 ve 3) değişmez.
 
-1., 2. ve 3. dilim kodda (1–2 Aralık); 4 yazılmadı. 1 Aralık'ta dört karar daha verildi (13. bölüm). PLAN'a işlendi (4.1, 4.3, 4.4, 4.9); Roadmap'te ROA-406, dilimler alt görevleri.
+Dört dilim de kodda (1–2 Aralık). 1 Aralık'ta dört karar daha verildi (13. bölüm). PLAN'a işlendi (4.1, 4.3, 4.4, 4.9); Roadmap'te ROA-406, dilimler alt görevleri.
 
 ## 1. Kapsam
 
@@ -115,7 +115,7 @@ Kapsam Mine değilse ya da Filter'da ya da Search'te bir şey varsa:
 - **Bakmak:** Filter › Labels.
 - **Favorites'taki etiket:** ekranı o etiket seçili ve Everyone ile açar, başlıkta etiketin adı ve space'i.
 - **Edit labels:** etiket seçicinin altında, bugünkü gibi.
-- **Etiketi yıldızlamak:** bugün yıldız Filters & Labels satırındaydı. Sayfa kalkınca Labels penceresinde (Edit labels) her etiketin satırına yıldız gelir. Var olan etiket yıldızları çalışmaya devam eder.
+- **Etiketi yıldızlamak:** bugün yıldız Filters & Labels satırındaydı. Sayfa kalkınca Labels penceresinde (Edit labels) her etiketin satırına yıldız gelir; telefonda etiketin sheet'inde Add to favorites satırı. Var olan etiket yıldızları çalışmaya devam eder.
 
 ## 5. Telefon
 
@@ -197,7 +197,7 @@ interface TasksLook {
 ### 8.3 Hazır filtreler
 
 - Artık eklenmez.
-- Var olanlar bir kez temizlenir: kimliği hazır filtrelerden biri olan (`p1`, `p2`, `p3`, `given-me`, `given-others`, `no-date`), seçimleri değişmemiş ve yıldızlanmamış filtre silinir; dosyaya `presets: 2` yazılır. Değiştirilmiş ya da yıldızlı olan kalır.
+- Var olanlar bir kez temizlenir: kimliği hazır filtrelerden biri olan (`p1`, `p2`, `p3`, `given-me`, `given-others`, `no-date`), seçimleri ve adı değişmemiş, yıldızlanmamış filtre silinir; dosyaya `presets: 2` yazılır. Değiştirilmiş, adı değişmiş ya da yıldızlı olan kalır. Dosyası olmayan kurulumda dosya açılmaz. Sync'li kurulumda temizlik ilk sync turundan sonra yapılır.
 - Yapılmazsa herkesin Saved listesinde altı satır kalırdı (1 Aralık kararı).
 
 ### 8.4 Favoriler
