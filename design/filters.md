@@ -1,5 +1,7 @@
 # Yerinde süzme, Filters & Labels ve Favorites
 
+1 Aralık 2026: 4. bölüm (Filters & Labels) ve 13'teki "Today ve Upcoming'de süzme yok" kararı `design/tasks.md` ile değişti. Liste ve panodaki yerinde süzme (2 ve 3) ve Favorites (5) geçerli.
+
 Durum: 23 Ekim 2026'da kullanıcı filtrelerin yalnız kayıtlı filtre olarak yapılmasını saçma buldu: basit bir şeye bakmak için bile Create'ten kalıcı bir öğe açmak gerekiyor, kimse kullanmıyor. Aynı gün kararlar: liste ve panodaki süzme bu cihazda kalır; her yerde birden süzmek Todoist'teki gibi bir Filters & Labels sayfasından olur; altı hazır filtre gelir; her şey yıldızlanıp kenar çubuğuna çıkar; etiketler sayfada space'e göre gruplu durur; Create'teki Filter tamamen kalkar. Listede ve panoda kaydetmenin iki yolu mockup'ta ayrı çizildi; kullanıcı Todoist'inkini seçti, listede ve panoda Save yok (bölüm 3). Aynı gün taslak ve mockup (Filtreler bölümü) onaylandı: klasör ve space yıldızlanmaz, koleksiyon bu işin dışında kalır.
 
 ## 1. Kapsam

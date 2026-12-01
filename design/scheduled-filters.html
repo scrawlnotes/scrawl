@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tek görev ekranı</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #1e2229; --side: #181b21; --line: #2b303a; --fg: #d5d9e0; --dim: #8b93a1;
+  --faint: #5a6270; --accent: #e0a84a; --page: #101215; --sel: #34435a; --raise: #252a33;
+  --p1: #f0706a; --p2: #f0a54a; --p3: #6aa5f0;
+  --ui: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--fg); font: 13.5px var(--ui); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+svg.ic { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- the page around the mockups ---------- */
+.bar { position: sticky; top: 0; z-index: 9; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 16px; background: var(--page); border-bottom: 1px solid var(--line); }
+.bar .pick { padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim); font-size: 13px; }
+.bar .pick.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.note { margin: 12px 16px 0; max-width: 900px; line-height: 1.55; }
+.stage { padding: 0 16px 16px; }
+.cap { margin: 22px 0 10px; color: var(--dim); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.legend { max-width: 900px; margin: 0 16px 40px; color: var(--dim); font-size: 13.5px; line-height: 1.6; }
+.legend h3 { margin: 18px 0 4px; color: var(--fg); font-size: 15px; }
+.legend p { margin: 4px 0; }
+.legend b { color: var(--fg); font-weight: 600; }
+.legend ul, .legend ol { margin: 4px 0; padding-left: 20px; }
+
+/* ---------- the computer ---------- */
+.fit { overflow: hidden; }
+.fit > .window { width: 1440px; transform-origin: top left; }
+.window { position: relative; display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 520px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
+.window.crop { max-height: 800px; }
+.window.crop::after { content: ''; position: absolute; left: 220px; right: 0; bottom: 0; height: 90px; background: linear-gradient(transparent, var(--bg)); }
+.app-side { padding: 10px 8px; background: var(--side); border-right: 1px solid var(--line); }
+.app-side .find { display: flex; align-items: center; gap: 6px; margin: 0 2px 10px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--faint); }
+.app-side .it { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 28px; padding: 0 10px; border-radius: 6px; color: var(--dim); }
+.app-side .it.on { background: var(--sel); color: var(--fg); }
+.app-side .it small { margin-left: auto; color: var(--faint); font-size: 12px; }
+.app-side .it small b { color: var(--p1); font-weight: 500; }
+.app-side .it.on small { color: var(--dim); }
+.app-side .grp { padding: 14px 10px 4px; color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: .05em; }
+.app-side .space { margin-top: 10px; color: var(--fg); font-weight: 600; }
+.app-side .l1 { padding-left: 26px; }
+.app-side .chev { display: inline-flex; margin-left: -4px; color: var(--faint); }
+.chev svg { width: 12px; height: 12px; }
+.app-side .gone { margin: 2px 0; padding: 0 10px; min-height: 28px; display: flex; align-items: center; gap: 7px; border: 1px dashed var(--line); border-radius: 6px; color: var(--faint); text-decoration: line-through; }
+.dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--faint)); }
+
+.main { position: relative; min-width: 0; }
+.th { position: relative; display: flex; align-items: center; gap: 10px; padding: 16px 26px 10px; color: var(--dim); font-size: 12px; }
+.th > b { margin-right: 4px; color: var(--fg); font-size: 19px; font-weight: 700; }
+.th .star { color: var(--accent); }
+.scope { position: relative; display: inline-flex; align-items: center; gap: 4px; margin: 0 6px 0 -4px; padding: 3px 6px 3px 9px; border-radius: 6px; color: var(--accent); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.scope.open { background: var(--sel); }
+.scope > svg { width: 12px; height: 12px; }
+.scope .pop { top: 32px; left: 0; right: auto; width: 230px; font-weight: 400; }
+.vsw { display: inline-flex; gap: 1px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; font-size: 11.5px; }
+.vsw i { padding: 1px 9px; border-radius: 4px; color: var(--dim); font-style: normal; }
+.vsw i.on { background: var(--sel); color: var(--fg); }
+.up-month { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
+.up-month .tod { padding: 2px 9px; border: 1px solid var(--line); border-radius: 6px; }
+.up-month .mn { margin-left: 4px; color: var(--fg); font-size: 13px; font-weight: 600; }
+.th .search { display: flex; align-items: center; gap: 6px; margin-left: auto; width: 170px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--faint); }
+.th .btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim); white-space: nowrap; }
+.th .btn.on { border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); }
+.th .btn.open { background: var(--sel); color: var(--fg); }
+.th .add { padding: 4px 12px; border-radius: 6px; background: var(--accent); color: var(--bg); font-weight: 600; white-space: nowrap; }
+
+.fx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 26px 10px; font-size: 12px; }
+.fx-chip { display: inline-flex; align-items: center; height: 24px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.fx-chip .fx-what { display: inline-flex; align-items: center; gap: 5px; padding: 0 2px 0 10px; color: var(--dim); white-space: nowrap; }
+.fx-chip .fx-what b { color: var(--fg); font-weight: 500; }
+.fx-chip .fx-x { display: grid; place-items: center; width: 20px; height: 20px; margin-right: 2px; border-radius: 50%; color: var(--faint); font-size: 14px; line-height: 1; }
+.fx-add, .fx-clear, .fx-end { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 6px; color: var(--faint); }
+.fx-end { margin-left: auto; color: var(--accent); font-weight: 600; }
+.fx-end.dim { color: var(--faint); font-weight: 400; }
+
+.pop { position: absolute; top: 46px; right: 118px; z-index: 5; width: 250px; padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); box-shadow: 0 10px 28px rgb(0 0 0 / .45); color: var(--fg); font-size: 13px; }
+.pop .r { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 8px; border-radius: 5px; }
+.pop .r.at { background: var(--sel); }
+.pop .r small { margin-left: auto; color: var(--faint); font-size: 12px; }
+.pop .r .go { color: var(--faint); }
+.pop .r .ok { margin-left: auto; color: var(--accent); }
+.pop .r svg { color: var(--dim); }
+.pop .sep { height: 1px; margin: 5px 0; background: var(--line); }
+.pop .pc { padding: 5px 8px 2px; color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: .05em; }
+.pop .back { color: var(--dim); font-weight: 600; }
+.av { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--c, #46566e); color: #fff; font-size: 9.5px; font-weight: 600; }
+.av.bot { border-radius: 4px; }
+
+.tl { padding: 0 26px 26px; }
+.sec { display: flex; align-items: baseline; gap: 8px; padding: 14px 0 6px; border-bottom: 1px solid var(--line); color: var(--dim); font-size: 12px; font-weight: 600; }
+.sec small, .sec .when { color: var(--faint); font-weight: 400; }
+.sec .resch { margin-left: auto; color: var(--accent); }
+.sec.late { color: var(--p1); }
+.sec.person { align-items: center; padding-top: 18px; color: var(--fg); font-size: 13px; }
+.due { color: var(--dim); }
+.due.late { color: var(--p1); }
+.meta .due { min-width: 72px; text-align: right; }
+.sec.fold { margin-top: 22px; color: var(--fg); }
+.sec.fold { align-items: center; }
+.sec.fold .chev { display: inline-flex; margin: 0 -2px 0 -3px; color: var(--dim); }
+.sec.fold .hint { margin-left: auto; color: var(--faint); font-weight: 400; }
+.grp { display: flex; gap: 8px; padding: 14px 0 4px 20px; color: var(--faint); font-size: 12px; }
+.grp b { color: var(--dim); font-weight: 600; }
+.nd .task { padding-left: 20px; }
+.task { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px 10px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.cb { width: 16px; height: 16px; margin-top: 2px; border: 2px solid var(--faint); border-radius: 50%; }
+.cb.p1 { border-color: var(--p1); background: color-mix(in srgb, var(--p1) 14%, transparent); }
+.cb.p2 { border-color: var(--p2); background: color-mix(in srgb, var(--p2) 14%, transparent); }
+.cb.p3 { border-color: var(--p3); background: color-mix(in srgb, var(--p3) 14%, transparent); }
+.cb.card { border-radius: 4px; }
+.key { margin-right: 6px; color: var(--faint); font-size: 12px; }
+.lbls { margin-left: 8px; }
+.lbl { display: inline-flex; align-items: center; gap: 5px; margin-right: 4px; padding: 0 7px; border-radius: 9px; background: var(--raise); color: var(--dim); font-size: 11.5px; vertical-align: 1px; }
+.lbl .dot { width: 6px; height: 6px; }
+.meta { display: flex; align-items: center; gap: 14px; padding-top: 1px; color: var(--faint); font-size: 12px; white-space: nowrap; }
+.meta .who { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); }
+.sub { display: none; }
+.qa { display: block; padding: 8px 0; color: var(--faint); }
+.done-today { padding: 2px 0 0; color: var(--faint); font-size: 12px; }
+.up-gap { padding: 14px 0 2px; color: var(--faint); font-size: 11.5px; }
+.ev { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); color: var(--dim); }
+.ev i { flex: none; width: 3px; height: 16px; margin: 0 6px 0 7px; border-radius: 2px; background: var(--c, var(--p3)); }
+.ev small { margin-left: auto; color: var(--faint); font-size: 12px; }
+.empty { padding: 44px 0; }
+.empty b { display: block; margin-bottom: 4px; color: var(--fg); font-weight: 600; }
+.empty span { color: var(--faint); }
+
+/* the month */
+.cal { margin: 0 26px 12px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.cal .wd { display: grid; grid-template-columns: repeat(7, 1fr); border-bottom: 1px solid var(--line); color: var(--faint); font-size: 11.5px; }
+.cal .wd span { padding: 6px 10px; }
+.cal .grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+.cal .day { min-height: 104px; padding: 6px 8px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.cal .day:nth-child(7n) { border-right: 0; }
+.cal .day:nth-last-child(-n+7) { border-bottom: 0; }
+.cal .day .n { display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-bottom: 4px; color: var(--dim); font-size: 12px; }
+.cal .day.out .n { color: var(--faint); opacity: .6; }
+.cal .day.today .n { border-radius: 11px; background: var(--accent); color: var(--bg); font-weight: 700; }
+.cal-t { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; padding: 2px 6px; border-radius: 4px; background: var(--raise); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.cal-t span { overflow: hidden; text-overflow: ellipsis; }
+.cal-t.late { color: var(--p1); }
+.cal-foot { padding: 0 26px 22px; color: var(--faint); font-size: 12px; }
+.cal-foot b { color: var(--accent); font-weight: 600; }
+
+/* ---------- the phone ---------- */
+.phones { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.ph-wrap { display: flex; flex-direction: column; gap: 8px; }
+.ph-wrap > span { max-width: 340px; color: var(--dim); font-size: 12.5px; }
+.phone { position: relative; width: 340px; height: 690px; overflow: hidden; border: 7px solid #07080a; border-radius: 42px; background: var(--bg); font-size: 16px; }
+.ph-status { display: flex; justify-content: space-between; height: 40px; padding: 12px 26px 0; font-size: 14px; font-weight: 600; }
+.ph-top { display: flex; align-items: center; padding: 6px 12px 4px 16px; }
+.ph-top h1 { margin: 0; font-size: 30px; font-weight: 700; line-height: 1.15; }
+.ph-top .acts { display: flex; margin-left: auto; color: var(--accent); }
+.ph-top .acts span { position: relative; display: grid; place-items: center; width: 44px; height: 44px; font-size: 20px; }
+.ph-top .acts svg { width: 21px; height: 21px; }
+.ph-top .acts .n { position: absolute; top: 5px; right: 3px; display: grid; place-items: center; min-width: 16px; height: 16px; border-radius: 8px; background: var(--accent); color: var(--bg); font-size: 10.5px; font-weight: 700; }
+.ph-scope { height: 34px; padding: 0 16px; color: var(--accent); font-size: 16px; font-weight: 600; }
+.ph-scope span { display: inline-flex; align-items: center; gap: 4px; }
+.ph-seg { display: flex; gap: 8px; padding: 2px 16px 10px; }
+.ph-seg i { padding: 6px 13px; border-radius: 16px; background: var(--raise); color: var(--dim); font-size: 14px; font-style: normal; }
+.ph-seg i.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); font-weight: 600; }
+.fx-mchips { display: flex; gap: 8px; padding: 0 16px 10px; overflow: hidden; }
+.fx-mchip { display: inline-flex; flex: none; align-items: center; height: 32px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 15%, transparent); font-size: 14px; }
+.fx-mchip .fx-what { display: inline-flex; align-items: center; gap: 5px; padding: 0 2px 0 12px; color: var(--dim); white-space: nowrap; }
+.fx-mchip .fx-what b { color: var(--fg); font-weight: 500; }
+.fx-mchip .fx-x { display: grid; place-items: center; width: 30px; height: 30px; color: var(--faint); font-size: 18px; }
+.ph-body { position: relative; height: 434px; overflow: hidden; padding: 0 16px; }
+.ph-body.chips { height: 392px; }
+.ph-body.scrolled::before { content: ''; position: absolute; z-index: 2; left: 0; right: 0; top: 0; height: 26px; background: linear-gradient(var(--bg), transparent); }
+.phone .sec { padding: 16px 0 7px; font-size: 13.5px; }
+.phone .sec.fold { margin-top: 14px; min-height: 44px; align-items: center; padding: 0 0 0; }
+.phone .grp { padding: 12px 0 2px; font-size: 13px; }
+.phone .nd .task { padding-left: 0; }
+.phone .task { grid-template-columns: 24px minmax(0, 1fr); gap: 0 12px; padding: 11px 0; line-height: 1.35; }
+.phone .cb { width: 22px; height: 22px; margin: 0; }
+.phone .meta { display: none; }
+.phone .sub { display: block; margin-top: 2px; color: var(--faint); font-size: 13px; }
+.phone .lbls { display: block; margin: 3px 0 1px; }
+.phone .lbl { font-size: 12px; }
+.phone .key { font-size: 14px; }
+.phone .qa { display: flex; align-items: center; min-height: 44px; padding: 0; font-size: 15px; }
+.phone .up-gap { padding: 14px 0 0; font-size: 13px; }
+.phone .ev { padding: 10px 0; font-size: 15px; }
+.phone .ev small { display: none; }
+.phone .empty { padding: 60px 8px; text-align: center; }
+.phone .done-today { display: none; }
+.fab { position: absolute; right: 16px; bottom: 80px; z-index: 3; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: var(--bg); font-size: 30px; box-shadow: 0 6px 18px rgb(0 0 0 / .35); }
+.tabbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: grid; grid-template-columns: repeat(4, 1fr); height: 64px; padding-top: 8px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 92%, black); }
+.tabbar span { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--faint); font-size: 10.5px; }
+.tabbar span b { font-size: 19px; font-weight: 400; line-height: 1.1; }
+.tabbar span.on { color: var(--accent); }
+.p-dim { position: absolute; inset: 0; z-index: 6; background: rgb(0 0 0 / .5); }
+.p-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 7; padding: 8px 16px 28px; border-radius: 14px 14px 0 0; background: var(--side); }
+.p-sheet .grab { width: 36px; height: 5px; margin: 0 auto 10px; border-radius: 3px; background: var(--faint); }
+.p-sheet .sh { display: grid; grid-template-columns: 60px 1fr 60px; align-items: center; margin-bottom: 10px; }
+.p-sheet .sh h4 { margin: 0; text-align: center; font-size: 16px; }
+.p-sheet .sh span { color: var(--accent); }
+.p-sheet .sh span:last-child { text-align: right; font-weight: 600; }
+.p-sheet .sg { margin: 14px 4px 6px; color: var(--faint); font-size: 13px; font-weight: 600; }
+.p-sheet .group { border-radius: 12px; background: var(--bg); overflow: hidden; }
+.p-sheet .so { position: relative; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 14px; }
+.p-sheet .so + .so::before { content: ''; position: absolute; top: 0; left: 14px; right: 0; border-top: 1px solid var(--line); }
+.p-sheet .so small { margin-left: auto; color: var(--faint); font-size: 15px; }
+.p-sheet .so .go { margin-left: 8px; color: var(--faint); }
+.p-sheet .so .ok { margin-left: auto; color: var(--accent); }
+.p-sheet .so.clear { justify-content: center; color: var(--accent); }
+.p-sheet .av { width: 22px; height: 22px; font-size: 11px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button class="pick on" data-show="plain">Açılış</button>
+  <button class="pick" data-show="menu">Kapsam ve Filter</button>
+  <button class="pick" data-show="others">Given to others</button>
+  <button class="pick" data-show="person">Kişiye göre</button>
+  <button class="pick" data-show="label">Etiket (seyrek)</button>
+  <button class="pick" data-show="none">Eşleşen yok</button>
+  <button class="pick" data-show="nodate">No date açık</button>
+  <button class="pick" data-show="cal">Takvim</button>
+  <button class="pick" data-show="saved">Kayıtlı filtre</button></div>
+<p class="note"><b>1 Aralık: taslak, onay bekliyor.</b> Scheduled tek görev ekranı olur ve adı <b>Tasks</b> olur (1 Aralık kararı): kimin işleri olduğu başlıkta yazar, süzme ve sonda No date bölümü gelir; Filters &amp; Labels sayfası kalkar. Görevler ve sayılar örnektir, senin verin değil.</p>
+<div class="stage" id="stage"></div>
+<div class="legend" id="legend"></div>
+
+<script>
+const P = { search: '<circle cx="6" cy="6" r="4"/><path d="m9.2 9.2 3.3 3.3"/>', filter: '<path d="M2 3h10L8.2 7.6V11l-2.4 1V7.6z"/>', star: '<path d="m7 1.8 1.6 3.3 3.6.5-2.6 2.5.6 3.6L7 10l-3.2 1.7.6-3.6L1.8 5.6l3.6-.5z" fill="currentColor"/>', list: '<path d="M2.5 3.5h9M2.5 7h9M2.5 10.5h9"/>', down: '<path d="m3.5 5.5 3.5 3.5 3.5-3.5"/>', right: '<path d="m5.5 3.5 3.5 3.5-3.5 3.5"/>', board: '<rect x="2" y="2.5" width="4" height="9" rx="1"/><rect x="8" y="2.5" width="4" height="6" rx="1"/>' };
+const ic = (n) => `<svg class="ic" viewBox="0 0 14 14">${P[n]}</svg>`;
+const LC = { 'in-progress': '#f0a54a', analiz: '#f0706a', 'arayüz': '#e6c04a', diyetisyen: '#e6c04a', gelecek: '#5ccfc0', karar: '#f0706a', portal: '#e06aa8', 'tasarım': '#5cb87a', hata: '#a87ae0' };
+const WHO = { Eren: ['E', '#4a7a5c'], Mert: ['M', '#7a5a8a'], agent: ['C', '#8a6a3a'] };
+const whoName = (w) => (w === 'agent' ? 'Claude Code' : w);
+const av = (w) => `<span class="av${w === 'agent' ? ' bot' : ''}" style="--c:${WHO[w][1]}">${WHO[w][0]}</span>`;
+
+// o: days from today (1 Dec 2026), null for no date.
+const X = (t, o, p, who, where, lbl = [], key = '') => ({ t, o, p, who, where, lbl, key });
+const KY = 'Klinitra › Yapılacaklar', KR = 'Klinitra › Roadmap', PI = 'Personal › Inbox', PS = 'Personal › Scrawl', OI = 'OzBI › İşler';
+const ITEMS = [
+  X('Eren’e portal erişim listesini gönder', -4, 1, 'me', KY, ['portal']),
+  X('Hasta kartı ekranı geri bildirimleri', -1, 2, 'Eren', KY, ['arayüz']),
+  X('Scrawl 0.1.38 sürüm notları', 0, 2, 'me', PS),
+  X('Randevu ekranı tasarımı', 0, 3, 'me', KR, ['tasarım'], 'KLN-41'),
+  X('Diyetisyen görüşme notlarını topla', 0, 4, 'Mert', KY, ['diyetisyen']),
+  X('OzBI kasım faturasını kes', 1, 1, 'me', PI),
+  X('Rapor şablonundaki tarih hatası', 1, 2, 'Mert', OI, ['hata']),
+  X('Dişçi randevusu', 6, 4, 'me', PI),
+  X('Portal giriş akışı', 6, 3, 'Eren', KR, ['portal'], 'KLN-44'),
+  X('Yıl sonu yedeklerini kontrol et', 9, 3, 'agent', PS),
+  X('Sunucu sertifikasını yenile', 13, 2, 'me', PS),
+  X('Klinitra demo hazırlığı', 16, 1, 'Eren', KY),
+  X('Kitap: Shape Up', null, 4, 'me', PI),
+  X('Garaj kapısı kumandası', null, 4, 'me', PI),
+  X('Arabanın kışlık lastikleri', null, 3, 'me', PI),
+  X('Onboarding metinlerini gözden geçir', null, 4, 'me', PS, ['in-progress']),
+  X('Telefon bildirim sesleri', null, 4, 'me', PS),
+  X('Ödeme sayfası analizi', null, 2, 'me', KY, ['analiz']),
+  X('Grafiklerde renk körü paleti', null, 4, 'me', OI, ['hata']),
+  X('Excel dışa aktarımda Türkçe karakter bozuluyor', null, 1, 'Mert', OI, ['hata']),
+  X('Hasta listesi filtreleri', null, 4, 'Eren', KY, ['arayüz']),
+  X('Laboratuvar entegrasyonu araştırması', null, 4, 'Eren', KY, ['gelecek']),
+  X('KVKK metni taslağı', null, 3, 'Mert', KY, ['karar']),
+  X('Veri ambarı tablo adları', null, 4, 'Mert', OI),
+];
+// What the cropped No date view lists under Inbox beyond the items above.
+const MORE_INBOX = ['Pasaport yenileme', 'Balkon için saksı', 'Eski telefonu sıfırla', 'Kira sözleşmesini tara', 'Bisiklet bakımı', 'Annemin tablet ayarları', 'Spor salonu üyeliği', 'Vergi levhası çıktısı'];
+const ND_COUNT = { [PI]: 31, [PS]: 18, [KY]: 9, [OI]: 6 }; // Given to: Me, nothing else picked
+const mine = (x) => x.who === 'me' || x.who === 'agent';
+const pass = (f) => (x) => (f.given === 'anyone' || (f.given === 'others' ? !mine(x) : mine(x))) && (!f.label || x.lbl.includes(f.label));
+
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayOf = (o) => new Date(2026, 11, 1 + o);
+const short = (o) => { const d = dayOf(o); return `${WD[d.getDay()]} ${d.getDate()} ${MO[d.getMonth()]}`; };
+const heading = (o) => (o === 0 ? `Today <span class="when">${short(0)}</span>` : o === 1 ? `Tomorrow <span class="when">${short(1)}</span>` : short(o));
+
+const lbl = (n) => `<span class="lbl"><i class="dot" style="--c:${LC[n]}"></i>${n}</span>`;
+/** A row; `grouped` under its place heading does not repeat the place. */
+function task(x, grouped = false, dated = false) {
+  const day = !dated || x.o === null ? '' : x.o === 0 ? 'Today' : x.o === 1 ? 'Tomorrow' : short(x.o);
+  const due = day ? `<span class="due${x.o < 0 ? ' late' : ''}">${day}</span>` : '';
+  const who = x.who === 'me' ? '' : `<span class="who">${av(x.who)}${whoName(x.who)}</span>`;
+  const sub = [dated ? '' : x.who === 'me' ? '' : whoName(x.who), grouped ? '' : x.where].filter(Boolean).join(' · ');
+  return `<div class="task"><span class="cb${x.p < 4 ? ` p${x.p}` : ''}${x.key ? ' card' : ''}"></span>
+    <div>${x.key ? `<span class="key">${x.key}</span>` : ''}${x.t}${x.lbl.length ? `<span class="lbls">${x.lbl.map(lbl).join('')}</span>` : ''}<small class="sub">${dated && day ? `<span class="due${x.o < 0 ? ' late' : ''}">${day}</span> · ` : ''}${sub}</small></div>
+    <span class="meta">${dated ? '' : who}${grouped ? '' : `<span>${x.where}</span>`}${due}</span></div>`;
+}
+
+/** The list: Overdue, the days, then No date. `bar` says a filter is shown; `open` whether No date is unfolded. */
+function rows(f, o = {}) {
+  const got = ITEMS.filter(pass(f));
+  if (o.bar && got.length === 0) return '<div class="empty"><b>No tasks match the filter.</b><span>Take something off the filter, or clear it.</span></div>';
+  const out = [];
+  const from = o.from ?? -99;
+  const late = got.filter((x) => x.o !== null && x.o < 0);
+  if (late.length && from < 0) out.push(`<div class="sec late">Overdue <small>${late.length}</small><span class="resch">Reschedule</span></div>`, ...late.map(task));
+  const days = [...new Set([...(o.bar ? [] : [0]), ...got.filter((x) => x.o !== null && x.o >= 0).map((x) => x.o)])].sort((a, b) => a - b).filter((d) => d >= from);
+  days.forEach((d, i) => {
+    const prev = days[i - 1];
+    if (!o.bar && prev !== undefined && d - prev > 1) out.push(`<div class="up-gap">${d - prev === 2 ? short(prev + 1) : `${short(prev + 1)} – ${short(d - 1)}`} · nothing scheduled</div>`);
+    const on = got.filter((x) => x.o === d);
+    out.push(`<div class="sec">${heading(d)} ${on.length ? `<small>${on.length}</small>` : ''}</div>`);
+    if (d === 0 && !o.bar) out.push('<div class="ev"><i></i>10:00 – 10:45 &nbsp;Klinitra sprint review<small>Outlook</small></div>', '<div class="ev"><i style="--c:#5cb87a"></i>Push day<small>Gym › Program</small></div>');
+    out.push(...on.map(task), ...(o.bar ? [] : ['<div class="qa">+ Add task</div>']));
+    if (d === 0 && !o.bar) out.push('<div class="done-today">Show 2 completed today</div>');
+  });
+  const none = got.filter((x) => x.o === null);
+  const open = o.open ?? !!o.bar;
+  const total = o.bar ? none.length : Object.values(ND_COUNT).reduce((a, b) => a + b, 0);
+  if (total) {
+    out.push(`<div class="sec fold"><span class="chev">${ic(open ? 'down' : 'right')}</span>No date <small>${total}</small></div>`);
+    if (open) {
+      const places = [PI, PS, KY, KR, OI].filter((w) => none.some((x) => x.where === w));
+      out.push('<div class="nd">' + places.map((w) => {
+        const here = none.filter((x) => x.where === w);
+        const extra = !o.bar && w === PI ? MORE_INBOX.map((t) => task(X(t, null, 4, 'me', PI), true)) : [];
+        const [sp, li] = w.split(' › ');
+        return `<div class="grp"><span>${sp} › <b>${li}</b></span><span>${o.bar ? here.length : ND_COUNT[w]}</span></div>${here.map((x) => task(x, true)).join('')}${extra.join('')}`;
+      }).join('') + '</div>');
+    }
+  }
+  return out.join('');
+}
+
+/** The same work under the people it is given to: each one's late and dated first, by day, then what has no date. */
+function byPerson(f) {
+  const got = ITEMS.filter(pass(f));
+  return ['Eren', 'Mert', 'agent', 'me'].filter((w) => got.some((x) => x.who === w)).map((w) => {
+    const theirs = got.filter((x) => x.who === w).sort((a, b) => (a.o ?? 999) - (b.o ?? 999));
+    return `<div class="sec person">${w === 'me' ? '' : av(w)}${w === 'me' ? 'Me' : whoName(w)} <small>${theirs.length}</small></div>${theirs.map((x) => task(x, false, true)).join('')}`;
+  }).join('');
+}
+
+/* ---------- computer pieces ---------- */
+const NAME = 'Tasks';
+const SC = { me: 'Mine', others: 'Given to others', anyone: 'Everyone' };
+const count = () => { const m = ITEMS.filter((x) => mine(x) && x.o !== null); return `<b>${m.filter((x) => x.o <= 0).length}</b> · ${m.filter((x) => x.o > 0).length}`; };
+function sidebar(sel = NAME, gone = false) {
+  const it = (name, lead = '', extra = '') => `<div class="it${sel === name ? ' on' : ''}">${lead}${name}${extra}</div>`;
+  return `<div class="app-side"><div class="find">${ic('search')} Search</div>
+    ${it(NAME, '', `<small>${count()}</small>`)}
+    ${gone ? `<div class="gone">Filters &amp; Labels</div>` : ''}
+    ${it('Quick notes')}
+    <div class="grp">FAVORITES</div>
+    ${it('Waiting on others', ic('filter'))}${it('hata', '<i class="dot" style="--c:#a87ae0;margin:0 3px"></i>')}${it('Roadmap', ic('board'))}
+    <div class="it space"><span class="chev">${ic('down')}</span>Personal</div><div class="it l1">Inbox</div><div class="it l1">Scrawl</div>
+    <div class="it space"><span class="chev">${ic('down')}</span>Klinitra</div><div class="it l1">Yapılacaklar</div><div class="it l1">Roadmap</div>
+    <div class="it space"><span class="chev">${ic('down')}</span>OzBI</div><div class="it l1">İşler</div></div>`;
+}
+const scopeRows = (given, r, ok) => `<div class="${r}">Mine${given === 'me' ? ok : ''}</div><div class="${r}">Given to others${given === 'others' ? ok : ''}</div><div class="${r}">Given to nobody</div><div class="${r}">Everyone${given === 'anyone' ? ok : ''}</div>`;
+const SCOPE_POP = (given) => `<div class="pop">${scopeRows(given, 'r', '<span class="ok">✓</span>')}<div class="sep"></div><div class="pc">PEOPLE</div>
+  <div class="r">${av('Eren')}Eren</div><div class="r">${av('Mert')}Mert</div><div class="r">${av('agent')}Claude Code · Kaan</div></div>`;
+const CALBAR = `<span class="up-month"><span class="tod">Today</span><span>‹</span><span>›</span><span class="mn">December 2026</span></span><span class="vsw"><i>Day</i><i>Week</i><i class="on">Month</i></span>`;
+function header(o = {}) {
+  const n = o.n ?? 0, given = o.given ?? 'me';
+  return `<div class="th"><b>${o.title ?? NAME}</b>${o.star ? `<span class="star">${ic('star')}</span>` : ''}
+    <span class="scope${o.scopeOpen ? ' open' : ''}">${SC[given]}${ic('down')}${o.scopeOpen ? SCOPE_POP(given) : ''}</span>
+    <span class="vsw"><i class="${o.cal ? '' : 'on'}">List</i><i class="${o.cal ? 'on' : ''}">Calendar</i></span>${o.cal ? CALBAR : ''}${given !== 'me' && !o.cal ? `<span class="vsw"><i class="${o.person ? '' : 'on'}">By day</i><i class="${o.person ? 'on' : ''}">By person</i></span>` : ''}
+    <span class="search">${ic('search')} Search</span><span class="btn${n ? ' on' : ''}${o.pop ? ' open' : ''}">${ic('filter')} Filter${n ? ` · ${n}` : ''}</span><span class="add">Add task</span>${o.pop ?? ''}</div>`;
+}
+const chip = (what, value, dot = '') => `<span class="fx-chip"><span class="fx-what">${what}: ${dot}<b>${value}</b></span><span class="fx-x">×</span></span>`;
+const mchip = (what, value, dot = '') => `<span class="fx-mchip"><span class="fx-what">${what}: ${dot}<b>${value}</b></span><span class="fx-x">×</span></span>`;
+const hataDot = '<i class="dot" style="--c:#a87ae0"></i>';
+const kararDot = '<i class="dot" style="--c:#f0706a"></i>';
+const HATA = [chip('Label', 'hata', hataDot)], KARAR = [chip('Label', 'karar', kararDot)];
+const mHATA = [mchip('Label', 'hata', hataDot)], mKARAR = [mchip('Label', 'karar', kararDot)];
+// The bar is there whenever the view is not as it opens: other than Mine, or with something picked in Filter.
+const fxbar = (chips, end = 'Save as filter') => `<div class="fx-bar">${chips.join('')}<span class="fx-add">+ Filter</span>${chips.length ? '<span class="fx-clear">Clear</span>' : ''}${end ? `<span class="fx-end">${end}</span>` : ''}</div>`;
+const win = (side, main, cls = '') => `<div class="window ${cls}">${side}<div class="main">${main}</div></div>`;
+function desk(f, o = {}) {
+  const chips = o.chips ?? [], bar = f.given !== 'me' || chips.length > 0;
+  return win(sidebar(o.sel, o.gone), header({ given: f.given, n: chips.length, person: o.person, ...o.head }) + (bar ? fxbar(chips, o.end) : '') + `<div class="tl">${o.person ? byPerson(f) : rows(f, { bar, open: o.open })}</div>`, o.cls);
+}
+
+const POP1 = `<div class="pop"><div class="r">Labels<small>Any</small><span class="go">›</span></div><div class="r">Priority<small>Any</small><span class="go">›</span></div>
+  <div class="r">In<small>Everywhere</small><span class="go">›</span></div>
+  <div class="sep"></div><div class="pc">SAVED</div><div class="r">${ic('filter')}Waiting on others</div><div class="r">${ic('filter')}Klinitra · Priority 1</div></div>`;
+
+function month(f) {
+  const got = ITEMS.filter(pass(f)).filter((x) => x.o !== null);
+  const cells = Array.from({ length: 35 }, (_, i) => {
+    const o = i - 1, d = dayOf(o);
+    const on = got.filter((x) => x.o === o).map((x) => `<div class="cal-t${o < 0 ? ' late' : ''}"><i class="dot" style="--c:${x.p < 4 ? `var(--p${x.p})` : 'var(--faint)'}${x.key ? ';border-radius:2px' : ''}"></i><span>${x.t}</span></div>`).join('');
+    return `<div class="day${d.getMonth() !== 11 ? ' out' : ''}${o === 0 ? ' today' : ''}"><span class="n">${d.getDate()}</span>${on}</div>`;
+  }).join('');
+  return `<div class="cal"><div class="wd">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<span>${d}</span>`).join('')}</div><div class="grid">${cells}</div></div>`;
+}
+
+/* ---------- phone pieces ---------- */
+function phone(f, o = {}) {
+  const chips = o.chips ?? [], bar = f.given !== 'me' || chips.length > 0, n = chips.length;
+  return `<div class="phone"><div class="ph-status"><span>9:41</span><span>●●● ▮</span></div>
+    <div class="ph-top"><h1${o.title ? ' style="font-size:24px"' : ''}>${o.title ?? NAME}</h1><span class="acts"><span>${ic('filter')}${n ? `<b class="n">${n}</b>` : ''}</span><span>···</span></span></div>
+    <div class="ph-scope"><span>${SC[f.given]}${ic('down')}</span></div>
+    <div class="ph-seg"><i class="on">List</i><i>Day</i><i>Month</i></div>
+    ${n ? `<div class="fx-mchips">${chips.join('')}</div>` : ''}
+    <div class="ph-body${n ? ' chips' : ''}${o.from !== undefined ? ' scrolled' : ''}">${o.person ? byPerson(f) : rows(f, { bar, open: o.open, from: o.from })}</div>
+    <div class="fab">+</div><div class="tabbar"><span class="${o.tab ? '' : 'on'}"><b>◷</b>${NAME}</span><span class="${o.tab ? 'on' : ''}"><b>▤</b>Browse</span><span><b>✉</b>Chat</span><span><b>⌕</b>Search</span></div>${o.over ?? ''}</div>`;
+}
+const pw = (label, html) => `<div class="ph-wrap">${html}<span>${label}</span></div>`;
+const SHEET1 = `<div class="p-dim"></div><div class="p-sheet"><div class="grab"></div><div class="sh"><span></span><h4>Filter</h4><span>Done</span></div>
+  <div class="group"><div class="so">Labels<small>Any</small><span class="go">›</span></div><div class="so">Priority<small>Any</small><span class="go">›</span></div><div class="so">In<small>Everywhere</small><span class="go">›</span></div></div>
+  <div class="sg">Saved</div><div class="group"><div class="so">${ic('filter')}Waiting on others</div><div class="so">${ic('filter')}Klinitra · Priority 1</div></div></div>`;
+const SHEET2 = `<div class="p-dim"></div><div class="p-sheet"><div class="grab"></div><div class="sh"><span></span><h4>Show</h4><span>Done</span></div>
+  <div class="group">${scopeRows('me', 'so', '<span class="ok">✓</span>')}</div>
+  <div class="sg">People</div><div class="group"><div class="so">${av('Eren')}Eren</div><div class="so">${av('Mert')}Mert</div><div class="so">${av('agent')}Claude Code · Kaan</div></div></div>`;
+
+const MENU = `<div class="p-dim"></div><div class="p-sheet"><div class="grab"></div>
+  <div class="sg" style="margin-top:0">Group</div><div class="group"><div class="so">By day</div><div class="so">By person<span class="ok">✓</span></div></div>
+  <div class="group" style="margin-top:14px"><div class="so">Save as filter</div><div class="so">Reschedule overdue</div></div></div>`;
+const ME = { given: 'me' }, OTHERS = { given: 'others' };
+const VIEWS = {
+  plain: () => ({
+    desk: [['Bilgisayar', desk(ME, { gone: true })]],
+    phones: pw('Açılış. Başlığın altında kimin işleri olduğu yazar.', phone(ME)) + pw('Listenin sonu: No date kapalı durur.', phone(ME, { from: 9 })),
+    legend: `<h3>Açılış</h3>
+      <p>Başlığın yanında <b>Mine</b> yazar: ekranın açılışta yalnız senin işlerini gösterdiği ilk bakışta belli. Aynı yazı düğmedir; tıklayınca başkalarının ya da herkesin işlerine geçilir ("Kapsam ve Filter" görünümü).</p>
+      <p>Bunun dışında liste bugünkü Scheduled ile aynı: günler, takvim, etkinlikler, kayıtlar, "+ Add task" satırları. Eklenenler başlıkta <b>Search</b> ve <b>Filter</b>, listenin sonunda kapalı duran <b>No date</b>.</p>
+      <p>Kenar çubuğunda <b>Filters &amp; Labels</b> satırı kalkar (çizimde kesik çerçeveyle gösterildi, gerçekte yok). Favorites aynen kalır.</p>
+      <p>"Mine": sana ya da ajanına verilen işler, bir de kimseye verilmemiş olup senin açtıkların. Kişisel space’te her şey senindir.</p>`,
+  }),
+  menu: () => ({
+    desk: [['Mine’a tıklayınca', desk(ME, { head: { scopeOpen: true } })], ['Filter’a tıklayınca', desk(ME, { head: { pop: POP1 } })]],
+    phones: pw('Mine’a dokununca', phone(ME, { over: SHEET2 })) + pw('Süzme simgesine dokununca', phone(ME, { over: SHEET1 })),
+    legend: `<h3>Kimin işleri: başlıktaki düğme</h3>
+      <p><b>Mine</b>, <b>Given to others</b>, <b>Given to nobody</b>, <b>Everyone</b>; altında kişiler tek tek. Seçilen, başlığın yanında hep yazılı kalır. Önceki çizimde bu Filter menüsünün içinde bir soruydu; ekranın en önemli ayarı olduğu için dışarı çıktı.</p>
+      <h3>Filter menüsü</h3>
+      <p>Üç soru kalır: <b>Labels</b>, <b>Priority</b>, <b>In</b> (space ya da liste). Her birinin yanında şu an seçili olan yazar. Due sorusu yok: liste zaten güne göre.</p>
+      <p><b>Saved</b>: kaydettiğin filtreler burada durur, tıklayınca uygulanır. Yıldızlı olanlar ayrıca Favorites’ta.</p>`,
+  }),
+  others: () => ({
+    desk: [['Bilgisayar', desk(OTHERS)]],
+    phones: pw('Telefonda', phone(OTHERS)),
+    legend: `<h3>Başkalarına verdiklerin</h3>
+      <p>Aynı liste, başkalarının işleriyle: geciken en üstte, satırda kimde olduğu. Bugünkü "Given to others" sayfasının yerini bu alır. Kendi ajanına verdiklerin burada değil Mine’da sayılır.</p>
+      <p><b>Ekran açılıştaki hâlinden çıkınca üç şey değişir</b> (Mine dışında bir seçim ya da Filter’da bir şey):</p>
+      <ul><li>No date kendiliğinden açık gelir; yoksa tarihsiz eşleşenler görünmez.</li>
+      <li>Boş günler, "nothing scheduled" satırları ve gün altındaki "+ Add task" çıkmaz; yalnız eşleşen günler kalır.</li>
+      <li>Takvim etkinlikleri ve koleksiyon kayıtları gizlenir: kişisi, önceliği, etiketi yok.</li></ul>
+      <p>Başlığın altındaki satırın sonunda <b>Save as filter</b>: ad sorar, filtre Filter menüsünde Saved’a girer. Favorites’a yalnız sen yıldızlarsan çıkar.</p>
+      <p>List’in yanındaki <b>By day | By person</b> bu kapsamda çıkar; varsayılan By day. Öbürü "Kişiye göre" görünümünde.</p>`,
+  }),
+  person: () => ({
+    desk: [['By person seçilince', desk(OTHERS, { person: true })]],
+    phones: pw('Telefonda', phone(OTHERS, { person: true })) + pw('··· menüsünden seçilir', phone(OTHERS, { person: true, over: MENU })),
+    legend: `<h3>Kişiye göre</h3>
+      <p>Mine dışında bir kapsam seçiliyken List’in yanında <b>By day | By person</b> çıkar. Varsayılan <b>By day</b>’dir ("Given to others" görünümü). Seçim bu cihazda kalır, kayıtlı filtreyle de saklanır.</p>
+      <p>By person’da her kişi bir başlık: önce gecikenler, sonra tarih sırasıyla ötekiler, en sonda tarihsizler. Gün başlıkları olmadığı için tarih satırın sağında yazar; geciken kırmızıdır. No date bölümü ayrıca çıkmaz, tarihsizler kişinin altındadır.</p>
+      <p>Mine’da bu seçenek görünmez: hepsi tek kişinin. Takvimde de yok.</p>`,
+  }),
+  label: () => ({
+    desk: [['Etiketi seçince', desk({ given: 'me', label: 'hata' }, { chips: HATA })], ['Mine’ı Everyone yapınca', desk({ given: 'anyone', label: 'hata' }, { chips: HATA })]],
+    phones: pw('Etiket seçili, yalnız senin işlerin.', phone({ given: 'me', label: 'hata' }, { chips: mHATA })),
+    legend: `<h3>Etikete göre bakmak</h3>
+      <p>Filter › Labels’tan seçilir. Aynı adlı etiket hangi space’te olursa olsun birlikte gelir; ayırmak için In’den space seçilir.</p>
+      <p>Etiket seçilince kapsam değişmez: başlıkta hâlâ <b>Mine</b> yazar, o yüzden Mert’in iki hatasının neden görünmediği bellidir. Everyone’a geçince gelirler (ikinci çizim).</p>
+      <p>Favorites’taki bir etikete tıklamak ekranı o etiket seçili ve <b>Everyone</b> ile açar; bugünkü etiket sayfası da herkesin işini gösteriyor.</p>`,
+  }),
+  none: () => ({
+    desk: [['Bilgisayar', desk({ given: 'me', label: 'karar' }, { chips: KARAR, end: '' })]],
+    phones: pw('Telefonda', phone({ given: 'me', label: 'karar' }, { chips: mKARAR })),
+    legend: `<h3>Hiçbir şey eşleşmeyince</h3>
+      <p>Boş günler ve boş No date başlığı gösterilmez; yalnız bu iki satır. Metin listelerdeki süzmeden, yeni değil. Save as filter de çıkmaz.</p>`,
+  }),
+  nodate: () => ({
+    desk: [['Bilgisayar · bölüm açık, ekran aşağı kaydırılmış', win(sidebar(), header() + `<div class="tl">${rows(ME, { open: true, from: 13 })}</div>`, 'crop')]],
+    phones: pw('Telefonda aynı gruplar.', phone(ME, { open: true, from: 13 })),
+    legend: `<h3>No date</h3>
+      <p>Başlığa tıklayınca açılır, bir daha tıklayınca kapanır; açık mı kapalı mı olduğu bu cihazda kalır. Görevler <b>space › liste</b> başlıklarıyla gruplu, her grupta sayı.</p>
+      <p>Satırlar başka yerdeki görev satırının aynısı: işaretlenir, açılır, tarih verilince yukarıdaki gününe çıkar.</p>
+      <p>Çizilmeyen: tarihsiz bir görevi takvimde bir güne sürüklemek. İlk dilimde yok.</p>`,
+  }),
+  cal: () => ({
+    desk: [['Bilgisayar', win(sidebar(), header({ cal: true, given: 'others' }) + fxbar([]) + month(OTHERS) + `<div class="cal-foot">5 with no date · <b>Show in List</b></div>`)]],
+    phones: '',
+    legend: `<h3>Takvim</h3>
+      <p>Kapsam ve süzme takvimde de geçerli; List ile Calendar arasında geçince değişmez. Takvim yalnız tarihlileri gösterebildiği için altta tek satır tarihsizlerin sayısını söyler ve listeye götürür. Açılıştaki hâlde bu satır çıkmaz.</p>
+      <p>Telefonda Day ve Month’ta da aynısı uygulanır; ayrıca çizilmedi.</p>`,
+  }),
+  saved: () => ({
+    desk: [['Favorites’tan açılınca', desk(OTHERS, { sel: 'Waiting on others', head: { title: 'Waiting on others', star: true }, end: '' })]],
+    phones: pw('Browse › Favorites’tan açılınca', phone(OTHERS, { title: 'Waiting on others', tab: 'Browse' })),
+    legend: `<h3>Kayıtlı filtre</h3>
+      <p>Kayıtlı filtre bu ekranın kaydedilmiş hâlidir: aynı liste, aynı takvim, başlıkta filtrenin adı; kapsam da filtreyle birlikte saklanır. Bir şeyi değiştirirsen satırın sonunda Save ve Revert çıkar (bugünkü davranış).</p>
+      <p>Bugün kayıtlı filtre ve etiket ayrı, düz bir liste açıyor; onlar da bu görünüme geçer, iki ayrı görünüş kalmaz.</p>`,
+  }),
+};
+const COMMON = () => `<h3>Kararlar (1 Aralık)</h3>
+  <ul><li>Ekranın adı <b>Tasks</b>.</li>
+  <li>Açılıştaki hâlinden çıkınca etkinlik ve kayıtlar <b>gizlenir</b>.</li>
+  <li>Kayıtlı filtreler <b>Filter menüsünde Saved</b> altında; yıldızlılar ayrıca Favorites’ta.</li>
+  <li>Dizilim <b>seçimli</b>: By day (varsayılan) ya da By person.</li>
+  <li>Favorites’taki etiket <b>Everyone</b> ile açılır.</li>
+  <li>Favorites’a hiçbir şey kendiliğinden girmez; etiket Labels penceresinden yıldızlanır.</li>
+  <li>Yeni görev listesinin önerilen adı <b>Task list</b> olur; liste ve panodaki Given to › Me de Mine tanımına geçer; hazır filtreler bir kez temizlenir.</li></ul>
+  <h3>Kalkanlar</h3>
+  <p>Filters &amp; Labels sayfası (kenar çubuğunda ve telefonda Browse’ta), New filter sekmesi, altı hazır filtre. Edit labels etiket seçicinin altında zaten var.</p>`;
+
+function fit() {
+  for (const box of stage.querySelectorAll('.fit')) {
+    const w = box.firstElementChild;
+    const k = Math.min(1, box.clientWidth / 1440);
+    w.style.transform = `scale(${k})`;
+    box.style.height = w.offsetHeight * k + 'px';
+  }
+}
+addEventListener('resize', fit);
+let kind = 'plain';
+const stage = document.getElementById('stage');
+const legend = document.getElementById('legend');
+function draw() {
+  const v = VIEWS[kind]();
+  stage.innerHTML = v.desk.map(([cap, html]) => `<div class="cap">${cap} · 1440 px genişlikte çizildi, buraya sığdırıldı</div><div class="fit">${html}</div>`).join('') + (v.phones ? `<div class="cap">Telefon</div><div class="phones">${v.phones}</div>` : '');
+  legend.innerHTML = v.legend + COMMON();
+  fit();
+  document.querySelectorAll('.pick').forEach((x) => x.classList.toggle('on', x.dataset.show === kind));
+}
+document.querySelectorAll('.pick').forEach((b) => b.addEventListener('click', () => { kind = b.dataset.show; draw(); }));draw();
+</script>
+</body>
+</html>
