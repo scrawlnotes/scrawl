@@ -21,7 +21,7 @@ test('the personal space syncs to OneDrive, and a note made before goes with it'
   test.skip(phone, 'The phone’s own way: m-phone.spec.ts.');
   await createNote(app, phone, 'Before sync');
 
-  await app.getByRole('button', { name: 'Sync', exact: true }).click();
+  await app.getByRole('button', { name: 'Not synced', exact: true }).click();
   await app.getByRole('button', { name: /^Personal/ }).last().click();
   await app.getByRole('button', { name: 'Sync…' }).click();
   await app.getByRole('radio', { name: /OneDrive/ }).click();

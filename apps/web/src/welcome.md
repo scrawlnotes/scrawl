@@ -21,8 +21,8 @@ To have the same notes everywhere, sync them to one of these:
 | ☁️ **OneDrive** | Your own Microsoft storage | Your own devices; a folder shared with others |
 | 🗄️ **Scrawl server** | A server your team runs, with Docker | A team; changes reach others in seconds |
 
-1. Here, press **Sync** at the bottom of the sidebar, then **Sync…**, and choose OneDrive or a server.
-2. On your phone or other computer, open Scrawl, press **Sync**, and choose the same OneDrive folder or the same server.
+1. Here, press **Not synced** at the bottom right of the window, then **Sync…**, and choose OneDrive or a server.
+2. On your phone, open Scrawl and press **Sync** in **Browse**; on another computer, **Not synced** at the bottom right. Choose the same OneDrive folder or the same server.
 
 From then on, what you change on one shows up on the others.
 
@@ -33,7 +33,7 @@ From then on, what you change on one shows up on the others.
 Scrawl is the same app everywhere. Once synced, each version shows the same work.
 
 - 🌐 **Web:** open [app.scrawlnotes.com](https://app.scrawlnotes.com) in any browser. It works offline once loaded.
-- 💻 **Desktop, for Windows and Mac:** on the web, press **Downloads** at the foot of the sidebar and install it. It updates itself.
+- 💻 **Desktop, for Windows and Mac:** on the web, press **Get the desktop app** at the foot of the sidebar and install it. It updates itself.
 - 📱 **Phone, for iPhone and Android:** it is not in the app stores. Open app.scrawlnotes.com on your phone and add it to the home screen: in Safari use **Share › Add to Home Screen**, in Chrome use **⋮ › Add to Home screen**. From then on it opens from the home screen like any app.
 
 ---

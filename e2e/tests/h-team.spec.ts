@@ -45,9 +45,13 @@ test('a comment that mentions Ben is in his Mentions, new until he opens it ther
   await expect(mention).toContainText('Ada');
   await expect(mention).toContainText('about the price');
   await expect(mention).toHaveClass(/fresh/);
+  // Mark all as read sees it without opening it; the button goes with nothing new left.
+  await second.getByRole('button', { name: 'Mark all as read' }).click();
+  await expect(row.locator('.ct')).toHaveText('');
+  await expect(mention).not.toHaveClass(/fresh/);
+  await expect(second.getByRole('button', { name: 'Mark all as read' })).toHaveCount(0);
   await mention.click();
   await expect(second.getByRole('dialog', { name: /Book the venue|^LAU-1/ })).toBeVisible();
-  await expect(row.locator('.ct')).toHaveText('');
 });
 
 test('a card given to someone can be reminded of, once in a while', async ({ app, second, phone }) => {

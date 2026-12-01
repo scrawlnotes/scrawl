@@ -38,12 +38,14 @@ function Said({ text, me }: { text: string; me: string | null }) {
   );
 }
 
-export function MentionsView({ mentions, today, me, onOpen, phone = false }: {
+export function MentionsView({ mentions, today, me, onOpen, onReadAll, phone = false }: {
   mentions: ShownMention[];
   today: string;
   /** The person's name, as others write it after @. */
   me: string | null;
   onOpen: (mention: ShownMention) => void;
+  /** Every mention seen at once; a phone has it at its page's top instead. */
+  onReadAll: () => void;
   phone?: boolean;
 }) {
   const sorted = [...mentions].sort((a, b) => b.at.localeCompare(a.at));
@@ -95,6 +97,12 @@ export function MentionsView({ mentions, today, me, onOpen, phone = false }: {
         <div className="th">
           <b>{t('mentions.title')}</b>
           {me && <span>{t('mentions.hint', { name: me })}</span>}
+          {mentions.some((m) => m.fresh) && (
+            <button type="button" className="mn-read" onClick={onReadAll}>
+              <Icon name="check" />
+              {t('mentions.markAllRead')}
+            </button>
+          )}
         </div>
       )}
       <div className="tl">

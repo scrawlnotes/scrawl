@@ -24942,3 +24942,58 @@ svg.sign.small {
   margin: 18px 0;
   color: var(--sl-faint);
 }
+
+/* The sidebar's foot (design/sidebar-foot.html): in the browser the desktop app's row, in the accent; Settings and Help as two buttons under the rows. */
+.side-foot .it.app-row,
+.side-foot .it.app-row .icon {
+  color: var(--sl-accent);
+}
+
+.side-icons {
+  display: flex;
+  gap: 2px;
+  margin-top: 4px;
+  padding: 6px 2px 0;
+  border-top: 1px solid var(--sl-line);
+}
+
+.side-icons button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
+  color: var(--sl-dim);
+}
+
+.side-icons button:hover,
+.side-icons button.on {
+  background: var(--sl-sel);
+  color: var(--sl-fg);
+}
+
+.side-icons .icon {
+  width: var(--icon-15);
+  height: var(--icon-15);
+}
+
+.mentions-view .th .mn-read {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 3px 10px;
+  border: 1px solid var(--sl-line);
+  border-radius: 6px;
+  color: var(--sl-dim);
+  font-size: 12px;
+}
+
+.mentions-view .th .mn-read:hover {
+  color: var(--sl-fg);
+}
+
+.mentions-view .th .mn-read .icon {
+  width: var(--icon-13);
+  height: var(--icon-13);
+}

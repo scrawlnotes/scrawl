@@ -16,7 +16,7 @@ The status bar says how sync stands; click it for the list of every space, what 
 
 Your own Microsoft storage. Good for your own devices, and for a folder shared with others.
 
-1. Press **Sync** at the foot of the sidebar, then **Sync…**, and choose **OneDrive**.
+1. Press the sync line at the bottom right of the window (**Not synced** until something syncs; then **Sync settings** in what it opens), then **Sync…**, and choose **OneDrive**.
 2. Sign in with your Microsoft account.
 3. Choose the folder the space goes in, or make a new one.
 

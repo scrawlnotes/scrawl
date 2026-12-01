@@ -94,9 +94,6 @@ interface Props {
   /** Opens the settings; `settingsOpen` while they are open on any section but Spaces. */
   onSettings: () => void;
   settingsOpen: boolean;
-  /** Opens the settings at Spaces, where each space's sync is; `syncOpen` while Spaces is on screen. */
-  onSync: () => void;
-  syncOpen: boolean;
   /** Opens Help; `helpOpen` while it is open. */
   onHelp: () => void;
   helpOpen: boolean;
@@ -168,8 +165,6 @@ export function Sidebar({
   onFolderAdd,
   onSettings,
   settingsOpen,
-  onSync,
-  syncOpen,
   onHelp,
   helpOpen,
   menuTarget,
@@ -922,10 +917,23 @@ export function Sidebar({
           </>,
           0,
         )}
-        {windowRow(syncOpen, onSync, 'cloud', t('phone.sync'))}
-        {!isDesktop && windowRow(false, () => window.open(LATEST_RELEASE, '_blank', 'noopener'), 'download', t('side.downloads'))}
-        {windowRow(settingsOpen, onSettings, 'cog', t('side.settings'))}
-        {windowRow(helpOpen, onHelp, 'help', t('side.help'))}
+        {/* In the browser the desktop app is told of here, always: few would look for it otherwise (design/sidebar-foot.html). Sync opens from the status bar. */}
+        {!isDesktop && (
+          <div className="it app-row">
+            <button type="button" className="it-main" onClick={() => window.open(LATEST_RELEASE, '_blank', 'noopener')}>
+              <Icon name="download" />
+              <span>{t('side.desktopApp')}</span>
+            </button>
+          </div>
+        )}
+        <div className="side-icons">
+          <button type="button" className={settingsOpen ? 'on' : undefined} title={t('side.settings')} aria-label={t('side.settings')} onClick={onSettings}>
+            <Icon name="cog" />
+          </button>
+          <button type="button" className={helpOpen ? 'on' : undefined} title={t('side.help')} aria-label={t('side.help')} onClick={onHelp}>
+            <Icon name="help" />
+          </button>
+        </div>
       </div>
       {nameTip.tip}
     </aside>

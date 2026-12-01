@@ -1008,7 +1008,19 @@ export function SyncStatus({ sync, onSyncNow, onSettings, onSignIn, onUpdate, on
     </button>
   );
   const shown = standing(sync.all);
-  if (!shown) return calendarWarning || null;
+  // Nothing syncs yet: the status bar is the way to Sync, which the sidebar has no row for (design/sidebar-foot.html).
+  if (!shown)
+    return (
+      <>
+        {calendarWarning}
+        <span className="sync-st off">
+          <button type="button" className="sync-text" onClick={() => onSettings()}>
+            <CloudIcon />
+            {t('sync.notSyncedShort')}
+          </button>
+        </span>
+      </>
+    );
   const { phase, syncedAt, turn } = shown;
   // The spaces waiting for a sign-in, by where: a server's address, or '' for OneDrive. Said
   // apart only while sync itself speaks of something else.

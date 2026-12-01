@@ -157,8 +157,9 @@ export interface PhoneProps {
   trashChoice: PhoneChoice;
   /** Files, a page from Browse beside the trash. */
   filesView: ReactNode;
-  /** Mentions, a page from Browse under Files (design/mentions.html). */
+  /** Mentions, a page from Browse under Files (design/mentions.html), and its Mark all as read while any is new. */
   mentionsView: ReactNode;
+  onReadAllMentions: (() => void) | null;
   filesChoice: PhoneChoice;
   /** Whether Files is on screen: what it lists is read only then. */
   onFilesShown: (shown: boolean) => void;
@@ -1517,7 +1518,10 @@ export function Phone(props: PhoneProps) {
     if (page.kind === 'quickNote') {
       return <div className="mb-holder qn-holder">{props.quick.note({ path: page.path, ...(page.found && { found: page.found }), back: back ?? t('phone.browse'), onBack: pop })}</div>;
     }
-    if (page.kind === 'mentions') return <PageFrame nav={nav}>{props.mentionsView}</PageFrame>;
+    if (page.kind === 'mentions') {
+      const readAll = props.onReadAllMentions;
+      return <PageFrame nav={{ ...nav, ...(readAll && { action: { label: t('mentions.markAllRead'), run: readAll } }) }}>{props.mentionsView}</PageFrame>;
+    }
     if (page.kind === 'files') {
       const own = props.filesChoice;
       return (

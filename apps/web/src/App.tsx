@@ -2112,6 +2112,12 @@ export function App() {
       ...Object.entries(tasks).flatMap(([path, list]) => (spaceOf(path) ? taskMentions(list, me.id).map(shown(path, listName(path))) : [])),
     ];
   }, [boards, tasks, me, spaces, seen]);
+  /** Every mention not seen yet is seen: Mark all as read, in each space they are in. */
+  const readAllMentions = () => {
+    const bySpace = new Map<string, ShownMention[]>();
+    for (const m of mentions) if (m.fresh) bySpace.set(spaceOf(m.path)!, [...(bySpace.get(spaceOf(m.path)!) ?? []), m]);
+    for (const list of bySpace.values()) session.seeMentions(list[0]!.path, list);
+  };
   /** The mentions in a card or a task are seen: the person opened it. */
   const seeMentionsIn = (path: string, id: string) => session.seeMentions(path, mentions.filter((m) => m.fresh && m.path === path && m.item.id === id));
   /** A mention opens what it is in, at its comment; it and the others there are seen. */
@@ -3209,7 +3215,7 @@ export function App() {
       />
     )}
     {!phone && active === FILES && filesView}
-    {!phone && active === MENTIONS && <MentionsView mentions={mentions} today={today} me={me?.name || null} onOpen={openMention} />}
+    {!phone && active === MENTIONS && <MentionsView mentions={mentions} today={today} me={me?.name || null} onOpen={openMention} onReadAll={readAllMentions} />}
     {!phone && active === QUICK && (
       <QuickNotes
         notes={quick}
@@ -3380,7 +3386,8 @@ export function App() {
               ],
             }}
             filesView={filesView}
-            mentionsView={<MentionsView mentions={mentions} today={today} me={me?.name || null} onOpen={openMention} phone />}
+            mentionsView={<MentionsView mentions={mentions} today={today} me={me?.name || null} onOpen={openMention} onReadAll={readAllMentions} phone />}
+            onReadAllMentions={mentions.some((m) => m.fresh) ? readAllMentions : null}
             filesChoice={{
               choosing: filesChoosing,
               count: chosenFiles.length,
@@ -3736,12 +3743,7 @@ export function App() {
             setDrawer(false);
             setDialog({ kind: 'settings' });
           }}
-          onSync={() => {
-            setDrawer(false);
-            setDialog({ kind: 'settings', section: 'spaces' });
-          }}
-          settingsOpen={dialog?.kind === 'settings' && dialog.section !== 'spaces'}
-          syncOpen={dialog?.kind === 'settings' && dialog.section === 'spaces'}
+          settingsOpen={dialog?.kind === 'settings'}
           onHelp={() => {
             setDrawer(false);
             setDialog({ kind: 'help' });

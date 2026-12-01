@@ -52,7 +52,8 @@ export async function joinSpace(page: Page, link: string, who: { name: string; e
     await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 20_000 });
     return;
   }
-  await page.getByRole('button', { name: 'Sync', exact: true }).click();
+  // Sync opens from the status bar: Not synced, on a device where nothing syncs yet.
+  await page.getByRole('button', { name: 'Not synced', exact: true }).click();
   await page.getByRole('button', { name: /Add space/ }).click();
   await page.getByRole('button', { name: 'Connect a server…' }).click();
   // Within Add space: Settings under it has a Name of its own, the device's.

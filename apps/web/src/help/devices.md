@@ -10,7 +10,7 @@ What you write is kept in that browser. Another browser, or a private window, st
 
 ## Desktop, for Windows and Mac
 
-On the web, press **Downloads** at the foot of the sidebar and install it. Your notes are files in a folder on your computer.
+On the web, press **Get the desktop app** at the foot of the sidebar and install it. Your notes are files in a folder on your computer.
 
 - When a new version is out, the sidebar says so; it comes when you choose, and **Restart to update** puts it in place.
 - With **Keep running when the window is closed**, in **Settings › General**, Scrawl stays in the tray, or the menu bar on a Mac, and keeps syncing. **Open at login** starts it with your computer.
