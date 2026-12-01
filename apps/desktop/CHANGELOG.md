@@ -2,6 +2,19 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.38
+
+Tasks, the one screen for tasks, in place of Scheduled and Filters & Labels.
+
+- Tasks shows your work as it opens. Beside its title choose whose: Mine, Given to others, Given to nobody, Everyone or one person or agent. Search and Filter by labels, priority and place; what has no date waits folded at the end.
+- A view of Tasks is saved as a filter and opens from Saved. Filters & Labels and New filter are gone; ready filters you never changed go once, the ones you changed or starred stay. Star a label in the Labels window.
+- The sidebar's foot is Files, Mentions and Trash, with Settings and Help; Sync opens from the status bar. Mentions lists what names you, with Mark all read.
+- A notification's title says what it is about first: a Chat message, a card by its key, a task, or the day's due work.
+- A card's description is a box, as Trello's: a click opens it with a format bar, Save and Cancel. Files go in the card's Attachments.
+- A folder is ordered by date created, the newest on top, unless set otherwise.
+- A task open for editing keeps its title where it was, so a double-click selects a word.
+- Bold stands out in dark mode. Paste as plain text stays text.
+
 ## 0.1.37
 
 A menu for each conversation in Chat, and every message in a room tells you unless you choose otherwise.
