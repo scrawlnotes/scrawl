@@ -7,26 +7,26 @@ async function openSettings(page: Page, phone: boolean, section: string) {
   await page.getByRole('button', { name: new RegExp(`^${section}`) }).first().click();
 }
 
-async function openScheduled(page: Page, phone: boolean) {
-  if (phone) await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Scheduled' }).click();
-  else await page.getByRole('button', { name: 'Scheduled', exact: true }).first().click();
+async function openTasks(page: Page, phone: boolean) {
+  if (phone) await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Tasks' }).click();
+  else await page.getByRole('button', { name: 'Tasks', exact: true }).first().click();
 }
 
-test("Outlook's meetings of today show in Scheduled once it is connected", async ({ app, phone }) => {
+test("Outlook's meetings of today show in Tasks once it is connected", async ({ app, phone }) => {
   await openSettings(app, phone, 'Calendars');
   await app.getByRole('button', { name: 'Connect Outlook Calendar' }).click();
   // Dev's Outlook is a fake one, with a meeting called Acme demo today.
   await expect(app.getByText('test@example.com').first()).toBeVisible();
-  if (phone) await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Scheduled' }).click();
+  if (phone) await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Tasks' }).click();
   else {
     await app.keyboard.press('Escape');
-    await openScheduled(app, phone);
+    await openTasks(app, phone);
   }
   await expect(app.getByText('Acme demo').first()).toBeVisible({ timeout: 15_000 });
 });
 
 test('a task for today is on today in the calendar', async ({ app, phone }) => {
-  await openScheduled(app, phone);
+  await openTasks(app, phone);
   if (phone) await app.getByRole('button', { name: 'Create', exact: true }).last().click();
   else await app.getByRole('button', { name: '+ Add task', exact: true }).click();
   const composer = phone ? app.getByRole('dialog', { name: 'Add task' }) : app.locator('main');
@@ -39,7 +39,7 @@ test('a task for today is on today in the calendar', async ({ app, phone }) => {
 });
 
 test('the calendar opens on today at the hour of now, not at the morning (U7, U9)', async ({ app, phone }) => {
-  await openScheduled(app, phone);
+  await openTasks(app, phone);
   const view = phone ? 'Day' : 'Calendar';
   await app.getByRole('tab', { name: view, exact: true }).or(app.getByRole('button', { name: view, exact: true })).first().click();
   // A computer's calendar opens on Month; its hours are in Week and Day.
@@ -53,22 +53,22 @@ test('the calendar opens on today at the hour of now, not at the morning (U7, U9
   expect(box!.y).toBeLessThanOrEqual(seen!.y + seen!.height);
 });
 
-test("Google's events of today show in Scheduled once it is connected", async ({ app, phone }) => {
+test("Google's events of today show in Tasks once it is connected", async ({ app, phone }) => {
   await openSettings(app, phone, 'Calendars');
   await app.getByRole('button', { name: 'Connect Google Calendar' }).click();
   // Dev's Google is a fake one, with Pilates today.
   await expect(app.getByText('test@gmail.com').first()).toBeVisible();
-  if (phone) await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Scheduled' }).click();
+  if (phone) await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Tasks' }).click();
   else {
     await app.keyboard.press('Escape');
-    await openScheduled(app, phone);
+    await openTasks(app, phone);
   }
   await expect(app.getByText('Pilates').first()).toBeVisible({ timeout: 15_000 });
 });
 
 test('a task dragged to another day in the month moves to that day', async ({ app, phone }) => {
   test.skip(phone, 'The phone’s own way: m-phone.spec.ts.');
-  await openScheduled(app, phone);
+  await openTasks(app, phone);
   await app.getByRole('button', { name: '+ Add task', exact: true }).click();
   await app.locator('main').getByRole('textbox', { name: 'Task name' }).fill('Pay rent');
   await app.locator('main').getByRole('button', { name: 'Add task', exact: true }).last().click();

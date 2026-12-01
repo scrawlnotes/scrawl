@@ -71,6 +71,13 @@ import {
   dueUpcoming,
   filterTasks,
   filterFields,
+  isOpening,
+  matchesFilter,
+  matchesFilterCard,
+  matchesFilterSubtask,
+  sortedNodes,
+  TASKS_OPENING,
+  undatedByPlace,
   inSpace,
   spaceOf,
   isMyWork,
@@ -507,7 +514,7 @@ export function App() {
     if (restartWhenDownloaded) restartUpdate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restartWhenDownloaded]);
-  const { ready, reading, folder, defaultFolder, me, tree, quick, quickOrder, quickSort, quickTexts, quickFormat, spaces, tabs, active, recent, titles, tasks, sections, boards, boardLooks, listLooks, labelLooks, folderLooks, created, keys: keyFiles, keysLooks, collections, collectionLooks, appLooks, filters, favorites, calendarChoice, labels: spaceLabels, seen, space, trash, fileCount, downloads, fileVersion, saved, stats, written, format, source, recording, recordError } =
+  const { ready, reading, folder, defaultFolder, me, tree, quick, quickOrder, quickSort, quickTexts, quickFormat, spaces, tabs, active, recent, titles, tasks, sections, boards, boardLooks, listLooks, tasksLook, labelLooks, folderLooks, created, keys: keyFiles, keysLooks, collections, collectionLooks, appLooks, filters, favorites, calendarChoice, labels: spaceLabels, seen, space, trash, fileCount, downloads, fileVersion, saved, stats, written, format, source, recording, recordError } =
     useSyncExternalStore(
     session.subscribe,
     session.getSnapshot,
@@ -2031,11 +2038,16 @@ export function App() {
   // The morning's notification opens Scheduled on its list, at today: a tab on a computer, the Scheduled tab on a phone.
   const [todayAsked, setTodayAsked] = useState(0);
   const openToday = useRef(() => undefined as void);
+  /** Tasks as it opens, the person's own work with nothing picked: what a due notification and the start page's Open Tasks lead to, whatever it was left showing (design/tasks.md 13). */
+  const openMyTasks = () => {
+    session.lookAtTasks({ ...session.getSnapshot().tasksLook, choices: TASKS_OPENING });
+    void session.open(UPCOMING);
+  };
   openToday.current = () => {
     saveUpcomingView('list');
     setUpcomingView('list');
     setTodayAsked(Date.now());
-    if (!phone) void session.open(UPCOMING);
+    if (!phone) openMyTasks();
   };
   // A notification of a card or a task can open the app: what it is of is read a moment later, so
   // it waits for it, at most a while, and then opens or says why it cannot (design/notifications.md 6).
@@ -2821,6 +2833,46 @@ export function App() {
     return page ? { place: filterPlace(page), about: page.title, choices: page.choices, onChange: (next) => page.onChange({ ...next, folders: next.folders ?? [] }) } : null;
   };
   const filterPageOn = pageOf(active);
+  // Tasks on a computer (design/tasks.md): whose work its look asks for, filtered as it asks. As it
+  // opens that is the user's own, as the sidebar counts it, with the calendars' records and events.
+  const tasksView = (() => {
+    if (phone || active !== UPCOMING) return null;
+    const asked = tasksLook.choices;
+    const plain = isOpening(asked);
+    const lists = plain ? myTasks : Object.fromEntries(Object.entries(tasks).map(([path, list]) => [path, list.filter((task) => matchesFilter(asked, path, task, today, me?.id))]));
+    const shown = plain
+      ? myBoards
+      : Object.fromEntries(Object.entries(boards).map(([path, board]) => [path, { ...board, cards: board.cards.filter((card) => matchesFilterCard(asked, path, board, card, today, me?.id)) }]));
+    // A card's or a record's subtask is asked as a task (design/tasks.md 7.2).
+    const subtasks: DueSubtask[] = plain
+      ? dueSubtasksNow
+      : [
+          ...dueCardSubtasks(boards).filter((each) => matchesFilterSubtask(asked, each.board, each.subtask, each.card, today, me?.id)),
+          ...dueRecordSubtasks(collections).filter((each) => matchesFilterSubtask(asked, each.collection, each.subtask, {}, today, me?.id)),
+        ].sort((a, b) => a.subtask.due!.localeCompare(b.subtask.due!) || a.subtask.priority - b.subtask.priority);
+    // No date's lists and boards in the sidebar's order: Inbox, then each space's tree as its folders are put in order on this device.
+    const order: string[] = [INBOX_TASKS];
+    const walk = (key: string, nodes: TreeNode[]) => {
+      for (const node of sortedNodes(nodes, folderLooks[key] ?? DEFAULT_LOOK, nodeTimes)) {
+        if (node.kind === 'folder') walk(node.path, node.children ?? []);
+        else order.push(node.path);
+      }
+    };
+    walk('', tree);
+    for (const each of spaces) walk(inSpace(each.id, ''), each.tree);
+    // Whose work is asked beside the title, not in Filter; when it is due is what the list is by.
+    const place: FilterPlace = {
+      path: '',
+      team: null,
+      folders: filterFolders,
+      labels: everyLabel(),
+      skip: ['due'],
+      fields: filterFields(asked, boards),
+      used: (key) => [...new Set(Object.entries(boards).flatMap(([path, whole]) => boardPlace(path, whole, null).used!(key)))],
+    };
+    const actions: TaskActions = plain ? taskActions : { ...taskActions, dueSubtasks: () => subtasks, dueRecords: () => [] };
+    return { lists, boards: shown, undated: undatedByPlace(lists, shown, order), place, actions };
+  })();
   /**
    * Favorites as the sidebar and Browse show them, in their order: what is in the trash or gone, a
    * filter deleted, a label nothing has, a space not on this device, is left out, and comes back
@@ -3138,13 +3190,18 @@ export function App() {
       />
     )}
     {!phone && active === CHAT && <ChatView snapshot={chat} menu={openMenu} onStatus={setViewStatus} links={chatLinks} goTo={chatGoTo} />}
-    {!phone && active === UPCOMING && (
+    {tasksView && (
       <Upcoming
         key={todayAsked}
-        lists={myTasks}
-        boards={myBoards}
+        lists={tasksView.lists}
+        boards={tasksView.boards}
+        look={tasksLook}
+        onLook={(look) => session.lookAtTasks(look)}
+        place={tasksView.place}
+        team={everyone}
+        undated={tasksView.undated}
         today={today}
-        actions={taskActions}
+        actions={tasksView.actions}
         places={allPlaces()}
         onAdd={addTask}
         onStatus={setViewStatus}
@@ -3254,7 +3311,7 @@ export function App() {
               void session.open(tasksOf(taskList));
               setRevealTask({ list: taskList, id, at: Date.now() });
             }}
-            onOpenScheduled={() => void session.open(UPCOMING)}
+            onOpenScheduled={openMyTasks}
             onAgents={() => setDialog({ kind: 'settings', section: 'agents' })}
             still={still}
           />

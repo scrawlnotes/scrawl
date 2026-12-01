@@ -54,6 +54,47 @@ test('a comment that mentions Ben is in his Mentions, new until he opens it ther
   await expect(second.getByRole('dialog', { name: /Book the venue|^LAU-1/ })).toBeVisible();
 });
 
+test('Tasks says whose work it shows: one’s own as it opens, and others’ when asked', async ({ app, second, phone }) => {
+  test.skip(phone, 'On a phone Tasks has no scope yet (design/tasks.md 12, the third slice).');
+  const card = await teamBoard(app, second);
+  await app.keyboard.press('Escape');
+  const openTasks = () => app.getByRole('button', { name: 'Tasks', exact: true }).first().click();
+  const scope = app.locator('.th .scope');
+  const pick = async (name: string | RegExp) => {
+    await scope.click();
+    await app.getByRole('option', { name }).click();
+  };
+  const row = app.locator('.tl').getByRole('button', { name: /Book the venue$/ });
+  await openTasks();
+  await expect(scope).toHaveText('Mine');
+  // Given to no one and made by Ada, the card is hers: under No date, folded as Tasks opens, by its board.
+  await expect(row).toHaveCount(0);
+  await app.locator('.up-none .fl-name').click();
+  await expect(app.locator('.up-grp')).toContainText('Launch');
+  await expect(row).toBeVisible();
+  // Given to Ben it is his: gone from hers.
+  await row.click();
+  await card.locator('#card-assignee').click();
+  await app.getByRole('option', { name: /Ben/ }).first().click();
+  await expect(card.locator('#card-assignee')).toContainText('Ben');
+  await app.keyboard.press('Escape');
+  await openTasks();
+  await expect(scope).toHaveText('Mine');
+  await expect(row).toHaveCount(0);
+  // Others' work is asked for beside the title; No date is unfolded while something is asked.
+  await pick('Given to others');
+  await expect(scope).toHaveText('Given to others');
+  await expect(row).toBeVisible();
+  await pick(/^Ben/);
+  await expect(row).toBeVisible();
+  await pick('Given to nobody');
+  await expect(app.getByText('No tasks match the filter.')).toBeVisible();
+  await pick('Everyone');
+  await expect(row).toBeVisible();
+  await pick('Mine');
+  await expect(row).toHaveCount(0);
+});
+
 test('a card given to someone can be reminded of, once in a while', async ({ app, second, phone }) => {
   test.skip(phone, 'The phone’s own way: m-phone.spec.ts.');
   const card = await teamBoard(app, second);

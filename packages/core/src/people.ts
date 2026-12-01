@@ -191,11 +191,8 @@ export function refName(ref: PersonRef, people: Person[]): string | undefined {
   return found ? found.name : ref.name;
 }
 
-/** Whether a task or a card is given to the person with this id. */
-export const isMine = (ref: PersonRef | null | undefined, me: string | undefined) => !!me && ref?.id === me;
-
 /**
- * Whether a task or a card of a shared space is the work of the person `me`, for Today and Upcoming:
+ * Whether a task or a card of a shared space is the work of the person `me`, for Tasks' Mine and a filter's Me:
  * given to them or to an agent of theirs, or given to no one and made by them or their agent. One
  * given by a name alone, or made by no one known, is theirs as well.
  */

@@ -13,6 +13,7 @@ import {
   NO_CHOICES,
   opsFor,
   opTakesValue,
+  ownerName,
   type Person,
   type PlaceChoices,
   type Priority,
@@ -73,7 +74,7 @@ const STEP_ICON: Record<Question, IconName> = { in: 'folder', labels: 'tag', pri
 
 /** The questions in the menu's order; In only for a filter over everything, Given to only where there are people to give work to. */
 const questionsOf = (place: FilterPlace): Question[] =>
-  ([...(place.folders ? (['in'] as const) : []), 'labels', 'priority', 'due', ...(place.team ? (['assignee'] as const) : [])] as Question[]).filter(
+  (['labels', 'priority', 'due', ...(place.folders ? (['in'] as const) : []), ...(place.team ? (['assignee'] as const) : [])] as Question[]).filter(
     (question) => !place.skip?.includes(question),
   );
 
@@ -466,6 +467,109 @@ export function FilterMenu({ anchor, place, start, choices, onChange, onClose }:
           )}
         </>
       )}
+    </div>,
+    document.body,
+  );
+}
+
+/** A person or an agent as whose work is shown: an agent with whose it is, `Claude Code · Kaan`. */
+function personText(person: Person, people: Person[]): string {
+  const owner = isAgent(person) ? ownerName(person, people) : undefined;
+  return owner ? `${nameOf(person)} · ${owner}` : nameOf(person);
+}
+
+/** Whose work Tasks shows, as its header says it: no one asked for is everyone's. */
+export function scopeText(who: string[], team: SpacePeople | null): string {
+  if (who.length === 0) return t('scope.everyone');
+  const one = (id: string) => {
+    if (id === GIVEN.me) return t('filter.mine');
+    if (id === GIVEN.others) return t('scope.others');
+    if (id === GIVEN.nobody) return t('scope.nobody');
+    const person = team?.people.find((each) => each.id === id);
+    return person ? personText(person, team!.people) : t('card.someone');
+  };
+  return who.map(one).join(t('list.separator'));
+}
+
+/**
+ * Whose work Tasks shows, beside its title (design/tasks.md 2.2): always said, the user's own as it
+ * opens. Its menu picks one: Mine, Given to others, Given to nobody, Everyone, or one of the
+ * people and agents of the spaces. The arrows move, Enter or a click picks, Esc closes.
+ */
+export function ScopeButton({ team, who, onChange }: { team: SpacePeople; who: string[]; onChange: (who: string[]) => void }) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  return (
+    <>
+      <button type="button" className={anchor ? 'scope open' : 'scope'} title={t('scope.title')} aria-haspopup="listbox" aria-expanded={!!anchor} onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}>
+        {scopeText(who, team)}
+        <Icon name="chevron" />
+      </button>
+      {anchor && <ScopeMenu anchor={anchor} team={team} who={who} onChange={onChange} onClose={() => setAnchor(null)} />}
+    </>
+  );
+}
+
+function ScopeMenu({ anchor, team, who, onChange, onClose }: { anchor: HTMLElement; team: SpacePeople; who: string[]; onChange: (who: string[]) => void; onClose: () => void }) {
+  const pop = useRef<HTMLDivElement>(null);
+  const style = usePopPlace(anchor, 248, 400);
+  useAway(pop, anchor, onClose);
+  const others = team.people.filter((person) => person.active && person.id !== team.me);
+  const byName = (a: Person, b: Person) => personText(a, team.people).localeCompare(personText(b, team.people));
+  const rows: { value: string; text: string; lead?: ReactNode }[] = [
+    { value: GIVEN.me, text: t('filter.mine') },
+    { value: GIVEN.others, text: t('scope.others') },
+    { value: GIVEN.nobody, text: t('scope.nobody') },
+    { value: '', text: t('scope.everyone') },
+    ...others.filter((person) => !isAgent(person)).sort(byName).map((person) => ({ value: person.id, text: personText(person, team.people), lead: <Who id={person.id} name={person.name} /> })),
+    ...others.filter(isAgent).sort(byName).map((person) => ({ value: person.id, text: personText(person, team.people), lead: <Who name={person.agent?.client ?? person.name} agent /> })),
+  ];
+  const picked = who.length === 1 ? who[0]! : who.length === 0 ? '' : null;
+  const [at, setAt] = useState(() => Math.max(0, rows.findIndex((row) => row.value === picked)));
+  useEffect(() => pop.current?.focus({ preventScroll: true }), []);
+  const pick = (value: string) => {
+    onChange(value ? [value] : []);
+    onClose();
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') setAt((now) => (event.key === 'ArrowDown' ? (now + 1) % rows.length : (now - 1 + rows.length) % rows.length));
+    else if (event.key === 'Enter') pick(rows[at]!.value);
+    else if (event.key === 'Escape' || event.key === 'Tab') {
+      onClose();
+      anchor.focus();
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  return createPortal(
+    <div ref={pop} className="lbl-picker fx-menu" role="dialog" aria-label={t('scope.title')} tabIndex={-1} style={style ?? { opacity: 0 }} onKeyDown={onKeyDown}>
+      <div className="lbl-rows" role="listbox" aria-label={t('scope.title')}>
+        {rows.map((row, index) => (
+          <Fragment key={row.value}>
+            {index === 4 && (
+              <>
+                <div className="fx-sep" />
+                <div className="fx-cap">{t('scope.people')}</div>
+              </>
+            )}
+            <button
+              type="button"
+              role="option"
+              aria-selected={row.value === picked}
+              tabIndex={-1}
+              className={index === at ? 'at' : undefined}
+              onMouseDown={keepFocus}
+              onMouseMove={() => index !== at && setAt(index)}
+              onClick={() => pick(row.value)}
+            >
+              {row.lead}
+              <span className="nm">{row.text}</span>
+              <span className="tick" aria-hidden="true">
+                {row.value === picked ? '✓' : ''}
+              </span>
+            </button>
+          </Fragment>
+        ))}
+      </div>
     </div>,
     document.body,
   );

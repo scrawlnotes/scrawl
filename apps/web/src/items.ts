@@ -136,6 +136,12 @@ export function spaceWhere(path: string): string | null {
   return [spaceNames.get(space) ?? space, ...(folder ? [shownName(basename(folder))] : [])].join(' · ');
 }
 
+/** A list or a board as it heads its group under No date in Tasks: its space and folders, `Acme › Sales`, and its name. */
+export function placeHeading(path: string): { where: string; name: string } {
+  const folders = dirname(localPath(path)).split('/').filter(Boolean).map(shownName);
+  return { where: [spaceLabel(spaceOf(path)), ...folders].join(' › '), name: isTaskListPath(path) ? listName(path) : boardName(path) };
+}
+
 /** Where a task list is, under a row of Today, Upcoming or a filter: as its tab says, or `Acme · Sales` in another space. */
 export const listWhere = (list: string) => spaceWhere(list) ?? listLabel(list);
 /** Where a board is, under a card's row in those views. */

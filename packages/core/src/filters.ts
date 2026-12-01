@@ -3,8 +3,9 @@ import { basename, dirname, type VaultFs } from './fs';
 import { type Board, type Card, cardValues, isFinished } from './board';
 import { type Condition, type Field, isComplete, matchesCondition, readCondition } from './collection';
 import { sameLabel } from './labels';
-import { isMine, type PersonRef } from './people';
+import { isMyWork, type PersonRef } from './people';
 import { spaceOf } from './spaces';
+import type { Subtask } from './subtasks';
 import { addDays, type Priority, type Task } from './tasks';
 
 /**
@@ -49,6 +50,9 @@ export const NO_CHOICES: PlaceChoices = { due: 'any', priorities: [], text: '' }
 
 /** Who a task or a card is given to, as a filter asks it besides a person's or an agent's id. */
 export const GIVEN = { me: 'me', others: 'others', nobody: 'none' } as const;
+
+/** What Tasks asks as it opens (design/tasks.md 2.4): the user's own work, everywhere, and nothing else. */
+export const TASKS_OPENING: FilterChoices = { due: 'any', priorities: [], folders: [], text: '', assignees: [GIVEN.me] };
 
 const FILE = '.scrawl/filters.json';
 
@@ -209,13 +213,28 @@ export const asksAnything = (choices: PlaceChoices) =>
   assigneesOf(choices).length > 0 ||
   fieldConditions(choices).length > 0;
 
-/** Whether something given to `ref` is given to one of `asked`; asking no one takes everything. */
-function givenMatches(asked: string[], ref: PersonRef | null | undefined, me: string | undefined): boolean {
+/** Whether Tasks is as it opens: the user's own work, with nothing picked in Filter or searched for. */
+export function isOpening(choices: FilterChoices): boolean {
+  const { assignees: _assignees, mine: _mine, ...rest } = choices;
+  const who = assigneesOf(choices);
+  return who.length === 1 && who[0] === GIVEN.me && choices.folders.length === 0 && !asksAnything(rest);
+}
+
+/** Who something is given to and who made it: what says whose work it is. */
+type Given = { assignee?: PersonRef | null; author?: PersonRef | null };
+
+/**
+ * Whether something is given to one of `asked`; asking no one takes everything. The user's is their
+ * work as Tasks' Mine has it (design/tasks.md 7.1): given to them or to an agent of theirs, or to
+ * no one and made by them. Others' is what is given to someone and is not the user's. Without `me`,
+ * as in the personal space, everything is the user's.
+ */
+function givenMatches(asked: string[], item: Given, me: string | undefined): boolean {
   if (asked.length === 0) return true;
+  const ref = item.assignee;
   const given = !!(ref?.id || ref?.name);
-  return asked.some((who) =>
-    who === GIVEN.nobody ? !given : who === GIVEN.me ? isMine(ref, me) : who === GIVEN.others ? given && !isMine(ref, me) : ref?.id === who,
-  );
+  const mine = !me || isMyWork(item, me);
+  return asked.some((who) => (who === GIVEN.nobody ? !given : who === GIVEN.me ? mine : who === GIVEN.others ? given && !mine : ref?.id === who));
 }
 
 /** Whether something with these labels has one of `asked`, whatever their case; asking none takes everything. */
@@ -244,7 +263,7 @@ function inFolders(folders: string[], folder: string): boolean {
 export function taskMatches(choices: PlaceChoices, task: Task, today: string, me?: string): boolean {
   if (fieldConditions(choices).length > 0 || !dueMatches(choices.due, task.due, today)) return false;
   if (choices.priorities.length > 0 && !choices.priorities.includes(task.priority)) return false;
-  return labelsMatch(choices.labels, task.labels) && givenMatches(assigneesOf(choices), task.assignee, me) && textMatches(choices.text, task);
+  return labelsMatch(choices.labels, task.labels) && givenMatches(assigneesOf(choices), task, me) && textMatches(choices.text, task);
 }
 
 /**
@@ -269,10 +288,20 @@ export function taskPicks(tasks: Task[], matches: (task: Task) => boolean): Map<
 
 /**
  * Whether an open task of the list at `list` is one the filter shows; none is when the filter
- * asks about boards' fields. `me` is the user's id, for a filter of what is given to them.
+ * asks about boards' fields. `me` is the user's id, for a filter of what is given to them; in the
+ * personal space everything is theirs.
  */
 export function matchesFilter(filter: FilterChoices, list: string, task: Task, today: string, me?: string): boolean {
-  return !task.done && inFolders(filter.folders, dirname(list)) && taskMatches(filter, task, today, me);
+  return !task.done && inFolders(filter.folders, dirname(list)) && taskMatches(filter, task, today, spaceOf(list) ? me : undefined);
+}
+
+/**
+ * Whether an open subtask of a card or a record, in the board or the collection at `path`, is one
+ * the filter shows: asked as a task without labels, and one given to no one is whose its card is.
+ */
+export function matchesFilterSubtask(filter: FilterChoices, path: string, subtask: Subtask, of: Given, today: string, me?: string): boolean {
+  const asTask: Task = { ...subtask, parent: null, order: 0, updated: subtask.created, assignee: subtask.assignee ?? of.assignee, author: of.author };
+  return matchesFilter(filter, path, asTask, today, me);
 }
 
 const byDue = (a: Task, b: Task) =>
@@ -294,7 +323,7 @@ export function filterTasks(filter: FilterChoices, lists: Record<string, Task[]>
  */
 export function cardMatches(choices: PlaceChoices, whole: Board, card: Card, today: string, me?: string): boolean {
   if (!dueMatches(choices.due, card.due, today)) return false;
-  if (!givenMatches(assigneesOf(choices), card.assignee, me)) return false;
+  if (!givenMatches(assigneesOf(choices), card, me)) return false;
   if (choices.priorities.length > 0 && !choices.priorities.includes(card.priority)) return false;
   if (!labelsMatch(choices.labels, card.labels) || !textMatches(choices.text, card)) return false;
   // A condition on a field the card's board does not have leaves the card out.
@@ -305,7 +334,7 @@ export function cardMatches(choices: PlaceChoices, whole: Board, card: Card, tod
 
 /** Whether a card of the board at `board` is one the filter shows: not finished, and matching as a task would. */
 export function matchesFilterCard(filter: FilterChoices, board: string, whole: Board, card: Card, today: string, me?: string): boolean {
-  return !isFinished(whole, card) && inFolders(filter.folders, dirname(board)) && cardMatches(filter, whole, card, today, me);
+  return !isFinished(whole, card) && inFolders(filter.folders, dirname(board)) && cardMatches(filter, whole, card, today, spaceOf(board) ? me : undefined);
 }
 
 /** The fields the boards in a filter's folders have, by key, the first board's label and type for each: what its conditions can ask about. */
@@ -329,6 +358,27 @@ export function filterCards(filter: FilterChoices, boards: Record<string, Board>
         .sort((a, b) => (a.due ?? '￿').localeCompare(b.due ?? '￿') || a.priority - b.priority || a.order - b.order),
     }))
     .filter((group) => group.cards.length > 0);
+}
+
+/** The open tasks of a list, or the unfinished cards of a board, that have no day. */
+export interface Undated {
+  path: string;
+  tasks: Task[];
+  cards: Card[];
+}
+
+/**
+ * What has no day, by the list or the board it is in (design/tasks.md 2.6): the places in the
+ * order of `order`, one it does not name after them; in each by priority, then as they are there.
+ */
+export function undatedByPlace(lists: Record<string, Task[]>, boards: Record<string, Board>, order: string[] = []): Undated[] {
+  const inPlace = (a: { priority: Priority; order: number }, b: { priority: Priority; order: number }) => a.priority - b.priority || a.order - b.order;
+  const groups: Undated[] = [
+    ...Object.entries(lists).map(([path, tasks]) => ({ path, tasks: tasks.filter((task) => !task.done && !task.due).sort(inPlace), cards: [] })),
+    ...Object.entries(boards).map(([path, board]) => ({ path, tasks: [], cards: board.cards.filter((card) => !card.due && !isFinished(board, card)).sort(inPlace) })),
+  ].filter((group) => group.tasks.length + group.cards.length > 0);
+  const at = (path: string) => (order.includes(path) ? order.indexOf(path) : order.length);
+  return groups.sort((a, b) => at(a.path) - at(b.path));
 }
 
 /**

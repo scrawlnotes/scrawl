@@ -112,6 +112,9 @@ import {
   keepVersion,
   type KeysLook,
   type ListLook,
+  type TasksLook,
+  TASKS_OPENING,
+  isOpening,
   type PlaceChoices,
   listVersions,
   loadFilters,
@@ -535,6 +538,8 @@ export interface Snapshot {
   boardLooks: Record<string, BoardLook>;
   /** What each task list is filtered by on this device, and the text it is searched for until the app closes, by the path of its file; one filtered by nothing is not here. */
   listLooks: Record<string, ListLook>;
+  /** How Tasks is looked at on this device: whose work, what it is filtered by, the text searched for until the app closes, and whether No date is unfolded. */
+  tasksLook: TasksLook;
   /** What each label's view is filtered by besides its label, the same way, by the label in its space. */
   labelLooks: Record<string, PlaceChoices>;
   /** How the items of a folder are put in order on this device, by its path; a space's top by its key, the personal one's by ''. */
@@ -746,7 +751,7 @@ function tabKind(id: string): string {
   if (collectionPathOf(id) !== null) return 'a collection';
   if (appPathOf(id) !== null) return 'an app';
   if (filterOf(id) !== null) return 'a filter';
-  if (VIEWS.has(id)) return id === UPCOMING ? 'Scheduled' : id === FILES ? 'Files' : id === CHAT ? 'Chat' : id === MENTIONS ? 'Mentions' : 'the trash';
+  if (VIEWS.has(id)) return id === UPCOMING ? 'Tasks' : id === FILES ? 'Files' : id === CHAT ? 'Chat' : id === MENTIONS ? 'Mentions' : 'the trash';
   return isNote(id) ? 'a note' : 'a view';
 }
 
@@ -846,6 +851,7 @@ export class Session {
     boards: {},
     boardLooks: {},
     listLooks: {},
+    tasksLook: { choices: TASKS_OPENING },
     labelLooks: {},
     folderLooks: {},
     created: {},
@@ -1085,6 +1091,7 @@ export class Session {
       boards: {},
       boardLooks: workspace.boards,
       listLooks: workspace.lists ?? {},
+      tasksLook: workspace.tasks ?? { choices: TASKS_OPENING },
       labelLooks: workspace.labelLooks ?? {},
       folderLooks: workspace.folders ?? {},
       keys: {},
@@ -2489,7 +2496,7 @@ export class Session {
   }
 
   private saveWorkspace() {
-    const { tabs, active, reading, tasks, boards, boardLooks, listLooks, labelLooks, keys, keysLooks, collections, collectionLooks, folderLooks, appLooks } = this.snapshot;
+    const { tabs, active, reading, tasks, boards, boardLooks, listLooks, tasksLook, labelLooks, keys, keysLooks, collections, collectionLooks, folderLooks, appLooks } = this.snapshot;
     // Lists, boards, keys files and collections that are gone are forgotten; while the spaces are
     // still read, one not read yet is not gone: the opening forgets those once it has them all.
     const there = (path: string, items: Record<string, unknown>) => path in items || this.opening !== null || reading.size > 0;
@@ -2514,6 +2521,8 @@ export class Session {
           }),
       ),
       ...(Object.keys(lists).length > 0 && { lists }),
+      // Tasks as it opens is not kept, nor the text it is searched for.
+      ...(!(isOpening({ ...tasksLook.choices, text: '' }) && !tasksLook.noDate) && { tasks: { ...tasksLook, choices: { ...tasksLook.choices, text: '' } } }),
       ...(Object.keys(labelLooks).length > 0 && { labelLooks: Object.fromEntries(Object.entries(labelLooks).map(([label, look]) => [label, { ...look, text: '' }])) }),
       keys: Object.fromEntries(Object.entries(keysLooks).filter(([path]) => there(path, keys))),
       collections: Object.fromEntries(Object.entries(collectionLooks).filter(([path]) => there(path, collections))),
@@ -2596,6 +2605,12 @@ export class Session {
   /** Remembers how a board is looked at: as columns or a list, and which phase. */
   lookAtBoard(path: string, look: BoardLook) {
     this.set({ boardLooks: { ...this.snapshot.boardLooks, [path]: look } });
+    this.saveWorkspace();
+  }
+
+  /** Remembers how Tasks is looked at: whose work, what it is filtered by and whether No date is unfolded. */
+  lookAtTasks(look: TasksLook) {
+    this.set({ tasksLook: look });
     this.saveWorkspace();
   }
 

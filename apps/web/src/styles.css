@@ -17560,6 +17560,92 @@ div.ol-cal {
   padding-left: 22px;
 }
 
+/* Tasks (design/scheduled-filters.html): whose work it shows, beside its title, in the accent; No
+   date at the list's end, its tasks and cards a step in under the list or the board they are in;
+   what the calendar says of them under it; and what it says when nothing matches. */
+.th .scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  margin: 0 2px 0 -8px;
+  padding: 0 6px 0 9px;
+  border-radius: 6px;
+  color: var(--sl-accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.th .scope:hover,
+.th .scope.open {
+  background: var(--sl-sel);
+}
+
+.th .scope .icon {
+  width: var(--icon-12);
+  height: var(--icon-12);
+  transform: rotate(90deg);
+}
+
+.sec.up-none {
+  margin-top: 22px;
+}
+
+/* as the days' headings are, in the text's color */
+.sec.up-none .fl-name {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.up-grp {
+  display: flex;
+  gap: 8px;
+  padding: 14px 0 4px 20px;
+  color: var(--sl-faint);
+  font-size: 12px;
+}
+
+.up-grp b {
+  color: var(--sl-dim);
+  font-weight: 600;
+}
+
+.up-in {
+  padding-left: 20px;
+}
+
+.up-empty {
+  padding: 44px 0;
+}
+
+.up-empty b {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--sl-fg);
+  font-weight: 600;
+}
+
+.up-empty span {
+  color: var(--sl-faint);
+}
+
+.up-foot {
+  flex: none;
+  height: 28px;
+  margin: 0;
+  color: var(--sl-faint);
+  font-size: 12px;
+  line-height: 28px;
+}
+
+.up-foot button {
+  color: var(--sl-accent);
+}
+
+.tl:has(> .up-foot) > :is(.up-cal, .up-week) {
+  height: calc(100% - 28px);
+}
+
 /* What keeps a filter page, at its chips' end: Save as filter, or Revert and Save. */
 .fx-end {
   display: inline-flex;

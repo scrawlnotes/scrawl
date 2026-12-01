@@ -42,12 +42,12 @@ test('a task ticked off goes, and Undo brings it back', async ({ app, phone }) =
   await expect(row(app, 'Water the plants')).toBeVisible();
 });
 
-test('a task for today shows in Scheduled', async ({ app, phone }) => {
+test('a task for today shows in Tasks', async ({ app, phone }) => {
   await openInbox(app, phone);
   await addTask(app, phone, 'Send the invoice', true);
   if (phone) await app.keyboard.press('Escape');
-  if (phone) await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Scheduled' }).click();
-  else await app.getByRole('button', { name: 'Scheduled', exact: true }).first().click();
+  if (phone) await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Tasks' }).click();
+  else await app.getByRole('button', { name: 'Tasks', exact: true }).first().click();
   await expect(row(app, 'Send the invoice')).toBeVisible();
 });
 

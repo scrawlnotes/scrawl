@@ -1847,7 +1847,7 @@ interface Adding {
  * What a task added to a filtered list starts with, so that it shows there: the labels picked,
  * the priority and whom it is given to when one alone is, and today when it is asked for.
  */
-function filteredStart(choices: PlaceChoices, today: string, team: SpacePeople | null): TaskStart {
+export function filteredStart(choices: PlaceChoices, today: string, team: SpacePeople | null): TaskStart {
   const [only] = choices.assignees?.length === 1 ? choices.assignees : [];
   const id = only === GIVEN.me ? team?.me : only === GIVEN.others || only === GIVEN.nobody ? undefined : only;
   const person = id ? team?.people.find((each) => each.id === id) : undefined;
@@ -1860,7 +1860,7 @@ function filteredStart(choices: PlaceChoices, today: string, team: SpacePeople |
 }
 
 /** A task as it would be once added, to ask whether a filter shows it. */
-const asAdded = (input: NewTask): Task => ({
+export const asAdded = (input: NewTask): Task => ({
   id: '',
   title: input.title,
   done: false,

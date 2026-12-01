@@ -2,7 +2,7 @@
 
 Durum: 28 Kasım 2026'da kullanıcı Filters & Labels sayfasını kullanışsız buldu: yalnız ad ve sayı gösteren bir dizin, iş hep bir tık ötede. Bu ekranlar için Todoist'e uyma zorunluluğunu kaldırdı. 1 Aralık'ta kararlar: tek görev ekranı Scheduled'in kendisi olur ve adı **Tasks** olur; kimin işlerini gösterdiği başlıkta yazar; süzme ve sonda No date bölümü gelir; Filters & Labels sayfası kalkar. Mockup onaylı: `design/scheduled-filters.html` (dokuz görünüm). Bu belge `design/filters.md`'nin 4. bölümünün ve 13'teki "Today ve Upcoming'de süzme yok" kararının yerine geçer; liste ve panodaki yerinde süzme (filters.md 2 ve 3) değişmez.
 
-Kod yazılmadı. 1 Aralık'ta dört karar daha verildi (13. bölüm). PLAN'a işlendi (4.1, 4.3, 4.4, 4.9); Roadmap'te ROA-406, dilimler alt görevleri.
+1. dilim kodda (1 Aralık); 2–4 yazılmadı. 1 Aralık'ta dört karar daha verildi (13. bölüm). PLAN'a işlendi (4.1, 4.3, 4.4, 4.9); Roadmap'te ROA-406, dilimler alt görevleri.
 
 ## 1. Kapsam
 
@@ -53,12 +53,13 @@ Soldan sağa: `Tasks`, kapsam düğmesi (`Mine ⌄`), `List | Calendar`, kapsam 
 | Bir kişi ya da ajan | Yalnız ona verilenler |
 
 - Düğme tıklanınca menü açılır; seçilen, başlığın yanında yazılı kalır.
+- Kişisi olan bir space yokken düğme görünmez: her şey kişinindir, seçilecek bir şey yoktur.
 - Tek seçimdir.
 - Kişiler: bu cihazdaki space'lerin kişileri ve ajanları, ada göre; kişinin kendi ajanı `Claude Code · Kaan` gibi.
 
 ### 2.3 Filter
 
-- **Labels:** bütün space'lerin etiketleri, space'e göre gruplu. Eşleşme ada göredir: `in-progress` iki space'te varsa ikisi birlikte gelir.
+- **Labels:** bütün space'lerin etiketleri tek listede, en çok kullanılan üstte. Eşleşme ada göredir: `in-progress` iki space'te varsa tek satırdır, ikisi birlikte gelir.
 - **Priority:** p1, p2, p3, None.
 - **In:** space'ler ve klasörler.
 - **Panoların alanları:** bugünkü filtrelerdeki gibi, çizgiyle ayrı.
@@ -150,7 +151,7 @@ Yeni kural: `me` sorulan her yerde `isMyWork` geçerlidir. `others`: birine veri
 
 ### 7.2 Alt görevler, kayıtlar, etkinlikler
 
-- **Kart ve kayıt alt görevleri:** kapsama uyar (kişisi ve açanı var). Etiketi ve önceliği yoktur: Labels ya da Priority seçiliyken görünmez. Search adında arar.
+- **Kart ve kayıt alt görevleri:** kapsama uyar (kişisi ve açanı var). Kimseye verilmemişse kartının kişisine bakılır. Etiketi yoktur: Labels seçiliyken görünmez. Priority kendi önceliğine bakar. Search adında arar.
 - **Kayıtlar ve etkinlikler:** yalnız açılıştaki hâlde.
 
 ### 7.3 Eklemek
@@ -250,6 +251,7 @@ Her dilim kendi başına yayınlanır. 1–3 arasında Filters & Labels yerinde 
 - **Favorites'taki etiket:** Everyone ile açılır.
 - **Hazır filtreler:** bir kez temizlenir (8.3).
 - **Favorites:** hiçbir şey kendiliğinden girmez; Save as filter'da kutu boş gelir.
+- **Bildirim ve Open Tasks:** son tarih bildirimi ve başlangıç sayfasındaki Open Tasks ekranı hep açılıştaki hâliyle açar (Mine, süzme yok), cihazda ne bırakılmış olursa olsun; bildirimin anlattığı iş hep görünür.
 
 ## 14. PLAN'da değişecekler
 

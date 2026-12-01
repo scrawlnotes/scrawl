@@ -325,9 +325,9 @@ test('on a phone Gym sets up from Create and opens on its Home', async ({ app, p
   await expect(app.getByRole('heading', { name: 'Gym', level: 1 })).toBeVisible();
 });
 
-test('on a phone a task in Scheduled’s Day goes to tomorrow from its Date row', async ({ app, phone }) => {
+test('on a phone a task in Tasks’s Day goes to tomorrow from its Date row', async ({ app, phone }) => {
   test.skip(!phone);
-  await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Scheduled' }).click();
+  await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Tasks' }).click();
   await app.getByRole('button', { name: 'Create', exact: true }).last().click();
   const sheet = app.getByRole('dialog', { name: 'Add task' });
   await sheet.getByRole('textbox', { name: 'Task name' }).fill('Pay rent');

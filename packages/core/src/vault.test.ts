@@ -200,12 +200,12 @@ describe('vault', () => {
     expect(isScratchNote('Work/Plan.md')).toBe(false);
   });
 
-  it('creates task lists, called Tasks when they have no name', async () => {
+  it('creates task lists, called Task list when they have no name', async () => {
     const fs = new MemoryFs();
     const first = await createTaskList(fs, 'Work', '');
-    expect(first).toBe('Work/Tasks.tasks.json');
+    expect(first).toBe('Work/Task list.tasks.json');
     expect(await loadTasks(fs, first)).toEqual([]);
-    expect(await createTaskList(fs, 'Work', ' ')).toBe('Work/Tasks 2.tasks.json');
+    expect(await createTaskList(fs, 'Work', ' ')).toBe('Work/Task list 2.tasks.json');
     expect(await createTaskList(fs, 'Work', 'sprint.tasks.json')).toBe('Work/sprint.tasks.json');
     // A name that differs only in case is the same file on Windows.
     expect(await createTaskList(fs, 'Work', 'Sprint')).toBe('Work/Sprint 2.tasks.json');
@@ -672,6 +672,16 @@ describe('attachments, folders and the workspace', () => {
       'Work.tasks.json': { section: 'sec-1' },
       'Home.tasks.json': { section: null, filter: { due: 'any', priorities: [1], text: '' } },
     });
+  });
+
+  it('keeps how Tasks is looked at: whose work, even everyone’s, where, and No date unfolded; not the text searched for', async () => {
+    const fs = new MemoryFs();
+    const empty = { tabs: [], active: null, boards: {}, keys: {}, collections: {} };
+    expect((await loadWorkspace(fs)).tasks).toBeUndefined();
+    await saveWorkspace(fs, { ...empty, tasks: { choices: { due: 'any', priorities: [], folders: [], text: 'sync' }, noDate: true } });
+    expect((await loadWorkspace(fs)).tasks).toEqual({ choices: { due: 'any', priorities: [], folders: [], text: '' }, noDate: true });
+    await saveWorkspace(fs, { ...empty, tasks: { choices: { due: 'any', priorities: [], folders: ['@sp-acme0001', 4 as unknown as string], text: '', labels: ['bug'], assignees: ['others'] } } });
+    expect((await loadWorkspace(fs)).tasks).toEqual({ choices: { due: 'any', priorities: [], folders: ['@sp-acme0001'], text: '', labels: ['bug'], assignees: ['others'] } });
   });
 
   it('keeps what a board is filtered by with how it is looked at', async () => {

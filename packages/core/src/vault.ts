@@ -18,7 +18,7 @@ import {
   retargetLinks,
   serializeSchema,
 } from './collection';
-import { asksAnything, type PlaceChoices, readChoices } from './filters';
+import { asksAnything, type FilterChoices, type PlaceChoices, readChoices } from './filters';
 import { basename, dirname, type Entry, join, type PartsOptions, type VaultFs } from './fs';
 import { APP_FILE } from './apps/types';
 import { KEYS_EXT, keyCount, keysName, parseKeys } from './keys';
@@ -86,6 +86,14 @@ export interface ListLook {
   section?: string | null;
 }
 
+/** How Tasks was last looked at on this device (design/tasks.md 8.1); none is as it opens. */
+export interface TasksLook {
+  /** Whose work and what of it. Whose is in `assignees`: the user's own as it opens, none for everyone's. The text searched for is not kept. */
+  choices: FilterChoices;
+  /** No date is unfolded. */
+  noDate?: true;
+}
+
 /** How a keys file was last looked at on this device: as a table or as its text. */
 export interface KeysLook {
   view: 'table' | 'text';
@@ -128,6 +136,8 @@ export interface Workspace {
   lists?: Record<string, ListLook>;
   /** What a label's view is filtered by besides its label, by the label in its space (`@sp-…/bug`, `bug` in the personal one); only those filtered are kept. */
   labelLooks?: Record<string, PlaceChoices>;
+  /** How Tasks is looked at; none when it is as it opens. */
+  tasks?: TasksLook;
   /** By the path of each keys file. */
   keys: Record<string, KeysLook>;
   /** By the path of each collection's folder. */
@@ -1249,6 +1259,12 @@ export async function loadWorkspace(fs: VaultFs): Promise<Workspace> {
         if (asksAnything(filter)) labelLooks[label] = filter;
       }
     }
+    const tasksRaw = data.tasks && typeof data.tasks === 'object' ? (data.tasks as { choices?: { folders?: unknown }; noDate?: unknown }) : null;
+    const tasksFolders = tasksRaw?.choices?.folders;
+    const tasksLook: TasksLook | null = tasksRaw && {
+      choices: { ...readChoices(tasksRaw.choices), text: '', folders: Array.isArray(tasksFolders) ? tasksFolders.filter((f): f is string => typeof f === 'string') : [] },
+      ...(tasksRaw.noDate === true && { noDate: true as const }),
+    };
     const keys: Record<string, KeysLook> = {};
     if (data.keys && typeof data.keys === 'object') {
       for (const [path, look] of Object.entries(data.keys as Record<string, unknown>)) {
@@ -1297,6 +1313,7 @@ export async function loadWorkspace(fs: VaultFs): Promise<Workspace> {
       boards,
       ...(Object.keys(lists).length > 0 && { lists }),
       ...(Object.keys(labelLooks).length > 0 && { labelLooks }),
+      ...(tasksLook && { tasks: tasksLook }),
       keys,
       collections,
       ...(data.welcomeClosed === true && { welcomeClosed: true }),

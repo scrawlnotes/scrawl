@@ -17,6 +17,10 @@ import {
   taskMatches,
   taskPicks,
   addPresetFilters,
+  isOpening,
+  matchesFilterSubtask,
+  TASKS_OPENING,
+  undatedByPlace,
 } from './filters';
 import { MemoryFs } from './fs';
 import { addTask, type Task, updateTask } from './tasks';
@@ -25,6 +29,7 @@ const now = () => new Date('2026-10-05T12:00:00.000Z');
 // A Wednesday.
 const today = '2026-10-07';
 const all: FilterChoices = { due: 'any', priorities: [], folders: [], text: '' };
+const all0 = (): FilterChoices => ({ ...all });
 
 function task(id: string, extra: Partial<Task> = {}): Task {
   return { ...addTask([], { title: id }, now, id)[0]!, ...extra };
@@ -128,7 +133,8 @@ describe('filtering a list where it is (design/filters.md)', () => {
     const agents = task('agents', { assignee: claude });
     const nobodys = task('nobodys');
     const by = (assignees: string[]) => [mine, his, agents, nobodys].filter((each) => taskMatches({ ...NO_CHOICES, assignees }, each, today, kaan.id)).map((each) => each.id);
-    expect(by([GIVEN.me])).toEqual(['mine']);
+    // What is given to no one and made by no one known is the user's too.
+    expect(by([GIVEN.me])).toEqual(['mine', 'nobodys']);
     expect(by([GIVEN.others])).toEqual(['his', 'agents']);
     expect(by([GIVEN.nobody])).toEqual(['nobodys']);
     expect(by([mert.id, claude.id])).toEqual(['his', 'agents']);
@@ -136,8 +142,59 @@ describe('filtering a list where it is (design/filters.md)', () => {
     expect(by([])).toEqual(['mine', 'his', 'agents', 'nobodys']);
     // An older filter's mine is the user.
     expect(taskMatches({ ...NO_CHOICES, mine: true }, his, today, kaan.id)).toBe(false);
-    // Asking for someone, a task given to them by name only is no one's to the user.
-    expect(taskMatches({ ...NO_CHOICES, assignees: [GIVEN.others] }, task('named', { assignee: { name: 'Mina' } }), today, kaan.id)).toBe(true);
+    // One given by a name alone is the user's, as Tasks has it.
+    expect(taskMatches({ ...NO_CHOICES, assignees: [GIVEN.others] }, task('named', { assignee: { name: 'Mina' } }), today, kaan.id)).toBe(false);
+  });
+
+  it("takes as the user's what Tasks' Mine does: their agent's, and what they made and gave to no one", () => {
+    const agent = { id: `${kaan.id}:claude`, name: 'Claude Code' };
+    const his = { id: `${mert.id}:claude`, name: 'Claude Code' };
+    const all = [
+      task('agents', { assignee: agent }),
+      task('made', { author: kaan }),
+      task('agentMade', { author: agent }),
+      task('hisMade', { author: mert }),
+      task('hisAgents', { assignee: his }),
+      task('givenAway', { assignee: mert, author: kaan }),
+    ];
+    const by = (assignees: string[], me: string | null = kaan.id) => all.filter((each) => taskMatches({ ...NO_CHOICES, assignees }, each, today, me ?? undefined)).map((each) => each.id);
+    expect(by([GIVEN.me])).toEqual(['agents', 'made', 'agentMade']);
+    expect(by([GIVEN.others])).toEqual(['hisAgents', 'givenAway']);
+    expect(by([GIVEN.nobody])).toEqual(['made', 'agentMade', 'hisMade']);
+    // Without a person to ask for, everything is the user's and nothing another's.
+    expect(by([GIVEN.me], null)).toHaveLength(6);
+    expect(by([GIVEN.others], null)).toEqual([]);
+    // In the personal space too, whoever is asked for; in a space, by the person.
+    const mine = { ...all0(), assignees: [GIVEN.me] };
+    expect(matchesFilter(mine, 'Inbox.tasks.json', all[3]!, today, kaan.id)).toBe(true);
+    expect(matchesFilter(mine, '@sp-00000001/Work.tasks.json', all[3]!, today, kaan.id)).toBe(false);
+    expect(matchesFilter({ ...all0(), assignees: [GIVEN.others] }, 'Inbox.tasks.json', all[5]!, today, kaan.id)).toBe(false);
+  });
+
+  it("asks a card's or a record's subtask as a task without labels, whose its card is when given to no one", () => {
+    const sub = { id: 's', title: 'Call back', done: false, priority: 2 as const, due: null, created: '2026-10-05T12:00:00.000Z', completed: null };
+    const card = { assignee: mert, author: kaan };
+    const asked = (choices: Partial<FilterChoices>, of = card) => matchesFilterSubtask({ ...all0(), ...choices }, '@sp-00000001/Plan.board.json', sub, of, today, kaan.id);
+    expect(asked({ assignees: [GIVEN.others] })).toBe(true);
+    expect(asked({ assignees: [GIVEN.me] })).toBe(false);
+    expect(asked({ assignees: [GIVEN.me] }, { author: kaan } as typeof card)).toBe(true);
+    expect(matchesFilterSubtask({ ...all0(), assignees: [GIVEN.me] }, '@sp-00000001/Plan.board.json', { ...sub, assignee: kaan }, card, today, kaan.id)).toBe(true);
+    expect(asked({ priorities: [2] })).toBe(true);
+    expect(asked({ priorities: [1] })).toBe(false);
+    expect(asked({ labels: ['bug'] })).toBe(false);
+    expect(asked({ text: 'call' })).toBe(true);
+    expect(asked({ folders: ['Home'] })).toBe(false);
+  });
+
+  it('knows Tasks as it opens: the user’s own work and nothing else', () => {
+    expect(isOpening(TASKS_OPENING)).toBe(true);
+    expect(isOpening({ ...TASKS_OPENING, text: ' ' })).toBe(true);
+    expect(isOpening({ ...all0(), mine: true })).toBe(true);
+    expect(isOpening(all0())).toBe(false);
+    expect(isOpening({ ...TASKS_OPENING, assignees: [GIVEN.others] })).toBe(false);
+    expect(isOpening({ ...TASKS_OPENING, labels: ['bug'] })).toBe(false);
+    expect(isOpening({ ...TASKS_OPENING, folders: [''] })).toBe(false);
+    expect(isOpening({ ...TASKS_OPENING, text: 'sync' })).toBe(false);
   });
 
   it('asks all its choices at once, the text with them', () => {
@@ -217,7 +274,7 @@ describe('filtering a list where it is (design/filters.md)', () => {
     expect(await addPresetFilters(fs)).toBe(null);
     expect((await loadFilters(fs)).map((f) => f.id)).not.toContain('p1');
     const given = presets!.find((f) => f.id === 'given-others')!;
-    expect(matchesFilter(given, 'Inbox.tasks.json', task('his', { assignee: { id: 'u-mert', name: 'Mert' } }), today, 'u-kaan')).toBe(true);
+    expect(matchesFilter(given, '@sp-00000001/Work.tasks.json', task('his', { assignee: { id: 'u-mert', name: 'Mert' } }), today, 'u-kaan')).toBe(true);
   });
 
   it('gives the ready filters to a file there before them, empty or with filters of its own, before those', async () => {
@@ -257,10 +314,25 @@ describe('filterCards', () => {
     board = addCard(board, { title: 'Lena’s', assignee: { id: 'lena', name: 'Lena' } }, at, undefined, 'b');
     board = addCard(board, { title: 'By name', assignee: { name: 'Kaan' } }, at, undefined, 'c');
     const base = { due: 'any' as const, priorities: [], folders: [], text: '', mine: true as const };
-    expect(filterCards(base, { 'Acme/Plan.board.json': board }, '2026-10-07', 'me')[0]!.cards.map((c) => c.id)).toEqual(['a']);
-    expect(filterCards(base, { 'Acme/Plan.board.json': board }, '2026-10-07')).toHaveLength(0);
-    const lists = { 'Acme/T.tasks.json': [task('mine', { assignee: { id: 'me' } }), task('theirs', { assignee: { id: 'lena' } }), task('nobody')] };
-    expect(filterTasks(base, lists, '2026-10-07', 'me')[0]!.tasks.map((t) => t.id)).toEqual(['mine']);
+    // One given by a name alone is the user's.
+    expect(filterCards(base, { '@sp-acme0001/Plan.board.json': board }, '2026-10-07', 'me')[0]!.cards.map((c) => c.id)).toEqual(['a', 'c']);
+    // With no one to ask for, and in the personal space, everything is.
+    expect(filterCards(base, { '@sp-acme0001/Plan.board.json': board }, '2026-10-07')[0]!.cards).toHaveLength(3);
+    expect(filterCards(base, { 'Acme/Plan.board.json': board }, '2026-10-07', 'me')[0]!.cards).toHaveLength(3);
+    const lists = { '@sp-acme0001/T.tasks.json': [task('mine', { assignee: { id: 'me' } }), task('theirs', { assignee: { id: 'lena' } }), task('nobody'), task('lenaMade', { author: { id: 'lena' } })] };
+    expect(filterTasks(base, lists, '2026-10-07', 'me')[0]!.tasks.map((t) => t.id)).toEqual(['mine', 'nobody']);
+
+    // What has no day, by its place in the order given, in each by priority then as it is there.
+    const undated = undatedByPlace(
+      { 'B.tasks.json': [task('b2', { priority: 3 }), task('b1', { priority: 1 }), task('dated', { due: '2026-10-09' }), task('done', { done: true })], 'A.tasks.json': [task('a1')], 'Empty.tasks.json': [task('d', { due: '2026-10-09' })] },
+      { '@sp-acme0001/Plan.board.json': board },
+      ['@sp-acme0001/Plan.board.json', 'B.tasks.json'],
+    );
+    expect(undated.map((g) => [g.path, ...g.tasks.map((t) => t.id), ...g.cards.map((c) => c.id)])).toEqual([
+      ['@sp-acme0001/Plan.board.json', 'a', 'b', 'c'],
+      ['B.tasks.json', 'b1', 'b2'],
+      ['A.tasks.json', 'a1'],
+    ]);
     expect(filterName(base)).toBe('Mine');
     expect(parseFilters(serializeFilters([{ ...base, id: 'f', name: 'Mine' }]))[0]?.mine).toBe(true);
     expect(parseFilters(serializeFilters([{ ...all, id: 'g', name: 'All' }]))[0]).not.toHaveProperty('mine');
