@@ -935,6 +935,11 @@ html:has(.phone-app) {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Labels, opened from Add task's picker, comes over its sheet; the sheet waits, with what is typed, until Labels is left. */
+.mb.labels-page ~ .mb-sheet-back {
+  display: none;
+}
+
 .mb-sheet {
   position: relative;
   display: flex;
