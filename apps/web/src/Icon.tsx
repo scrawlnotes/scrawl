@@ -443,6 +443,12 @@ const shapes = {
     </>
   ),
   sort: <path d="M7.5 4.5v15M4 16l3.5 3.5L11 16M16.5 19.5v-15M13 8l3.5-3.5L20 8" />,
+  addHome: (
+    <>
+      <rect x="4" y="4" width="16" height="16" rx="4" />
+      <path d="M12 8.5v7M8.5 12h7" />
+    </>
+  ),
   /** Down from the cloud: a file that is not on this device yet. */
   download: (
     <>

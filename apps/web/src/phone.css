@@ -4105,6 +4105,16 @@ body > .mb-lifted {
   margin-left: 0;
 }
 
+/* Add to Home Screen on an iPhone: the window's parts with the sheet's own edge. */
+.mb-sheet.dialog.home-steps .hs-app {
+  padding: 0;
+}
+
+.mb-sheet.dialog.home-steps .hs-warn,
+.mb-sheet.dialog.home-steps .hs-steps {
+  margin: 0;
+}
+
 /* Notify others… on a phone: a tall sheet, the box at its top, rows a finger tall. */
 .mb-sheet.dialog.col-notify {
   min-height: 70%;
@@ -8840,18 +8850,22 @@ body > .mb-lifted {
 
 .mb .ch-ban.phone > .icon {
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   margin: 0;
 }
 
 .mb .ch-ban.phone .tx {
   flex: 1;
   min-width: 0;
+  font-size: 15px;
 }
 
 .mb .ch-ban.phone .go {
-  font-size: 15px;
+  flex: none;
+  padding: 7px 14px;
+  border-radius: 17px;
+  font-size: 14.5px;
 }
 
 .mb .ch-ban.phone .x {
@@ -11179,6 +11193,60 @@ html:has(.phone-app) .ch-view .go.next {
 
 .mb.strip:is(.keyboard, .choosing, .card-page, .chat-page) {
   --ph-strip: 0px;
+}
+
+/* Add to Home Screen (design/mockups.html, Tarayıcıdan girene): in a browser, in the sync strip's place, yellow; × closes it in this browser. */
+.mb-sstrip.home {
+  padding: 0;
+  border-color: color-mix(in srgb, var(--sl-accent) 45%, var(--sl-line));
+}
+
+.mb-sstrip.home .go {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 8px 0 8px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.mb .mb-sstrip.home .go > .icon {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  color: var(--sl-accent);
+}
+
+.mb-sstrip.home .tx b {
+  color: var(--sl-accent);
+}
+
+.mb-sstrip.home .x {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--sl-dim);
+}
+
+.mb .mb-sstrip.home .x .icon {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2.2;
+}
+
+.mb-row.home .tx b,
+.mb .mb-row.home > .icon:first-child {
+  color: var(--sl-accent);
 }
 
 /* Help (design/help.md): rows of words only, so their lines start at the edge; a group's name over its pages. */

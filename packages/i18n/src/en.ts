@@ -149,6 +149,19 @@ export const en = {
   'side.settings': 'Settings',
   'side.help': 'Help',
   'side.desktopApp': 'Get the desktop app',
+  // Add to Home Screen, in a phone's or a tablet's browser (design/mockups.html, Tarayıcıdan girene).
+  'home.add': 'Add to Home Screen',
+  'home.stripSub': 'Opens full screen, like an app',
+  'home.why': 'Opens full screen, like an app, and can notify you.',
+  // {dots}, {share}, {add} and {addButton} are what is pressed, in bold.
+  'home.step1Phone': 'Tap {dots} in Safari’s bar, then {share}',
+  'home.step1Tablet': 'Tap {share} in Safari’s bar',
+  'home.step2': 'Scroll down, tap {add}',
+  'home.step3': 'Tap {addButton}, then open Scrawl from your Home Screen',
+  'home.share': 'Share',
+  'home.addButton': 'Add',
+  'home.notesLeft': 'Notes you wrote here stay in Safari. Sync them first to have them on your Home Screen too.',
+  'home.openSync': 'Open Sync',
   'side.signInToSync': 'Sign in to sync',
   'side.signInAgainToSync': 'Sign in again to sync',
   'side.spaceSettings': 'Settings…',
@@ -3353,6 +3366,7 @@ export const en = {
   'notify.banner': 'Get notified of new messages.',
   'notify.bannerHomeScreen': 'Add Scrawl to your Home Screen to get notifications',
   'notify.turnOn': 'Turn on',
+  'notify.showMe': 'Show me',
   // Search (design/chat.md, 7).
   'chat.searchMessages': 'Search messages',
   'chat.searchIn': 'Search {name}',

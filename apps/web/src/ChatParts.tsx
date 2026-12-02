@@ -7,6 +7,7 @@ import { Dialog } from './dialogs';
 import { untilOf } from './ChatFaces';
 import { Icon } from './Icon';
 import { FIT, kept, placeOf, TAP_ZOOM, type Zoom, zoomedAt } from './photoZoom';
+import { askHome } from './homeScreen';
 import { closeBanner, turnOn, useNotify } from './notify';
 import { isDesktop, saveFile } from './storage';
 
@@ -842,7 +843,12 @@ export function NotifyBanner({ phone }: { phone?: boolean }) {
     <div className={phone ? 'ch-ban phone' : 'ch-ban'}>
       <Icon name="bell" />
       <span className="tx">{t(failed ? 'notify.failed' : home ? 'notify.bannerHomeScreen' : 'notify.banner')}</span>
-      {!home && (
+      {/* In Safari on an iPhone or an iPad: the steps that put Scrawl on the Home Screen. */}
+      {home ? (
+        <button type="button" className="go" onClick={askHome}>
+          {t('notify.showMe')}
+        </button>
+      ) : (
         <button type="button" className="go" disabled={notify.busy} onClick={() => void turnOn().then((came) => setFailed(came === 'failed'))}>
           {t('notify.turnOn')}
         </button>

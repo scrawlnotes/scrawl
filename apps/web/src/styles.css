@@ -20588,22 +20588,23 @@ button.ppl:hover {
   font-size: 11.5px;
 }
 
-/* over the list while this device shows no notifications: Turn on, or × */
+/* over the list while this device shows no notifications: Turn on, or ×; yellow, as the Add to Home Screen strip, so that it is seen */
 .ch-ban {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) 22px;
+  grid-template-columns: 18px minmax(0, 1fr) 22px;
   align-items: start;
-  gap: 4px 8px;
-  margin: 6px 8px 4px;
-  padding: 9px 4px 9px 10px;
-  border-radius: 7px;
-  background: var(--sl-side);
-  font-size: 12.5px;
+  gap: 7px 9px;
+  margin: 8px 8px 6px;
+  padding: 10px 6px 11px 11px;
+  border: 1px solid color-mix(in srgb, var(--sl-accent) 45%, var(--sl-line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sl-accent) 10%, var(--sl-bg));
+  font-size: 13.5px;
 }
 
 .ch-ban > .icon {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   margin-top: 1px;
   color: var(--sl-accent);
 }
@@ -20611,6 +20612,7 @@ button.ppl:hover {
 .ch-ban .tx {
   grid-column: 2;
   color: var(--sl-fg);
+  font-weight: 500;
   line-height: 1.35;
 }
 
@@ -20618,7 +20620,11 @@ button.ppl:hover {
   grid-row: 2;
   grid-column: 2;
   justify-self: start;
-  color: var(--sl-accent);
+  padding: 4px 12px;
+  border-radius: 6px;
+  background: var(--sl-accent);
+  color: var(--sl-bg);
+  font-size: 12.5px;
   font-weight: 600;
 }
 
@@ -25090,6 +25096,161 @@ svg.sign.small {
 /* The sidebar's foot (design/sidebar-foot.html): in the browser the desktop app's row, in the accent; Settings and Help as two buttons under the rows. */
 .side-foot .it.app-row,
 .side-foot .it.app-row .icon {
+  color: var(--sl-accent);
+}
+
+/* Add to Home Screen on an iPhone or an iPad (design/mockups.html, Tarayıcıdan girene): Scrawl, what it gives, Safari's three steps */
+.backdrop .dialog.home-steps {
+  gap: 0;
+  width: min(440px, calc(100vw - 32px));
+  padding: 0 0 18px;
+  border-radius: 12px;
+}
+
+.home-steps .hs-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 10px 12px 16px;
+}
+
+.home-steps .hs-head > .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--sl-accent);
+}
+
+.home-steps .hs-head h2 {
+  flex: 1;
+  margin: 0;
+  color: var(--sl-fg);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.home-steps .hs-head .x {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  color: var(--sl-faint);
+}
+
+.home-steps .hs-head .x:hover {
+  background: var(--sl-code);
+  color: var(--sl-fg);
+}
+
+.home-steps .hs-app {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 16px 14px;
+}
+
+.home-steps .hs-app img {
+  flex: none;
+  width: 50px;
+  height: 50px;
+  border-radius: 12px;
+}
+
+.home-steps .hs-app span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.home-steps .hs-app b {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.home-steps .hs-app small {
+  color: var(--sl-dim);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.home-steps .hs-warn {
+  display: flex;
+  gap: 10px;
+  margin: 0 16px 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--sl-p2) 14%, var(--sl-bg));
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.home-steps .hs-warn > .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--sl-p2);
+}
+
+.home-steps .hs-warn .lk {
+  display: block;
+  margin-top: 4px;
+  padding: 0;
+  color: var(--sl-accent);
+  font-weight: 600;
+}
+
+.home-steps .hs-steps {
+  margin: 0 16px;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  border-radius: 12px;
+  background: var(--sl-bg);
+}
+
+.home-steps .hs-steps li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 14px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.home-steps .hs-steps li + li::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50px;
+  right: 0;
+  border-top: 1px solid var(--sl-line);
+}
+
+.home-steps .hs-steps .n {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--sl-sel);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.home-steps .hs-steps .t {
+  flex: 1;
+  min-width: 0;
+}
+
+.home-steps .hs-steps li > .icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
   color: var(--sl-accent);
 }
 

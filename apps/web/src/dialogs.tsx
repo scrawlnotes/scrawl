@@ -127,6 +127,65 @@ export function UpdateDialog({ onReload }: { onReload: () => void }) {
 }
 
 /**
+ * Add to Home Screen on an iPhone or an iPad (design/mockups.html, Tarayıcıdan girene): Safari lets
+ * no page add itself, so its three steps. Scrawl on the Home Screen keeps its notes apart from
+ * Safari's: with notes here and the personal space not synced, a sentence says so first.
+ */
+export function HomeStepsDialog({ notesLeft, onSync, onClose }: { notesLeft: boolean; onSync: () => void; onClose: () => void }) {
+  const phone = isPhone();
+  const words: Record<string, string> = { dots: '···', share: t('home.share'), add: t('home.add'), addButton: t('home.addButton') };
+  const steps: { text: string; icon?: IconName }[] = [
+    { text: t(phone ? 'home.step1Phone' : 'home.step1Tablet'), icon: 'share' },
+    { text: t('home.step2'), icon: 'addHome' },
+    { text: t('home.step3') },
+  ];
+  return (
+    <Dialog label={t('home.add')} className="home-steps" onClose={onClose}>
+      {/* A phone's sheet has its own ×. */}
+      {phone ? (
+        <h2>{t('home.add')}</h2>
+      ) : (
+        <div className="hs-head">
+          <Icon name="addHome" />
+          <h2>{t('home.add')}</h2>
+          <button type="button" className="x" aria-label={t('dialog.close')} title={t('dialog.close')} onClick={onClose}>
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
+      <div className="hs-app">
+        <img src="/icons/apple-touch-icon.png" alt="" />
+        <span>
+          <b>Scrawl</b>
+          <small>{t('home.why')}</small>
+        </span>
+      </div>
+      {notesLeft && (
+        <div className="hs-warn">
+          <Icon name="warn" />
+          <span>
+            {t('home.notesLeft')}
+            <button type="button" className="lk" onClick={onSync}>
+              {t('home.openSync')}
+            </button>
+          </span>
+        </div>
+      )}
+      <ol className="hs-steps">
+        {steps.map((step, i) => (
+          <li key={i}>
+            <span className="n">{i + 1}</span>
+            {/* What is pressed is in bold: {share} and the like are its words. */}
+            <span className="t">{step.text.split(/\{(\w+)\}/).map((part, j) => (j % 2 ? <b key={j}>{words[part]}</b> : part))}</span>
+            {step.icon && <Icon name={step.icon} />}
+          </li>
+        ))}
+      </ol>
+    </Dialog>
+  );
+}
+
+/**
  * The desktop app's update window (design/desktop-release.md): a new version is out, Later or
  * Update; then its download, which goes on when the window is closed; then Restart. After Update
  * the app restarts by itself once the download is done (App.tsx).

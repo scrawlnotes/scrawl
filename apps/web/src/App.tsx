@@ -153,6 +153,7 @@ import {
   type TaskPlaceChoice,
   UpdateDialog,
   DesktopUpdateDialog,
+  HomeStepsDialog,
   DropDialog,
 } from './dialogs';
 import { type BoardActions, boardPlace, BoardView } from './Board';
@@ -269,6 +270,7 @@ import { Upcoming } from './Upcoming';
 import { titleOf } from './ChatFaces';
 import { type ChatLinks, type ChipState, ChatView } from './Chat';
 import { store as chatStore, useChat } from './chatStore';
+import { closeSteps, useHome } from './homeScreen';
 import { onNotificationClick, startNotifications } from './notify';
 import { showComment } from './commentFocus';
 import type { Hit } from './messageSearch';
@@ -474,6 +476,7 @@ export function App() {
   });
   const [syncService] = useState(() => new SyncService(session));
   const sync = useSyncExternalStore(syncService.subscribe, syncService.getSnapshot);
+  const home = useHome();
   // On the desktop, the tray's icon and its line of sync; Quit there writes what was typed first.
   useEffect(() => startTray(() => session.beforeSync()), [session]);
   useEffect(() => trayStatus(trayText(sync.all)), [sync]);
@@ -4260,6 +4263,18 @@ export function App() {
         />
       )}
       {update && <UpdateDialog onReload={goToUpdate} />}
+      {home.steps && (
+        <HomeStepsDialog
+          // Safari's notes stay in Safari: the personal space with something in it and not synced.
+          notesLeft={!sync.all.find((one) => one.space === null)?.connection && (quick.length > 0 || (tasks[INBOX_TASKS]?.length ?? 0) > 0 || tree.some((node) => node.path !== INBOX_TASKS))}
+          onSync={() => {
+            closeSteps();
+            if (phone) setSyncAsked(true);
+            else setDialog({ kind: 'settings', section: 'spaces' });
+          }}
+          onClose={closeSteps}
+        />
+      )}
       {/* Over no other window: one open, it waits till that one closes. */}
       {isDesktop && !dialog && <DesktopUpdateDialog onRestart={restartUpdate} />}
       {dropping && (

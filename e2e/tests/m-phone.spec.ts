@@ -625,3 +625,32 @@ test('on a phone a column notifies whoever asks, from its menu: Notify me, and o
   await sheet.getByRole('button', { name: 'Close' }).click();
   await expect(app.getByRole('button', { name: 'Notifies you and Ben' }).first()).toBeVisible();
 });
+
+test.describe('in an iPhone’s Safari', () => {
+  // Safari's own words about itself; nothing in these steps is typed, which Chromium told it is iOS would get wrong.
+  test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+
+  test('Add to Home Screen is over the tab bar until closed, stays at Browse’s foot, and tells of Safari’s notes before its steps', async ({ app, phone }) => {
+    test.skip(!phone);
+    const strip = app.locator('.mb-sstrip.home');
+    const steps = app.getByRole('dialog', { name: 'Add to Home Screen' });
+    await strip.getByRole('button', { name: /^Add to Home Screen/ }).click();
+    await expect(steps).toContainText('Scroll down, tap Add to Home Screen');
+    // Nothing written in Safari yet: nothing to say of it.
+    await expect(steps.getByRole('button', { name: 'Open Sync' })).toHaveCount(0);
+    await steps.getByRole('button', { name: 'Close' }).click();
+
+    await strip.getByRole('button', { name: 'Close' }).click();
+    await expect(strip).toHaveCount(0);
+    // Closed for good in this browser.
+    await app.reload();
+    await browse(app, true);
+    await expect(strip).toHaveCount(0);
+    await createNote(app, phone, 'Written in Safari');
+    await browse(app, true);
+    await app.locator('.mb-row.home').click();
+    await steps.getByRole('button', { name: 'Open Sync' }).click();
+    await expect(steps).toHaveCount(0);
+    await expect(app.getByRole('heading', { name: /^(Sync|Personal)$/, level: 1 })).toBeVisible();
+  });
+});

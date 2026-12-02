@@ -2,6 +2,7 @@ import { DEFAULT_LOOK, dirname, droppedSpaces, type FolderLook, INBOX_TASKS, isU
 import { t } from '@scrawlnotes/i18n';
 import { type CSSProperties, type DragEvent, type FormEvent, Fragment, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { LATEST_RELEASE, openUpdate, useUpdateView } from './desktopUpdate';
+import { askHome, useHome } from './homeScreen';
 import { cutShort, useHoverTip } from './HoverTip';
 import { Icon, type IconName } from './Icon';
 import { Spin } from './Loading';
@@ -186,6 +187,7 @@ export function Sidebar({
   onFavoriteMenu,
   onOrderFavorites,
 }: Props) {
+  const home = useHome();
   // A folder starts closed; one opened stays open, on this device, until it is closed.
   const [opened, setOpened] = useState(() => loadPaths(OPENED));
   // A space's heading starts open; one folded stays folded, on this device, until it is opened.
@@ -916,12 +918,13 @@ export function Sidebar({
           </>,
           0,
         )}
-        {/* In the browser the desktop app is told of here, always: few would look for it otherwise (design/sidebar-foot.html). Sync opens from the status bar. */}
+        {/* In the browser the desktop app is told of here, always: few would look for it otherwise (design/sidebar-foot.html). Sync opens from the status bar.
+            On a tablet, putting Scrawl on its Home Screen instead (design/mockups.html, Tarayıcıdan girene). */}
         {!isDesktop && (
           <div className="it app-row">
-            <button type="button" className="it-main" onClick={() => window.open(LATEST_RELEASE, '_blank', 'noopener')}>
-              <Icon name="download" />
-              <span>{t('side.desktopApp')}</span>
+            <button type="button" className="it-main" onClick={home.way ? askHome : () => window.open(LATEST_RELEASE, '_blank', 'noopener')}>
+              <Icon name={home.way ? 'addHome' : 'download'} />
+              <span>{t(home.way ? 'home.add' : 'side.desktopApp')}</span>
             </button>
           </div>
         )}

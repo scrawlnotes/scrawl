@@ -14,6 +14,7 @@ import { PhoneLogs, useLogView } from './Logs';
 import { Spin } from './Loading';
 import { PhoneAddSpaceSheet, PhonePersonalPage, PhoneSpaceMenu, PhoneSpacePage, PhoneSpacesList, RemoveSpaceSheet, spacePlace } from './PhoneSpaces';
 import { PhoneSyncList, PhoneSyncPage, PhoneSyncStrip } from './PhoneSync';
+import { askHome, closeStrip, useHome } from './homeScreen';
 import type { SpaceSyncView } from './sync';
 import { percent, placeName, signInAsk, signInFresh, stripOf } from './SyncViews';
 import { PhoneServerPage, YouAre } from './ServerPeople';
@@ -406,7 +407,7 @@ export function useHold(onHold?: (row: HTMLElement) => void) {
 }
 
 /** A row of a list: an icon, a name and a line under it, a count or a time, and an arrow. Held, it opens its menu. */
-function Row({ icon, lead, label, sub, right, folder, onClick, onHold }: {
+function Row({ icon, lead, label, sub, right, folder, className, onClick, onHold }: {
   /** None for a row of words only, as Help's. */
   icon?: IconName;
   /** In place of the icon: a label's dot. */
@@ -415,12 +416,14 @@ function Row({ icon, lead, label, sub, right, folder, onClick, onHold }: {
   sub?: ReactNode;
   right?: ReactNode;
   folder?: boolean;
+  /** Beside mb-row, as the yellow Add to Home Screen. */
+  className?: string;
   onClick: () => void;
   onHold?: (row: HTMLElement) => void;
 }) {
   const hold = useHold(onHold);
   return (
-    <button type="button" className={folder ? 'mb-row fold' : 'mb-row'} onClick={onClick} {...hold}>
+    <button type="button" className={[folder ? 'mb-row fold' : 'mb-row', className].filter(Boolean).join(' ')} onClick={onClick} {...hold}>
       {lead ?? (icon && <Icon name={icon} />)}
       <span className="tx">
         <b>{label}</b>
@@ -607,6 +610,7 @@ export function Phone(props: PhoneProps) {
   const [stacks, setStacks] = useState<Record<Place, Page[]>>(() => ({ search: [root()], browse: [root()], today: [root()], chat: [root()], settings: [root()] }));
   // Chat is a place with a server that has messaging; its number is what is unread and tells you.
   const chat = useChat();
+  const home = useHome();
   const places: Place[] = chat.servers.length ? ['search', 'browse', 'today', 'chat', 'settings'] : PLACES;
   // New room, Browse rooms and New message, from Chat's +, for a server.
   const [making, setMaking] = useState<{ kind: 'newRoom' | 'browse' | 'newMessage'; url: string } | null>(null);
@@ -1281,6 +1285,8 @@ export function Phone(props: PhoneProps) {
           <Row icon="trash" label={t('side.trash')} right={counts[TRASH] || ''} onClick={() => push({ kind: 'trash' })} />
           <Row icon="cloud" label={t('phone.sync')} right={syncRight} onClick={() => push({ kind: 'sync' })} />
           <Row icon="help" label={t('side.help')} onClick={() => push({ kind: 'help' })} />
+          {/* In a browser, always: the strip's × does not take it away. */}
+          {home.way && <Row icon="addHome" label={t('home.add')} className="home" onClick={askHome} />}
         </div>
       </>
     );
@@ -1870,12 +1876,14 @@ export function Phone(props: PhoneProps) {
   // The sync strip over the tab bar, but on the Sync page it opens (design/sync-strip.md). It comes
   // once it has held for a while: a short turn, or a moment offline as the phone wakes, moves nothing.
   const stripOn = useLasting(stripOf({ all: props.syncs }) !== null, STRIP_AFTER_MS) && top.kind !== 'sync';
+  // Add to Home Screen in its place, in a browser, until closed; the sync strip comes first.
+  const homeOn = home.strip && !stripOn;
   return (
     // The phone's own layout fills what the phone shows: with the keyboard up it ends on the keyboard.
     // A card's page has its comment box where the tab bar is.
     // Without the keyboard it is the whole screen, as phone.css has it: an iPhone tells the size it
     // had with the keyboard for a while after it goes, and the page would stay up there till then.
-    <div ref={setPhoneFrame} className={['mb', keyboard ? 'keyboard' : '', stripOn ? 'strip' : '', top.kind === 'card' ? 'card-page' : '', top.kind === 'chatConv' ? 'chat-page' : '', top.kind === 'labels' ? 'labels-page' : '', choosing ? 'choosing' : ''].filter(Boolean).join(' ')} style={keyboard ? { top: view.top, height: view.height } : undefined}>
+    <div ref={setPhoneFrame} className={['mb', keyboard ? 'keyboard' : '', stripOn || homeOn ? 'strip' : '', top.kind === 'card' ? 'card-page' : '', top.kind === 'chatConv' ? 'chat-page' : '', top.kind === 'labels' ? 'labels-page' : '', choosing ? 'choosing' : ''].filter(Boolean).join(' ')} style={keyboard ? { top: view.top, height: view.height } : undefined}>
       <div ref={stage} className="mb-stage" onTouchStartCapture={edgeStart} onTouchMoveCapture={edgeMove} onTouchEndCapture={edgeEnd} onTouchCancelCapture={edgeEnd}>
         {shownPages.map((page, index) => {
           const isLeaving = leaving?.page.key === page.key;
@@ -1993,6 +2001,20 @@ export function Phone(props: PhoneProps) {
         <PhoneNewMessage server={makingServer} menu={props.chat.menu} links={props.chat.links} onDone={(made) => openMade(making.url, made)} onClose={() => setMaking(null)} />
       )}
       {stripOn && <PhoneSyncStrip syncs={props.syncs} onOpen={() => push({ kind: 'sync' })} />}
+      {homeOn && (
+        <div className="mb-sstrip home">
+          <button type="button" className="go" onClick={askHome}>
+            <Icon name="addHome" />
+            <span className="tx">
+              <b>{t('home.add')}</b>
+              <small>{t('home.stripSub')}</small>
+            </span>
+          </button>
+          <button type="button" className="x" aria-label={t('dialog.close')} title={t('dialog.close')} onClick={closeStrip}>
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
       <nav className={places.length > 4 ? 'mb-tabbar five' : 'mb-tabbar'} aria-label={t('phone.places')}>
         {places.map((each) => (
           <button key={each} type="button" aria-current={each === place ? 'page' : undefined} onClick={() => choose(each)}>

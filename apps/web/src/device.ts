@@ -80,6 +80,12 @@ export const isPhone = () => window.matchMedia('(pointer: coarse)').matches && M
 
 export const thisSizeKind = (): SizeKind => (isPhone() ? 'phone' : 'computer');
 
+/** An iPhone or an iPad, an iPad saying it is a Mac. */
+export const onIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+/** Opened from the Home Screen, as an app: on an iPhone, the only Scrawl a push reaches. */
+export const standalone = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+
 export function loadSize(kind: SizeKind): number {
   const value = Number(read(SIZE[kind]));
   return (SIZES as readonly number[]).includes(value) ? value : DEFAULT_SIZE[kind];

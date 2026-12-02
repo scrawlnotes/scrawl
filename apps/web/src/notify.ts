@@ -6,6 +6,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useSyncExternalStore } from 'react';
 import { clock } from './chatMedia';
 import { type ChatServer, store } from './chatStore';
+import { onIos, standalone } from './device';
 import { takeClicks } from './notificationClicks';
 import { isDesktop } from './storage';
 
@@ -52,10 +53,6 @@ const write = (key: string, value: string) => {
   }
 };
 
-/** An iPhone or an iPad, an iPad saying it is a Mac. */
-const onIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-/** Opened from the Home Screen, as an app: on an iPhone, the only Scrawl a push reaches. */
-const standalone = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
 let busy = false;
