@@ -19,7 +19,6 @@ import {
   eventsOn,
   type FilterChoices,
   GIVEN,
-  INBOX_TASKS,
   isOpening,
   keyOf,
   listName,
@@ -70,6 +69,7 @@ import {
   type TaskStart,
   toDate,
 } from './Tasks';
+import type { Place } from './taskPlace';
 
 // Tasks on a computer (design/tasks.md; Scheduled before, and Today and Upcoming before that): the
 // one view over every list and board. Its header says whose work it shows, the user's own as it
@@ -107,6 +107,8 @@ interface Props {
   /** Every list and section, for the list a new task goes in. */
   places: TaskPlaceChoice[];
   onAdd: (list: string, task: NewTask) => void;
+  /** Where a task added here starts: where one was last added from Tasks (design/new-task-place.md 3.1). */
+  addFrom: Place;
   /** What the status bar says about the view. */
   onStatus: (parts: string[] | null) => void;
   /** The spaces still read as the app opens, said under the days read so far. */
@@ -114,7 +116,7 @@ interface Props {
 }
 
 /** What a view of it is given besides: Add task's presses, whether it is as it opens, and what a task added starts with. */
-type ViewProps = Props & { asked: number; plain: boolean; start: TaskStart };
+type ViewProps = Props & { asked: number; plain: boolean; start: TaskStart & Place };
 
 export const countOf = (undated: Undated[]) => undated.reduce((sum, group) => sum + group.tasks.length + group.cards.length, 0);
 
@@ -243,7 +245,7 @@ export function Upcoming(props: Props) {
   const noDate = countOf(props.undated);
   // A task added while it is filtered starts with what is picked (design/filters.md 2.4); one the view then hides says so.
   const asking: FilterChoices = { ...chosen, ...props.base };
-  const start = plain ? {} : filteredStart(asking, today, null);
+  const start = { ...(plain ? {} : filteredStart(asking, today, null)), ...props.addFrom };
   const onAdd = (list: string, task: NewTask) => {
     props.onAdd(list, task);
     if (plain || matchesFilter(asking, list, asAdded(task), today, team?.me)) return;
@@ -408,7 +410,7 @@ function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, 
     <TaskComposer
       key={`composer:${adding.n}`}
       keep={`upcoming\u0000${adding.at}`}
-      start={{ ...start, due: adding.due, list: INBOX_TASKS, section: null }}
+      start={{ ...start, due: adding.due }}
       today={today}
       places={places}
       recordChoices={actions.recordChoices}
@@ -543,7 +545,7 @@ function UpcomingPeople(props: ViewProps) {
         <TaskComposer
           key={`composer:${adding}`}
           keep={'upcoming\u0000people'}
-          start={{ ...start, due: today, list: INBOX_TASKS, section: null }}
+          start={{ ...start, due: today }}
           today={today}
           places={places}
           recordChoices={actions.recordChoices}
@@ -1107,7 +1109,7 @@ function DayWindow({ grid, opened, entries, lists, boards, today, actions, place
   places: TaskPlaceChoice[];
   /** As the view opens: the calendars' events show. */
   plain: boolean;
-  start: TaskStart;
+  start: TaskStart & Place;
   onAdd: (list: string, task: NewTask) => void;
   onAdding: (adding: boolean) => void;
   onClose: () => void;
@@ -1187,7 +1189,7 @@ function DayWindow({ grid, opened, entries, lists, boards, today, actions, place
         <TaskComposer
           key={`composer:${opened.n}`}
           keep={`day\u0000${day}`}
-          start={{ ...start, due: day, list: INBOX_TASKS, section: null }}
+          start={{ ...start, due: day }}
           today={today}
           places={places}
           recordChoices={actions.recordChoices}

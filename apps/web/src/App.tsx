@@ -263,6 +263,7 @@ import { hostOf, pendingJoin, useServerUpdates } from './servers';
 import { type FavoriteRow, Sidebar } from './Sidebar';
 import type { Exported, ExportFormat } from './exporting';
 import { type SearchAction, SearchWindow, type Target, type Thing, thingsOf } from './Search';
+import { addStart, recordPlace } from './taskPlace';
 import { type Dated, dueLabel, type DueSubtask, isSubtaskRef, splitDueCards, splitDueSubtasks, type SubtaskRef, subtaskRefOf, type TaskActions, TaskList } from './Tasks';
 import { Upcoming } from './Upcoming';
 import { titleOf } from './ChatFaces';
@@ -948,6 +949,15 @@ export function App() {
   const addTask = (target: string, task: NewTask) => {
     session.addTask(target, task);
     setNotice(t('phone.addedTo', { name: task.title.trim(), place: listLabel(target) }));
+  };
+  /** Where a task added from Tasks went is where adding from Tasks starts next, on this device (design/new-task-place.md 3.1). */
+  const rememberAddTo = (list: string, section: string | null) => {
+    const look = session.getSnapshot().tasksLook;
+    if (look.addTo?.list !== list || look.addTo.section !== section) session.lookAtTasks({ ...look, addTo: { list, section } });
+  };
+  const addFromTasks = (target: string, task: NewTask) => {
+    addTask(target, task);
+    rememberAddTo(target, task.section ?? null);
   };
   const allPlaces = (isHere: (list: string, section: string | null) => boolean = () => false): TaskPlaceChoice[] =>
     Object.keys(tasks).flatMap((path) => [
@@ -2140,7 +2150,7 @@ export function App() {
       // Filtered, a task added from Tasks starts with what is picked (design/tasks.md 7.3).
       const asked = tasksLook.choices;
       const start = isOpening(asked) ? {} : { ...(asked.labels?.length && { labels: asked.labels }), ...(asked.priorities.length === 1 && { priority: asked.priorities[0]! }) };
-      return setQuickAdd({ list: INBOX_TASKS, section: null, due: upcomingView === 'calendar' ? upDay : today, ...start, tasks: true });
+      return setQuickAdd({ ...addStart(tasksLook.addTo, allPlaces()), due: upcomingView === 'calendar' ? upDay : today, ...start, tasks: true });
     }
     const list = listOf(id);
     if (list === null) return;
@@ -2369,7 +2379,7 @@ export function App() {
       pickAssignee: (list: string, id: string) => setTaskPicker({ kind: 'assignee', list, id }),
       pickLabels: (list: string, id: string) => setTaskPicker({ kind: 'labels', list, id }),
       pickFilter: (list: string, step: FilterStep | null = null) => setFilterSheet({ tab: tasksOf(list), step }),
-      quickAdd: (list: string, section: string | null, due?: string) => setQuickAdd({ list, section, due: due ?? null }),
+      quickAdd: (due: string) => setQuickAdd({ ...addStart(tasksLook.addTo, allPlaces()), due, tasks: true }),
       nameSection: (list: string, section: Section | null) => setSectionSheet({ list, section }),
       pickDay: (title: string, onPick: (due: string | null) => void) => setDayPicker({ title, onPick }),
     }),
@@ -2508,7 +2518,12 @@ export function App() {
     createLinked: (dir, target) => session.createLinked(dir, target),
     boards: () => boards,
     tasks: () => tasks,
-    addTask: (list, input) => session.addTask(list, input),
+    addTask: (list, input) => {
+      session.addTask(list, input);
+      // A record's task in a shared space goes in a list the record's block does not name.
+      if (spaceOf(list)) setNotice(t('toTask.added', { list: listLabel(list) }));
+    },
+    taskPlace: (dir) => recordPlace(dir, session.getSnapshot().tasksLook.addTo, allPlaces()),
     setTaskDone: (list, id, done) => taskActions.setDone(list, id, done),
     // Made below, with the board's actions, which open records through these.
     get cardActions() {
@@ -3345,7 +3360,8 @@ export function App() {
         today={today}
         actions={tasksView.actions}
         places={allPlaces()}
-        onAdd={addTask}
+        addFrom={addStart(tasksLook.addTo, allPlaces())}
+        onAdd={addFromTasks}
         onStatus={setViewStatus}
         still={still}
       />
@@ -3889,6 +3905,7 @@ export function App() {
               description={descriptionHost}
               onAdd={(list, task) => {
                 session.addTask(list, task);
+                if (quickAdd.tasks) rememberAddTo(list, task.section ?? null);
                 // Added from a filtered Tasks that then hides it: said, with the way back to how it opens.
                 const asked = tasksLook.choices;
                 const shows = matchesFilter(asked, list, { id: '', title: task.title, done: false, priority: task.priority, due: task.due, parent: null, order: 0, created: '', updated: '', completed: null, ...(task.labels && { labels: task.labels }) }, today, me?.id);

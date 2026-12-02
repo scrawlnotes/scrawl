@@ -166,8 +166,8 @@ Yeni kural: `me` sorulan her yerde `isMyWork` geçerlidir. `others`: birine veri
 
 ### 7.3 Eklemek
 
-- Add task ve telefonda + bugüne ekler, Inbox'a; bugünkü gibi.
-- Süzme açıkken eklenen görev süzmenin seçtiklerini alır (filters.md 2.4); uymuyorsa toast: "Added to Inbox. The filter hides it."
+- Add task ve telefonda + bugüne ekler. Satır bu cihazda Tasks'tan en son görev eklenen listeyle açılır, hiç eklenmemişse ya da o liste yoksa Inbox'la (2 Aralık, `design/new-task-place.md` 3.1).
+- Süzme açıkken eklenen görev süzmenin seçtiklerini alır (filters.md 2.4); uymuyorsa toast listenin adını söyler: "Added to Inbox. The filter hides it."
 
 ## 8. Dosyada
 

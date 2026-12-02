@@ -256,3 +256,34 @@ test('a task’s Activity says who worked on it', async ({ app, phone }) => {
   await expect(activity.getByText(/You/).first()).toBeVisible();
   await expect(activity.getByText('Nothing yet.')).toBeVisible();
 });
+
+test('Add task in Tasks starts in the list a task was last added to from there, and in Inbox once that list is gone', async ({ app, phone }) => {
+  test.skip(phone, 'The phone’s + in Tasks starts from the same place (design/new-task-place.md 3.1).');
+  await app.getByRole('tablist').getByRole('button', { name: '+', exact: true }).click();
+  await app.getByRole('option', { name: /Task list/ }).click();
+  const dialog = app.getByRole('dialog', { name: 'New task list' });
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Errands');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  const openAdding = async () => {
+    await app.getByRole('button', { name: 'Tasks', exact: true }).first().click();
+    await app.getByRole('button', { name: '+ Add task', exact: true }).click();
+  };
+  const main = app.locator('main');
+  await openAdding();
+  await main.getByRole('textbox', { name: 'Task name' }).fill('Buy stamps');
+  await main.getByRole('button', { name: 'List: Inbox' }).click();
+  await app.getByRole('option', { name: /^Errands/ }).click();
+  await main.getByRole('button', { name: 'Add task', exact: true }).last().click();
+  await expect.poll(async () => (await vaultFile(app, 'Errands.tasks.json')) ?? '').toContain('Buy stamps');
+  // Kept on this device: after a reload too.
+  await app.reload();
+  await openAdding();
+  await expect(main.getByRole('button', { name: 'List: Errands' })).toBeVisible();
+  await app.keyboard.press('Escape');
+  await app.getByRole('button', { name: /^Errands/ }).first().click({ button: 'right' });
+  await app.getByRole('menuitem', { name: 'Delete' }).click();
+  await app.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect.poll(() => vaultFile(app, 'Errands.tasks.json')).toBeNull();
+  await openAdding();
+  await expect(main.getByRole('button', { name: 'List: Inbox' })).toBeVisible();
+});

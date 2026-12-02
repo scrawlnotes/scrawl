@@ -1,6 +1,6 @@
 import { type Page } from '@playwright/test';
 import { expect, joinSpace, test } from '../fixtures';
-import { invite, person, spaceWithInvite } from '../server';
+import { invite, person, spaceFile, spaceWithInvite } from '../server';
 
 // Two people in one space take longer than one device.
 test.describe.configure({ timeout: 90_000 });
@@ -252,4 +252,43 @@ test('a shared space’s People lists who is in it', async ({ app, phone }) => {
   await settings.getByText(space.name, { exact: true }).click();
   // Each with their role or a you after the name.
   for (const name of [/^Olive Owner/, /^Ada/]) await expect(settings.getByText(name).first()).toBeVisible({ timeout: 15_000 });
+});
+
+test('a task added on a record of a shared space goes in a list of that space, and the space with none says so', async ({ app, phone }) => {
+  test.skip(phone, 'The phone’s record block takes the same place (PhoneCollection.tsx).');
+  const space = await spaceWithInvite('Ministry');
+  await joinSpace(app, space.link, person('Ada'), false);
+  const create = async (kind: RegExp, title: string, name: string, template?: string) => {
+    await app.getByRole('tablist').getByRole('button', { name: '+', exact: true }).click();
+    await app.getByRole('option', { name: kind }).click();
+    const dialog = app.getByRole('dialog', { name: title });
+    if (template) await dialog.getByRole('radio', { name: new RegExp(`^${template}`) }).click();
+    await dialog.getByRole('textbox', { name: 'Name' }).fill(name);
+    await dialog.getByRole('button', { name: /^Folder/ }).click();
+    await app.getByRole('option', { name: space.name }).or(app.getByRole('button', { name: space.name })).last().click();
+    await dialog.getByRole('button', { name: 'Create' }).click();
+  };
+  await create(/Collection/, 'New collection', 'Companies', 'Companies');
+  await app.getByRole('button', { name: 'Add record' }).click();
+  const form = app.getByRole('dialog', { name: 'New company' });
+  await app.keyboard.type('Acme');
+  await form.getByRole('button', { name: 'Create' }).click();
+  const openAcme = async () => {
+    await app.getByRole('button', { name: /^Companies/ }).first().click();
+    await app.getByRole('table', { name: 'Companies' }).getByText('Acme').click();
+  };
+  await openAcme();
+  await app.getByRole('button', { name: '+ Add task', exact: true }).click();
+  // No task list in the space: a task here could not stay in it.
+  await expect(app.getByText('There is no task list in this space yet. Create one from the + button.')).toBeVisible();
+  await app.keyboard.press('Escape');
+  await expect(app.locator('.card-backdrop')).toBeHidden();
+  await create(/Task list/, 'New task list', 'Errands');
+  await openAcme();
+  await app.getByRole('button', { name: '+ Add task', exact: true }).click();
+  await app.getByRole('textbox', { name: 'New task' }).fill('Call about the contract');
+  await app.keyboard.press('Enter');
+  await expect(app.getByText(/Task added to Errands/)).toBeVisible();
+  // On the server, in the space: the team has it.
+  await expect.poll(async () => (await spaceFile(space.id, 'Errands.tasks.json')) ?? '', { timeout: 30_000 }).toContain('Call about the contract');
 });

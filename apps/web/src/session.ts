@@ -2525,7 +2525,7 @@ export class Session {
       ),
       ...(Object.keys(lists).length > 0 && { lists }),
       // Tasks as it opens is not kept, nor the text it is searched for.
-      ...(!(isOpening({ ...tasksLook.choices, text: '' }) && !tasksLook.noDate) && { tasks: { ...tasksLook, choices: { ...tasksLook.choices, text: '' } } }),
+      ...(!(isOpening({ ...tasksLook.choices, text: '' }) && !tasksLook.noDate && !tasksLook.addTo) && { tasks: { ...tasksLook, choices: { ...tasksLook.choices, text: '' } } }),
       ...(Object.keys(labelLooks).length > 0 && { labelLooks: Object.fromEntries(Object.entries(labelLooks).map(([label, look]) => [label, { ...look, text: '' }])) }),
       keys: Object.fromEntries(Object.entries(keysLooks).filter(([path]) => there(path, keys))),
       collections: Object.fromEntries(Object.entries(collectionLooks).filter(([path]) => there(path, collections))),

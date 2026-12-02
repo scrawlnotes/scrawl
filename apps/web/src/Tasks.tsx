@@ -183,8 +183,8 @@ export interface TaskActions {
   pickAssignee?: (list: string, id: string) => void;
   /** On a phone: a task's labels, picked in a sheet. */
   pickLabels?: (list: string, id: string) => void;
-  /** On a phone: a new task, typed above the keyboard, for a list or a section of it, due on `due` if given. */
-  quickAdd?: (list: string, section: string | null, due?: string) => void;
+  /** On a phone: a new task from Tasks, due on `due`, typed above the keyboard; it starts where adding from Tasks starts (design/new-task-place.md 3.1). */
+  quickAdd?: (due: string) => void;
   /** On a phone: a section's name in a sheet, a new section's for null. */
   nameSection?: (list: string, section: Section | null) => void;
   /** Gives the tasks and cards one new day, all at once, with Undo: what is overdue, moved on. */

@@ -20,7 +20,6 @@ import {
   type FieldValue,
   fieldValueOf,
   GROUPABLE,
-  INBOX_TASKS,
   isComputed,
   isEmpty,
   changesOf,
@@ -1302,6 +1301,7 @@ function CardsTab({ dir, record, only, today, actions, onOpenCard }: { dir: stri
   const about = only ? [] : recordTasks(actions.tasks(), dir, record.id);
   const open = about.filter(({ task }) => !task.done);
   const done = about.filter(({ task }) => task.done).slice(0, DONE_SHOWN);
+  const place = only ? null : actions.taskPlace(dir);
   const add = (event: FormEvent) => {
     event.preventDefault();
     if (!typed.trim()) return;
@@ -1313,7 +1313,8 @@ function CardsTab({ dir, record, only, today, actions, onOpenCard }: { dir: stri
       if (id) onOpenCard(only, id);
       return;
     }
-    actions.addTask(INBOX_TASKS, { title: typed.trim(), record: { collection: dir, id: record.id, name: record.name, ...(record.code && { code: record.code }) } });
+    if (!place) return;
+    actions.addTask(place.list, { title: typed.trim(), section: place.section, record: { collection: dir, id: record.id, name: record.name, ...(record.code && { code: record.code }) } });
     setTyped('');
   };
   const taskRow = ({ list, task }: { list: string; task: Task }) => (
@@ -1353,13 +1354,14 @@ function CardsTab({ dir, record, only, today, actions, onOpenCard }: { dir: stri
       })}
       {open.map(taskRow)}
       {done.map(taskRow)}
-      <form className="mb-crtask new" onSubmit={add}>
+      {!only && !place && <p className="mb-hint mb-rnone">{t('toTask.none')}</p>}
+      {(only || place) && <form className="mb-crtask new" onSubmit={add}>
         {!only && <span className="cb p4" aria-hidden="true" />}
         <input enterKeyHint="done" aria-label={only ? t('collection.cardName', { board: boardName(only) }) : t('collection.taskName')} placeholder={only ? t('collection.cardName', { board: boardName(only) }) : t('collection.taskName')} value={typed} onChange={(event) => setTyped(event.target.value)} />
         <button type="submit" className="go" disabled={!typed.trim()}>
           {t('collection.add')}
         </button>
-      </form>
+      </form>}
     </div>
   );
 }

@@ -92,6 +92,8 @@ export interface TasksLook {
   choices: FilterChoices;
   /** No date is unfolded. */
   noDate?: true;
+  /** Where a task was last added from Tasks, where adding starts next (design/new-task-place.md 3.1); none is Inbox. */
+  addTo?: { list: string; section: string | null };
 }
 
 /** How a keys file was last looked at on this device: as a table or as its text. */
@@ -1259,11 +1261,13 @@ export async function loadWorkspace(fs: VaultFs): Promise<Workspace> {
         if (asksAnything(filter)) labelLooks[label] = filter;
       }
     }
-    const tasksRaw = data.tasks && typeof data.tasks === 'object' ? (data.tasks as { choices?: { folders?: unknown }; noDate?: unknown }) : null;
+    const tasksRaw = data.tasks && typeof data.tasks === 'object' ? (data.tasks as { choices?: { folders?: unknown }; noDate?: unknown; addTo?: { list?: unknown; section?: unknown } }) : null;
     const tasksFolders = tasksRaw?.choices?.folders;
+    const addTo = tasksRaw?.addTo;
     const tasksLook: TasksLook | null = tasksRaw && {
       choices: { ...readChoices(tasksRaw.choices), text: '', folders: Array.isArray(tasksFolders) ? tasksFolders.filter((f): f is string => typeof f === 'string') : [] },
       ...(tasksRaw.noDate === true && { noDate: true as const }),
+      ...(addTo && typeof addTo.list === 'string' && { addTo: { list: addTo.list, section: typeof addTo.section === 'string' ? addTo.section : null } }),
     };
     const keys: Record<string, KeysLook> = {};
     if (data.keys && typeof data.keys === 'object') {

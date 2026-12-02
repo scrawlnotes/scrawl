@@ -1,4 +1,4 @@
-import { addDays, type Board, type Card, dayOf, dayRuns, dueToday, dueUpcoming, eventsOn, INBOX_TASKS, keyOf, minutesOfDay, monthDays, movedValues, recordLabel, type Task, type TasksLook, timedOn, type Undated, weekDays } from '@scrawlnotes/core';
+import { addDays, type Board, type Card, dayOf, dayRuns, dueToday, dueUpcoming, eventsOn, keyOf, minutesOfDay, monthDays, movedValues, recordLabel, type Task, type TasksLook, timedOn, type Undated, weekDays } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
 import { type CSSProperties, Fragment, useState } from 'react';
 import { type CalendarBox, choiceColor, PhoneHours } from './Calendar';
@@ -302,7 +302,7 @@ function PhoneMonth({ lists, boards, today, actions, day, onDay, plain, still = 
       {entries.length === 0 && dayEvents.length === 0 && (
         <>
           <p className="task-empty">{t('tasks.nothingOnDay')}</p>
-          <button type="button" className="qa mb-addday" onClick={() => actions.quickAdd?.(INBOX_TASKS, null, day)}>
+          <button type="button" className="qa mb-addday" onClick={() => actions.quickAdd?.(day)}>
             <Icon name="plus" />
             {t('tasks.addOn', { day: dateWords(day, today) })}
           </button>

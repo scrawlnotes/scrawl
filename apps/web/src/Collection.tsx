@@ -53,7 +53,6 @@ import {
   isEmpty,
   isFinished,
   keyOf,
-  INBOX_TASKS,
   type NewTask,
   recordTasks,
   type Task,
@@ -150,6 +149,7 @@ import { Subtasks } from './Subtasks';
 import { dueClass, dueLabel } from './Tasks';
 import { DateTimeBox, DurationBox } from './TimeInputs';
 import { quote } from './text';
+import type { Place } from './taskPlace';
 
 // A collection, after the Collection views of design/mockups.html: one table of its records, a
 // search box, Fields and Add record in its head. A record is one form in a modal, drawn from the
@@ -226,6 +226,8 @@ export interface CollectionActions {
   tasks: () => { [list: string]: Task[] };
   /** Adds a task to a list, as a list's own line does. */
   addTask: (list: string, input: NewTask) => void;
+  /** Where a task about a record of `dir` goes (design/new-task-place.md 3.2); null when its space has no task list. */
+  taskPlace: (dir: string) => Place | null;
   setTaskDone: (list: string, id: string, done: boolean) => void;
 }
 
@@ -1960,6 +1962,7 @@ function CardsBlock({ dir, record, only, today, actions, onOpen }: { dir: string
   const open = about.filter(({ task }) => !task.done);
   const done = about.filter(({ task }) => task.done).slice(0, DONE_SHOWN);
   const own = only ? boards[only] : undefined;
+  const place = only ? null : actions.taskPlace(dir);
   const add = () => {
     if (!typed.trim()) return;
     if (own && only) {
@@ -1970,7 +1973,8 @@ function CardsBlock({ dir, record, only, today, actions, onOpen }: { dir: string
       if (id) onOpen(only, id);
       return;
     }
-    actions.addTask(INBOX_TASKS, { title: typed.trim(), record: { collection: dir, id: record.id, name: record.name, ...(record.code && { code: record.code }) } });
+    if (!place) return;
+    actions.addTask(place.list, { title: typed.trim(), section: place.section, record: { collection: dir, id: record.id, name: record.name, ...(record.code && { code: record.code }) } });
     setTyped('');
   };
   const taskRow = ({ list, task }: { list: string; task: Task }) => (
@@ -2016,7 +2020,8 @@ function CardsBlock({ dir, record, only, today, actions, onOpen }: { dir: string
         );
       })}
       {open.map(taskRow)}
-      {adding && (
+      {adding && !only && !place && <p className="blk-none">{t('toTask.none')}</p>}
+      {adding && (only || place) && (
         <div className="rtask new">
           <span className="cb p4" aria-hidden="true" />
           <input
