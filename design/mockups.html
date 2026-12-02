@@ -4779,6 +4779,75 @@ p { margin: 0; max-width: 68ch; }
 .mb-sstrip .tx small .ns { color: var(--m-p2); }
 .mock .mb-sstrip .chev { flex: none; width: 16px; height: 16px; color: var(--m-faint); }
 .mb-sstrip .mb-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 0; background: transparent; }
+/* Add to Home Screen, Dec 2: in a phone's browser. Safari's own bar under the app on an iPhone,
+   Chrome's on top on Android; the strip over the tab bar, in the accent; the steps in a sheet. */
+.phone.hs-safari .mb-tabbar { bottom: 70px; height: 54px; padding-bottom: 0; }
+.phone.hs-safari .mb-fab { bottom: 136px; }
+.phone.hs-safari .mb-sheet { bottom: 70px; padding-bottom: 16px; border-radius: 14px; }
+.hs-sbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 8; display: flex; align-items: center; gap: 8px; height: 70px; padding: 4px 12px 26px; box-sizing: border-box; background: var(--m-side); }
+.hs-sbar .c { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--m-sel); color: var(--m-fg); }
+.mock .hs-sbar .c svg { width: 20px; height: 20px; }
+.hs-sbar .c.hot { box-shadow: 0 0 0 2px var(--m-accent); color: var(--m-accent); }
+.hs-sbar .url { display: flex; align-items: center; justify-content: center; flex: 1; height: 40px; border-radius: 20px; background: var(--m-sel); color: var(--m-fg); font-size: 14px; }
+.hs-cbar { flex: none; display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 12px 0 14px; background: var(--m-side); color: var(--m-dim); }
+.hs-cbar .url { display: flex; align-items: center; flex: 1; height: 38px; padding: 0 16px; border-radius: 19px; background: var(--m-sel); color: var(--m-fg); font-size: 14.5px; }
+.hs-cbar .tabsq { display: grid; place-items: center; flex: none; width: 19px; height: 19px; border: 2px solid currentColor; border-radius: 5px; font-size: 11px; font-weight: 600; }
+.mock .hs-cbar > svg { flex: none; width: 22px; height: 22px; }
+.hs-strip { position: absolute; left: 12px; right: 12px; bottom: 86px; z-index: 4; display: flex; align-items: center; gap: 10px; padding: 9px 6px 9px 12px; border: 1px solid color-mix(in srgb, var(--m-accent) 45%, var(--m-line)); border-radius: 12px; background: var(--m-bg); box-shadow: 0 6px 18px rgb(0 0 0 / .28); }
+.phone.hs-safari .hs-strip { bottom: 134px; }
+.mock .hs-strip > svg { flex: none; width: 21px; height: 21px; color: var(--m-accent); }
+.hs-strip .tx { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.hs-strip .tx b { color: var(--m-accent); font-size: 14px; font-weight: 600; }
+.hs-strip .tx small { color: var(--m-dim); font-size: 12.5px; }
+.hs-strip .x { display: grid; place-items: center; flex: none; width: 32px; height: 32px; color: var(--m-dim); }
+.mock .hs-strip .x svg { width: 17px; height: 17px; stroke-width: 2.2; }
+.hs-app { display: flex; align-items: center; gap: 12px; padding: 2px 16px 14px; }
+.hs-app img { flex: none; width: 50px; height: 50px; border-radius: 12px; }
+.hs-app span { display: flex; flex-direction: column; min-width: 0; }
+.hs-app b { font-size: 16px; font-weight: 600; }
+.hs-app small { color: var(--m-dim); font-size: 13.5px; line-height: 1.4; }
+.hs-steps { margin: 0 16px; padding: 0; overflow: hidden; list-style: none; border-radius: 12px; background: var(--m-bg); }
+.hs-steps li { position: relative; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 14px; font-size: 15px; line-height: 1.35; }
+.hs-steps li + li::before { content: ''; position: absolute; top: 0; left: 50px; right: 0; border-top: 1px solid var(--m-line); }
+.hs-steps .n { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--m-sel); font-size: 13px; font-weight: 600; }
+.hs-steps .t { flex: 1; min-width: 0; }
+.mock .hs-steps li > svg { flex: none; width: 22px; height: 22px; color: var(--m-accent); }
+.hs-cdlg { position: absolute; left: 28px; right: 28px; top: 250px; z-index: 7; padding: 22px 20px 16px; border-radius: 26px; background: var(--m-side); box-shadow: 0 16px 40px rgb(0 0 0 / .45); }
+.hs-cdlg > b { display: block; margin-bottom: 16px; font-size: 21px; font-weight: 500; }
+.hs-cdlg .hs-app { padding: 0 0 20px; }
+.hs-cdlg .btns { display: flex; align-items: center; justify-content: flex-end; gap: 20px; padding: 0 4px; color: #8ab4f8; font-size: 14.5px; font-weight: 600; }
+.hs-cdlg .btns .go { padding: 9px 20px; border-radius: 20px; background: #8ab4f8; color: #0b1a33; }
+.ovl .hs-cdlg { position: static; width: 380px; }
+.mock.phones.five { min-width: 2010px; }
+.mb-tabbar.hs5 { grid-template-columns: repeat(5, 1fr); }
+.hs-warn { display: flex; gap: 10px; margin: 0 16px 12px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--m-p2) 14%, var(--m-bg)); font-size: 14px; line-height: 1.4; }
+.mock .hs-warn > svg { flex: none; width: 20px; height: 20px; color: var(--m-p2); }
+.hs-warn .lk { display: block; margin-top: 4px; color: var(--m-accent); font-weight: 600; }
+/* Chat's notification banner, Dec 2: where it was, in the strip's colours: a yellow frame and tint, Turn on a filled button. */
+.ch-ban1, .ch-ban2 { display: grid; grid-template-columns: 16px minmax(0, 1fr) 20px; align-items: start; gap: 4px 8px; margin: 6px 8px 4px; padding: 9px 4px 9px 10px; border-radius: 7px; background: var(--m-side); font-size: 12.5px; }
+.mock .ch-ban1 > svg, .mock .ch-ban2 > svg { width: 16px; height: 16px; margin-top: 1px; color: var(--m-accent); }
+.ch-ban1 .tx, .ch-ban2 .tx { grid-column: 2; line-height: 1.35; }
+.ch-ban1 .go, .ch-ban2 .go { grid-row: 2; grid-column: 2; justify-self: start; color: var(--m-accent); font-weight: 600; }
+.ch-ban1 .x, .ch-ban2 .x { display: grid; grid-row: 1; grid-column: 3; place-items: center; width: 20px; height: 20px; margin-top: -2px; color: var(--m-faint); }
+.mock .ch-ban1 .x svg, .mock .ch-ban2 .x svg { width: 13px; height: 13px; }
+.ch-ban2 { grid-template-columns: 18px minmax(0, 1fr) 20px; gap: 7px 9px; margin: 8px 8px 6px; padding: 10px 6px 11px 11px; border: 1px solid color-mix(in srgb, var(--m-accent) 45%, var(--m-line)); border-radius: 8px; background: color-mix(in srgb, var(--m-accent) 10%, var(--m-bg)); font-size: 13.5px; }
+.mock .ch-ban2 > svg { width: 18px; height: 18px; }
+.ch-ban2 .tx { font-weight: 500; }
+.ch-ban2 .go { padding: 4px 12px; border-radius: 6px; background: var(--m-accent); color: var(--m-on-accent); font-size: 12.5px; }
+.chp-ban.new { margin: 4px 16px 8px; border: 1px solid color-mix(in srgb, var(--m-accent) 45%, var(--m-line)); background: color-mix(in srgb, var(--m-accent) 10%, var(--m-bg)); }
+.mock .chp-ban.new > svg { width: 24px; height: 24px; }
+.chp-ban.new .tx { font-size: 15px; font-weight: 500; line-height: 1.35; }
+.chp-ban.new .go { flex: none; padding: 7px 14px; border-radius: 17px; background: var(--m-accent); color: var(--m-on-accent); font-size: 14.5px; }
+.chp-ban.old { margin: 4px 16px 8px; }
+.hs-win { width: 440px; padding-bottom: 18px; overflow: hidden; border: 1px solid var(--m-line); border-radius: 12px; background: var(--m-side); box-shadow: 0 16px 40px rgb(0 0 0 / .45); }
+.hs-win .hs-app { padding-top: 14px; }
+.hs-win .st-head { gap: 8px; }
+.mock .hs-win .st-head svg { width: 16px; height: 16px; color: var(--m-accent); }
+.side-foot .hs-arow, .mb-row.hs-arow b { color: var(--m-accent); }
+.mock .side-foot .hs-arow svg, .mock .mb-row.hs-arow > svg { color: var(--m-accent); }
+.hs-icons { display: flex; gap: 4px; padding: 6px 6px 0; color: var(--m-dim); }
+.hs-icons span { display: grid; place-items: center; width: 28px; height: 28px; }
+.mock .hs-icons svg { width: 16px; height: 16px; }
 
 /* Help (Nov 7): a large window over the app; its topics on the left, the page, a note shown as the
    app shows notes, in the middle, and the page's headings on the right. */
@@ -6547,6 +6616,41 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-admview="admanswer">Cevap geldi</button>
         <button type="button" data-admview="admcc">Cevap vermeyen ajan</button>
         <button type="button" data-admview="admphone">Telefon</button>
+      </span>
+    </div>
+    <div class="scroller"><div class="mock dir-a"></div></div>
+  </section>
+
+  <section class="dir" data-dir="homescreen">
+    <div class="brief">
+      <div>
+        <span class="letter">TELEFON · ANA EKRANA EKLEME · ONAYLANDI</span>
+        <h2>Tarayıcıdan girene: Add to Home Screen</h2>
+        <p>Telefonda tarayıcıdan açan kişi bugün ana ekrana eklemeyi yalnız Welcome notunda ve Help'te okuyabiliyor. Tab bar'ın üstünde sarı bir şerit; her ekranda, ilk saniyeden görünür. × ile kapanır ve o tarayıcıda bir daha çıkmaz. Tarayıcıdayken Browse'un dibinde bir Add to Home Screen satırı hep durur, masaüstündeki Get the desktop app gibi sarı; şerit kapatılınca yol odur. Dokununca: Android'de, telefonda da tablette de, tarayıcının kendi Install penceresi doğrudan açılır (onu biz çizmiyoruz). iPhone'da ve iPad'de Safari buna izin vermediği için üç adım gösterilir: ··· › Share › Add to Home Screen › Add (Apple'ın iOS 26 sayfasından). Ana ekrandan açılınca hiçbiri görünmez; offline gibi bir sync şeridi varken yeri o alır. Chat'teki iPhone bildirim şeridi de aynı adımları açar. Tablette kenar çubuğundaki Get the desktop app satırının yerine Add to Home Screen gelir. iPhone'da ana ekrandaki Scrawl Safari'nin notlarını görmüyor, kendi deposuyla açılıyor (2 Aralık'ta denendi: Safari'de yalnız Welcome notu vardı). Bu yüzden Safari'de notu olup kişisel space'i sync'e bağlı olmayan kişiye adımların üstünde bir cümle çıkar: notlar Safari'de kalır, önce sync; yanında Open Sync.</p>
+        <ul class="traits"><li>yalnız tarayıcıda</li><li>ilk saniyeden görünür</li><li>× ile kapanır</li><li>Browse'un dibinde sarı satır</li><li>Android: doğrudan Install</li><li>iPhone ve iPad: üç adım</li><li>iPhone: notlar Safari'de kalır</li><li>ana ekranda yok</li><li>tablette kenar çubuğunda</li></ul>
+      </div>
+      <span class="pick" role="group" aria-label="Add to Home Screen görünümü">
+        <button type="button" data-hsview="hsstrip">Telefon</button>
+        <button type="button" data-hsview="hstablet">Tablet</button>
+        <button type="button" data-hsview="hstabletipad">iPad'de dokununca</button>
+        <button type="button" data-hsview="hstabletandroid">Android tablette dokununca</button>
+      </span>
+    </div>
+    <div class="scroller"><div class="mock dir-a"></div></div>
+  </section>
+
+  <section class="dir" data-dir="notifyban">
+    <div class="brief">
+      <div>
+        <span class="letter">CHAT · BİLDİRİM ŞERİDİ · ONAYLANDI</span>
+        <h2>Bildirim şeridi gözden kaçmasın</h2>
+        <p>Bu cihazda bildirim kapalıyken Chat listesinin üstünde çıkan şerit görülmüyordu: bilgisayarda 12.5 px yazı, listeyle aynı gri zemin, Turn on yalnız renkli bir yazı; telefonda da aynı gri. Yeri aynı kalır (bilgisayarda çiplerin üstünde, telefonda arama kutusunun altında). Görünüşü Add to Home Screen şeridinin ailesinden olur: sarı çerçeve ve sarıya çalan zemin, sarı zil, daha büyük yazı, Turn on dolu sarı bir düğme. × yine bu cihazda bir daha göstermez. iPhone'da Safari'deyken yazı "Add Scrawl to your Home Screen to get notifications", düğmesi <b>Show me</b>: Add to Home Screen'in üç adımını açar. Masaüstü uygulamasında bildirim baştan açık; şerit orada yalnız Settings'ten kapatılınca çıkar.</p>
+        <ul class="traits"><li>yeri aynı</li><li>sarı çerçeve ve zemin</li><li>Turn on dolu düğme</li><li>× bu cihazda kapatır</li><li>iPhone: Show me › üç adım</li></ul>
+      </div>
+      <span class="pick" role="group" aria-label="Bildirim şeridi görünümü">
+        <button type="button" data-nbview="nbdesknow">Bilgisayar: bugün</button>
+        <button type="button" data-nbview="nbdesk">Bilgisayar: yeni</button>
+        <button type="button" data-nbview="nbphone">Telefon</button>
       </span>
     </div>
     <div class="scroller"><div class="mock dir-a"></div></div>
@@ -21395,6 +21499,157 @@ p { margin: 0; max-width: 68ch; }
     if (b) renderAdm(sectionAdm, b.dataset.admview);
   });
   renderAdm(sectionAdm, 'admintro');
+
+  // Add to Home Screen (Dec 2): in a phone's browser, what gets Scrawl onto the Home Screen: a
+  // strip over the tab bar on every screen from the first second, closed with ×, and a yellow row at
+  // Browse's foot, always. The tab bar is today's: Search, Browse, Tasks, Settings.
+  ICON.addhome = '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></svg>';
+  ICON.kebab = '<svg viewBox="0 0 24 24"><circle cx="12" cy="6" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="18" r="1.6" fill="currentColor" stroke="none"/></svg>';
+  // The icon a phone puts on its Home Screen (apps/web/public/icons/apple-touch-icon.png).
+  var HS_ICON = '<img src="data:image/png;base64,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" alt="">';
+  var HS_WHY = 'Opens full screen, like an app, and can notify you.';
+  // The phone's Welcome, word for word (apps/web/src/welcome.phone.md): the first thing a newcomer sees.
+  var HS_WELCOME = '<h1>👋 Welcome to Scrawl</h1><h2>✨ What is Scrawl</h2>' +
+    '<p>Scrawl keeps notes, tasks, boards, collections and keys in folders. Everything for a project sits together: its meeting notes, things to do, customer records and API keys.</p>' +
+    '<p>Each item is a plain file. Work on it in Scrawl, open it in another editor, or have an AI agent work on it with you.</p><hr>' +
+    '<h2>💾 Your notes are on this phone</h2><p>Scrawl has no sign-up and no cloud of its own. What you write is saved here, on this phone, not online.</p>' +
+    '<p>So when you open Scrawl in another browser, on your computer or on another phone, it is empty. Nothing is lost: your notes are still here.</p>';
+  /** Today's tab bar; Chat comes before Settings once there is a server. */
+  function hsTabs(on, chat) {
+    function t(id, icon, label) { return '<span' + (id === on ? ' class="on"' : '') + '>' + icon + label + '</span>'; }
+    return '<nav class="mb-tabbar ' + (chat ? 'hs5' : 'four') + '">' + t('search', ICON.find, 'Search') + t('browse', ICON.folder, 'Browse') + t('tasks', ICON.day, 'Tasks') +
+      (chat ? t('chat', CI.chat, 'Chat') : '') + t('settings', ICON.cog, 'Settings') + '</nav>';
+  }
+  /** Safari's bar on an iPhone, iOS 26: back, the address, ···; lit where the first step points. */
+  function hsSafari(hot) {
+    return '<div class="hs-sbar"><span class="c">' + ICON.chevl + '</span><span class="url">app.scrawlnotes.com</span><span class="c' + (hot ? ' hot' : '') + '">' + ICON.dots3 + '</span></div>';
+  }
+  var HS_CBAR = '<div class="hs-cbar"><span class="url">app.scrawlnotes.com</span><span class="tabsq">1</span>' + ICON.kebab + '</div>';
+  /** A phone in a browser: Safari's bar under the app, or Chrome's over it. */
+  function hsPhone(label, screen, over, kind, hot) {
+    return '<div class="mb-wrap"><span class="mb-label">' + label + '</span><div class="phone mb hs-' + kind + '">' + MB_STATUS +
+      (kind === 'chrome' ? HS_CBAR : '') + '<div class="mb-screen">' + screen + '</div>' + (over || '') +
+      (kind === 'safari' ? hsSafari(hot) : '') + '<span class="mb-home"></span></div></div>';
+  }
+  function hsStrip() {
+    return '<div class="hs-strip">' + ICON.addhome + '<span class="tx"><b>Add to Home Screen</b><small>Opens full screen, like an app</small></span><span class="x">' + ICON.x + '</span></div>';
+  }
+  function hsWelcome() { return mbPage(mbNav('Browse', ['dots']) + mbFbar(), '<div class="hp-mdoc">' + HS_WELCOME + '</div>'); }
+  /** Browse for someone new: Quick notes, the personal space, then the rows at its foot, the last one yellow. */
+  function hsBrowse() {
+    return mbPage(mbHead('Browse', null, true),
+      mbRow({ icon: 'quick', label: 'Quick notes' }) + '<div class="fx-mgap"></div>' +
+      '<div class="mb-sec">Personal</div>' + mbRow({ icon: 'tasks', label: 'Inbox' }) + mbRow({ icon: 'notes', label: 'Welcome to Scrawl' }) +
+      '<div class="fx-mgap"></div>' + mbRow({ icon: 'clip', label: 'Files' }) + mbRow({ icon: 'trash', label: 'Trash' }) + mbRow({ icon: 'cloud', label: 'Sync' }) +
+      mbRow({ icon: 'help', label: 'Help' }) + mbRow({ icon: 'addhome', label: 'Add to Home Screen', cls: 'hs-arow' }));
+  }
+  function hsApp(sub) { return '<div class="hs-app">' + HS_ICON + '<span><b>Scrawl</b><small>' + sub + '</small></span></div>'; }
+  function hsSteps(first) {
+    function step(n, text, icon) { return '<li><span class="n">' + n + '</span><span class="t">' + text + '</span>' + (icon || '') + '</li>'; }
+    return '<ol class="hs-steps">' + step(1, first, ICON.share) + step(2, 'Scroll down, tap <b>Add to Home Screen</b>', ICON.addhome) +
+      step(3, 'Tap <b>Add</b>, then open Scrawl from your Home Screen') + '</ol>';
+  }
+  var HS_IPHONE_FIRST = 'Tap <b>···</b> in Safari’s bar, then <b>Share</b>';
+  /** On an iPhone: Safari lets no page add itself, so the sheet tells the three steps. */
+  /**
+   * On an iPhone: Safari lets no page add itself, so the sheet tells the three steps. Scrawl on the
+   * Home Screen does not see Safari's notes: with notes here and no sync, a sentence says so first.
+   */
+  function hsIosSheet(notes) {
+    var warn = notes ? '<div class="hs-warn">' + ICON.warn + '<span>Notes you wrote here stay in Safari. Sync them first to have them on your Home Screen too.<span class="lk">Open Sync</span></span></div>' : '';
+    return MB_DIM + '<div class="mb-sheet"><span class="grab"></span><div class="mb-sh"><b>Add to Home Screen</b><span class="x">' + ICON.x + '</span></div>' +
+      hsApp(HS_WHY) + warn + hsSteps(HS_IPHONE_FIRST) + '</div>';
+  }
+  // Chrome's own window on Android, which the page asks for and does not draw.
+  var HS_CDLG = MB_DIM + '<div class="hs-cdlg"><b>Install app</b>' + hsApp('app.scrawlnotes.com') + '<div class="btns"><span>Cancel</span><span class="go">Install</span></div></div>';
+  var HS_FAB = MB_FAB;
+  function hsStripView() {
+    return hsPhone('Açınca: her ekranda tab bar’ın üstünde', hsWelcome(), hsStrip() + hsTabs('browse'), 'safari') +
+      hsPhone('× ile kapatınca: Browse’un dibindeki sarı satır kalır', hsBrowse(), hsTabs('browse') + HS_FAB, 'safari') +
+      hsPhone('iPhone’da dokununca: üç adım', hsWelcome(), hsTabs('browse') + hsIosSheet(), 'safari', true) +
+      hsPhone('Safari’de notu var, sync yok: önce bir cümle', hsWelcome(), hsTabs('browse') + hsIosSheet(true), 'safari', true) +
+      hsPhone('Android’de dokununca: doğrudan Install', hsWelcome(), hsStrip() + hsTabs('browse') + HS_CDLG, 'chrome');
+  }
+  /**
+   * A tablet in a browser has the computer's layout: the row at the sidebar's foot. Pressed, an iPad
+   * shows the steps in a window; an Android tablet opens the browser's own install window at once.
+   */
+  function hsTablet(open) {
+    var tree = '<div class="tree fxt"><div class="it sx-side">' + ICON.find + '<span>Search</span></div>' +
+      row({ label: 'Tasks' }) + row({ label: 'Quick notes' }) + '<div class="fx-gap"></div>' +
+      spRowT({ sp: true, open: true, label: 'Personal' }) + spRowT({ d: 1, icon: 'tasks', label: 'Inbox' }) + spRowT({ d: 1, icon: 'notes', label: 'Welcome to Scrawl', on: true }) +
+      '</div><div class="side-foot">' + row({ icon: 'clip', label: 'Files' }) + row({ icon: 'trash', label: 'Trash' }) +
+      '<div class="it hs-arow">' + ICON.addhome + '<span>Add to Home Screen</span></div>' +
+      '<div class="hs-icons"><span>' + ICON.cog + '</span><span>' + ICON.help + '</span></div></div>';
+    var win = open === 'ipad' ? '<div class="ovl center"><div class="hs-win"><div class="st-head">' + ICON.addhome + '<b>Add to Home Screen</b><span class="x">×</span></div>' +
+      hsApp(HS_WHY) + hsSteps('Tap <b>Share</b> in Safari’s bar') + '</div></div>'
+      : open === 'android' ? '<div class="ovl center">' + HS_CDLG.replace(MB_DIM, '') + '</div>' : '';
+    return '<aside class="side">' + tree + '</aside><section class="main"><div class="panes">' +
+      pane(tab('notes', 'Welcome to Scrawl', 'x', true) + '<div class="tab plus">+</div>', '<div class="hp-page">' + HS_WELCOME.replace(/this phone/g, 'this device').replace('on your computer or on another phone', 'on your phone or on another computer') + '</div>') + '</div>' +
+      '<div class="status"><span>Markdown</span></div></section>' + win;
+  }
+  function renderHs(section, view) {
+    var mock = section.querySelector('.mock');
+    mock.dataset.mode = document.documentElement.dataset.theme || 'dark';
+    if (view.indexOf('hstablet') === 0) {
+      mock.className = 'mock dir-a';
+      mock.innerHTML = hsTablet(view === 'hstabletipad' ? 'ipad' : view === 'hstabletandroid' ? 'android' : '');
+    } else {
+      mock.className = 'mock dir-a phones mbs five';
+      mock.innerHTML = hsStripView();
+    }
+    section.querySelectorAll('.brief [data-hsview]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.hsview === view)); });
+  }
+  var sectionHs = document.querySelector('.dir[data-dir="homescreen"]');
+  sectionHs.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-hsview]');
+    if (b) renderHs(sectionHs, b.dataset.hsview);
+  });
+  renderHs(sectionHs, 'hsstrip');
+
+  // Chat's notification banner (Dec 2): people did not see it. It stays where it is, over the list,
+  // in the Add to Home Screen strip's colours: a yellow frame and tint, Turn on a filled button.
+  function nbDesk(cls) {
+    var ban = '<div class="' + cls + '">' + CI.bell + '<span class="tx">Get notified of new messages.</span><span class="x">' + ICON.x + '</span><span class="go">Turn on</span></div>';
+    return CH_VIEWS.chok().replace('<div class="ch-grp', ban + '<div class="ch-grp');
+  }
+  function nbBan(cls, text, go) {
+    return '<div class="chp-ban ' + cls + '">' + CI.bell + '<span class="tx">' + text + '</span><span class="go">' + go + '</span><span class="x">' + ICON.x + '</span></div>';
+  }
+  /** Chat on a phone as it is today, the banner under the search box, over the chips. */
+  function nbChat(ban) {
+    var o = CHP_ONE;
+    var chips = '<span class="spc">All spaces' + ICON.chevd + '</span>' + ['All', 'Unread', 'Rooms', 'Direct'].map(function (c) { return '<span' + (c === 'All' ? ' class="on"' : '') + '>' + c + '</span>'; }).join('');
+    return mbPage('<div class="mb-head root split"><div><h2>Chat</h2></div><span class="chp-new">' + ICON.plus + '</span></div>' +
+      '<div class="mb-searchbar">' + ICON.find + 'Search messages</div>' + ban + '<div class="chn-spaces">' + chips + '</div>',
+      '<div class="chp-scroll">' + o.founders + o.elif + o.dev + o.releases + o.design + o.mert + '</div>');
+  }
+  var NB_TURN_ON = nbBan('new', 'Get notified of new messages.', 'Turn on');
+  var NB_IPHONE = nbBan('new', 'Add Scrawl to your Home Screen to get notifications', 'Show me');
+  function nbPhone() {
+    return hsPhone('Bugün: gri, Turn on bir yazı', nbChat(nbBan('old', 'Get notified of new messages.', 'Turn on')), hsTabs('chat', true), 'chrome') +
+      hsPhone('Yeni: Android’de ve web’de', nbChat(NB_TURN_ON), hsStrip() + hsTabs('chat', true), 'chrome') +
+      hsPhone('Yeni: iPhone’da Safari’de, Show me', nbChat(NB_IPHONE), hsStrip() + hsTabs('chat', true), 'safari') +
+      hsPhone('Show me’ye dokununca: üç adım', nbChat(NB_IPHONE), hsTabs('chat', true) + hsIosSheet(), 'safari', true);
+  }
+  function renderNb(section, view) {
+    var mock = section.querySelector('.mock');
+    mock.dataset.mode = document.documentElement.dataset.theme || 'dark';
+    if (view === 'nbphone') {
+      mock.className = 'mock dir-a phones mbs chm four';
+      mock.innerHTML = nbPhone();
+    } else {
+      mock.className = 'mock dir-a wider chm';
+      mock.innerHTML = nbDesk(view === 'nbdesk' ? 'ch-ban2' : 'ch-ban1');
+    }
+    section.querySelectorAll('.brief [data-nbview]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.nbview === view)); });
+  }
+  var sectionNb = document.querySelector('.dir[data-dir="notifyban"]');
+  sectionNb.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-nbview]');
+    if (b) renderNb(sectionNb, b.dataset.nbview);
+  });
+  renderNb(sectionNb, 'nbdesk');
 
   document.querySelectorAll('.controls [data-mode]').forEach(function (b) {
     b.addEventListener('click', function () { setMode(b.dataset.mode); });
