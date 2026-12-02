@@ -2,6 +2,17 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.39
+
+Every delete asks first, and Chat's list picks a space.
+
+- Deleting a note, a quick note, a task, a section, a card, a comment, a file on a card, an empty column or an empty key group asks first, and says what goes with it: a task's subtasks, a section's tasks. The trash and its Undo are as before.
+- Chat's list has All spaces, All and Unread under its search box. Choose a space and the list is its rooms, direct messages with its people and its people you have not written to yet; a dot tells of what is unread elsewhere.
+- A space's heading in Chat's list folds with a click on its name, its unread rooms still in sight. Direct shows the latest ten, the rest under All direct messages.
+- Add task in Tasks starts in the list and section you last added a task to on this computer, Inbox at first.
+- A task added on a record of a shared space goes in that space's task list, not in your Inbox.
+- Get notified of new messages, over Chat's list, is yellow with Turn on as a button, so that it is seen.
+
 ## 0.1.38
 
 Tasks, the one screen for tasks, in place of Scheduled and Filters & Labels.
