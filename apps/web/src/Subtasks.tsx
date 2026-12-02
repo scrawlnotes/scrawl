@@ -23,6 +23,8 @@ export interface SubtasksProps {
   complete?: (id: string) => void;
   /** Where taking one off is saved at once: says so, with what puts it back for Undo. */
   removed?: (undo: () => void) => void;
+  /** Where it is saved at once: asks before one is deleted. */
+  ask?: (subtask: Subtask, run: () => void) => void;
   /** The people of the space, to give a subtask to; null in the personal space, where none is given. */
   team: SpacePeople | null;
   today: string;
@@ -47,10 +49,15 @@ export function Subtasks(props: SubtasksProps) {
 }
 
 /** What each subtask's menu and buttons do, the same on a phone and a desktop. */
-function useSubtaskActions({ change, complete, removed, today }: SubtasksProps) {
+function useSubtaskActions({ list: shown, change, complete, removed, ask, today }: SubtasksProps) {
   const update = (id: string, patch: SubtaskPatch) => change((list) => updateSubtask(list, id, patch));
   const toggle = (subtask: Subtask) => (!subtask.done && complete ? complete(subtask.id) : update(subtask.id, { done: !subtask.done }));
   const remove = (id: string) => {
+    const subtask = shown.find((s) => s.id === id);
+    if (ask && subtask) ask(subtask, () => take(id));
+    else take(id);
+  };
+  const take = (id: string) => {
     let gone: { subtask: Subtask; at: number } | null = null;
     change((list) => {
       const at = list.findIndex((s) => s.id === id);

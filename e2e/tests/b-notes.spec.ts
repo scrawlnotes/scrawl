@@ -33,12 +33,13 @@ test('a note renamed from its menu keeps its text under the new name', async ({ 
   await expect(app.getByRole('button', { name: 'Final', exact: true }).first()).toBeVisible();
 });
 
-test('a note deleted goes to Trash without asking, and Undo brings it back', async ({ app, phone }) => {
+test('a note deleted goes to Trash once asked, and Undo brings it back', async ({ app, phone }) => {
   await createNote(app, phone, 'Gone');
   await typeInto(editor(app), 'Kept');
   await expect.poll(() => vaultFile(app, 'Gone.md')).toBe('Kept');
   await noteMenu(app, phone, 'Gone');
   await app.getByRole('menuitem', { name: 'Delete' }).click();
+  await app.getByRole(phone ? 'alertdialog' : 'dialog').getByRole('button', { name: 'Delete', exact: true }).click();
   await expect.poll(() => vaultFile(app, 'Gone.md')).toBeNull();
   await undoInNotice(app).click();
   await expect.poll(() => vaultFile(app, 'Gone.md')).toBe('Kept');
@@ -51,6 +52,7 @@ test('a deleted note goes to Trash and comes back from it', async ({ app, phone 
 
   await noteMenu(app, phone, 'Plan');
   await app.getByRole('menuitem', { name: 'Delete' }).click();
+  await app.getByRole(phone ? 'alertdialog' : 'dialog').getByRole('button', { name: 'Delete', exact: true }).click();
   await browse(app, phone);
   await expect(app.getByRole('button', { name: 'Plan', exact: true })).toHaveCount(0);
 

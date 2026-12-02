@@ -152,6 +152,7 @@ test('an open task’s bar moves it to another section and deletes it', async ({
   await expect.poll(errands).toBe(true);
   await app.getByText('Call mom', { exact: true }).first().click();
   await bar.getByRole('button', { name: 'Delete', exact: true }).click();
+  await app.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click();
   await expect.poll(async () => (await inbox(app)).tasks.some((task) => task.title === 'Call mom')).toBe(false);
 });
 
@@ -215,8 +216,7 @@ test('a label starred in Labels is in Favorites, and opens its tasks there', asy
   await composer.getByRole('button', { name: 'Labels' }).last().click();
   if (phone) {
     await app.getByRole('dialog', { name: /^Labels/ }).getByRole('button', { name: 'Edit labels' }).click();
-    // The task being added is put away: Labels is a page under its sheet.
-    await app.locator('.mb-sheet-back').last().click({ position: { x: 20, y: 20 } });
+    // Labels opens over the task being added, which waits under it.
     await app.getByRole('button', { name: /^home/ }).last().click();
     await app.getByRole('dialog', { name: 'Label' }).getByRole('button', { name: 'Add to favorites' }).click();
     await expect(app.getByRole('dialog', { name: 'Label' }).getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
@@ -231,6 +231,11 @@ test('a label starred in Labels is in Favorites, and opens its tasks there', asy
   }
   // Starred, it is in Favorites, on a computer's sidebar and on a phone's Browse, and opens its tasks.
   await browse(app, phone);
+  if (phone) {
+    // Labels left, the task being added is back: it is put away.
+    await app.locator('.mb-sheet-back').last().click({ position: { x: 20, y: 20 } });
+    await expect(app.getByRole('dialog', { name: 'Add task' })).toHaveCount(0);
+  }
   await expect(app.getByText('Favorites', { exact: true }).first()).toBeVisible();
   await app.getByRole('button', { name: /^home/ }).first().click();
   await expect(app.getByText('Buy paint', { exact: true }).first()).toBeVisible();

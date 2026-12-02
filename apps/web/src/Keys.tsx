@@ -458,9 +458,8 @@ export function KeysView({ path, name, text, look, onLook, actions, onStatus, ad
         label: t('menu.delete'),
         run: () => {
           const remove = () => change(removeGroup(latest.current, refOf(group)));
-          // An empty group goes without asking, as an empty column does.
-          if (group.keys.length === 0) return remove();
           const label = quote(group.name ?? t('keys.noGroup'));
+          if (group.keys.length === 0) return actions.ask(t('delete.group'), t('delete.groupText', { name: label }), remove);
           actions.ask(t('delete.group'), t('delete.groupWithKeys', { name: label, keys: t('count.keys', { count: group.keys.length }) }), remove);
         },
       },

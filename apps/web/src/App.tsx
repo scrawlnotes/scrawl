@@ -126,6 +126,7 @@ import {
   newRecordId,
   recordWith,
   type DueRecord,
+  withSubtasks,
 } from '@scrawlnotes/core';
 import { type EditorStats, type EditorView, type LinkTap, sizeText } from '@scrawlnotes/editor';
 import { type DragEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -891,12 +892,14 @@ export function App() {
         total > 0 ? t('delete.keysFileWithKeys', { name, keys: t('count.keys', { count: total }) }) : t('delete.keysFileText', { name });
       ask(t('delete.keysFile'), message, () => void session.trash(path));
     } else {
-      // A note goes without asking, as a task does: Undo brings it back at once, the trash later.
+      // A note asks too; Undo brings it back at once, the trash later.
       const name = quote(titles[path] ?? t('note.untitled'));
-      void session.trash(path).then(() => {
-        const item = session.getSnapshot().trash.find((each) => each.from === path);
-        if (item) undoable(t('delete.noteTrashed', { name }), () => void session.restore(item));
-      });
+      ask(t('delete.note'), t('delete.toTrash', { name }), () =>
+        void session.trash(path).then(() => {
+          const item = session.getSnapshot().trash.find((each) => each.from === path);
+          if (item) undoable(t('delete.noteTrashed', { name }), () => void session.restore(item));
+        }),
+      );
     }
   };
   const deleteFolder = (path: string) => {
@@ -906,7 +909,7 @@ export function App() {
     const message = contents ? t('delete.folderWithContents', { name, contents }) : t('delete.folderText', { name });
     ask(t('delete.folder'), message, () => void session.trashFolder(path));
   };
-  // A task, a section or a card goes to the trash without asking, a task with its subtasks and a
+  // A task, a section or a card goes to the trash once asked, a task with its subtasks and a
   // section with its tasks; Undo brings it back at once, the trash later.
   /**
    * Puts an item of the trash back. A task, a section or a card whose list or board is in the trash
@@ -922,7 +925,13 @@ export function App() {
       else setNotice(t('trash.homeGone', { name, item: what }));
     });
   const toTrash = (removed: Promise<() => Promise<void>>) => void removed.then((undo) => undoable(t('trash.movedNotice'), () => void undo().catch(() => undefined)));
-  const deleteTask = (list: string, id: string) => toTrash(session.removeTask(list, id));
+  const deleteTask = (list: string, id: string) => {
+    const all = tasks[list] ?? [];
+    const name = quote(all.find((each) => each.id === id)?.title ?? '');
+    const under = withSubtasks(all, id).length - 1;
+    const message = under > 0 ? t('delete.withSome', { name, some: t('count.subtasks', { count: under }) }) : t('delete.toTrash', { name });
+    ask(t('delete.task'), message, () => toTrash(session.removeTask(list, id)));
+  };
   /**
    * Every list and every section of it, as places to move a task to. The one a top-level task is
    * in is marked; a subtask is in none of them, as moving it makes it a top-level task.
@@ -1011,13 +1020,19 @@ export function App() {
   ];
 
   // A section goes together with its tasks, as in Todoist.
-  const deleteSection = (list: string, section: Section) => toTrash(session.removeSection(list, section.id));
+  const deleteSection = (list: string, section: Section) => {
+    const all = tasks[list] ?? [];
+    const total = all.filter((each) => each.parent === null && each.section === section.id).flatMap((each) => withSubtasks(all, each.id)).length;
+    const name = quote(section.name);
+    const message = total > 0 ? t('delete.withSome', { name, some: t('count.tasks', { count: total }) }) : t('delete.toTrash', { name });
+    ask(t('delete.section'), message, () => toTrash(session.removeSection(list, section.id)));
+  };
 
-  // A column with cards, or a phase, is not deleted without asking; closing a phase asks too. A card goes to the trash.
-  const deleteCard = (board: string, card: Card) => toTrash(session.removeCard(board, card.id));
+  // Nothing of a board is deleted without asking; closing a phase asks too. A card goes to the trash.
+  const deleteCard = (board: string, card: Card) => ask(t('delete.card'), t('delete.toTrash', { name: quote(card.title) }), () => toTrash(session.removeCard(board, card.id)));
   const deleteColumn = (board: string, column: Column) => {
     const total = boards[board]?.cards.filter((card) => card.column === column.id).length ?? 0;
-    if (total === 0) return session.removeColumn(board, column.id);
+    if (total === 0) return ask(t('delete.column'), t('delete.columnText', { name: quote(column.name) }), () => session.removeColumn(board, column.id));
     const message = t('delete.columnWithCards', { name: quote(column.name), cards: t('count.cards', { count: total }) });
     ask(t('delete.column'), message, () => session.removeColumn(board, column.id));
   };
@@ -2541,7 +2556,7 @@ export function App() {
         phone ? void share(file) : isDesktop ? session.revealAttached(pathOf(file.path)) : void session.attachedBlob(pathOf(file.path)).then((blob) => downloadBlob(file.name, blob), () => undefined),
       downloadLabel: phone ? t('files.share') : isDesktop ? t('files.reveal') : t('files.download'),
       rename: (file) => setDialog({ kind: 'renameCardFile', board, id, file }),
-      remove: (file) => undoable(t('card.fileRemoved', { name: file.name }), session.removeCardFile(board, id, file.id)),
+      remove: (file) => ask(t('delete.cardFile'), t('delete.cardFileText', { name: quote(file.name) }), () => undoable(t('card.fileRemoved', { name: file.name }), session.removeCardFile(board, id, file.id))),
       menu: (event, file, items, picture) => (phone ? showSheet(items, { icon: 'file', title: file.name, ...(file.size !== undefined && { sub: sizeText(file.size) }), picture }) : openMenu(event, items)),
     };
   };
@@ -2561,12 +2576,13 @@ export function App() {
     updateCard: (board, id, patch) => session.updateCard(board, id, patch),
     changeSubtasks: (board, id, change) => session.changeCardSubtasks(board, id, change),
     completeSubtask: (board, id, subtask) => undoable(t('tasks.completedNotice'), session.completeCardSubtask(board, id, subtask)),
+    askSubtask: (subtask, run) => ask(t('delete.subtask'), t('delete.subtaskText', { name: quote(subtask.title) }), run),
     removedSubtask: (undo) => undoable(t('subtasks.deletedNotice'), undo),
     addComment: (board, id, text) => session.addComment(board, id, text),
     remindCard: (board, id) => session.remindCard(board, id),
     onServer,
     editComment: (board, id, comment, text) => session.editComment(board, id, comment, text),
-    removeComment: (board, id, comment) => undoable(t('board.commentDeletedNotice'), session.removeComment(board, id, comment)),
+    removeComment: (board, id, comment) => ask(t('delete.comment'), t('delete.commentText'), () => undoable(t('board.commentDeletedNotice'), session.removeComment(board, id, comment))),
     copyBrief: (board, id) => void copyBrief(board, id),
     openCard: (board, id) => setOpenCard({ board, id }),
     editor: (home, parent, doc, onChange, hint, onFiles) => session.openEditor(home, parent, doc, onChange, hint, onFiles),
@@ -3158,10 +3174,12 @@ export function App() {
     // The window, open or not, stays under it; a version restored goes into it. On a phone its
     // pages open over the note's page.
     history: (path) => (phone ? setPhoneHistory(path) : setDialog({ kind: 'history', path })),
-    trash: (path) => {
-      setQuickWindow(null);
-      toTrash(session.finishQuick(path).then(() => session.trashQuick(path)));
-    },
+    trash: (path, then) =>
+      ask(t('delete.note'), t('delete.toTrash', { name: quote(titles[path] || t('note.untitled')) }), () => {
+        then?.();
+        setQuickWindow(null);
+        toTrash(session.finishQuick(path).then(() => session.trashQuick(path)));
+      }),
     markdown: (on) => session.setQuickSource(on),
     find: () => session.openFind(),
     menu: (event, items) => openMenu(event, items),
@@ -3654,7 +3672,7 @@ export function App() {
                   {...(page.path && { modified: quick.find((note) => note.path === page.path)?.modified })}
                   bar={quickPhoneBar}
                   // Moved or deleted from its page, the page goes first.
-                  actions={{ ...quickActions, moveTo: (path) => (page.onBack(), quickActions.moveTo(path)), trash: (path) => (page.onBack(), quickActions.trash(path)) }}
+                  actions={{ ...quickActions, moveTo: (path) => (page.onBack(), quickActions.moveTo(path)), trash: (path) => quickActions.trash(path, page.onBack) }}
                   onBack={page.onBack}
                 />
               ),

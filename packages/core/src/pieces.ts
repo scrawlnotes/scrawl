@@ -52,7 +52,7 @@ export function pieceKindOf(name: string): PieceKind | null {
 }
 
 /** A task and every subtask under it, the task first. */
-function withSubtasks(tasks: Task[], id: string): Task[] {
+export function withSubtasks(tasks: Task[], id: string): Task[] {
   const task = tasks.find((t) => t.id === id);
   if (!task) return [];
   const out = [task];

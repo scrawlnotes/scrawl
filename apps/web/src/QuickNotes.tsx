@@ -32,7 +32,8 @@ export interface QuickActions {
   copy: (path: string) => boolean;
   moveTo: (path: string) => void;
   history: (path: string) => void;
-  trash: (path: string) => void;
+  /** Asks, then sends it to the trash; `then` runs once it is said yes to. */
+  trash: (path: string, then?: () => void) => void;
   markdown: (on: boolean) => void;
   /** Find and replace in the note open. */
   find: () => void;

@@ -317,8 +317,7 @@ export function PhoneKeysTable({ text, latest, change, actions, adding, bad }: {
     });
   const deleteGroup = (group: KeyGroup) => {
     const remove = () => change(removeGroup(latest.current, refOf(group)));
-    // An empty group goes without asking, as an empty column does.
-    if (group.keys.length === 0) return remove();
+    if (group.keys.length === 0) return actions.ask(t('delete.group'), t('delete.groupText', { name: quote(groupLabel(group.name)) }), remove);
     actions.ask(t('delete.group'), t('delete.groupWithKeys', { name: quote(groupLabel(group.name)), keys: t('count.keys', { count: group.keys.length }) }), remove);
   };
   const makeGroup = (name: string) => {
