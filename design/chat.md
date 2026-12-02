@@ -790,3 +790,45 @@ Sunucu bir adresi kullanıcı adına okuduğu için iç ağına ulaşmamalı (SS
 - **Sunucu:** ilk linkin sayfası bir kez okunur, kart mesaja yazılır ve konuşmaya söylenir; resim mesajı görenlere açılır, görmeyen 404 alır; aynı link yeniden okunmaz; yönlendirme izlenir; kendini anlatmayan sayfanın kartı yok; iç adres hiç okunmaz; düzenlenen mesajın yeni linki okunur; kartı yalnız yazan kaldırır ve aynı linkle düzenlense de geri gelmez; link okumayan sunucuda hiçbir şey okunmaz. `unfurl.test.ts`: iç ve dış adresler, etiketlerin sırası, resmin adresi, karakter kümesi.
 - **Editör:** kısa link, `[yazı](link)` ve e-posta adresi olduğu gibi.
 - **E2E (masaüstü ve telefon):** bilgisayardaki bir sayfanın linki kısa görünür, kart site, başlık, açıklama ve resimle gelir; masaüstünde ×, telefonda basılı tutup Remove preview kartı kaldırır.
+
+## 30. Kalabalık listede space seçimi ve katlama (2 Aralık)
+
+Kaan iki sorun gösterdi. Bilgisayarda space'e göre gruplama yerinde, ama oda ve kişi çoğalınca liste yönetilemiyor: dört space'in odaları ekranı dolduruyor, DM'ler aşağıda kalıyor. Telefonda odanın yanında space'i yazıyor, ama bir space'in odaları ve kişileri bir arada görülemiyor. Fable'a da danışıldı; ondan gelenler: space'in çip satırında olması, Rooms ve Direct'in bilgisayarda olmaması, başka space'teki okunmamış için nokta, çok DM varken yazılmamış kişilerin gizlenmesi, açık konuşmanın süzülse de durması. Katlamayı Fable önermedi, Kaan istedi. Taslak `design/mockups.html` › Mesajlaşma › **Telefon space**, **Kalabalık: onaylı**, **Kalabalık: onaylı, bir space** (2 Aralık onaylandı; yanlarındaki Kalabalık ve 1–5 düğmeleri tartışılan seçeneklerdir). Bu bölüm 25'teki "bilgisayarda katlama yok" kuralının yerine geçer; telefonun listesi 26'daki gibi kalır, yalnız space seçimi eklenir.
+
+### 30.1 Bilgisayarda
+
+- **Çip satırı:** arama kutusunun altında `All spaces ▾ · All · Unread`. Rooms ve Direct yoktur: liste zaten space başlıklarına ve Direct messages'a ayrılı. Unread yalnız okunmamışı olanları bırakır (sessizdekiler dahil, telefondaki gibi); başlıklar kalır, boş kalan başlık gizlenir; hiçbiri yoksa "You're all caught up."
+- **Space çipi:** tıklayınca menü açılır: All spaces, sonra her space ve yanında bildirim veren okunmamışların sayısı, seçilenin yanında ✓. Bir space seçilince liste yalnız onun başlığı, onun kişileriyle olan DM'ler ve onun henüz yazılmamış kişilerinin hepsidir (beşle sınır yok). Çipte space'in adı yazar.
+- **Nokta:** bir space seçiliyken başka bir space'te ya da onun dışında kalan bir DM'de bildirim veren okunmamış varsa çipte adın yanında nokta durur. Süzgeç okunmamışı saklamaz.
+- **Katlama:** space başlığına tıklayınca katlanır, yeniden tıklayınca açılır; adın solunda küçük ok (açıkken aşağı, katlıyken sağa). Katlı başlığın altında yalnız okunmamışı olan odalar ve açık olan konuşma görünür. Direct messages da aynı biçimde katlanır. Hangi başlığın katlı olduğu bu cihazda kalır. Başlığın + düğmesi yerinde kalır.
+- **Son DM'ler:** Direct messages en son yazışılan 10 DM'i gösterir; okunmamışı, taslağı olan ve açık olan DM bu sınırın dışında kalsa da görünür. Altında `All direct messages` ve sağında `6 more`; tıklayınca hepsi yerinde açılır (bu cihazda kalmaz, Chat yeniden açılınca 10'a döner).
+- **Yazılmamış kişiler:** All spaces'ta bugünkü gibi en çok beş kişi; 10'dan çok DM varsa hiç gösterilmez, yazmak için başlığın +'sı (New message) var.
+
+### 30.2 Telefonda
+
+- **Space çipi:** All, Unread, Rooms ve Direct'in önünde `All spaces ▾`. Rooms ve Direct kalır (Kaan 2 Aralık). Çip satırı ekrana sığmazsa yana kayar.
+- **Spaces sheet'i:** All spaces, sonra her space: adı, altında `6 rooms · 4 people`, sağda bildirim veren okunmamışların sayısı ve seçme dairesi. Dokununca seçilir ve sheet kapanır.
+- **Bir space seçilince:** liste o space'in odaları ve onun kişileriyle olan DM'ler, en yeni üstte; odanın yanındaki " · Space" yazmaz. No messages yet altında mesajı olmayan odaları ve o space'in yazılmamış kişilerinin hepsi, "Say hello" ile. All, Unread, Rooms ve Direct bunun üstüne süzer. Çipte space'in adı yazar, başka yerde okunmamış varsa nokta durur.
+- All spaces bugünkü listedir.
+
+### 30.3 İkisinde de
+
+- **DM'in space'i:** iki kişilik DM, o kişiyle paylaşılan her space'te görünür. Grup DM yalnız içindeki herkesin bulunduğu space'te görünür; farklı space'lerden kişiler varsa yalnız All spaces'ta. Ajanın DM'i, ajan hangi space'in general odasındaysa orada; hiçbirinde değilse her space'te (yazılırken bakılacak).
+- **Space'in kişileri:** space'in general odasının üyeleridir (sunucu herkesi general'a koyar, 2.1). Sunucu ve core değişmez.
+- **Açık konuşma:** süzgecin dışında kalsa da açıkken listede durur, katılmadan okunan room gibi.
+- **Tek space:** kişinin Chat'li tek space'i varsa space çipi yoktur (telefonda " · Space" yazmama kuralıyla aynı).
+- **Birden çok sunucu:** menüde ve sheet'te space'ler sunucunun adı altında gruplanır; seçim sunucu ve space ikilisidir.
+- **Kalıcılık:** seçilen çip (`scrawl.chatChip`, bugünkü) ve space (`scrawl.chatSpace`, `url space`) bu cihazda kalır. Kayıtlı space artık yoksa All spaces; bilgisayarda kayıtlı çip Rooms ya da Direct ise All.
+
+### 30.4 Teknik
+
+- **Yalnız web.** Yeni `apps/web/src/chatFilter.ts`: `spacesOf(servers)` (space'ler, okunmamış sayılarıyla), `inSpace(server, chat, space)`, `fits(chat, { chip, space })`. `PhoneChat.tsx`'teki `fits` bunun yerine geçer; `Chat.tsx` `ChatList` aynısını kullanır.
+- **`ChatStart.tsx`:** `teammatesOf` bugün her kişinin yalnız ilk space'ini tutuyor; kişinin bütün space'lerini tutar, `notWrittenTo(server, space?)` space'e göre süzer.
+- **Bilgisayar:** `ChatList`'te arama kutusunun altında çip satırı ve space menüsü (uygulamanın açılır menüsü); başlıkta ok ve katlama (`scrawl.chatFolded`, `url space` listesi; Direct için `url direct`); Direct'te 10 sınırı ve `All direct messages` satırı.
+- **Telefon:** `PhoneChatList`'te space çipi ve Spaces sheet'i (uygulamanın sheet'i).
+- **Metinler:** `chat.allSpaces`, `chat.spaces`, `chat.allDirect`, `chat.nMore`, `chat.roomsPeople`, `chat.sayHelloHere`.
+
+### 30.5 Testler
+
+- **Birim (`chatFilter.test.ts`):** iki space'te olan kişinin DM'i iki space'te; farklı space'lerden kişilerle grup DM yalnız All spaces'ta; ajanın DM'i; iki sunucuda aynı adlı space; gizli ve arşivli konuşma; kayıtlı space'in kalkması; Unread ve space birlikte; `notWrittenTo` space'le.
+- **E2E (masaüstü ve telefon):** bir space seçilince liste o space'e iner, başka space'e mesaj gelince çipte nokta çıkar; bilgisayarda başlık katlanınca okunmamış oda görünür kalır, katlama sayfa yenilenince durur; 10'dan çok DM'de `All direct messages` kalanları açar.

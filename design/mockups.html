@@ -3501,6 +3501,34 @@ p { margin: 0; max-width: 68ch; }
 .chn-spaces { display: flex; flex: none; gap: 8px; padding: 2px 16px 4px; overflow: hidden; }
 .chn-spaces span { flex: none; height: 30px; padding: 0 13px; box-sizing: border-box; border: 1px solid var(--m-line); border-radius: 15px; color: var(--m-dim); font-size: 13.5px; line-height: 28px; white-space: nowrap; }
 .chn-spaces span.on { border-color: transparent; background: var(--m-sel); color: var(--m-fg); }
+/* Dec 2: a space chosen over the list (phone), and the crowded desktop list's ways out. */
+.chn-spaces span.spc { display: inline-flex; align-items: center; gap: 4px; padding-right: 9px; }
+.mock .chn-spaces span.spc svg { width: 15px; height: 15px; }
+.chn-r em.cnt { min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 10px; background: var(--m-accent); color: var(--m-on-accent); font: 600 12px/20px var(--m-ui); font-style: normal; text-align: center; }
+.ch-grp .cv { display: grid; margin-left: -4px; }
+.mock .ch-grp .cv svg { width: 11px; height: 11px; }
+.ch-c.more { color: var(--m-faint); }
+.ch-c.more .sb { margin-left: auto; }
+.ch-spsel { display: flex; align-items: center; gap: 6px; flex: none; margin: 6px 10px 2px; padding: 4px 9px; border: 1px solid var(--m-line); border-radius: 6px; color: var(--m-fg); font-size: 12.5px; }
+.ch-spsel.on { border-color: var(--m-accent); }
+.mock .ch-spsel svg { width: 12px; height: 12px; margin-left: auto; color: var(--m-faint); }
+.ch-chips { display: flex; flex: none; gap: 5px; margin: 8px 10px 2px; }
+.ch-chips span { padding: 1px 9px; border: 1px solid var(--m-line); border-radius: 11px; color: var(--m-dim); font-size: 11.5px; line-height: 18px; }
+.ch-chips span.on { border-color: transparent; background: var(--m-sel); color: var(--m-fg); }
+.ch-chips { overflow: hidden; }
+.ch-chips span { flex: none; white-space: nowrap; }
+.ch-chips span.spc { display: inline-flex; align-items: center; gap: 3px; padding-right: 6px; }
+.ch-chips span.spc.open { border-color: var(--m-accent); }
+.ch-chips span.spc .dot { width: 6px; height: 6px; margin-left: 1px; border-radius: 50%; background: var(--m-accent); }
+.mock .ch-chips span.spc svg { width: 11px; height: 11px; }
+.ch-spmenu { position: absolute; left: 10px; top: 72px; z-index: 4; width: 212px; padding: 4px; border: 1px solid var(--m-line); border-radius: 7px; background: var(--m-side); box-shadow: 0 10px 26px rgb(0 0 0 / .4); font-size: 12.5px; }
+.ch-spmenu .r { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 8px; border-radius: 5px; }
+.ch-spmenu .r.hot { background: var(--m-sel); }
+.ch-spmenu .r.sep { margin-bottom: 4px; }
+.ch-spmenu .r .n { margin-left: auto; min-width: 17px; padding: 0 5px; border-radius: 9px; background: var(--m-accent); color: var(--m-on-accent); font: 600 10.5px/17px var(--m-ui); text-align: center; }
+.ch-spmenu .r .ck { display: grid; width: 14px; margin-left: auto; color: var(--m-accent); }
+.ch-spmenu .r .n + .ck { margin-left: 0; }
+.mock .ch-spmenu .r .ck svg { width: 13px; height: 13px; }
 .chn .chn-find { flex: none; margin: 6px 16px 4px; }
 .chn .chp-pill { margin: 6px 12px 6px; }
 .mock .chp-pill svg { width: 21px; height: 21px; }
@@ -5752,6 +5780,18 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-chview="chphone7">Telefon tek liste</button>
         <button type="button" data-chview="chlink">Link</button>
         <button type="button" data-chview="chphone8">Telefon link</button>
+        <button type="button" data-chview="chphone9">Telefon space</button>
+        <button type="button" data-chview="chok">Kalabalık: onaylı</button>
+        <button type="button" data-chview="chokspace">Kalabalık: onaylı, bir space</button>
+        <button type="button" data-chview="chcrowd">Kalabalık: bugün</button>
+        <button type="button" data-chview="chfold">1 Katlanan</button>
+        <button type="button" data-chview="chrecent">1+2 Katlanan ve son DM’ler</button>
+        <button type="button" data-chview="chspace">3 Space seçimi</button>
+        <button type="button" data-chview="chspacemenu">3 Space menüsü</button>
+        <button type="button" data-chview="chunread">4 Unread</button>
+        <button type="button" data-chview="chchips5">5 Çiplerde space, beş çip</button>
+        <button type="button" data-chview="chchips3">5 Çiplerde space, Rooms/Direct yok</button>
+        <button type="button" data-chview="chchips3menu">5 Space çipinin menüsü</button>
       </span>
     </div>
     <div class="scroller"><div class="mock dir-a"></div></div>
@@ -14528,7 +14568,10 @@ p { margin: 0; max-width: 68ch; }
   };
   CI.belloff = CI.bell.replace('</svg>', '<path d="M4.5 4.5l15 15"/></svg>');
   ICON.chchat = CI.chat;
-  var CH_P = { K: { name: 'Kaan Arslan', c: '#6aa5f0' }, M: { name: 'Mert Kaya', c: '#4cc3a0' }, E: { name: 'Elif Demir', c: '#c792ea' }, A: { name: 'Ahmet Yıldız', c: '#e0a458' } };
+  var CH_P = { K: { name: 'Kaan Arslan', c: '#6aa5f0' }, M: { name: 'Mert Kaya', c: '#4cc3a0' }, E: { name: 'Elif Demir', c: '#c792ea' }, A: { name: 'Ahmet Yıldız', c: '#e0a458' },
+    D: { name: 'Deniz Aydın', c: '#e07a7a' }, S: { name: 'Selin Koç', c: '#7ab8e0' }, B: { name: 'Burak Şahin', c: '#a3c46a' }, C: { name: 'Can Öztürk', c: '#e0b07a' },
+    Z: { name: 'Zeynep Polat', c: '#d68ad6' }, O: { name: 'Onur Çelik', c: '#6ad6c4' }, T: { name: 'Tolga Yurt', c: '#9a9af0' }, H: { name: 'Hande Er', c: '#f09a6a' },
+    G: { name: 'Gizem Tan', c: '#c4a36a' }, Y: { name: 'Yusuf Kara', c: '#6a9af0' }, N: { name: 'Nil Ateş', c: '#e06a9a' } };
   /** A face: a person round in their own color, an agent square; the green dot while they use Scrawl. */
   function chF(ini, o) {
     o = o || {};
@@ -14937,7 +14980,7 @@ p { margin: 0; max-width: 68ch; }
   function chnR(lead, name, o) {
     o = o || {};
     return '<div class="chn-r' + (o.kind ? ' kind' : '') + (o.old ? ' old' : '') + '">' + (lead ? '<span class="ld">' + lead + '</span>' : '') + '<span class="nm">' + name + (o.sub ? '<small>' + o.sub + '</small>' : '') + '</span>' +
-      (o.joined ? '<span class="in">Joined</span>' : '') + (o.on === undefined ? '' : '<span class="ck' + (o.on ? ' on' : '') + '">' + (o.on ? ICON.check : '') + '</span>') + '</div>';
+      (o.joined ? '<span class="in">Joined</span>' : '') + (o.n ? '<em class="cnt">' + o.n + '</em>' : '') + (o.on === undefined ? '' : '<span class="ck' + (o.on ? ' on' : '') + '">' + (o.on ? ICON.check : '') + '</span>') + '</div>';
   }
   function chnSheet(head, body, kb) {
     return MB_DIM + '<div class="mb-sheet large chn' + (kb ? ' overkb' : '') + '"><span class="grab"></span>' + head + body + '</div>' + (kb ? MB_KB : '');
@@ -15029,12 +15072,131 @@ p { margin: 0; max-width: 68ch; }
       mbPhone('Kendi mesajında basılı tut: Remove preview', chpConv(chpWith({ msgs: msgs })), held)
     ].join('');
   }
+  // Dec 2, a draft. On a phone a room says its space, but one space's rooms and people cannot be
+  // seen together: a space chip before All, Unread, Rooms and Direct opens the spaces, each with
+  // what is unread in it; one chosen, the list is its rooms and the DMs with its people, and every
+  // one of its people not written to yet. All spaces is today's list, as it is.
+  function chpOneSp(sp, chip, rows, foot) {
+    var chips = '<span class="spc' + (sp ? ' on' : '') + '">' + (sp || 'All spaces') + ICON.chevd + '</span>' +
+      ['All', 'Unread', 'Rooms', 'Direct'].map(function (c) { return '<span' + (c === chip ? ' class="on"' : '') + '>' + c + '</span>'; }).join('');
+    return mbPage('<div class="mb-head root split"><div><h2>Chat</h2></div><span class="chp-new">' + ICON.plus + '</span></div>' +
+      '<div class="mb-searchbar">' + ICON.find + 'Search messages</div><div class="chn-spaces">' + chips + '</div>',
+      '<div class="chp-scroll">' + rows + (foot || '') + '</div>');
+  }
+  function chPhone9() {
+    var o = CHP_ONE;
+    var all = o.founders + o.elif + o.dev + o.releases + o.design + o.mert + o.klinitra + o.game;
+    var sheet = MB_DIM + '<div class="mb-sheet"><span class="grab"></span>' + chnHead('', 'Spaces', '') +
+      chnR('', 'All spaces', { on: true }) +
+      chnR('', 'Game Development', { sub: '3 rooms · 5 people', on: false }) +
+      chnR('', 'Klinitra', { sub: '3 rooms · 3 people', on: false }) +
+      chnR('', 'OZBI', { sub: '6 rooms · 4 people', on: false }) +
+      chnR('', 'Scrawl', { sub: '6 rooms · 9 people', n: 4, on: false }) + '</div>';
+    // Scrawl's: no " · Scrawl" after a room's name, its rooms with no message and all its people at the foot.
+    var sc = chpC({ name: 'founders', priv: true, un: true, n: 2, last: 'Mert: Two investor intros came in…', t: '11:52' }) +
+      chpC({ dm: 'E', online: true, name: 'Elif Demir', un: true, n: 2, last: 'Sure, sending one now', t: '11:49' }) +
+      chpC({ name: 'dev', last: 'Mert: Voice message · 0:14', t: '11:43' }) +
+      chpC({ name: 'releases', off: true, last: 'Claude Code: 0.2.21 is live', t: '11:20' }) +
+      chpC({ name: 'design', last: 'Elif: New icons for the tab bar', t: '10:05' });
+    var scTail = chpC({ dm: 'M', online: true, name: 'Mert Kaya', last: 'You: Merged, thanks', t: '9:30' }) +
+      chpC({ name: 'general', last: 'Deniz: Office closed on Friday', t: 'Mon' });
+    sc += scTail;
+    var hello = function (ini, on) { return chpC({ dm: ini, online: on, name: CH_P[ini].name, last: 'Say hello' }); };
+    var scFoot = '<div class="mb-sec">No messages yet</div>' + chpC({ name: 'mobile', last: '<span class="none">No messages yet</span>' }) +
+      hello('D', true) + hello('H') + hello('T') + hello('O', true) + hello('Y') + hello('N');
+    return [
+      mbPhone('All spaces: bugünkü liste, çiplerin önünde space seçimi', chpOneSp('', 'All', all, CHP_ONE_FOOT), chTabs(4)),
+      mbPhone('Space’e dokununca: space’ler, her birinde okunmamış sayısı', chpOneSp('', 'All', all, CHP_ONE_FOOT), chTabs(4) + sheet),
+      mbPhone('Scrawl: yalnız onun odaları ve kişileri; adın yanında space yazmaz', chpOneSp('Scrawl', 'All', sc, scFoot), chTabs(4)),
+      mbPhone('Aşağıda: space’in bütün kişileri, beşle sınır yok', chpOneSp('Scrawl', 'All', scTail, scFoot), chTabs(4))
+    ].join('');
+  }
+
+  // Dec 2, a draft: the desktop list with many rooms and people, as it is and four ways out of it.
+  var CHX_SPACES = [
+    ['Game Development', [{ id: 'gd-general', name: 'general' }, { id: 'art', name: 'art' }, { id: 'builds', name: 'builds', un: true }]],
+    ['Klinitra', [{ id: 'k-general', name: 'general' }, { id: 'launch', name: 'launch', un: true, n: 1 }, { id: 'k-design', name: 'design' }]],
+    ['OZBI', [{ id: 'o-general', name: 'general' }, { id: 'oryn', name: 'oryn', priv: true }, { id: 'ozbi', name: 'ozbi', priv: true }, { id: 'saglik', name: 'saglik', priv: true, un: true, n: 3 }, { id: 'scrawl', name: 'scrawl', priv: true }, { id: 'test2', name: 'test2', priv: true, off: true }]],
+    ['Scrawl', [{ id: 'design', name: 'design', un: true }, { id: 'dev', name: 'dev' }, { id: 'founders', name: 'founders', priv: true, un: true, n: 2 }, { id: 'general', name: 'general' }, { id: 'releases', name: 'releases', off: true }]]
+  ];
+  // The DMs, the latest first, with the spaces their people are in.
+  var CHX_DMS = [
+    { id: 'E', online: true, un: true, n: 1, sp: ['Scrawl'] }, { id: 'M', online: true, sp: ['Scrawl', 'Klinitra'] }, { id: 'A', sp: ['OZBI'] },
+    { id: 'grp', grp: ['M', 'E'], name: 'Mert, Elif', sp: ['Scrawl'] }, { id: 'S', sp: ['Klinitra'] }, { id: 'O', un: true, n: 2, sp: ['OZBI'] },
+    { id: 'D', online: true, sp: ['Scrawl'] }, { id: 'C', sp: ['Game Development'] }, { id: 'H', sp: ['OZBI'] }, { id: 'agent', agent: true, name: 'Claude Code', sp: ['Scrawl', 'OZBI'] },
+    { id: 'Z', sp: ['Game Development'] }, { id: 'T', sp: ['OZBI'] }, { id: 'B', sp: ['Klinitra'] }, { id: 'G', sp: ['Game Development'] }, { id: 'Y', sp: ['Game Development'] }, { id: 'N', sp: ['Game Development'] }
+  ];
+  function chCrowdList(on, o) {
+    o = o || {};
+    function c(x) {
+      var lead = x.agent ? chF('C', { sz: 'sm', ag: true }) : x.grp ? '<span class="ch-g">' + chF(x.grp[0], { sz: 'xs' }) + chF(x.grp[1], { sz: 'xs' }) + '</span>' : x.name ? (x.priv ? CI.lock : CH_HASH) : chF(x.id, { sz: 'sm', on: x.online });
+      var un = x.un && on !== x.id;
+      return '<div class="ch-c' + (on === x.id ? ' on' : '') + (un ? ' un' : '') + (x.off ? ' off' : '') + '">' + lead + '<span class="nm">' + (x.name || CH_P[x.id].name) + '</span>' +
+        (un && x.n ? '<span class="n">' + x.n + '</span>' : x.off ? CI.belloff.replace('<svg', '<svg class="mt"') : '') + '</div>';
+    }
+    function grp(name, dm, folded) {
+      var cv = o.fold ? '<span class="cv">' + (folded ? ICON.chevr : ICON.chevd) + '</span>' : '';
+      return '<div class="ch-grp' + (dm ? ' dm' : '') + '">' + cv + name + '<span class="gadd">+</span></div>';
+    }
+    var unreadOnly = o.chip === 'Unread';
+    var html = '';
+    CHX_SPACES.forEach(function (s) {
+      if (o.space && o.space !== s[0]) return;
+      var folded = o.fold && o.fold.indexOf(s[0]) >= 0;
+      // A folded space keeps its unread rooms in sight, and the open one.
+      var rooms = s[1].filter(function (r) { return (!folded && !unreadOnly) || r.un || r.id === on; });
+      if (unreadOnly && !rooms.length) return;
+      html += grp(s[0], false, folded) + rooms.map(c).join('');
+    });
+    var dms = CHX_DMS.filter(function (d) { return (!o.space || d.sp.indexOf(o.space) >= 0) && (!unreadOnly || d.un); });
+    var more = '';
+    if (o.recent && dms.length > o.recent) {
+      more = '<div class="ch-c more"><span class="ic2">' + CI.people + '</span><span class="nm">All direct messages</span><span class="sb">' + (dms.length - o.recent) + ' more</span></div>';
+      dms = dms.slice(0, o.recent);
+    }
+    html += grp('Direct messages', true) + dms.map(c).join('') + more;
+    var spChip = o.spchip ? '<span class="spc' + (o.space ? ' on' : '') + (o.menu ? ' open' : '') + '">' + (o.space || 'All spaces') + (o.dot ? '<i class="dot"></i>' : '') + ICON.chevd + '</span>' : '';
+    var top = o.chip ? '<div class="ch-chips">' + spChip + (o.chips || ['All', 'Unread', 'Rooms', 'Direct']).map(function (x) { return '<span' + (x === o.chip ? ' class="on"' : '') + '>' + x + '</span>'; }).join('') + '</div>' : '';
+    var sel = o.spsel ? '<div class="ch-spsel' + (o.menu ? ' on' : '') + '">' + (o.space || 'All spaces') + ICON.chevd + '</div>' : '';
+    return '<div class="ch-list"><div class="ch-find">' + ICON.find + '<span>Search messages</span></div>' + sel + top + html + '</div>';
+  }
+  var CHX_MENU = '<div class="ch-spmenu">' +
+    '<div class="r sep">All spaces</div>' +
+    '<div class="r">Game Development</div>' +
+    '<div class="r">Klinitra<span class="n">1</span></div>' +
+    '<div class="r hot">OZBI<span class="n">5</span><span class="ck">' + ICON.check + '</span></div>' +
+    '<div class="r">Scrawl<span class="n">3</span></div></div>';
+  var CHX_SAGLIK_HEAD = chHead({ lead: CI.lock, name: 'saglik', sub: 'Clinic visits and reports', ppl: 4 });
+  function chSaglik() {
+    return '<div class="ch-day">Today</div>' +
+      chM({ who: 'A', t: '9:12', body: 'The lab reports for this week are in the folder.' }) +
+      chM({ who: 'O', t: '9:40', body: 'Thanks, I’ll go through them before noon.' }) +
+      chM({ who: 'A', t: '10:05', body: 'Can we move Thursday’s visit to Friday morning?' });
+  }
+  function chDevRight() { return chConv(CH_DEV_HEAD, chDev({}), { typing: '' }); }
+  CH_VIEWS.chcrowd = function () { return chApp(10, chCrowdList('dev'), chDevRight(), '#dev · 6 people'); };
+  CH_VIEWS.chfold = function () { return chApp(10, chCrowdList('dev', { fold: ['Game Development', 'Klinitra', 'OZBI'] }), chDevRight(), '#dev · 6 people'); };
+  CH_VIEWS.chrecent = function () { return chApp(10, chCrowdList('dev', { recent: 10, fold: ['Game Development', 'Klinitra', 'OZBI'] }), chDevRight(), '#dev · 6 people'); };
+  function chSpaceView(menu) {
+    return chApp(10, chCrowdList('saglik', { spsel: true, space: 'OZBI', menu: menu }) + (menu ? CHX_MENU : ''), chConv(CHX_SAGLIK_HEAD, chSaglik(), { typing: '', ph: 'Message #saglik' }), '#saglik · 4 people');
+  }
+  CH_VIEWS.chspace = function () { return chSpaceView(false); };
+  CH_VIEWS.chspacemenu = function () { return chSpaceView(true); };
+  // The space chip first in the chip row, as on the phone: with Rooms and Direct the row is wider than the list.
+  CH_VIEWS.chchips5 = function () { return chApp(10, chCrowdList('dev', { chip: 'All', spchip: true }), chDevRight(), '#dev · 6 people'); };
+  CH_VIEWS.chchips3 = function () { return chApp(10, chCrowdList('saglik', { chip: 'Unread', spchip: true, space: 'OZBI', chips: ['All', 'Unread'] }), chConv(CHX_SAGLIK_HEAD, chSaglik(), { typing: '', ph: 'Message #saglik' }), '#saglik · 4 people'); };
+  CH_VIEWS.chchips3menu = function () { return chApp(10, chCrowdList('saglik', { chip: 'All', spchip: true, space: 'OZBI', menu: true, chips: ['All', 'Unread'] }) + CHX_MENU, chConv(CHX_SAGLIK_HEAD, chSaglik(), { typing: '', ph: 'Message #saglik' }), '#saglik · 4 people'); };
+  // Agreed on Dec 2: folded spaces, the latest ten DMs, and one chip row, the space first, then All and Unread.
+  CH_VIEWS.chok = function () { return chApp(10, chCrowdList('dev', { chip: 'All', spchip: true, chips: ['All', 'Unread'], recent: 10, fold: ['Game Development', 'Klinitra', 'OZBI'] }), chDevRight(), '#dev · 6 people'); };
+  CH_VIEWS.chokspace = function () { return chApp(10, chCrowdList('saglik', { chip: 'All', spchip: true, space: 'OZBI', dot: true, chips: ['All', 'Unread'], recent: 10, fold: [] }), chConv(CHX_SAGLIK_HEAD, chSaglik(), { typing: '', ph: 'Message #saglik' }), '#saglik · 4 people'); };
+  CH_VIEWS.chunread = function () { return chApp(10, chCrowdList('dev', { chip: 'Unread' }), chDevRight(), '#dev · 6 people'); };
+
   function renderCh(section, view) {
     var mock = section.querySelector('.mock');
     mock.dataset.mode = document.documentElement.dataset.theme || 'dark';
-    if (/^chphone[2-8]?$/.test(view)) {
+    if (/^chphone[2-9]?$/.test(view)) {
       mock.className = 'mock dir-a phones mbs chm four';
-      mock.innerHTML = { chphone: chPhone, chphone2: chPhone2, chphone3: chPhone3, chphone4: chPhone4, chphone5: chPhone5, chphone6: chPhone6, chphone7: chPhone7, chphone8: chPhone8 }[view]();
+      mock.innerHTML = { chphone: chPhone, chphone2: chPhone2, chphone3: chPhone3, chphone4: chPhone4, chphone5: chPhone5, chphone6: chPhone6, chphone7: chPhone7, chphone8: chPhone8, chphone9: chPhone9 }[view]();
     } else {
       mock.className = 'mock dir-a wider chm';
       mock.innerHTML = CH_VIEWS[view]();
