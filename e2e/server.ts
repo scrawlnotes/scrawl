@@ -90,6 +90,19 @@ export async function agentOf(who: { email: string; password: string }, name = '
 /** A person of a test: their name and an email no other test uses. */
 export const person = (name: string) => ({ name, email: `${name.toLowerCase()}-${randomBytes(3).toString('hex')}@scrawl.test`, password: PASSWORD });
 
+/** Joins a space with its link without a device, as an app's Join does: a new person, or one already on the server. Gives their key and id. */
+export async function joinByLink(link: string, who: { name: string; email: string; password: string }): Promise<{ token: string; id: string }> {
+  const code = new URL(link).pathname.split('/').pop()!;
+  const joined = await call<{ token: string; account: { id: string } }>(`/api/v1/invites/${code}/accept`, { body: { ...who, device: 'e2e' } });
+  return { token: joined.token, id: joined.account.id };
+}
+
+/** A direct message from someone, by their key, to the people given: it is opened if need be. */
+export async function directMessage(token: string, people: string[], body: string): Promise<void> {
+  const chat = await call<{ id: string }>('/api/v1/chat/direct', { body: { people }, token });
+  await call(`/api/v1/chat/${chat.id}/messages`, { body: { id: `m-${randomBytes(6).toString('hex')}`, body }, token });
+}
+
 /** A file of a shared space as the server has it, read as its owner; null when it has none. */
 export async function spaceFile(space: string, path: string): Promise<string | null> {
   const response = await fetch(`${SERVER}/api/v1/spaces/${space}/files/${path.split('/').map(encodeURIComponent).join('/')}`, { headers: { authorization: `Bearer ${ownerToken()}` } });

@@ -1824,6 +1824,8 @@ export interface MenuItem {
   mark?: boolean;
   /** The one of a few that is set, as an image's size: a tick after it. */
   checked?: boolean;
+  /** On a computer: a number after it, as what is unread in a space; none when 0. */
+  count?: number;
   /**
    * A menu of its own: on a computer it opens beside the item, which shows its `value` and an
    * arrow; on a phone it takes the sheet's place.
@@ -2059,6 +2061,7 @@ function PointerMenu({ at, items, onClose }: MenuProps) {
               {item.mark && item.icon && <Icon name={item.icon} />}
               {item.label}
               {item.flag && item.value && <span className="val">{item.value}</span>}
+              {!!item.count && <span className="cnt">{item.count}</span>}
               {item.checked && <span className="val">✓</span>}
             </button>
           )}

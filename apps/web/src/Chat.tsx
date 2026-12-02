@@ -33,6 +33,7 @@ import { Icon, type IconName } from './Icon';
 import { Face, leadOf, namesOf, others, shortDay, timeOf, titleOf, untilOf } from './ChatFaces';
 import { BrowseRoomsDialog, ChatInfoDialog, conversationMenu, type InfoTab, NewMessageDialog, NewRoomDialog } from './ChatRooms';
 import { ChatResults } from './ChatSearch';
+import { alertsElsewhere, type Chip, chosen, fits, loadChip, loadFolded, loadSpace, saveChip, saveFolded, saveSpace, spaceChoices, type Where, within } from './chatFilter';
 import { ChatIntro, notWrittenTo } from './ChatStart';
 import { type Hit, type HitFilters, useMessageSearch } from './messageSearch';
 import { hostOf } from './servers';
@@ -346,6 +347,7 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
         onAdd={addMenu}
         onWrite={(url, person) => void store.server(url)?.direct([person]).then((made) => pick({ url, chat: made.id }), () => links.say(t('chat.notChanged')))}
         box={searchBox(listBox, 'ch-find')}
+        menu={menu}
       />
       {finding ? (
         <ChatResults
@@ -412,8 +414,17 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
   );
 }
 
-/** The conversations: each server's rooms under their spaces by name, then its direct messages, the latest first. */
-function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box }: {
+/** A computer's chips: the list is already parted into rooms and direct messages (design/chat.md 30.1). */
+const DESK_CHIPS: Chip[] = ['all', 'unread'];
+/** How many direct messages show before All direct messages. */
+const LATEST_DIRECT = 10;
+
+/**
+ * The conversations: each server's rooms under their spaces by name, then its direct messages, the
+ * latest first (design/chat.md 25 and 30). Over them a space is chosen, and All or Unread; a heading
+ * folds, keeping its unread ones in sight; Direct shows the latest ten and the rest on asking.
+ */
+function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box, menu }: {
   servers: ChatServer[];
   open: Open | null;
   onOpen: (open: Open) => void;
@@ -425,8 +436,22 @@ function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box }: {
   onWrite: (url: string, person: string) => void;
   /** The box to search messages in, at the top. */
   box: ReactNode;
+  menu: Props['menu'];
 }) {
+  const [chip, setChip] = useState(() => loadChip(DESK_CHIPS));
+  const [kept, setKept] = useState(loadSpace);
+  const [folded, setFolded] = useState(loadFolded);
+  const [allDirect, setAllDirect] = useState(false);
   const many = servers.length > 1;
+  const choices = spaceChoices(servers);
+  const where = chosen(kept, choices);
+  const fold = (key: string) => {
+    const next = new Set(folded);
+    if (!next.delete(key)) next.add(key);
+    setFolded(next);
+    saveFolded(next);
+  };
+  const quiet = (chat: ChatInfo) => chat.notify === 'off' || (chat.mutedUntil !== undefined && chat.mutedUntil > Date.now());
   const row = (server: ChatServer, chat: ChatInfo) => {
     const on = open?.url === server.url && open.chat === chat.id;
     const muted = chat.mutedUntil !== undefined && chat.mutedUntil > Date.now() ? chat.mutedUntil : null;
@@ -451,57 +476,135 @@ function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box }: {
       </button>
     );
   };
-  const heading = (name: string, url: string, space: string | null) => (
+  const heading = (name: string, url: string, space: string | null, key: string) => (
     <div className="chat-grp">
-      <span>{name}</span>
+      <button type="button" className="gname" aria-expanded={!folded.has(key)} onClick={() => fold(key)}>
+        <Icon name="chevron" />
+        <span>{name}</span>
+      </button>
       <button type="button" className="gadd" title={space === null ? t('chat.newMessageDots') : t('chat.add')} aria-label={space === null ? t('chat.newMessageDots') : t('chat.add')} onClick={(event) => onAdd(event, url, space)}>
         <Icon name="plus" />
       </button>
     </div>
   );
+  const pickSpace = (next: Where | null) => {
+    setKept(next);
+    saveSpace(next);
+  };
+  // shortcut: a menu's items are keyed by their label, so two servers' spaces of one name share one; name them apart when that is met.
+  const spacesMenu = (event: MouseEvent) =>
+    menu(event, [
+      { label: t('chat.allSpaces'), checked: !where, run: () => pickSpace(null) },
+      ...choices.map((each, index) => ({
+        label: each.name,
+        apart: index === 0 || each.url !== choices[index - 1]!.url,
+        heading: many && (index === 0 || each.url !== choices[index - 1]!.url) ? hostOf(each.url) : undefined,
+        count: each.alerts,
+        checked: where?.url === each.url && where.space === each.space,
+        run: () => pickSpace({ url: each.url, space: each.space }),
+      })),
+    ]);
+  const lists = servers
+    .filter((server) => !where || server.url === where.url || server.chats.some((chat) => open?.url === server.url && open.chat === chat.id))
+    .map((server) => {
+      const isOpen = (chat: ChatInfo) => open?.url === server.url && open.chat === chat.id;
+      const all = server.chats.filter((chat) => !chat.hidden && (chat.archived === null || isOpen(chat)));
+      if (server.visiting && isOpen(server.visiting) && !all.some((chat) => chat.id === server.visiting!.id)) all.push(server.visiting);
+      // The open one stays whatever the chips and the space say.
+      const shown = all.filter((chat) => isOpen(chat) || (within(where, server, chat) && fits(chat, chip)));
+      // A folded heading keeps what is unread and tells in sight, and the open one.
+      const inSight = (key: string, chats: ChatInfo[]) => (folded.has(key) ? chats.filter((chat) => isOpen(chat) || (chat.unread > 0 && !quiet(chat))) : chats);
+      const spaces = new Map<string, { name: string; chats: ChatInfo[] }>();
+      if (where?.url === server.url) {
+        const choice = choices.find((each) => each.url === where.url && each.space === where.space);
+        spaces.set(where.space, { name: choice?.name ?? where.space, chats: [] });
+      }
+      for (const chat of shown) {
+        if (chat.kind === 'direct' || !chat.space) continue;
+        const group = spaces.get(chat.space) ?? { name: chat.spaceName || chat.space, chats: [] };
+        group.chats.push(chat);
+        spaces.set(chat.space, group);
+      }
+      const directKey = `${server.url} direct`;
+      const latest = inSight(directKey, shown.filter((chat) => chat.kind === 'direct').sort((a, b) => (b.last?.at ?? b.createdAt) - (a.last?.at ?? a.createdAt)));
+      // The latest ten, and any other that is unread, has a draft or is open.
+      const direct = allDirect ? latest : latest.filter((chat, index) => index < LATEST_DIRECT || chat.unread > 0 || isOpen(chat) || draftOf(server.url, chat.id).trim() !== '');
+      const directs = all.filter((chat) => chat.kind === 'direct').length;
+      // The people to write to: all of a space chosen; else a few, while the direct messages are few.
+      const people =
+        chip === 'unread' || folded.has(directKey) ? [] : where?.url === server.url ? notWrittenTo(server, where.space) : where || directs > LATEST_DIRECT ? [] : notWrittenTo(server).slice(0, 5);
+      const groups = [...spaces]
+        .sort(([, a], [, b]) => a.name.localeCompare(b.name))
+        .map(([space, group]) => ({ space, key: `${server.url} ${space}`, name: group.name, chats: group.chats }))
+        // Unread leaves out a heading with nothing under it; a space chosen, the open one's alone stays.
+        .filter((group) => (chip === 'all' && (!where || (where.url === server.url && where.space === group.space))) || group.chats.length > 0);
+      const showDirect = (chip === 'all' && (!where || where.url === server.url)) || direct.length > 0;
+      return { server, groups, inSight, direct, more: latest.length - direct.length, people, showDirect };
+    });
+  const nothing = chip === 'unread' && lists.every((each) => each.groups.every((group) => group.chats.length === 0) && each.direct.length === 0);
   return (
     <nav className="chat-list" aria-label={t('chat.title')}>
       {box}
+      <div className="chat-chips">
+        {choices.length > 1 && (
+          <button type="button" className={where ? 'spc on' : 'spc'} aria-haspopup="menu" onClick={spacesMenu}>
+            <span className="nm">{where ? (choices.find((each) => each.url === where.url && each.space === where.space)?.name ?? '') : t('chat.allSpaces')}</span>
+            {alertsElsewhere(servers, where) && <i className="dot" title={t('chat.unreadElsewhere')} aria-label={t('chat.unreadElsewhere')} />}
+            <Icon name="chevron" />
+          </button>
+        )}
+        <span className="tabs" role="tablist" aria-label={t('chat.show')}>
+          {DESK_CHIPS.map((each) => (
+            <button
+              type="button"
+              role="tab"
+              key={each}
+              aria-selected={each === chip}
+              onClick={() => {
+                setChip(each);
+                saveChip(each);
+              }}
+            >
+              {t(`chat.chip.${each}`)}
+            </button>
+          ))}
+        </span>
+      </div>
       <NotifyBanner />
-      {servers.map((server) => {
-        const isOpen = (chat: ChatInfo) => open?.url === server.url && open.chat === chat.id;
-        const shown = server.chats.filter((chat) => !chat.hidden && (chat.archived === null || isOpen(chat)));
-        if (server.visiting && isOpen(server.visiting) && !shown.some((chat) => chat.id === server.visiting!.id)) shown.push(server.visiting);
-        const spaces = new Map<string, { name: string; chats: ChatInfo[] }>();
-        for (const chat of shown) {
-          if (chat.kind === 'direct' || !chat.space) continue;
-          const group = spaces.get(chat.space) ?? { name: chat.spaceName || chat.space, chats: [] };
-          group.chats.push(chat);
-          spaces.set(chat.space, group);
-        }
-        const direct = shown.filter((chat) => chat.kind === 'direct').sort((a, b) => (b.last?.at ?? b.createdAt) - (a.last?.at ?? a.createdAt));
-        return (
-          <div key={server.url} className="chat-server">
-            {[...spaces]
-              .sort(([, a], [, b]) => a.name.localeCompare(b.name))
-              .map(([space, group]) => (
-                <div key={space} className="chat-group">
-                  {heading(group.name, server.url, space)}
-                  {group.chats.sort((a, b) => a.name.localeCompare(b.name)).map((chat) => row(server, chat))}
-                </div>
-              ))}
-            <div className="chat-group direct">
-              {heading(many ? t('chat.directMessagesOn', { server: hostOf(server.url) }) : t('chat.directMessages'), server.url, null)}
-              {direct.map((chat) => row(server, chat))}
-              {/* The people to write to with no direct message yet, a few, as the direct messages are. */}
-              {notWrittenTo(server)
-                .slice(0, 5)
-                .map((person) => (
-                  <button type="button" key={person.id} className="chat-row" onClick={() => onWrite(server.url, person.id)}>
-                    <Face id={person.id} name={person.name} size="sm" online={server.active.includes(person.id)} />
-                    <span className="nm">{person.name}</span>
-                    <span className="sb">{person.space}</span>
-                  </button>
-                ))}
+      {nothing && <p className="chat-none">{t('chat.caughtUp')}</p>}
+      {lists.map(({ server, groups, inSight, direct, more, people, showDirect }) => (
+        <div key={server.url} className="chat-server">
+          {groups.map((group) => (
+            <div key={group.space} className={folded.has(group.key) ? 'chat-group folded' : 'chat-group'}>
+              {heading(group.name, server.url, group.space, group.key)}
+              {inSight(group.key, group.chats.sort((a, b) => a.name.localeCompare(b.name))).map((chat) => row(server, chat))}
             </div>
-          </div>
-        );
-      })}
+          ))}
+          {showDirect && (
+            <div className={folded.has(`${server.url} direct`) ? 'chat-group direct folded' : 'chat-group direct'}>
+              {heading(many ? t('chat.directMessagesOn', { server: hostOf(server.url) }) : t('chat.directMessages'), server.url, null, `${server.url} direct`)}
+              {direct.map((chat) => row(server, chat))}
+              {more > 0 && (
+                <button type="button" className="chat-row more" onClick={() => setAllDirect(true)}>
+                  <span className="ic2">
+                    <Icon name="people" />
+                  </span>
+                  <span className="nm">{t('chat.allDirect')}</span>
+                  <span className="sb">{t('chat.nMore', { count: more })}</span>
+                </button>
+              )}
+              {/* The people to write to with no direct message yet. */}
+              {people.map((person) => (
+                <button type="button" key={person.id} className="chat-row" onClick={() => onWrite(server.url, person.id)}>
+                  <Face id={person.id} name={person.name} size="sm" online={server.active.includes(person.id)} />
+                  <span className="nm">{person.name}</span>
+                  {!where && <span className="sb">{person.space}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
     </nav>
   );
 }

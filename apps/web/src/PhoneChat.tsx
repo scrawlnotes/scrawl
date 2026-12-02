@@ -1,17 +1,19 @@
 import { type ChatInfo, type ChatMessage, plainText } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
-import { type ButtonHTMLAttributes, type MouseEvent, useEffect, useState } from 'react';
+import { type ButtonHTMLAttributes, Fragment, type MouseEvent, useEffect, useState } from 'react';
 import { type ChatLinks, Conversation } from './Chat';
 import { Face, namesOf, others, shortDay, timeOf, titleOf } from './ChatFaces';
 import { clock } from './chatMedia';
 import { isAudio, isImage, isVideo, NotifyBanner } from './ChatParts';
 import { InfoBody, type InfoTab, MediaThumb, useChatInfo } from './ChatRooms';
+import { alertsElsewhere, CHIPS, chosen, fits, listed, loadChip, loadSpace, saveChip, saveSpace, type SpaceChoice, spaceChoices, type Where, within } from './chatFilter';
 import { notWrittenTo, teammatesOf } from './ChatStart';
 import { type ChatServer, draftOf, store, useChat } from './chatStore';
 import type { MenuItem } from './dialogs';
 import { Icon } from './Icon';
 import { useHold } from './Phone';
 import { hostOf } from './servers';
+import { Sheet } from './sheets';
 
 // Chat on a phone (design/chat.md, 8.2; design/mockups.html, Messaging, Telefon): the fifth tab of
 // the tab bar. Its first page lists each space's rooms and then the direct messages, with the
@@ -57,33 +59,64 @@ function PhoneLead({ chat, server, size = 'list' }: { chat: ChatInfo; server: Ch
   );
 }
 
-/** Which conversations the list shows: all, the ones with something unread, the rooms, the direct messages. */
-type Chip = 'all' | 'unread' | 'rooms' | 'direct';
-const CHIPS: Chip[] = ['all', 'unread', 'rooms', 'direct'];
-const CHIP = 'scrawl.chatChip';
-
-/** The chip chosen on this device, else All. */
-function loadChip(): Chip {
-  try {
-    const kept = localStorage.getItem(CHIP);
-    return CHIPS.includes(kept as Chip) ? (kept as Chip) : 'all';
-  } catch {
-    return 'all';
-  }
-}
-
-function saveChip(chip: Chip) {
-  try {
-    localStorage.setItem(CHIP, chip);
-  } catch {
-    // Not kept; the list opens on All next time.
-  }
+/**
+ * The Spaces sheet (design/chat.md 30.2): All spaces, then each space with its rooms and people
+ * and what is unread and tells in it, under its server's name when there are more; a tap chooses.
+ */
+function SpacesSheet({ choices, where, many, onPick, onClose }: {
+  choices: SpaceChoice[];
+  where: Where | null;
+  many: boolean;
+  onPick: (where: Where | null) => void;
+  onClose: () => void;
+}) {
+  const row = (key: string, name: string, sub: string | null, alerts: number, on: boolean, pick: () => void) => (
+    <button type="button" role="radio" aria-checked={on} key={key} className={on ? 'chn-r on' : 'chn-r'} onClick={pick}>
+      <span className="nm">
+        {name}
+        {sub && <small>{sub}</small>}
+      </span>
+      {alerts > 0 && <em className="cnt">{alerts}</em>}
+      <span className="ck">{on && <Icon name="check" />}</span>
+    </button>
+  );
+  const urls = [...new Set(choices.map((each) => each.url))];
+  return (
+    <Sheet label={t('chat.spaces')} className="chn chp-spaces" onClose={onClose}>
+      <div className="mb-sh three">
+        <span />
+        <b>{t('chat.spaces')}</b>
+        <span />
+      </div>
+      <div className="chn-body mb-scroll" role="radiogroup" aria-label={t('chat.spaces')}>
+        {row('all', t('chat.allSpaces'), null, 0, where === null, () => onPick(null))}
+        {urls.map((url) => (
+          <Fragment key={url}>
+            {many && <p className="chn-lb">{hostOf(url)}</p>}
+            {choices
+              .filter((each) => each.url === url)
+              .map((each) =>
+                row(
+                  `${url} ${each.space}`,
+                  each.name,
+                  `${t('count.rooms', { count: each.rooms })} · ${t('count.people', { count: each.people })}`,
+                  each.alerts,
+                  where?.url === url && where.space === each.space,
+                  () => onPick({ url, space: each.space }),
+                ),
+              )}
+          </Fragment>
+        ))}
+      </div>
+    </Sheet>
+  );
 }
 
 /**
- * Chat's first page (design/chat.md, 26): the rooms and the direct messages in one list, the latest
- * message first, a room with its space after its name; All, Unread, Rooms and Direct over it. The
- * conversations with no message and the people to write to come last, under No messages yet.
+ * Chat's first page (design/chat.md, 26 and 30): the rooms and the direct messages in one list, the
+ * latest message first, a room with its space after its name; a space chosen, and All, Unread,
+ * Rooms and Direct, over it. The conversations with no message and the people to write to come
+ * last, under No messages yet.
  */
 /** A row that opens its menu when a finger rests on it. */
 function HeldButton({ onHold, ...button }: ButtonHTMLAttributes<HTMLButtonElement> & { onHold: (row: HTMLElement) => void }) {
@@ -101,17 +134,19 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
   onInvite: () => void;
 }) {
   const snapshot = useChat();
-  const [chip, setChip] = useState(loadChip);
+  const [chip, setChip] = useState(() => loadChip());
+  const [kept, setKept] = useState(loadSpace);
+  const [picking, setPicking] = useState(false);
   if (!snapshot.servers.length) return <p className="chp-none">{t('chat.loading')}</p>;
   const many = snapshot.servers.length > 1;
-  const shown = snapshot.servers.flatMap((server) => server.chats.filter((chat) => !chat.hidden && chat.archived === null).map((chat) => ({ server, chat })));
+  const choices = spaceChoices(snapshot.servers);
+  const where = chosen(kept, choices);
+  const shown = snapshot.servers.flatMap((server) => listed(server).filter((chat) => within(where, server, chat)).map((chat) => ({ server, chat })));
   // A room's space is said only when there is more than one to tell apart.
-  const spaced = new Set(shown.filter(({ chat }) => chat.kind !== 'direct' && chat.space).map(({ server, chat }) => `${server.url} ${chat.space}`)).size > 1;
-  const fits = ({ chat }: { chat: ChatInfo }) =>
-    chip === 'unread' ? chat.unread > 0 : chip === 'rooms' ? chat.kind !== 'direct' : chip === 'direct' ? chat.kind === 'direct' : true;
-  const listed = shown.filter(fits);
-  const latest = listed.filter(({ chat }) => chat.last).sort((a, b) => b.chat.last!.at - a.chat.last!.at);
-  const empty = chip === 'unread' ? [] : listed.filter(({ chat }) => !chat.last).sort((a, b) => a.chat.name.localeCompare(b.chat.name, locale()));
+  const spaced = !where && new Set(shown.filter(({ chat }) => chat.kind !== 'direct' && chat.space).map(({ server, chat }) => `${server.url} ${chat.space}`)).size > 1;
+  const listedNow = shown.filter(({ chat }) => fits(chat, chip));
+  const latest = listedNow.filter(({ chat }) => chat.last).sort((a, b) => b.chat.last!.at - a.chat.last!.at);
+  const empty = chip === 'unread' ? [] : listedNow.filter(({ chat }) => !chat.last).sort((a, b) => a.chat.name.localeCompare(b.chat.name, locale()));
   const people = chip === 'all' || chip === 'direct';
   const row = (server: ChatServer, chat: ChatInfo) => {
     const nameOf = namesOf(server);
@@ -146,10 +181,10 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
       </HeldButton>
     );
   };
-  // The people to write to with no direct message yet; with no one at all, Invite people.
+  // The people to write to with no direct message yet, all of a space chosen; with no one at all, Invite people.
   const toWrite = people
-    ? snapshot.servers.flatMap((server) =>
-        teammatesOf(server).length === 0
+    ? snapshot.servers.filter((server) => !where || server.url === where.url).flatMap((server) =>
+        teammatesOf(server, where?.space).length === 0
           ? [
               <button type="button" key={`${server.url} invite`} className="chp-c addr" onClick={onInvite}>
                 <span className="chp-ic">
@@ -161,14 +196,14 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
                 </span>
               </button>,
             ]
-          : notWrittenTo(server)
-              .slice(0, 5)
+          : notWrittenTo(server, where?.space)
+              .slice(0, where ? undefined : 5)
               .map((person) => (
                 <button type="button" key={`${server.url} ${person.id}`} className="chp-c" onClick={() => onWrite(server.url, person.id)}>
                   <Face id={person.id} name={person.name} size="lg" online={server.active.includes(person.id)} />
                   <span className="tx">
                     <b>{person.name}</b>
-                    <small>{t('chat.sayHello', { space: person.space })}</small>
+                    <small>{where ? t('chat.sayHelloHere') : t('chat.sayHello', { space: person.space })}</small>
                   </span>
                 </button>
               )),
@@ -182,7 +217,15 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
         <span>{t('chat.searchMessages')}</span>
       </button>
       <NotifyBanner phone />
-      <div className="chn-spaces chp-chips" role="tablist" aria-label={t('chat.show')}>
+      <div className="chn-spaces chp-chips">
+        {choices.length > 1 && (
+          <button type="button" className={where ? 'spc on' : 'spc'} aria-haspopup="dialog" onClick={() => setPicking(true)}>
+            {where ? (choices.find((each) => each.url === where.url && each.space === where.space)?.name ?? '') : t('chat.allSpaces')}
+            {alertsElsewhere(snapshot.servers, where) && <i className="dot" title={t('chat.unreadElsewhere')} aria-label={t('chat.unreadElsewhere')} />}
+            <Icon name="chevron" />
+          </button>
+        )}
+        <span className="tabs" role="tablist" aria-label={t('chat.show')}>
         {CHIPS.map((each) => (
           <button
             type="button"
@@ -197,7 +240,21 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
             {t(`chat.chip.${each}`)}
           </button>
         ))}
+        </span>
       </div>
+      {picking && (
+        <SpacesSheet
+          choices={choices}
+          where={where}
+          many={many}
+          onPick={(next) => {
+            setPicking(false);
+            setKept(next);
+            saveSpace(next);
+          }}
+          onClose={() => setPicking(false)}
+        />
+      )}
       {latest.map(({ server, chat }) => row(server, chat))}
       {chip === 'unread' && !latest.length && <p className="chp-none">{t('chat.caughtUp')}</p>}
       {foot.length > 0 && (

@@ -20293,6 +20293,152 @@ button.ch-video img {
   height: var(--icon-13);
 }
 
+/* a heading folds with a click on its name, its unread ones staying (design/chat.md, 30.1) */
+.chat-grp .gname {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin-left: -6px;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+.chat-grp .gname:hover {
+  color: var(--sl-dim);
+}
+
+.chat-grp .gname span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-grp .gname .icon {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  transition: transform 0.12s;
+}
+
+.chat-grp .gname[aria-expanded='true'] .icon {
+  transform: rotate(90deg);
+}
+
+/* the space chosen, and All or Unread, under the search box */
+.chat-chips {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  margin: 6px 10px 2px;
+}
+
+.chat-chips .tabs {
+  display: contents;
+}
+
+.chat-chips button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 9px;
+  border: 1px solid var(--sl-line);
+  border-radius: 11px;
+  color: var(--sl-dim);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.chat-chips button:hover {
+  color: var(--sl-fg);
+}
+
+.chat-chips button[aria-selected='true'],
+.chat-chips button.spc.on {
+  border-color: transparent;
+  background: var(--sl-sel);
+  color: var(--sl-fg);
+}
+
+.chat-chips button.spc {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-right: 6px;
+}
+
+.chat-chips .spc .nm {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-chips .spc .icon {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  transform: rotate(90deg);
+}
+
+.chat-chips .spc .dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sl-accent);
+}
+
+.chat-none {
+  padding: 10px 16px;
+  color: var(--sl-faint);
+  font-size: 12.5px;
+}
+
+/* All direct messages, after the latest ten */
+.chat-row.more {
+  color: var(--sl-faint);
+}
+
+.chat-row.more .ic2 {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--sl-fg) 8%, transparent);
+}
+
+.chat-row.more .ic2 .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.chat-row.more .sb {
+  margin-left: auto;
+}
+
+/* what is unread in a space, in the menu that chooses it */
+.menu button .cnt {
+  margin-left: auto;
+  min-width: 17px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--sl-accent);
+  color: var(--sl-bg);
+  font: 600 10.5px/17px var(--sl-font-ui);
+  text-align: center;
+}
+
+.menu button .cnt + .val {
+  margin-left: 0;
+  padding-left: 8px;
+}
+
 /* a room read without being in it, or archived: in the list only while it is open */
 .chat-row.peek .nm {
   color: var(--sl-dim);

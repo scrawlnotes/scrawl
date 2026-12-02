@@ -9373,6 +9373,51 @@ body > .mb-lifted {
   padding: 6px 16px;
 }
 
+/* a space chosen before the chips, and the Spaces sheet (design/chat.md, 30.2) */
+.chn-spaces .tabs {
+  display: contents;
+}
+
+.chn-spaces button.spc {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-right: 10px;
+}
+
+.chn-spaces button.spc.on {
+  border-color: transparent;
+  background: var(--sl-sel);
+  color: var(--sl-fg);
+}
+
+.chn-spaces button.spc .icon {
+  width: 15px;
+  height: 15px;
+  transform: rotate(90deg);
+}
+
+.chn-spaces button.spc .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sl-accent);
+}
+
+.chp-spaces .chn-r em.cnt {
+  flex: none;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  box-sizing: border-box;
+  border-radius: 11px;
+  background: var(--sl-accent);
+  color: var(--sl-bg);
+  font: 600 13px/22px var(--sl-font-ui);
+  font-style: normal;
+  text-align: center;
+}
+
 .chp-c .tx b .at {
   color: var(--sl-faint);
   font-weight: 400;

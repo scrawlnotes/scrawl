@@ -1,6 +1,6 @@
 import { type Page } from '@playwright/test';
 import { expect, joinSpace, test, typeInto } from '../fixtures';
-import { invite, person, spaceWithInvite } from '../server';
+import { directMessage, invite, joinByLink, person, spaceWithInvite } from '../server';
 
 // Two people who join and talk take longer than one device.
 test.describe.configure({ timeout: 90_000 });
@@ -159,4 +159,90 @@ test('a conversation held on a phone has its menu, and More options goes back to
   await expect(sheet.getByRole('menuitem', { name: 'Back', exact: true })).toHaveCount(0);
   await app.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(sheet).toHaveCount(0);
+});
+
+// Chat's list with many spaces and people (design/chat.md 30). Ada is in Alpha and Beta; Ben only in Beta.
+async function twoSpaces(app: Page, phone: boolean) {
+  const alpha = await spaceWithInvite('Alpha');
+  const beta = await spaceWithInvite('Beta');
+  const ada = person('Ada');
+  await joinSpace(app, alpha.link, ada, phone);
+  const me = await joinByLink(await invite(beta.id), ada);
+  const ben = await joinByLink(beta.link, person('Ben'));
+  if (phone) await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Chat' }).click();
+  else await openChat(app, phone);
+  return { alpha, beta, me, ben };
+}
+
+/** Chooses a space over the list: from the menu on a computer, from the Spaces sheet on a phone. */
+async function chooseSpace(app: Page, phone: boolean, name: string) {
+  await app.locator(phone ? '.chp-chips .spc' : '.chat-chips .spc').click();
+  if (phone) await app.getByRole('dialog', { name: 'Spaces' }).getByRole('radio', { name: new RegExp(name) }).click();
+  else await app.getByRole('menuitem', { name: new RegExp(name) }).click();
+}
+
+test('a space chosen over Chat’s list shows its rooms and people, and a dot tells of a message elsewhere', async ({ app, phone }) => {
+  const { alpha, beta, me, ben } = await twoSpaces(app, phone);
+  const list = app.locator(phone ? '.chp-list' : '.chat-list');
+  // Both spaces' general rooms come, Beta's as Ada joins it on another device.
+  await expect(list.getByRole('button', { name: /general/ })).toHaveCount(2, { timeout: 20_000 });
+
+  await chooseSpace(app, phone, beta.name);
+  await expect(list.getByRole('button', { name: /^Ben/ })).toBeVisible();
+  if (phone) {
+    await expect(list.getByRole('button', { name: /general/ })).toHaveCount(1);
+    await expect(list.getByText('Say hello').first()).toBeVisible();
+  } else {
+    // On a computer Alpha's general is open: it stays, under its heading, until another opens.
+    await expect(list.getByRole('button', { name: alpha.name, exact: true })).toBeVisible();
+    await list.locator('.chat-group', { hasText: beta.name }).locator('.chat-row', { hasText: 'general' }).click();
+    await expect(list.getByRole('button', { name: alpha.name, exact: true })).toHaveCount(0);
+    await expect(list.getByRole('button', { name: /general/ })).toHaveCount(1);
+  }
+
+  await chooseSpace(app, phone, alpha.name);
+  await expect(list.getByRole('button', { name: /^Ben/ })).toHaveCount(0);
+  await expect(list.getByLabel('Unread in other spaces')).toHaveCount(0);
+  // Ben is only in Beta: his message is outside Alpha, and the space's chip says so.
+  await directMessage(ben.token, [me.id], 'Are you coming to the Beta review?');
+  await expect(list.getByLabel('Unread in other spaces')).toBeVisible({ timeout: 20_000 });
+
+  await chooseSpace(app, phone, 'All spaces');
+  await expect(list.getByRole('button', { name: /general/ })).toHaveCount(2);
+});
+
+test('a folded heading keeps its unread conversations, stays folded, and Direct shows the latest ten', async ({ app, phone }) => {
+  test.skip(phone, 'A phone’s list is one list, with no headings.');
+  const { beta, me, ben } = await twoSpaces(app, phone);
+  const list = app.locator('.chat-list');
+  await expect(list.getByRole('button', { name: beta.name, exact: true })).toBeVisible({ timeout: 20_000 });
+
+  // Beta folded: its general room goes, the heading stays.
+  await list.getByRole('button', { name: beta.name, exact: true }).click();
+  await expect(list.getByRole('button', { name: beta.name, exact: true })).toHaveAttribute('aria-expanded', 'false');
+  await expect(list.locator('.chat-row', { hasText: 'general' })).toHaveCount(1);
+  // Direct folded: Ben's unread message stays in sight, Olive, not written to, goes.
+  await list.getByRole('button', { name: 'Direct messages', exact: true }).click();
+  await directMessage(ben.token, [me.id], 'Lunch?');
+  await expect(list.locator('.chat-row.un', { hasText: 'Ben' })).toBeVisible({ timeout: 20_000 });
+  await expect(list.locator('.chat-row', { hasText: 'Olive Owner' })).toHaveCount(0);
+  // Folded on this device: so after a reload.
+  // Chat's tab opens again with the page.
+  await app.reload();
+  await expect(app.locator('.chat-list').getByRole('button', { name: beta.name, exact: true })).toHaveAttribute('aria-expanded', 'false', { timeout: 20_000 });
+  await app.locator('.chat-list').getByRole('button', { name: 'Direct messages', exact: true }).click();
+
+  // Ada writes to eleven more people: ten show, the rest under All direct messages.
+  for (let i = 0; i < 11; i++) {
+    const other = await joinByLink(await invite(beta.id), person(`Pat${i}`));
+    await directMessage(me.token, [other.id], `Hello ${i}`);
+  }
+  const more = app.locator('.chat-list .chat-row.more');
+  await expect(more).toContainText('All direct messages', { timeout: 20_000 });
+  // Ben's is the twelfth and unread: it stays, beside the latest ten.
+  await expect(more).toContainText('1 more');
+  await expect(app.locator('.chat-list .chat-row', { hasText: 'Olive Owner' })).toHaveCount(0);
+  await more.click();
+  await expect(more).toHaveCount(0);
+  await expect(app.locator('.chat-list .chat-row', { hasText: 'Pat0' })).toBeVisible();
 });

@@ -10,26 +10,29 @@ import { useWakeable } from './wakeable';
 // Messaging, Boş and Telefon boş): a conversation opens on what it is and what to do first, as
 // Slack's channel does; the lists offer the people to write to, or to invite them.
 
-/** The people one shares a space with on a server, each with a space they share: whom a direct message can be with. */
-export function teammatesOf(server: ChatServer): { id: string; name: string; space: string }[] {
+/**
+ * The people one shares a space with on a server, each with a space they share: whom a direct
+ * message can be with. With a space, only its people (design/chat.md 30).
+ */
+export function teammatesOf(server: ChatServer, space?: string): { id: string; name: string; space: string }[] {
   const found = new Map<string, { id: string; name: string; space: string }>();
   for (const chat of server.chats) {
     // Everyone in a space is in its general room.
-    if (!chat.general) continue;
+    if (!chat.general || (space !== undefined && chat.space !== space)) continue;
     for (const person of chat.members) if (person.id !== server.me && !found.has(person.id)) found.set(person.id, { id: person.id, name: person.name, space: chat.spaceName });
   }
   return [...found.values()].sort((a, b) => a.name.localeCompare(b.name, locale()));
 }
 
 /** The people to write to who have no direct message with this person yet: what a list offers under its direct messages. */
-export function notWrittenTo(server: ChatServer): { id: string; name: string; space: string }[] {
+export function notWrittenTo(server: ChatServer, space?: string): { id: string; name: string; space: string }[] {
   const written = new Set(
     server.chats.flatMap((chat) => {
       const people = chat.kind === 'direct' && !chat.hidden ? others(chat, server.me) : [];
       return people.length === 1 ? [people[0]!.id] : [];
     }),
   );
-  return teammatesOf(server).filter((person) => !written.has(person.id));
+  return teammatesOf(server, space).filter((person) => !written.has(person.id));
 }
 
 /** The spaces someone shares with this person, by name. */
