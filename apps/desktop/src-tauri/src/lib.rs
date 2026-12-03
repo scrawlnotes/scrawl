@@ -507,6 +507,7 @@ fn window_ready(window: tauri::WebviewWindow) {
     }
     if !window.is_visible().unwrap_or(true) {
         let _ = window.show();
+        let _ = window.set_focus();
     }
 }
 
@@ -529,6 +530,10 @@ fn open_window(app: &tauri::App, hidden: bool) -> Result<(), Box<dyn std::error:
         .background_color(bg)
         .visible(!wait && !hidden)
         .build()?;
+    // Opened by the installer after an update, Windows would keep it behind the window in front.
+    if !wait && !hidden {
+        let _ = window.set_focus();
+    }
     if wait {
         std::thread::spawn(move || {
             std::thread::sleep(std::time::Duration::from_secs(3));
