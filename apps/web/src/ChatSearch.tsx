@@ -36,7 +36,7 @@ function conversationsOf(servers: ChatServer[]): { url: string; chat: string; na
   const spaces = new Set(servers.flatMap((server) => server.chats.flatMap((chat) => (chat.space ? [`${server.url}\n${chat.space}`] : []))));
   return servers.flatMap((server) =>
     server.chats
-      .filter((chat) => !chat.hidden)
+      .filter((chat) => !chat.hidden && !chat.meeting)
       .map((chat) => ({
         url: server.url,
         chat: chat.id,

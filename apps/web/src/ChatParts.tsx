@@ -758,7 +758,7 @@ export function ForwardDialog({ server, message, face, from, titleOf, leadOf, on
   const [failed, setFailed] = useState(false);
   // Where it can go: what is open to write in, not archived, not a direct message with only those gone.
   const chats = server.chats
-    .filter((chat) => (chat.kind === 'direct' || chat.joined) && chat.archived === null)
+    .filter((chat) => (chat.kind === 'direct' || chat.joined) && chat.archived === null && !chat.meeting)
     .filter((chat) => chat.kind !== 'direct' || chat.members.some((person) => person.id !== server.me && !chat.gone.includes(person.id)))
     .sort((a, b) => (b.last?.at ?? b.createdAt) - (a.last?.at ?? a.createdAt));
   const words = find.trim().toLowerCase();

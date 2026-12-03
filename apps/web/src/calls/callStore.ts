@@ -38,8 +38,10 @@ export interface InCall {
   chat: string;
   /** Its id, once the server gave it. */
   id: string;
-  /** The conversation's name, as its tab says it. */
+  /** The conversation's name, as its tab says it; a meeting's name. */
   title: string;
+  /** A meeting's call (design/calls.md 3.5): that meeting, whose link its head copies. */
+  meeting: string | null;
   /** Joining: asking the server, then reaching LiveKit. In: in it. Ended: over, said for a moment before it closes. */
   state: 'joining' | 'in' | 'ended';
   /** Why it ended, in words: "Mert Kaya declined.", "No answer". */
@@ -94,7 +96,7 @@ export const callSnapshot = () => snapshot;
 export const useCalls = () => useSyncExternalStore(subscribe, callSnapshot);
 
 /** The tab of the call on screen as its name: "Call · Mert Kaya". */
-export const callLabel = () => (snapshot.current ? t('call.tab', { name: snapshot.current.title }) : t('call.call'));
+export const callLabel = () => (snapshot.current ? (snapshot.current.meeting ? snapshot.current.title : t('call.tab', { name: snapshot.current.title })) : t('call.call'));
 
 const serverOf = (url: string) => chats.read().servers.find((each) => each.url === url);
 const chatOf = (url: string, chat: string) => serverOf(url)?.chats.find((each) => each.id === chat);
@@ -217,6 +219,12 @@ export function joinCall(url: string, chat: string, call: string, video: boolean
   void enter(url, chat, video, (client) => client.joinCall(call));
 }
 
+/** Comes into a meeting's call, starting it when none goes on there; with the camera, as a meeting starts. */
+export function joinMeeting(url: string, meeting: { id: string; chat: string; name: string }) {
+  if (snapshot.current?.chat === meeting.chat && snapshot.current.state !== 'ended') return showCall();
+  void enter(url, meeting.chat, true, (client) => client.joinMeeting(meeting.id), meeting);
+}
+
 /** Says no to the call ringing here. */
 export function declineCall() {
   const ring = snapshot.ring;
@@ -225,7 +233,7 @@ export function declineCall() {
   void chats.server(ring.url)?.client.declineCall(ring.call).catch(() => undefined);
 }
 
-async function enter(url: string, chat: string, video: boolean, ask: (client: NonNullable<ReturnType<typeof chats.server>>['client']) => Promise<CallJoined>) {
+async function enter(url: string, chat: string, video: boolean, ask: (client: NonNullable<ReturnType<typeof chats.server>>['client']) => Promise<CallJoined>, meeting?: { id: string; name: string }) {
   const client = chats.server(url)?.client;
   if (!client) return;
   if (snapshot.current) leaveCall();
@@ -237,7 +245,8 @@ async function enter(url: string, chat: string, video: boolean, ask: (client: No
       url,
       chat,
       id: '',
-      title: titleIn(url, chat),
+      title: meeting?.name ?? titleIn(url, chat),
+      meeting: meeting?.id ?? chatOf(url, chat)?.meeting ?? null,
       state: 'joining',
       why: null,
       call: null,
@@ -325,7 +334,7 @@ async function enter(url: string, chat: string, video: boolean, ask: (client: No
 /** Why a call could not be come into, in words. */
 function refusedWords(error: unknown): string {
   const status = error instanceof ServerError ? error.status : 0;
-  if (status === 410) return t('call.ended');
+  if (status === 410) return (error as ServerError).code === 'deleted' ? t('meet.gone') : t('call.ended');
   if (status === 422) return t('call.full');
   if (status === 429) return t('call.tooMany');
   return t('call.notReached');

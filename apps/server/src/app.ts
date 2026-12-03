@@ -7,6 +7,7 @@ import { cors } from 'hono/cors';
 import { type Account, type Accounts, Refused } from './auth';
 import { type Blobs, TooLarge } from './blobs';
 import type { Calls } from './calls';
+import type { Meetings } from './meetings';
 import { type Config, MIN_SYNC_LEVEL, VERSION } from './config';
 import { BadPath, checkPath, Conflict, type SpaceFiles } from './files';
 import type { Chats } from './chat';
@@ -39,6 +40,7 @@ export interface Parts {
   push: Push;
   wakes: Wakes;
   calls: Calls;
+  meetings: Meetings;
   /** The newest version out, for /server to say when it is newer than this one. */
   updates?: { latest: string | null };
   /** The server's clock, for what is measured against it. */
@@ -79,7 +81,7 @@ function pathIn(c: Context, space: string): string {
 const unquote = (tag: string) => tag.trim().replace(/^W\//, '').replace(/^"|"$/g, '');
 
 export function createApp(parts: Parts) {
-  const { config, blobs, files, accounts, spaces, live, invites, oauth, chats, push, calls, updates, minSyncLevel = MIN_SYNC_LEVEL } = parts;
+  const { config, blobs, files, accounts, spaces, live, invites, oauth, chats, push, calls, meetings, updates, minSyncLevel = MIN_SYNC_LEVEL } = parts;
   const app = new Hono<Env>();
 
   app.use(
@@ -516,6 +518,16 @@ export function createApp(parts: Parts) {
     return c.body(null, 204);
   });
   app.get('/api/v1/calls/:id', (c) => c.json(calls.get(me(c), c.req.param('id'))));
+  // Meetings (design/calls.md 3 and 8.5): those made or invited to, with their times between from and to; one; made, changed and deleted by whoever made it; its call.
+  app.get('/api/v1/meetings', (c) => c.json(meetings.list(me(c), number(c.req.query('from')), number(c.req.query('to')))));
+  app.post('/api/v1/meetings', async (c) => c.json(meetings.create(me(c), await json(c))));
+  app.get('/api/v1/meetings/:id', (c) => c.json(meetings.get(me(c), c.req.param('id'))));
+  app.patch('/api/v1/meetings/:id', async (c) => c.json(meetings.change(me(c), c.req.param('id'), await json(c))));
+  app.delete('/api/v1/meetings/:id', (c) => {
+    meetings.delete(me(c), c.req.param('id'));
+    return c.body(null, 204);
+  });
+  app.post('/api/v1/meetings/:id/join', (c) => c.json(meetings.join(me(c), c.req.param('id'))));
   app.post('/api/v1/chat/:id/join', (c) => c.json(chats.join(me(c), c.req.param('id'))));
   app.post('/api/v1/chat/:id/members', async (c) => c.json(chats.add(me(c), c.req.param('id'), (await json(c)).accounts)));
   app.delete('/api/v1/chat/:id/members/:account', (c) => {

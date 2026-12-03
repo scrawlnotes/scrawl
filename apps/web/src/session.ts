@@ -385,7 +385,7 @@ import {
   toggleStrike,
   type TransactionSpec,
 } from '@scrawlnotes/editor';
-import { appPathOf, appTab, boardPathOf, CALL, CHAT, collectionPathOf, collectionTab, FILES, FILTERS, MENTIONS, NEW_FILTER, filterOf, filterTab, folderLabel, folderOf, isBoardPath, isKeysPath, isNote, isTaskListPath, keysPathOf, listOf, pathOf, QUICK, spaceOfTab, tabOf, TODAY, TRASH, UPCOMING } from './items';
+import { appPathOf, appTab, boardPathOf, CALL, CHAT, MEETINGS, collectionPathOf, collectionTab, FILES, FILTERS, MENTIONS, NEW_FILTER, filterOf, filterTab, folderLabel, folderOf, isBoardPath, isKeysPath, isNote, isTaskListPath, keysPathOf, listOf, pathOf, QUICK, spaceOfTab, tabOf, TODAY, TRASH, UPCOMING } from './items';
 import { JobQueue } from './jobs';
 import { type OpeningMeasure, openingMeasure, seconds } from './opening';
 import welcomeComputer from './welcome.md?raw';
@@ -752,7 +752,7 @@ function tabKind(id: string): string {
   if (collectionPathOf(id) !== null) return 'a collection';
   if (appPathOf(id) !== null) return 'an app';
   if (filterOf(id) !== null) return 'a filter';
-  if (VIEWS.has(id)) return id === UPCOMING ? 'Tasks' : id === FILES ? 'Files' : id === CHAT ? 'Chat' : id === MENTIONS ? 'Mentions' : 'the trash';
+  if (VIEWS.has(id)) return id === UPCOMING ? 'Tasks' : id === FILES ? 'Files' : id === CHAT ? 'Chat' : id === MENTIONS ? 'Mentions' : id === MEETINGS ? 'Meetings' : 'the trash';
   return isNote(id) ? 'a note' : 'a view';
 }
 
@@ -766,7 +766,7 @@ function titlesOf(nodes: TreeNode[], out: Record<string, string> = {}): Record<s
 
 const RECENT = 'scrawl.recent';
 /** The views over everything: on screen, but not something opened, so not in Recent. */
-const VIEWS = new Set([UPCOMING, TRASH, FILES, CHAT, QUICK, MENTIONS]);
+const VIEWS = new Set([UPCOMING, TRASH, FILES, CHAT, QUICK, MENTIONS, MEETINGS]);
 
 /** The start page's Recent as this device kept it. */
 function loadRecent(): Seen[] {

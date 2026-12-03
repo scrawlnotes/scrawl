@@ -363,6 +363,7 @@ class OneServer {
     else if (event.type === 'notice') store.onNotice?.(this.url, event);
     else if (event.type === 'opened') store.onOpened?.(this.url, event);
     else if (event.type === 'ring' || event.type === 'ring-stop' || event.type === 'call') store.onCall?.(this.url, event);
+    else if (event.type === 'meetings') store.onMeetings?.(this.url);
     else if (event.type === 'wake') {
       // A server before `state` says only whether it went.
       const state = event.state ?? (event.ok ? 'sent' : 'failed');
@@ -877,6 +878,8 @@ class ChatStore {
   onOpened: ((url: string, opened: ChatOpenedEvent) => void) | null = null;
   /** Told of a call ringing, stopping, or changing (design/calls.md 8.6): what the calls on this device follow. */
   onCall: ((url: string, event: CallEvent) => void) | null = null;
+  /** Told that meetings this person made or is invited to changed (design/calls.md 8.6): what reads them again. */
+  onMeetings: ((url: string) => void) | null = null;
 
   /** Whether a conversation is on screen here, the window in front. */
   onScreen(url: string, chat: string): boolean {

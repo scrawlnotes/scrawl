@@ -63,6 +63,8 @@ if (command === 'backup') {
   const server = makeServer(config, { videoTools: await ffmpegTools(), links: { loopback: isLocal(config.url) }, callServer: livekit });
   // The morning's notification of work due (design/notifications.md 5).
   server.due.start();
+  // A meeting's reminder five minutes before it starts (design/calls.md 3.4).
+  server.meetings.start();
   // Watches that ended without being renewed, told to their owners (design/agent-wake.md 15).
   server.wakes.start();
   // Whether a newer version is out, for the app to tell the owner and admins.
@@ -78,6 +80,7 @@ if (command === 'backup') {
   });
   const stop = () => {
     server.due.stop();
+    server.meetings.stop();
     server.wakes.stop();
     server.live.stop();
     server.calls.stop();

@@ -5,6 +5,7 @@ import type { CalendarBox } from './Calendar';
 import { isPhone } from './device';
 import { Icon } from './Icon';
 import { accountOf, CALENDAR_ACCOUNTS, calendarColor, openCalendarEvent as openOutlookEvent, useCalendarAccounts, useCalendarDay } from './calendars';
+import { isMeetingEvent, joinMeeting, meetingCall, meetingOfEvent } from './calls/meetingStore';
 
 // Outlook's and Google's events where Scrawl shows a day (design/outlook-calendar.md 2.4 and 11.1,
 // design/mockups.html › Outlook takvimi): at the head of Today and of each day of Upcoming's List
@@ -23,8 +24,31 @@ export function isOver(event: CalendarEvent, day: string, today: string): boolea
 
 const titleOf = (event: CalendarEvent) => event.title || t('outlook.noTitle');
 const colorStyle = (event: CalendarEvent) => ({ '--cc': calendarColor(event) }) as CSSProperties;
-/** Where a click opens it: Open in Outlook, Open in Google Calendar. */
-const openWord = (event: CalendarEvent) => t(`${accountOf(event).id}.open`);
+/** Where a click opens it: Open in Outlook, Open in Google Calendar; a meeting's window. */
+const openWord = (event: CalendarEvent) => (isMeetingEvent(event) ? t('meet.open') : t(`${accountOf(event).id}.open`));
+
+/**
+ * A meeting among a day's events (design/calls.md 3.4): its window on a click, and Join, green
+ * while it goes on.
+ */
+function MeetingEvent({ event, day, today }: { event: CalendarEvent; day: string; today: string }) {
+  const meeting = meetingOfEvent(event);
+  const call = meeting ? meetingCall(meeting) : null;
+  return (
+    <div className={isOver(event, day, today) && !call ? 'ol-ev vc-ev past' : 'ol-ev vc-ev'} style={colorStyle(event)}>
+      <button type="button" className="vc-eo" title={openWord(event)} onClick={() => openOutlookEvent(event)}>
+        <em>{whenOn(event, day, false)}</em>
+        <Icon name="video" />
+        <span>{titleOf(event)}</span>
+      </button>
+      {meeting && (
+        <button type="button" className={call ? 'vc-join' : 'vc-ej'} onClick={() => joinMeeting(meeting)}>
+          {t('meet.join')}
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** Its time on `day`, `09:30–10:00`, or all day. */
 function whenOn(event: CalendarEvent, day: string, short: boolean): string {
@@ -79,7 +103,10 @@ export function EventBox({ day, today, warn = false, narrow = false }: { day: st
     <>
       {lines}
       <div className={narrow ? 'ol-evs narrow' : 'ol-evs'} style={narrow ? undefined : { gridTemplateRows: `repeat(${Math.ceil((folded ? 6 : events.length) / 2)}, auto)` }}>
-        {shown.map((event) => (
+        {shown.map((event) =>
+          isMeetingEvent(event) ? (
+            <MeetingEvent key={`${event.calendar}|${event.id}`} event={event} day={day} today={today} />
+          ) : (
           <button
             key={`${event.calendar}|${event.id}`}
             type="button"
@@ -92,7 +119,8 @@ export function EventBox({ day, today, warn = false, narrow = false }: { day: st
             <span>{titleOf(event)}</span>
             <Icon name="open" />
           </button>
-        ))}
+          ),
+        )}
         {folded && (
           <button type="button" className="ol-ev more" onClick={() => setAll(true)}>
             <em />

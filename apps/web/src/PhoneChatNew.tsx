@@ -424,7 +424,7 @@ export function PhoneNewMessage({ server, menu, links, onDone, onClose }: {
   const [query, setQuery] = useState('');
   const addFiles = useRef<((files: File[]) => void) | null>(null);
   const people = peopleOf(server);
-  const rooms = server.chats.filter((chat) => chat.kind !== 'direct' && chat.joined && !chat.hidden && chat.archived === null);
+  const rooms = server.chats.filter((chat) => chat.kind !== 'direct' && chat.joined && !chat.hidden && chat.archived === null && !chat.meeting);
   const directWith = (ids: string[]) => server.chats.find((chat) => chat.kind === 'direct' && same(others(chat, server.me).map((person) => person.id), ids));
   const full = picked.length >= MAX_GROUP - 1;
   const words = fold(query.trim());

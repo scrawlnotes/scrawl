@@ -8,6 +8,7 @@ export * from './run';
 export * from './created';
 export * from './order';
 export * from './calendar';
+export * from './meeting-times';
 export * from './csv';
 export * from './day';
 export * from './typed-day';

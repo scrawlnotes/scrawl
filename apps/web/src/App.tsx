@@ -211,6 +211,7 @@ import { folderLabel, setSpaceNames,
   TRASH,
   FILES,
   MENTIONS,
+  MEETINGS,
   UPCOMING,
 } from './items';
 import { PhoneQuickNote, type QuickActions, QuickNotes, quickSortItems, QuickWindow } from './QuickNotes';
@@ -274,6 +275,8 @@ import { store as chatStore, useChat } from './chatStore';
 import { closeSteps, useHome } from './homeScreen';
 import { onNotificationClick, startNotifications } from './notify';
 import { callLabel, startCalls, useCalls } from './calls/callStore';
+import { MeetingsView, MeetingWindow } from './calls/Meetings';
+import { openMeetingLink, startMeetings } from './calls/meetingStore';
 import { CallMini, CallView, IncomingCall } from './calls/CallView';
 import { showComment } from './commentFocus';
 import type { Hit } from './messageSearch';
@@ -644,6 +647,8 @@ export function App() {
   const [viewStatus, setViewStatus] = useState<string[] | null>(null);
   // Messaging on the servers signed in to that have it (design/chat.md): Chat shows when one does.
   const chat = useChat();
+  /** Meetings where a server here has calls (design/calls.md 3.1). */
+  const meetingsOn = chat.servers.some((server) => server.calls);
   // Read by Chat's links as they are used: the links do not change, nor every message drawn again, as a chat updates.
   const chatNow = useRef(chat);
   chatNow.current = chat;
@@ -652,6 +657,7 @@ export function App() {
     startNotifications();
     // Calls on a computer; a phone's come with its own pages (design/calls.md 12, slice 6).
     if (!phone) startCalls();
+    startMeetings();
   }, []);
   // The call this device is in (design/calls.md 5.1): its tab opens as it is asked for, and closes as the call does.
   useEffect(() => {
@@ -741,6 +747,8 @@ export function App() {
   // Undo a little longer.
   const [notice, setShown] = useState<Notice | null>(null);
   const setNotice = (text: string | null) => setShown(text === null ? null : { text });
+  /** Said in a toast at the foot: what a meeting's buttons did (design/calls.md 3.2). */
+  const toast = useCallback((text: string) => setShown({ text, toast: true }), []);
   const undoable = (text: string, undo: () => void) => setShown({ text, undo });
   useEffect(() => {
     if (!notice) return;
@@ -2138,7 +2146,9 @@ export function App() {
         ? openToday.current()
         : href === 'scrawl:agents'
           ? setDialog({ kind: 'settings', section: 'agents' })
-          : href.startsWith('scrawl:item/')
+          : openMeetingLink(href)
+            ? undefined
+            : href.startsWith('scrawl:item/')
             ? setNoticeGoTo({ href, until: Date.now() + NOTICE_WAIT_MS })
             : openScrawl.current(href),
     );
@@ -3434,6 +3444,7 @@ export function App() {
       />
     )}
     {!phone && active === FILES && filesView}
+    {!phone && active === MEETINGS && <MeetingsView say={toast} />}
     {!phone && active === MENTIONS && <MentionsView mentions={mentions} today={today} me={me?.name || null} onOpen={openMention} onReadAll={readAllMentions} />}
     {!phone && active === QUICK && (
       <QuickNotes
@@ -3448,7 +3459,7 @@ export function App() {
         onOpen={(path) => setQuickWindow({ path, made: Date.now() })}
       />
     )}
-    {!phone && !showingEditor && !itemLoading && list === null && !board && keysText === undefined && !collection && appPath === null && !isDueView && !filterPageOn && active !== TRASH && active !== FILES && active !== MENTIONS && active !== CHAT && active !== CALL && active !== QUICK &&
+    {!phone && !showingEditor && !itemLoading && list === null && !board && keysText === undefined && !collection && appPath === null && !isDueView && !filterPageOn && active !== TRASH && active !== FILES && active !== MENTIONS && active !== MEETINGS && active !== CHAT && active !== CALL && active !== QUICK &&
       (active ? (
         <section className="placeholder">
           <h1>{labelOf(active, tabTitles, filters)}</h1>
@@ -3607,6 +3618,7 @@ export function App() {
               ],
             }}
             filesView={filesView}
+            meetingsView={meetingsOn ? <MeetingsView phone say={toast} /> : null}
             mentionsView={<MentionsView mentions={mentions} today={today} me={me?.name || null} onOpen={openMention} onReadAll={readAllMentions} phone />}
             onReadAllMentions={mentions.some((m) => m.fresh) ? readAllMentions : null}
             filesChoice={{
@@ -3958,6 +3970,7 @@ export function App() {
           counts={counts}
           scheduledNow={scheduledNow}
           chat={chat.servers.length > 0}
+          meetings={meetingsOn}
           onOpen={(id) => {
             setDrawer(false);
             void session.open(id);
@@ -4462,6 +4475,7 @@ export function App() {
           onClose={closeDialog}
         />
       )}
+      <MeetingWindow say={toast} onOpenChat={(url, id) => openScrawl.current(chatLink(url, id, ''))} />
       {!phone && notice?.toast && (
         <div className={notice.sticky ? 'toast bad' : 'toast'} role={notice.sticky ? 'alert' : 'status'}>
           <span>

@@ -175,7 +175,7 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
   const server = open ? snapshot.servers.find((each) => each.url === open.url) : undefined;
   const chat = open ? found(server, open.chat) : undefined;
   // The first conversation there is, when the one last open is not there any more.
-  const first = snapshot.servers.flatMap((each) => each.chats.filter((c) => !c.hidden && c.archived === null).map((c) => ({ url: each.url, chat: c.id }))).at(0);
+  const first = snapshot.servers.flatMap((each) => each.chats.filter((c) => !c.hidden && c.archived === null && !c.meeting).map((c) => ({ url: each.url, chat: c.id }))).at(0);
   const shown: Open | null = chat ? open : (first ?? null);
   const shownServer = shown ? snapshot.servers.find((each) => each.url === shown.url) : undefined;
   const shownChat = shown ? found(shownServer, shown.chat) : undefined;
@@ -1125,8 +1125,9 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
         <b>{titleOf(chat, server.me)}</b>
         {chat.agent ? <span className="tp">{t('chat.yourAgent')}</span> : chat.kind === 'direct' ? otherActive && <span className="tp act">{t('chat.active')}</span> : chat.topic && <span className="tp">{chat.topic}</span>}
         <span className="acts">
-          {!chat.agent && server.calls && (chat.kind === 'direct' ? chat.joined && !goneAll : chat.archived === null) && <CallButtons server={server} chat={chat} />}
-          {chat.kind === 'private' && (
+          {/* A meeting's conversation: its call starts from the meeting; it has no settings of its own nor tells (design/calls.md 3.7). */}
+          {!chat.agent && !chat.meeting && server.calls && (chat.kind === 'direct' ? chat.joined && !goneAll : chat.archived === null) && <CallButtons server={server} chat={chat} />}
+          {chat.kind === 'private' && !chat.meeting && (
             <button type="button" className="ppl" title={chat.members.map((person) => person.name).join(', ')} onClick={() => setInfo('people')}>
               <Icon name="people" />
               {chat.members.length}
@@ -1137,7 +1138,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
               <Icon name="search" />
             </button>
           )}
-          {chat.joined && (
+          {chat.joined && !chat.meeting && (
             <NotifyBell
               chat={chat}
               label={chat.kind === 'public' ? `#${chat.name}` : titleOf(chat, server.me)}
@@ -1146,9 +1147,11 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
               onUnmute={() => void one?.muteUntil(chat.id, null).catch(() => links.say(t('chat.notChanged')))}
             />
           )}
-          <button type="button" className="ch-set" onClick={() => setInfo('about')}>
-            {t('chat.settings')}
-          </button>
+          {!chat.meeting && (
+            <button type="button" className="ch-set" onClick={() => setInfo('about')}>
+              {t('chat.settings')}
+            </button>
+          )}
         </span>
       </header>
       )}

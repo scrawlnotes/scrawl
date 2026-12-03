@@ -341,9 +341,14 @@ meetings (id TEXT PK,              -- me-xxxxxxxx
           tz TEXT,                 -- açanın IANA saat dilimi; tekrar bu saatle hesaplanır
           password TEXT,           -- NULL ise şifresiz
           chat_id TEXT,            -- toplantının konuşması
-          created_at, updated_at, deleted_at, rev INTEGER)
+          created_at, updated_at, deleted_at)
 
 meeting_invites (meeting_id, account_id, PK (meeting_id, account_id))
+
+meeting_reminders (meeting_id, at INTEGER,   -- 5 dakika kala bildirimi gitmiş zamanlar
+                   PK (meeting_id, at))
+
+chats.meeting_id TEXT              -- toplantının konuşmasıysa
 
 guests (id TEXT PK,                -- gu-xxxxxxxx
         meeting_id, name TEXT,
@@ -352,7 +357,8 @@ guests (id TEXT PK,                -- gu-xxxxxxxx
 ```
 
 - Arama başlayınca konuşmaya bir mesaj yazılır: `messages.call_id` yeni sütun, `body` boş. Arama değişince mesajın `rev`'i artar; değişiklik bugünkü `changes` akışıyla gider.
-- Toplantının konuşması `chats`'te yeni bir türdür: `kind = 'meeting'`. Chat listesine girmez, bildirim kuralları onu atlar. Misafirin mesajında `messages.guest_id` dolu, `author_id` boştur.
+- Toplantının konuşması `chats`'te space'i olmayan bir `private` konuşmadır, `meeting_id` dolu. Üyeleri açan, davetliler ve katılan herkestir. Chat listesine, iletme ve aramaya girmez; okunmamış sayılmaz, bildirim ve push göndermez; adı, üyeleri ve ayarı Chat'ten değişmez. Toplantı silinince konuşma kalır. Misafirin mesajında `messages.guest_id` dolu, `author_id` boştur.
+- Toplantının zamanlarını sunucu da uygulama da aynı kodla hesaplar (`packages/core/src/meeting-times.ts`): tekrar, açanın saat dilimindeki saatte kalır.
 - Şifre düz durur: ekip onu görüp paylaşır. Sunucu ekibin kendisinindir.
 - Bitmemiş arama sunucu yeniden başlayınca kapanır: açılışta `ended_at` boş olanlar, LiveKit'te room'u yoksa bitmiş sayılır.
 
@@ -366,8 +372,9 @@ guests (id TEXT PK,                -- gu-xxxxxxxx
 | `POST /calls/:id/join` | katılma anahtarı; `{ token, url }` |
 | `POST /calls/:id/decline` | gelen aramayı reddeder |
 | `GET /calls/:id` | aramanın hâli |
-| `GET /meetings?from=&to=` | açtığın ve davetli olduğun toplantılar, tekrarlar o aralıkta açılmış olarak |
-| `POST /meetings` `{ name, startsAt, durationMin, repeat, tz, invite, password }` | planlar; hepsi boşsa sonrası için link; `{ meeting, link }` |
+| `GET /meetings?from=&to=` | açtığın ve davetli olduğun toplantılar; `from`/`to` verilirse tekrarlar o aralıkta (en çok 120 gün) `times` olarak; uygulama zamanları kendisi hesaplar |
+| `GET /meetings/:id` | linkle açılan toplantı, sunucudaki her hesaba |
+| `POST /meetings` `{ name, startsAt, durationMin, repeat, tz, invite, password }` | planlar; hepsi boşsa sonrası için link; toplantıyı linkiyle verir |
 | `PATCH /meetings/:id`, `DELETE /meetings/:id` | yalnız açan |
 | `POST /meetings/:id/join` | oturum yoksa başlatır; `{ call, token, url }` |
 | `POST /guests/:id/admit`, `POST /guests/:id/deny` | içerideki ekip üyesi |
@@ -392,7 +399,7 @@ Bugünkü `/api/v1/live`'a dört olay:
 - `{ type: "ring-stop", call, why }`: `answered` (başka cihazında cevapladı), `declined`, `missed` ya da `ended`.
 - `{ type: "call", call }`: aramanın hâli değişti (biri katıldı, ayrıldı, bitti); konuşmanın üyelerine.
 - `{ type: "knock", call, guest, name }`: misafir kapıda; o anda aramanın içindeki ekip üyelerine. Biri kabul edince ya da reddedince `{ type: "knock-done", guest }`.
-- Toplantılar değişince `{ type: "meetings", cursor }`; istemci `GET /meetings`'i yeniden çeker.
+- Toplantılar değişince `{ type: "meetings" }`, açana ve davetlilere; istemci `GET /meetings`'i yeniden çeker.
 
 Misafir canlı kanala bağlanmaz. Toplantının chat'i misafire LiveKit'in veri kanalından gelir: Node yeni mesajı LiveKit'in `SendData`'sıyla room'a da gönderir.
 

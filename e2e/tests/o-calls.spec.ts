@@ -226,3 +226,118 @@ test('a group’s call rings everyone; one declines for themselves alone, and co
   await second.locator('.vc-cm.live .vc-join').click();
   for (const page of [app, second, third]) await expect(tiles(page)).toHaveCount(3, { timeout: 30_000 });
 });
+
+/** Meetings, from the sidebar. */
+async function openMeetings(page: Page) {
+  await page.locator('.side-foot').getByRole('button', { name: 'Meetings' }).click();
+  await expect(page.locator('.meetings-view')).toBeVisible();
+}
+
+test('a meeting is scheduled with an invite, shows in Meetings and Tasks, both come into it, and its chat stays', async ({ app, second, phone }) => {
+  test.skip(phone, 'A phone’s Meetings page comes in slice 6.');
+  const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
+  test.skip(!server.calls, 'The test server has no LiveKit.');
+  test.setTimeout(180_000);
+  await twoPeople(app, second);
+
+  // Ada schedules it, every weekday, with Ben and a password.
+  await openMeetings(app);
+  await app.getByRole('button', { name: 'New meeting' }).click();
+  await app.getByRole('menuitem', { name: 'Schedule…' }).click();
+  const schedule = app.getByRole('dialog', { name: 'Schedule a meeting' });
+  await schedule.getByRole('textbox', { name: 'Name' }).fill('Daily standup');
+  await schedule.getByRole('combobox', { name: 'Repeat' }).selectOption({ label: 'Every weekday' });
+  await schedule.getByRole('textbox', { name: 'Add people' }).fill('Ben');
+  await schedule.getByRole('option', { name: /Ben/ }).click();
+  // The list of people stays open to pick more; a click elsewhere closes it.
+  await schedule.getByRole('heading', { name: 'Schedule a meeting' }).click();
+  await schedule.getByRole('switch', { name: 'Password' }).click();
+  await expect(schedule.getByRole('textbox', { name: 'Password' })).toHaveValue(/^\d{6}$/);
+  await schedule.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await expect(schedule).toBeHidden();
+  const row = app.locator('.vc-mr', { hasText: 'Daily standup' });
+  await expect(row).toContainText('Every weekday');
+
+  // Ben was invited: it is in his Meetings, and among the day's events in Tasks with Join.
+  await openMeetings(second);
+  const his = second.locator('.vc-mr', { hasText: 'Daily standup' });
+  await expect(his).toBeVisible({ timeout: 20_000 });
+  await second.getByRole('button', { name: 'Tasks', exact: true }).first().click();
+  await expect(second.locator('.ol-ev.vc-ev', { hasText: 'Daily standup' }).first()).toBeVisible();
+
+  // Its window, for Ben: the link and the password to copy, who is invited; no Edit, no Delete.
+  await openMeetings(second);
+  await his.getByRole('button', { name: /Daily standup/ }).click();
+  const window = second.getByRole('dialog', { name: 'Daily standup' });
+  await expect(window).toContainText('/m/');
+  await expect(window).toContainText('Invited · 2');
+  await expect(window.getByRole('button', { name: 'Edit' })).toHaveCount(0);
+  await window.getByRole('button', { name: 'Close' }).click();
+
+  // Ada starts it from its window: its tab is named after it, with Copy link.
+  await row.getByRole('button', { name: /Daily standup/ }).click();
+  await app.getByRole('dialog', { name: 'Daily standup' }).getByRole('button', { name: 'Join', exact: true }).click();
+  await expect(app.locator('.tab.vc-tab')).toContainText('Daily standup', { timeout: 20_000 });
+  await expect(app.locator('.vc-top').getByRole('button', { name: 'Copy link' })).toBeVisible();
+
+  // Ben sees it under Now, and comes in by Join.
+  await expect(his).toContainText('Since', { timeout: 20_000 });
+  await his.getByRole('button', { name: 'Join' }).click();
+  await expect.poll(() => otherPlays(app), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect.poll(() => otherPlays(second), { timeout: 30_000 }).toBeGreaterThan(0);
+
+  // Ben writes in its chat; once both leave, its window shows what was written, and its conversation the session.
+  await second.locator('.vc-bar').getByRole('button', { name: 'Chat', exact: true }).click();
+  await typeInto(second.locator('.vc-side').getByRole('textbox').first(), 'Notes are in the doc');
+  await second.keyboard.press('Enter');
+  await expect(app.locator('.vc-bar .vc-b em')).toHaveText('1', { timeout: 20_000 });
+  await second.locator('.vc-bar').getByRole('button', { name: 'Leave' }).click();
+  await app.locator('.vc-bar').getByRole('button', { name: 'Leave' }).click();
+  await expect(app.locator('.tab.vc-tab')).toHaveCount(0);
+  await openMeetings(app);
+  await row.getByRole('button', { name: /Daily standup/ }).click();
+  const mine = app.getByRole('dialog', { name: 'Daily standup' });
+  await expect(mine).toContainText('Notes are in the doc', { timeout: 20_000 });
+  await mine.getByRole('button', { name: /Open chat/ }).click();
+  await expect(app.locator('.vc-cm.ended')).toContainText(/Meeting · \d+ (sec|min)/, { timeout: 20_000 });
+  // It is not among Chat's conversations.
+  await expect(app.locator('.chat-list .chat-row', { hasText: 'Daily standup' })).toHaveCount(0);
+
+  // Ada renames it, then deletes it: Ben's list follows.
+  await openMeetings(app);
+  await row.getByRole('button', { name: /Daily standup/ }).click();
+  await mine.getByRole('button', { name: 'Edit' }).click();
+  const edit = app.getByRole('dialog', { name: 'Edit meeting' });
+  await edit.getByRole('textbox', { name: 'Name' }).fill('Standup');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await openMeetings(second);
+  await expect(second.locator('.vc-mr b')).toHaveText('Standup', { timeout: 20_000 });
+  // Saved, its window is back, under its new name.
+  await app.getByRole('dialog', { name: 'Standup' }).getByRole('button', { name: 'Delete' }).click();
+  await app.getByRole('dialog', { name: 'Delete Standup?' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(app.locator('.vc-mr')).toHaveCount(0);
+  await expect(second.locator('.vc-mr')).toHaveCount(0, { timeout: 20_000 });
+});
+
+test('Start now opens a meeting and copies its link; a link for later waits under No time', async ({ app, phone }) => {
+  test.skip(phone, 'A phone’s Meetings page comes in slice 6.');
+  const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
+  test.skip(!server.calls, 'The test server has no LiveKit.');
+  const space = await spaceWithInvite('Meet');
+  await joinSpace(app, space.link, person('Ada'));
+  await openMeetings(app);
+  await app.getByRole('button', { name: 'New meeting' }).click();
+  await app.getByRole('menuitem', { name: 'Get a link for later' }).click();
+  const link = app.getByRole('dialog', { name: 'Your meeting link' });
+  await expect(link.getByRole('textbox', { name: 'Link' })).toHaveValue(/\/m\/[a-z]{10}$/);
+  await link.getByRole('button', { name: 'Done' }).click();
+  await expect(app.locator('.meetings-view .sec', { hasText: 'No time' })).toBeVisible();
+  await expect(app.locator('.vc-mr', { hasText: 'Meeting with Ada' })).toContainText('A link for later');
+
+  await app.getByRole('button', { name: 'New meeting' }).click();
+  await app.getByRole('menuitem', { name: 'Start now' }).click();
+  await expect(app.locator('.tab.vc-tab')).toContainText('Meeting with Ada', { timeout: 20_000 });
+  await expect(app.locator('.vc-tile')).toHaveCount(1, { timeout: 20_000 });
+  await app.locator('.vc-bar').getByRole('button', { name: 'Leave' }).click();
+  await expect(app.locator('.tab.vc-tab')).toHaveCount(0);
+});

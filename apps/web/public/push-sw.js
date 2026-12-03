@@ -44,10 +44,10 @@ self.addEventListener('push', (event) => {
 /**
  * What a notification opens: a card or a task it is of, Today for the morning's (design/notifications.md 6),
  * the message an agent could not be woken by (design/agent-wake.md 3.3), Settings › Agents for an agent
- * that stopped watching (design/agent-wake.md 15), else the message.
+ * that stopped watching (design/agent-wake.md 15), a meeting's window (design/calls.md 3.4), else the message.
  */
 const hrefOf = (data) =>
-  typeof data.href === 'string' && (data.href.startsWith('scrawl:item/') || data.href.startsWith('scrawl:chat/') || data.href === 'scrawl:today' || data.href === 'scrawl:agents')
+  typeof data.href === 'string' && (data.href.startsWith('scrawl:item/') || data.href.startsWith('scrawl:chat/') || data.href.startsWith('scrawl:meeting/') || data.href === 'scrawl:today' || data.href === 'scrawl:agents')
     ? data.href
     : data.chat && (data.message || data.call)
       ? // A call ringing has no message: its conversation opens (design/calls.md 8.7).

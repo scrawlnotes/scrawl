@@ -6,6 +6,8 @@ import { Face, namesOf, titleOf } from '../ChatFaces';
 import { store as chats, useChat } from '../chatStore';
 import type { MenuItem } from '../dialogs';
 import { Icon, type IconName } from '../Icon';
+import { writeClipboard } from '../Keys';
+import { loadMeeting, meetingOf, useMeetingsSnapshot } from './meetingStore';
 import { clockOf, isRinging, useNow } from './CallParts';
 import {
   type CallPerson,
@@ -184,13 +186,31 @@ function People({ current }: { current: InCall }) {
   );
 }
 
+/** A meeting's Copy link, at the top of its call (design/calls.md 3.5). */
+function CopyMeetingLink({ url, id }: { url: string; id: string }) {
+  useMeetingsSnapshot();
+  const [copied, setCopied] = useState(false);
+  const meeting = meetingOf(url, id);
+  useEffect(() => {
+    if (!meeting) void loadMeeting(url, id);
+  }, [url, id, !!meeting]);
+  if (!meeting) return null;
+  return (
+    <button type="button" className="vc-link" onClick={() => void writeClipboard(meeting.link).then((done) => done && setCopied(true))}>
+      <Icon name={copied ? 'check' : 'link'} />
+      {copied ? t('meet.copied') : t('meet.copyLink')}
+    </button>
+  );
+}
+
 /** The call's tab: its name and clock at the top, who is in it, the bar of buttons at its foot, its chat on the right. */
 export function CallView({ menu, links, onFollow }: { menu: (event: MouseEvent, items: MenuItem[]) => void; links: ChatLinks; onFollow: (href: string) => void }) {
   const { current } = useCalls();
   const snapshot = useChat();
   const [pop, setPop] = useState<'mic' | 'camera' | 'people' | null>(null);
   const bar = useRef<HTMLDivElement>(null);
-  const since = current?.call ? (current.call.answeredAt ?? current.call.startedAt) : null;
+  // A meeting's clock runs from its start; a call's from its answer.
+  const since = current?.call ? (current.call.meeting ? current.call.startedAt : (current.call.answeredAt ?? current.call.startedAt)) : null;
   const now = useNow(since !== null && current?.state === 'in');
   const url = current?.url;
   const chatId = current?.chat;
@@ -222,6 +242,7 @@ export function CallView({ menu, links, onFollow }: { menu: (event: MouseEvent, 
         <div className="vc-top">
           <b>{current.title}</b>
           {since !== null && live && <span className="tm">{clockOf(now - since)}</span>}
+          {current.meeting && <CopyMeetingLink url={current.url} id={current.meeting} />}
         </div>
         <div className="vc-mid">
           <Stage current={current} me={server?.me ?? ''} />

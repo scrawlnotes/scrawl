@@ -383,6 +383,38 @@ const MIGRATIONS: string[] = [
   CREATE INDEX call_people_identity ON call_people (identity);
   ALTER TABLE messages ADD COLUMN call_id TEXT;
   `,
+  // Meetings (design/calls.md 3 and 8.4): a link of its own, a time or none, a repeat on the clock
+  // of whoever made it, those invited, and a conversation of its own, in no space. The reminders
+  // sent, one a meeting's day, so that none goes twice.
+  `
+  CREATE TABLE meetings (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    starts_at INTEGER,
+    duration_min INTEGER NOT NULL DEFAULT 30,
+    repeat TEXT,
+    tz TEXT NOT NULL,
+    password TEXT,
+    chat_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+  );
+  CREATE TABLE meeting_invites (
+    meeting_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    PRIMARY KEY (meeting_id, account_id)
+  );
+  CREATE INDEX meeting_invites_account ON meeting_invites (account_id);
+  CREATE TABLE meeting_reminders (
+    meeting_id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (meeting_id, at)
+  );
+  ALTER TABLE chats ADD COLUMN meeting_id TEXT;
+  `,
 ];
 
 export function openDb(file: string): Db {

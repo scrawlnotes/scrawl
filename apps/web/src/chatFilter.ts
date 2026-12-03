@@ -22,8 +22,8 @@ export interface SpaceChoice extends Where {
   people: number;
 }
 
-/** The conversations a list shows of a server: neither hidden nor archived. */
-export const listed = (server: ChatServer) => server.chats.filter((chat) => !chat.hidden && chat.archived === null);
+/** The conversations a list shows of a server: neither hidden nor archived, nor a meeting's (design/calls.md 3.7). */
+export const listed = (server: ChatServer) => server.chats.filter((chat) => !chat.hidden && chat.archived === null && !chat.meeting);
 
 /** A space's people, those still in its general room; none known when that room is not on this device. */
 function peopleIn(server: ChatServer, space: string): Set<string> | null {

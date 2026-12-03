@@ -20,6 +20,8 @@ export const QUICK = 'view:quick';
 export const MENTIONS = 'view:mentions';
 /** The call this device is in (design/calls.md 5.1): its tab, named after its conversation; not kept for the next opening. */
 export const CALL = 'view:call';
+/** Meetings (design/calls.md 3.1): those going on, coming and for later, on the servers with calls. */
+export const MEETINGS = 'view:meetings';
 const TASKS = 'tasks:';
 const BOARD = 'board:';
 const KEYS = 'keys:';
@@ -221,6 +223,7 @@ export function iconOf(id: string): IconName {
   if (id === CHAT) return 'chat';
   if (id === QUICK) return 'quick';
   if (id === MENTIONS) return 'at';
+  if (id === MEETINGS) return 'video';
   if (id === CALL) return 'phone';
   if (id.startsWith(COLLECTION)) return 'collection';
   if (id.startsWith(APP)) return 'app';
@@ -244,6 +247,7 @@ export function labelOf(id: string, titles: Record<string, string>, filters: Tas
   if (id === CHAT) return t('chat.title');
   if (id === QUICK) return t('quick.title');
   if (id === MENTIONS) return t('mentions.title');
+  if (id === MEETINGS) return t('meet.title');
   if (id === CALL) return titles[CALL] ?? t('call.call');
   const list = listOf(id);
   if (list !== null) return listLabel(list);

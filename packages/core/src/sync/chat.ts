@@ -77,6 +77,8 @@ export interface CallState {
   rung: string[];
   /** Of them, those who said no. */
   declined: string[];
+  /** A meeting's session (design/calls.md 3.5): that meeting; a server from before says nothing. */
+  meeting?: string | null;
 }
 
 /** What coming into a call gives: the call, LiveKit's token and where to take it. */
@@ -132,6 +134,44 @@ export interface ChatInfo {
   manage?: boolean;
   /** A direct message with one of this person's agents (design/agent-wake.md 14): that agent, by its name now. */
   agent?: { id: string; name: string };
+  /** A meeting's conversation (design/calls.md 3.7): that meeting. In no list; it tells no one. */
+  meeting?: string;
+}
+
+/** A meeting (design/calls.md 3): its link, its time or none, its repeat, those invited, its conversation and its call going on. */
+export interface MeetingInfo {
+  id: string;
+  name: string;
+  link: string;
+  /** Who made it, who alone changes and deletes it. */
+  by: string;
+  /** Its first time; null for a link for later. */
+  startsAt: number | null;
+  durationMin: number;
+  repeat: 'weekdays' | 'weekly' | null;
+  /** The zone whose clock its repeat keeps. */
+  tz: string;
+  password: string | null;
+  chat: string;
+  invited: string[];
+  /** Who made it and those invited, by name. */
+  people: { id: string; name: string }[];
+  /** Its next time not yet over; null without a time or once it is past. */
+  next: number | null;
+  /** Its times in the stretch asked for. */
+  times: number[];
+  call: CallState | null;
+}
+
+/** What a meeting is made or changed with; left out, a field stays as it was. */
+export interface MeetingInput {
+  name?: string;
+  startsAt?: number | null;
+  durationMin?: number;
+  repeat?: MeetingInfo['repeat'];
+  tz?: string;
+  invite?: string[];
+  password?: string | null;
 }
 
 /** A conversation's files and links, the latest first, for its Info window (design/chat.md, 8.1). */
@@ -191,7 +231,8 @@ export type ChatEvent =
   | ChatNoticeEvent
   | ChatOpenedEvent
   | ChatWakeEvent
-  | CallEvent;
+  | CallEvent
+  | { type: 'meetings' };
 
 /** Cards and tasks the person opened on a device, how many ms ago: their notifications go everywhere (design/notifications.md 19). */
 export interface ChatOpenedEvent {
@@ -382,6 +423,33 @@ export class ChatClient {
     if (!response.ok) throw await errorOf(response);
   }
 
+  /** The meetings this person made or is invited to (design/calls.md 8.5); the app works out their times. */
+  meetings(): Promise<MeetingInfo[]> {
+    return this.client.json('/meetings');
+  }
+
+  meeting(id: string): Promise<MeetingInfo> {
+    return this.client.json(`/meetings/${encodeURIComponent(id)}`);
+  }
+
+  createMeeting(input: MeetingInput): Promise<MeetingInfo> {
+    return this.client.json('/meetings', json('POST', input));
+  }
+
+  changeMeeting(id: string, input: MeetingInput): Promise<MeetingInfo> {
+    return this.client.json(`/meetings/${encodeURIComponent(id)}`, json('PATCH', input));
+  }
+
+  async deleteMeeting(id: string): Promise<void> {
+    const response = await this.client.request(`/meetings/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (!response.ok) throw await errorOf(response);
+  }
+
+  /** Comes into a meeting's call, starting it when none goes on. */
+  joinMeeting(id: string): Promise<CallJoined> {
+    return this.client.json(`/meetings/${encodeURIComponent(id)}/join`, { method: 'POST' });
+  }
+
   /** A conversation as a zip of Markdown and its files, its days and times in `timeZone` (design/chat.md, 10). */
   async export(chat: string, timeZone: string): Promise<Blob> {
     const response = await this.client.request(`/chat/${encodeURIComponent(chat)}/export?tz=${encodeURIComponent(timeZone)}`);
@@ -525,6 +593,21 @@ export function itemChip(item: ChipRef, name: string, where: string): string {
 /** A message's address; with `message` empty, the conversation's own. */
 export function chatLink(server: string, chat: string, message: string): string {
   return `scrawl:chat/${encodeURIComponent(server)}/${encodeURIComponent(chat)}/${encodeURIComponent(message)}`;
+}
+
+/** Where a meeting's notification opens: its window (design/calls.md 3.4). */
+export function meetingLink(server: string, meeting: string): string {
+  return `scrawl:meeting/${encodeURIComponent(server)}/${encodeURIComponent(meeting)}`;
+}
+
+export function parseMeetingLink(href: string): { server: string; meeting: string } | null {
+  const match = /^scrawl:meeting\/([^/]+)\/([^/]+)$/.exec(href);
+  if (!match) return null;
+  try {
+    return { server: decodeURIComponent(match[1]!), meeting: decodeURIComponent(match[2]!) };
+  } catch {
+    return null;
+  }
 }
 
 /** The message an address points at, or the conversation with `message` empty; null for any other address. */

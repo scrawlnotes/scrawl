@@ -83,6 +83,7 @@ export function CallButtons({ server, chat }: { server: ChatServer; chat: ChatIn
 /**
  * A call's one message: Calling… while it rings, Join and its clock while it goes on, how long it
  * lasted once over, Missed call in red for whoever it rang, Nobody joined for a room's call no one came into.
+ * A meeting's session: Meeting in progress, then "Meeting · 32 min" and how many came (design/calls.md 3.7).
  */
 export function CallCard({ url, call, me, nameOf }: { url: string; call: CallState; me: string; nameOf: (id: string) => string }) {
   const live = call.endedAt === null;
@@ -90,6 +91,7 @@ export function CallCard({ url, call, me, nameOf }: { url: string; call: CallSta
   const ringing = isRinging(call);
   const missed = !live && call.answeredAt === null && call.rung.length > 0;
   const nobody = !live && !missed && call.joined.length <= 1;
+  if (call.meeting) return <MeetingCard url={url} call={call} me={me} nameOf={nameOf} now={now} />;
   const kind = live ? 'live' : missed ? 'missed' : nobody ? 'none' : 'ended';
   const title = ringing ? t('call.calling') : live ? t('call.inProgress') : missed ? t(call.video ? 'call.missedVideo' : 'call.missed') : nobody ? t('call.ended') : t('call.lasted', { time: lasted(call.endedAt! - (call.answeredAt ?? call.startedAt)) });
   const sub = live ? clockOf(now - (call.answeredAt ?? call.startedAt)) : nobody ? t('call.nobody') : t(call.video ? 'call.videoCall' : 'call.voiceCall');
@@ -115,6 +117,35 @@ export function CallCard({ url, call, me, nameOf }: { url: string; call: CallSta
       {join && (
         <button type="button" className="vc-join" onClick={() => joinCall(url, call.chat, call.id, false)}>
           <Icon name="phone" />
+          {t('call.join')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function MeetingCard({ url, call, me, nameOf, now }: { url: string; call: CallState; me: string; nameOf: (id: string) => string; now: number }) {
+  const live = call.endedAt === null;
+  const faces = live ? call.in : call.joined;
+  return (
+    <div className={`vc-cm ${live ? 'live' : 'ended'}`}>
+      <span className="ic">
+        <Icon name="video" />
+      </span>
+      <span className="tx">
+        <b>{live ? t('meet.inProgress') : t('meet.lasted', { time: lasted(call.endedAt! - call.startedAt) })}</b>
+        <small>{live ? clockOf(now - call.startedAt) : t('count.people', { count: call.joined.length })}</small>
+      </span>
+      {faces.length > 0 && (
+        <span className="ch-faces">
+          {faces.slice(0, 4).map((id) => (
+            <Face key={id} id={id} name={nameOf(id)} size="sm" />
+          ))}
+        </span>
+      )}
+      {live && !call.in.includes(me) && (
+        <button type="button" className="vc-join" onClick={() => joinCall(url, call.chat, call.id, true)}>
+          <Icon name="video" />
           {t('call.join')}
         </button>
       )}

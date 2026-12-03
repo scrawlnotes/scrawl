@@ -30,6 +30,8 @@ export interface CallState {
   rung: string[];
   /** Of them, those who said no. */
   declined: string[];
+  /** A meeting's session: that meeting (design/calls.md 3.5). */
+  meeting: string | null;
 }
 
 /** What someone coming into a call is given: the call, LiveKit's token and where to take it. */
@@ -47,6 +49,7 @@ export type CallEvent =
 interface CallRow {
   id: string;
   chat_id: string;
+  meeting_id: string | null;
   started_by: string;
   video: number;
   started_at: number;
@@ -91,6 +94,7 @@ export function callStates(db: Db, ids: string[]): Map<string, CallState> {
       joined: mine.filter((each) => each.joined_at !== null).map((each) => each.identity),
       rung: mine.filter((each) => each.rung === 1).map((each) => each.identity),
       declined: mine.filter((each) => each.declined_at !== null).map((each) => each.identity),
+      meeting: row.meeting_id,
     });
   }
   return out;
@@ -124,14 +128,35 @@ export class Calls {
    */
   start(by: Account, chat: string, input: { video?: unknown }): Joined {
     this.ready();
-    const going = this.db.prepare('SELECT id FROM calls WHERE chat_id = ? AND ended_at IS NULL').get(chat) as { id: string } | undefined;
-    if (going && this.chats.mayCall(chat, by.id)) return this.join(by, going.id);
+    const going = this.goingIn(chat);
+    if (going && this.chats.mayCall(chat, by.id)) return this.join(by, going);
     const ring = this.chats.callCheck(by, chat);
+    return this.open(by, chat, input.video === true, ring, null);
+  }
+
+  /** Comes into a meeting's call, or starts its session (design/calls.md 3.5): it rings no one, and starts with the camera. */
+  meeting(by: Account, chat: string, meeting: string): Joined {
+    this.ready();
+    const going = this.goingIn(chat);
+    return going ? this.join(by, going) : this.open(by, chat, true, [], meeting);
+  }
+
+  /** The call going on in a conversation ends, everyone out of it: its meeting was deleted. */
+  endIn(chat: string) {
+    const going = this.goingIn(chat);
+    if (going) this.end(going);
+  }
+
+  /** The id of the call going on in a conversation, if one is. */
+  goingIn(chat: string): string | null {
+    return (this.db.prepare('SELECT id FROM calls WHERE chat_id = ? AND ended_at IS NULL').get(chat) as { id: string } | undefined)?.id ?? null;
+  }
+
+  private open(by: Account, chat: string, video: boolean, ring: string[], meeting: string | null): Joined {
     this.takeTurn(by.id);
     const id = `ca-${randomBytes(10).toString('hex')}`;
-    const video = input.video === true;
     transaction(this.db, () => {
-      this.db.prepare('INSERT INTO calls (id, chat_id, started_by, video, started_at) VALUES (?, ?, ?, ?, ?)').run(id, chat, by.id, video ? 1 : 0, this.now());
+      this.db.prepare('INSERT INTO calls (id, chat_id, meeting_id, started_by, video, started_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, chat, meeting, by.id, video ? 1 : 0, this.now());
       this.db.prepare('INSERT INTO call_people (call_id, identity) VALUES (?, ?)').run(id, by.id);
       for (const account of ring) this.db.prepare('INSERT INTO call_people (call_id, identity, rung) VALUES (?, ?, 1)').run(id, account);
     });
@@ -140,7 +165,7 @@ export class Calls {
     if (ring.length) {
       this.live.tell(ring, { type: 'ring', call: id, chat, from: by.id, video } satisfies CallEvent);
       for (const account of ring) void this.push.ring(account, { call: id, chat, title: this.nameOf(by.id), video });
-    } else this.push.sent(chat, message);
+    } else if (!meeting) this.push.sent(chat, message);
     const timer = this.later(() => this.timeUp(id), RING_MS);
     (timer as { unref?: () => void }).unref?.();
     this.timers.set(id, timer);

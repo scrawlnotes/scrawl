@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
-import { ServerAccount } from '@scrawlnotes/core';
+import { meetingTimes, ServerAccount } from '@scrawlnotes/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
 import { RING_MS } from './calls';
@@ -99,7 +99,9 @@ async function start(options: { livekit?: ReturnType<typeof fakeLiveKit> | null 
     );
     return response.status;
   };
-  return { server, data, livekit, pushes, waits, call, kaan, mert, elif, deniz, heard, hook, later: (ms: number) => (clock += ms) };
+  /** What someone's computer was told of cards, tasks and meetings. */
+  const notices = (account: string) => events.get(account)!.filter((event) => event.type === 'notice');
+  return { server, data, livekit, pushes, waits, call, kaan, mert, elif, deniz, heard, hook, notices, events: (account: string) => events.get(account)!, now: () => clock, later: (ms: number) => (clock += ms) };
 }
 
 /** LiveKit's webhook token: its key, signed with its secret, with the body's SHA-256. */
@@ -450,5 +452,136 @@ describe('the signal', () => {
     // Calls off: no signal.
     s.livekit!.up = false;
     expect((await s.server.app.request(`${URL}/api/v1/calls/rtc/validate?access_token=abc`)).status).toBe(503);
+  });
+});
+
+const iso = (at: number) => new Date(at).toISOString().slice(0, 16);
+const HOUR = 3_600_000;
+
+describe('a meeting’s times', () => {
+  it('repeats on the clock of whoever made it: weekdays, weeks, over summer time', () => {
+    // Every weekday at 10:00 in Istanbul, from Thursday: Thursday, Friday, Monday, Tuesday.
+    const first = Date.UTC(2026, 11, 3, 7, 0);
+    const daily = { startsAt: first, durationMin: 30, repeat: 'weekdays' as const, tz: 'Europe/Istanbul' };
+    expect(meetingTimes(daily, first, first + 144 * HOUR).map(iso)).toEqual(['2026-12-03T07:00', '2026-12-04T07:00', '2026-12-07T07:00', '2026-12-08T07:00']);
+    // One going on is not over.
+    expect(meetingTimes(daily, first + 20 * 60_000, first + HOUR).map(iso)).toEqual(['2026-12-03T07:00']);
+    // A weekday on New York's clock: Friday 20:00 there is Saturday in UTC, and still a weekday.
+    const evening = { startsAt: Date.UTC(2026, 11, 5, 1, 0), durationMin: 30, repeat: 'weekdays' as const, tz: 'America/New_York' };
+    expect(meetingTimes(evening, Date.UTC(2026, 11, 5), Date.UTC(2026, 11, 9, 1, 0)).map(iso)).toEqual(['2026-12-05T01:00', '2026-12-08T01:00']);
+    // Every Monday at 10:00 in Berlin: an hour earlier in UTC once summer time starts.
+    const weekly = { startsAt: Date.UTC(2026, 2, 23, 9, 0), durationMin: 60, repeat: 'weekly' as const, tz: 'Europe/Berlin' };
+    expect(meetingTimes(weekly, Date.UTC(2026, 2, 20), Date.UTC(2026, 3, 7)).map(iso)).toEqual(['2026-03-23T09:00', '2026-03-30T08:00', '2026-04-06T08:00']);
+    // Months on, straight to the days asked for; back to winter time.
+    expect(meetingTimes(weekly, Date.UTC(2026, 9, 26), Date.UTC(2026, 9, 27)).map(iso)).toEqual(['2026-10-26T09:00']);
+    // Once: only when it is in the stretch; a link for later never.
+    const once = { startsAt: first, durationMin: 30, repeat: null, tz: 'UTC' };
+    expect(meetingTimes(once, first - HOUR, first + HOUR)).toEqual([first]);
+    expect(meetingTimes(once, first + HOUR, first + 2 * HOUR)).toEqual([]);
+    expect(meetingTimes({ ...once, startsAt: null }, 0, Infinity)).toEqual([]);
+  });
+});
+
+describe('meetings', () => {
+  it('is made with a link, invites those who share a space, tells them, and reminds five minutes before', async () => {
+    const s = await start();
+    s.server.db.prepare("UPDATE accounts SET time_zone = 'Europe/Istanbul'").run();
+    // Every weekday at 10:00 in Istanbul, from Friday.
+    const startsAt = Date.UTC(2026, 11, 4, 7, 0);
+    const made = await s.call(s.kaan, 'POST', '/meetings', { name: 'Daily standup', startsAt, durationMin: 15, repeat: 'weekdays', tz: 'Europe/Istanbul', invite: [MERT], password: '123456' });
+    expect(made.status).toBe(200);
+    expect(made.body).toMatchObject({ name: 'Daily standup', by: KAAN, startsAt, durationMin: 15, repeat: 'weekdays', tz: 'Europe/Istanbul', password: '123456', invited: [MERT], next: startsAt, times: [], call: null });
+    expect(made.body.people).toEqual([{ id: KAAN, name: 'Kaan Arslan' }, { id: MERT, name: 'Mert' }]);
+    expect(made.body.link).toMatch(/^https:\/\/kaan\.scrawlnotes\.com\/m\/[a-z]{10}$/);
+    const id = made.body.id as string;
+    expect(id).toMatch(/^me-[0-9a-f]{20}$/);
+    // Mert hears of it on his clock; whoever made it does not.
+    expect(s.notices(MERT)).toEqual([expect.objectContaining({ title: 'Kaan Arslan invited you to Daily standup', body: 'Every weekday · 10:00', href: `scrawl:meeting/${encodeURIComponent(URL)}/${id}` })]);
+    expect(s.notices(KAAN)).toEqual([]);
+    expect(s.events(MERT)).toContainEqual({ type: 'meetings' });
+    // Mert's list has it, with its times asked for; Elif's has not.
+    const listed = (await s.call(s.mert, 'GET', `/meetings?from=${Date.UTC(2026, 11, 4)}&to=${Date.UTC(2026, 11, 8)}`)).body;
+    expect(listed.map((each: { id: string }) => each.id)).toEqual([id]);
+    expect(listed[0].times).toEqual([startsAt, Date.UTC(2026, 11, 7, 7, 0)]);
+    expect((await s.call(s.elif, 'GET', '/meetings')).body).toEqual([]);
+    // Its conversation: Kaan and Mert in it, a meeting's, in no space.
+    const chat = (await s.call(s.mert, 'GET', `/chat/${made.body.chat}`)).body;
+    expect(chat).toMatchObject({ name: 'Daily standup', meeting: id, manage: false });
+    // Mert invites only those he shares a space with: not Deniz.
+    expect((await s.call(s.mert, 'POST', '/meetings', { invite: ['person-deniz'] })).body.error.code).toBe('not-shared');
+    expect((await s.call(s.kaan, 'POST', '/meetings', { durationMin: 20 })).body.error.code).toBe('bad-duration');
+    expect((await s.call(s.kaan, 'POST', '/meetings', { startsAt, tz: 'Mars/Olympus' })).body.error.code).toBe('bad-zone');
+
+    // Five minutes before: Kaan and Mert are reminded, once.
+    s.later(startsAt - 5 * 60_000 - s.now());
+    s.server.meetings.tick();
+    s.later(60_000);
+    s.server.meetings.tick();
+    expect(s.notices(MERT).slice(1)).toEqual([expect.objectContaining({ title: 'Daily standup starts in 5 minutes', body: '10:00–10:15' })]);
+    expect(s.notices(KAAN)).toHaveLength(1);
+    // Not over the weekend; again on Monday.
+    s.later(2 * 24 * HOUR);
+    s.server.meetings.tick();
+    expect(s.notices(MERT)).toHaveLength(2);
+    s.later(Date.UTC(2026, 11, 7, 6, 55) - s.now());
+    s.server.meetings.tick();
+    expect(s.notices(MERT)).toHaveLength(3);
+  });
+
+  it('has a link for later; anyone on the server comes into its call, and into its conversation', async () => {
+    const s = await start();
+    const later = (await s.call(s.kaan, 'POST', '/meetings', {})).body;
+    expect(later).toMatchObject({ name: 'Meeting with Kaan Arslan', startsAt: null, repeat: null, next: null, invited: [], password: null });
+    // Elif was not invited: she comes in all the same, and starts its call; it rings no one.
+    const joined = await s.call(s.elif, 'POST', `/meetings/${later.id}/join`);
+    expect(joined.status).toBe(200);
+    expect(joined.body.call).toMatchObject({ chat: later.chat, video: true, by: ELIF, rung: [] });
+    expect(claimsOf(joined.body.token).video.room).toBe(joined.body.call.id);
+    expect((await s.call(s.elif, 'GET', `/chat/${later.chat}`)).body.meeting).toBe(later.id);
+    // Kaan comes into the same call; it is in his list with it.
+    expect((await s.call(s.kaan, 'POST', `/meetings/${later.id}/join`)).body.call.id).toBe(joined.body.call.id);
+    expect((await s.call(s.kaan, 'GET', '/meetings')).body[0].call.id).toBe(joined.body.call.id);
+    // Deniz is on the server too.
+    expect((await s.call(s.deniz, 'POST', `/meetings/${later.id}/join`)).status).toBe(200);
+    // What is written there is never unread and tells no one.
+    s.pushes.length = 0;
+    await s.call(s.elif, 'POST', `/chat/${later.chat}/messages`, { body: 'Notes in the doc' });
+    expect((await s.call(s.kaan, 'GET', `/chat/${later.chat}`)).body).toMatchObject({ unread: 0, alerts: 0 });
+    expect(s.pushes).toEqual([]);
+    // It changes with its meeting only.
+    expect((await s.call(s.kaan, 'PATCH', `/chat/${later.chat}`, { name: 'x' })).body.error.code).toBe('meeting');
+    expect((await s.call(s.kaan, 'DELETE', `/chat/${later.chat}/members/${KAAN}`)).body.error.code).toBe('meeting');
+    // Its call ends with its last one out; a call starts there from the meeting only.
+    await s.hook({ event: 'room_finished', room: { name: joined.body.call.id } });
+    expect((await s.call(s.kaan, 'POST', `/chat/${later.chat}/calls`, {})).body.error.code).toBe('meeting');
+  });
+
+  it('is changed and deleted by whoever made it only; those invited hear, its link stops, its conversation stays', async () => {
+    const s = await start();
+    s.server.db.prepare("UPDATE accounts SET time_zone = 'Europe/Istanbul'").run();
+    const startsAt = Date.UTC(2026, 11, 4, 7, 0);
+    const made = (await s.call(s.kaan, 'POST', '/meetings', { name: 'Review', startsAt, tz: 'Europe/Istanbul', invite: [MERT] })).body;
+    expect((await s.call(s.mert, 'PATCH', `/meetings/${made.id}`, { name: 'Mine' })).body.error.code).toBe('not-yours');
+    expect((await s.call(s.mert, 'DELETE', `/meetings/${made.id}`)).body.error.code).toBe('not-yours');
+    // An hour later, with Elif.
+    const changed = (await s.call(s.kaan, 'PATCH', `/meetings/${made.id}`, { startsAt: startsAt + HOUR, invite: [MERT, ELIF] })).body;
+    expect(changed).toMatchObject({ startsAt: startsAt + HOUR, invited: [MERT, ELIF], name: 'Review' });
+    expect(s.notices(MERT).at(-1)).toMatchObject({ title: 'Kaan Arslan changed Review', body: 'Fri 11:00' });
+    expect(s.notices(ELIF)).toEqual([expect.objectContaining({ title: 'Kaan Arslan invited you to Review', body: 'Fri 11:00' })]);
+    expect((await s.call(s.elif, 'GET', `/chat/${made.chat}`)).status).toBe(200);
+    // A password only: no one hears.
+    await s.call(s.kaan, 'PATCH', `/meetings/${made.id}`, { password: '654321' });
+    expect(s.notices(MERT)).toHaveLength(2);
+
+    // Deleted while its call goes on: the call ends, the link stops.
+    const call = (await s.call(s.mert, 'POST', `/meetings/${made.id}/join`)).body.call.id;
+    expect((await s.call(s.kaan, 'DELETE', `/meetings/${made.id}`)).status).toBe(204);
+    expect(s.livekit!.deleted).toContain(call);
+    expect(s.notices(MERT).at(-1)).toMatchObject({ title: 'Kaan Arslan deleted Review' });
+    expect((await s.call(s.mert, 'GET', `/meetings/${made.id}`)).body.error.code).toBe('deleted');
+    expect((await s.call(s.mert, 'POST', `/meetings/${made.id}/join`)).status).toBe(410);
+    expect((await s.call(s.mert, 'GET', '/meetings')).body).toEqual([]);
+    // Its conversation stays, to read.
+    expect((await s.call(s.mert, 'GET', `/chat/${made.chat}/messages`)).status).toBe(200);
   });
 });

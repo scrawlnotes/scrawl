@@ -10,6 +10,7 @@ import { type Db, openDb } from './db';
 import { SpaceFiles } from './files';
 import { Invites } from './invites';
 import { Live } from './live';
+import { Meetings } from './meetings';
 import type { CallServer } from './livekit';
 import { Due } from './due';
 import { Notices } from './notices';
@@ -87,6 +88,8 @@ export function makeServer(
   // Voice and video calls (design/calls.md); those left going when the server stopped are over.
   const calls = new Calls(db, chats, live, push, options.callServer ?? null, `${config.url.replace(/^http/, 'ws')}/api/v1/calls`, now, options.later);
   calls.closeLeft();
+  // Meetings (design/calls.md 3): their links, times, invites and reminders.
+  const meetings = new Meetings(db, chats, calls, live, push, config.url, now);
   // A board or a task list written tells whoever it mentions or gives something to.
   const notices = new Notices(db, blobs, push, wakes);
   files.onWrite = (space, path, before, after, by) => notices.written(space, path, before, after, by);
@@ -94,6 +97,6 @@ export function makeServer(
   const due = new Due(db, blobs, push, now);
   // The newest version out, which `serve` reads now and each day.
   const updates = new Updates(options.fetchUpdates);
-  const app = createApp({ config, blobs, files, accounts, spaces, live, invites, oauth, chats, push, wakes, calls, updates, now, ...(options.minSyncLevel !== undefined && { minSyncLevel: options.minSyncLevel }) });
-  return { db, blobs, files, accounts, spaces, live, invites, oauth, chats, push, wakes, calls, notices, due, updates, app };
+  const app = createApp({ config, blobs, files, accounts, spaces, live, invites, oauth, chats, push, wakes, calls, meetings, updates, now, ...(options.minSyncLevel !== undefined && { minSyncLevel: options.minSyncLevel }) });
+  return { db, blobs, files, accounts, spaces, live, invites, oauth, chats, push, wakes, calls, meetings, notices, due, updates, app };
 }

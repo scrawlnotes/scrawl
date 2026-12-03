@@ -61,6 +61,7 @@ type PageKind =
   | { kind: 'trash' }
   | { kind: 'files' }
   | { kind: 'mentions' }
+  | { kind: 'meetings' }
   | { kind: 'section'; section: Section }
   // Help (design/help.md): its topics, a topic's pages, and a page, a note of its own.
   | { kind: 'help' }
@@ -162,6 +163,8 @@ export interface PhoneProps {
   filesView: ReactNode;
   /** Mentions, a page from Browse under Files (design/mentions.html), and its Mark all as read while any is new. */
   mentionsView: ReactNode;
+  /** Meetings, where a server has calls (design/calls.md 3.1); null without. */
+  meetingsView: ReactNode | null;
   onReadAllMentions: (() => void) | null;
   filesChoice: PhoneChoice;
   /** Whether Files is on screen: what it lists is read only then. */
@@ -1078,6 +1081,7 @@ export function Phone(props: PhoneProps) {
     if (page.kind === 'trash') return t('side.trash');
     if (page.kind === 'files') return t('side.files');
     if (page.kind === 'mentions') return t('mentions.title');
+    if (page.kind === 'meetings') return t('meet.title');
     if (page.kind === 'help') return t('help.title');
     if (page.kind === 'helpTopic') return t(helpTopic(page.id)?.label ?? 'help.title');
     if (page.kind === 'helpNote') return t(HELP_PAGES.find((each) => each.id === page.id)?.label ?? 'help.title');
@@ -1280,6 +1284,7 @@ export function Phone(props: PhoneProps) {
         )}
         {props.spaces.map((space) => spaceSection(space.id, space.name, inSpace(space.id, ''), space.tree, props.reading.has(space.id)))}
         <div className="mb-list apart">
+          {props.meetingsView && <Row icon="video" label={t('meet.title')} onClick={() => push({ kind: 'meetings' })} />}
           <Row icon="clip" label={t('side.files')} right={counts[FILES] || ''} onClick={() => push({ kind: 'files' })} />
           {props.spaces.length > 0 && <Row icon="at" label={t('mentions.title')} right={counts[MENTIONS] ? <b className="mb-alert">{counts[MENTIONS]}</b> : ''} onClick={() => push({ kind: 'mentions' })} />}
           <Row icon="trash" label={t('side.trash')} right={counts[TRASH] || ''} onClick={() => push({ kind: 'trash' })} />
@@ -1551,6 +1556,7 @@ export function Phone(props: PhoneProps) {
       const readAll = props.onReadAllMentions;
       return <PageFrame nav={{ ...nav, ...(readAll && { action: { label: t('mentions.markAllRead'), run: readAll } }) }}>{props.mentionsView}</PageFrame>;
     }
+    if (page.kind === 'meetings') return <PageFrame nav={nav}>{props.meetingsView}</PageFrame>;
     if (page.kind === 'files') {
       const own = props.filesChoice;
       return (

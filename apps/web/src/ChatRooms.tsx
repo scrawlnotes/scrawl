@@ -41,7 +41,7 @@ export function peopleOf(server: ChatServer): ChatPerson[] {
 const MAX_GROUP = 9;
 
 /** People picked by name: a chip for each, × to take one out, and a field that finds the others. */
-function PeoplePicker({ people, picked, onChange, max, placeholder, autoFocus = false, active = [] }: {
+export function PeoplePicker({ people, picked, onChange, max, placeholder, autoFocus = false, active = [] }: {
   people: ChatPerson[];
   picked: string[];
   onChange: (ids: string[]) => void;

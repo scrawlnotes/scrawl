@@ -133,6 +133,8 @@ interface ChatRow {
   direct_key: string | null;
   /** A direct message with an agent of its one person: that agent. */
   agent_id: string | null;
+  /** A meeting's conversation (design/calls.md 3.7): in no space, its people its members, never in Chat's list as a room. */
+  meeting_id: string | null;
   created_by: string;
   created_at: number;
   archived_at: number | null;
@@ -241,6 +243,11 @@ const PERSON_LINK = /\]\(scrawl:person\/([^)\s]+)\)/g;
 const ROOM_LINK = /\]\(scrawl:room\)/;
 
 const newId = () => `ch-${randomBytes(5).toString('hex')}`;
+
+/** A meeting's conversation changes with its meeting: no one renames it, leaves it or brings people into it. */
+function notMeeting(chat: { meeting_id: string | null }) {
+  if (chat.meeting_id) throw new Refused(400, 'meeting', 'A meeting’s chat changes with its meeting');
+}
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 const marks = (count: number) => Array.from({ length: count }, () => '?').join(', ');
 
@@ -298,7 +305,7 @@ export class Chats {
     const rows = this.db
       .prepare(
         `SELECT c.* FROM chats c LEFT JOIN chat_members me ON me.chat_id = c.id AND me.account_id = ?
-         WHERE (c.kind = 'direct' AND me.account_id IS NOT NULL AND me.left_at IS NULL)
+         WHERE ((c.kind = 'direct' OR c.meeting_id IS NOT NULL) AND me.account_id IS NOT NULL AND me.left_at IS NULL)
             OR (c.kind <> 'direct' AND c.archived_at IS NULL AND c.space_id IN (SELECT space_id FROM members WHERE account_id = ?)
                 AND (c.general = 1 OR (me.account_id IS NOT NULL AND me.left_at IS NULL)))
          ORDER BY c.created_at, c.id`,
@@ -399,6 +406,7 @@ export class Chats {
   change(by: Account, id: string, input: { name?: unknown; topic?: unknown; kind?: unknown; archived?: unknown }): ChatInfo {
     const chat = this.see(id, by.id);
     if (chat.kind === 'direct') throw new Refused(400, 'direct', 'A direct message has no name');
+    notMeeting(chat);
     if (chat.created_by !== by.id && !this.spaces.manages(chat.space_id!, by)) throw new Refused(403, 'not-allowed', 'Only whoever opened the room and the managers of its space change it');
     const name = input.name === undefined ? chat.name : roomName(input.name);
     const topic = input.topic === undefined ? chat.topic : text(input.topic, MAX_TOPIC);
@@ -435,6 +443,7 @@ export class Chats {
   deleteRoom(by: Account, id: string) {
     const chat = this.see(id, by.id);
     if (chat.kind === 'direct') throw new Refused(400, 'direct', 'A direct message is hidden, not deleted');
+    notMeeting(chat);
     if (chat.general) throw new Refused(409, 'general', 'The general room is not deleted');
     if (chat.created_by !== by.id && !this.spaces.manages(chat.space_id!, by)) throw new Refused(403, 'not-allowed', 'Only whoever opened the room and the managers of its space delete it');
     const unused = transaction(this.db, () => this.unused(this.dropRoom(chat.id)));
@@ -519,6 +528,7 @@ export class Chats {
   add(by: Account, id: string, accounts: unknown): ChatInfo {
     const chat = this.see(id, by.id);
     if (chat.kind !== 'private') throw new Refused(400, 'not-private', 'People are brought into a private room; a public one they join');
+    notMeeting(chat);
     if (!this.isIn(chat, by.id)) throw new Refused(403, 'not-member', 'You are not in this room');
     if (chat.archived_at !== null) throw new Refused(410, 'archived', 'This room is archived');
     const people = this.peopleIn(chat.space_id!, accounts, by.id).filter((person) => !this.isIn(chat, person));
@@ -540,6 +550,7 @@ export class Chats {
   leave(by: Account, id: string, account: string) {
     const chat = this.see(id, by.id);
     if (chat.kind === 'direct') throw new Refused(400, 'direct', 'A direct message is hidden, not left');
+    notMeeting(chat);
     if (chat.general) throw new Refused(409, 'general', 'Everyone in a space is in its general room');
     if (account !== by.id) {
       if (chat.kind !== 'private') throw new Refused(400, 'not-private', 'People are taken out of a private room; a public one they leave');
@@ -772,7 +783,7 @@ export class Chats {
   remove(by: Account, messageId: string): Message {
     const message = this.found(messageId);
     const chat = this.see(message.chat_id, by.id);
-    const manager = chat.kind !== 'direct' && this.spaces.manages(chat.space_id!, by);
+    const manager = chat.kind !== 'direct' && chat.space_id !== null && this.spaces.manages(chat.space_id, by);
     this.notCall(message);
     if (message.author_id !== by.id && !manager) throw new Refused(403, 'not-yours', 'You delete your own messages');
     if (message.deleted_at !== null) return this.messagesOf([message])[0]!;
@@ -1080,7 +1091,8 @@ export class Chats {
     const row = this.messageRow(messageId);
     if (!row || row.deleted_at !== null) return [];
     const chat = this.row(row.chat_id);
-    if (chat.archived_at !== null) return [];
+    // A meeting's conversation tells no one (design/calls.md 3.7).
+    if (chat.archived_at !== null || chat.meeting_id) return [];
     const mentioned = new Set((this.db.prepare('SELECT account_id FROM mentions WHERE message_id = ?').all(row.id) as { account_id: string }[]).map((each) => each.account_id));
     const out: { account: string; mention: boolean }[] = [];
     for (const account of this.listeners(chat)) {
@@ -1201,13 +1213,49 @@ export class Chats {
 
   /** Whether someone may be in a call of a conversation: whoever sees it, a public room's whole space. */
   mayCall(id: string, account: string): boolean {
-    return this.sees(id, account);
+    const chat = this.db.prepare('SELECT * FROM chats WHERE id = ?').get(id) as unknown as ChatRow | undefined;
+    // A meeting's call is open to everyone on the server while the meeting is there (design/calls.md 3.5).
+    if (chat?.meeting_id) return !!this.db.prepare('SELECT 1 FROM meetings m, accounts a WHERE m.id = ? AND m.deleted_at IS NULL AND a.id = ? AND a.disabled_at IS NULL').get(chat.meeting_id, account);
+    return !!chat && this.canSee(chat, account);
+  }
+
+  /** A meeting's conversation, as the meeting is made: named after it, with whoever made it and those invited. */
+  meetingChat(by: string, meeting: string, name: string, people: string[]): string {
+    const id = newId();
+    const chat = transaction(this.db, () => {
+      const rev = this.nextRev();
+      this.db.prepare("INSERT INTO chats (id, kind, name, meeting_id, created_by, created_at, rev) VALUES (?, 'private', ?, ?, ?, ?, ?)").run(id, name, meeting, by, this.now(), rev);
+      for (const person of [by, ...people]) this.enter(id, person, by, rev);
+      return this.row(id);
+    });
+    this.changed(chat);
+    return id;
+  }
+
+  /** A meeting changed: its conversation takes its name, and those now invited come into it; no one leaves it. */
+  meetingChanged(id: string, by: string, name: string, people: string[]) {
+    const chat = transaction(this.db, () => {
+      const rev = this.nextRev();
+      this.db.prepare('UPDATE chats SET name = ?, rev = ? WHERE id = ?').run(name, rev, id);
+      for (const person of people) if (!this.isIn(this.row(id), person)) this.enter(id, person, by, rev);
+      return this.row(id);
+    });
+    this.changed(chat);
+  }
+
+  /** Someone comes into a meeting: they are in its conversation from then on (design/calls.md 3.7). */
+  enterMeeting(id: string, account: string) {
+    const chat = this.row(id);
+    if (this.isIn(chat, account)) return;
+    transaction(this.db, () => this.enter(id, account, account, this.nextRev()));
+    this.changed(chat);
   }
 
   /** Whom a call started in a conversation rings: the others in a direct message, no one in a room. Starting one is as writing in it; an agent is not called. */
   callCheck(by: Account, id: string): string[] {
     const chat = this.see(id, by.id);
     if (chat.agent_id) throw new Refused(400, 'no-calls', 'An agent is not called');
+    if (chat.meeting_id) throw new Refused(400, 'meeting', 'A meeting’s call starts from the meeting');
     this.checkWrite(chat, by.id);
     if (chat.kind !== 'direct') return [];
     return this.listeners(chat).filter((each) => each !== by.id && this.db.prepare('SELECT 1 FROM accounts WHERE id = ? AND disabled_at IS NULL').get(each));
@@ -1317,8 +1365,9 @@ export class Chats {
   /** Whether someone is in a conversation: writes in it, counts what they did not read. */
   private isIn(chat: ChatRow, account: string): boolean {
     const me = this.member(chat.id, account);
-    if (chat.kind === 'direct') return !!me && me.left_at === null;
-    if (!this.inSpace(chat.space_id!, account)) return false;
+    // A direct message, and a meeting's conversation, are in no space: their members are in them.
+    if (chat.kind === 'direct' || chat.space_id === null) return !!me && me.left_at === null;
+    if (!this.inSpace(chat.space_id, account)) return false;
     return chat.general === 1 || (!!me && me.left_at === null);
   }
 
@@ -1343,8 +1392,8 @@ export class Chats {
   private listeners(chat: ChatRow): string[] {
     if (chat.kind !== 'direct' && chat.general) return this.spacePeople(chat.space_id!);
     const rows = (this.db.prepare('SELECT account_id FROM chat_members WHERE chat_id = ? AND left_at IS NULL').all(chat.id) as { account_id: string }[]).map((row) => row.account_id);
-    if (chat.kind === 'direct') return rows;
-    const space = new Set(this.spacePeople(chat.space_id!));
+    if (chat.kind === 'direct' || chat.space_id === null) return rows;
+    const space = new Set(this.spacePeople(chat.space_id));
     return rows.filter((account) => space.has(account));
   }
 
@@ -1564,7 +1613,8 @@ export class Chats {
           )
           .get(chat.id, readSeq, account, ...(chat.agent_id ? [] : [account]), ...args) as { n: number }
       ).n;
-    const unread = joined ? count('') : 0;
+    // A meeting's conversation is never unread (design/calls.md 3.7).
+    const unread = joined && !chat.meeting_id ? count('') : 0;
     const alerts =
       !joined || notify === 'off' || muted !== null || unread === 0
         ? 0
@@ -1600,7 +1650,8 @@ export class Chats {
       unread,
       alerts,
       reads,
-      manage: chat.kind !== 'direct' && (chat.created_by === account || this.managesSpace(chat.space_id!, account)),
+      manage: chat.kind !== 'direct' && chat.space_id !== null && (chat.created_by === account || this.managesSpace(chat.space_id, account)),
+      ...(chat.meeting_id && { meeting: chat.meeting_id }),
       ...(chat.agent_id && { agent: { id: chat.agent_id, name: (this.db.prepare('SELECT name FROM agent_identities WHERE id = ?').get(chat.agent_id) as { name: string } | undefined)?.name ?? 'Agent' } }),
     };
   }

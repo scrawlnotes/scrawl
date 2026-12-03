@@ -1,11 +1,13 @@
 import { type CalendarChoice, type CalendarEvent, eventsOn } from '@scrawlnotes/core';
 import type { CalendarState } from './calendarAccount';
+import { isMeetingEvent, openMeetingLink, useMeetingEvents } from './calls/meetingStore';
 import { google } from './google';
 import { outlook } from './outlook';
 import { isDesktop, openUrlOnDesktop } from './storage';
 
 // The calendar accounts together, Google's and Outlook's (design/outlook-calendar.md 11.1): their
-// events in one list wherever Scrawl shows a day, each in its calendar's color, opening where it is.
+// events in one list wherever Scrawl shows a day, each in its calendar's color, opening where it is;
+// with them the person's meetings (design/calls.md 3.4), which open their window.
 
 /** In Settings' order: Google, then Outlook. */
 export const CALENDAR_ACCOUNTS = [google, outlook] as const;
@@ -15,11 +17,13 @@ export function useCalendarAccounts(): CalendarState[] {
   return [google.use(), outlook.use()];
 }
 
-/** The events of both accounts from `from` to `to`, both days included. */
+/** The events of both accounts and the meetings from `from` to `to`, both days included. */
 export function useCalendarEvents(from: string, to: string): CalendarEvent[] {
   const fromGoogle = google.useEvents(from, to);
   const fromOutlook = outlook.useEvents(from, to);
-  return fromGoogle.length === 0 ? fromOutlook : fromOutlook.length === 0 ? fromGoogle : [...fromOutlook, ...fromGoogle];
+  const meetings = useMeetingEvents(from, to);
+  const accounts = fromGoogle.length === 0 ? fromOutlook : fromOutlook.length === 0 ? fromGoogle : [...fromOutlook, ...fromGoogle];
+  return meetings.length === 0 ? accounts : [...accounts, ...meetings];
 }
 
 /** A day's events of both, in their order: all day first, then by their start. */
@@ -29,11 +33,11 @@ export const useCalendarDay = (day: string): CalendarEvent[] => eventsOn(useCale
 export const accountOf = (event: Pick<CalendarEvent, 'calendar'>) => (google.colorOf(event.calendar) ? google : outlook);
 
 /** The color of an event's calendar. */
-export const calendarColor = (event: Pick<CalendarEvent, 'calendar'>) => google.colorOf(event.calendar) ?? outlook.colorOf(event.calendar) ?? '#4f8ff7';
+export const calendarColor = (event: Pick<CalendarEvent, 'calendar'>) => (isMeetingEvent(event) ? 'var(--sl-accent)' : (google.colorOf(event.calendar) ?? outlook.colorOf(event.calendar) ?? '#4f8ff7'));
 
-/** Opens an event where it is, in Outlook or in Google Calendar. */
+/** Opens an event where it is, in Outlook or in Google Calendar; a meeting, its window. */
 export function openCalendarEvent(event: CalendarEvent) {
-  if (!event.link) return;
+  if (!event.link || openMeetingLink(event.link)) return;
   if (isDesktop) void openUrlOnDesktop(event.link);
   else window.open(event.link, '_blank', 'noopener');
 }
