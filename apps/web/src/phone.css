@@ -7089,6 +7089,12 @@ body > .mb-lifted {
   grid-column: 1 / -1;
 }
 
+/* Invite…'s sheet: the link, faint and in the code font. */
+.mb-fr .in.srv-l {
+  color: var(--sl-dim);
+  font: 14px var(--sl-font-mono);
+}
+
 .mb-sheet.dialog .srv-copy input {
   font-size: 14px;
 }

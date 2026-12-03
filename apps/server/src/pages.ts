@@ -21,13 +21,13 @@ export function readyPage(options: { host: string; version: string; isNew: boole
 
 /** What a link turned out to be, for its page. */
 export type JoinFound =
-  | { kind: 'space'; space: string; by: string; expires: number }
+  | { kind: 'space'; space: string; by: string; expires: number | null }
   | { kind: 'reset'; email: string; expires: number }
-  | { kind: 'used' | 'expired' | 'none' };
+  | { kind: 'used' | 'expired' | 'ended' | 'none' };
 
 /**
  * The page of a link opened in a browser: the way into Scrawl is the web app opening with the
- * link, or for the desktop app, the link to copy. A link used, run out or unknown says so.
+ * link, or for the desktop app, the link to copy. A link used, run out, turned off or unknown says so.
  */
 export function joinPage(options: { host: string; version: string; link: string; appUrl: string; found: JoinFound }): string {
   const host = escape(options.host);
@@ -41,16 +41,16 @@ export function joinPage(options: { host: string; version: string; link: string;
   if (found.kind === 'space') {
     const space = escape(found.space);
     body = `<h1>${found.by ? `${escape(found.by)} invited you to ${space}` : `You are invited to ${space}`}</h1>
-      <p>${space} is a space on ${host}. Open this link in Scrawl to join it; the link works once, until ${day(found.expires)}.</p>
+      <p>${space} is a space on ${host}. Open this link in Scrawl to join it${found.expires === null ? '' : `; the link works until ${day(found.expires)}`}.</p>
       ${way}`;
   } else if (found.kind === 'reset') {
     body = `<h1>A new password for ${escape(found.email)}</h1>
       <p>Open this link in Scrawl to set a new password for your account on ${host}. It works once, until ${day(found.expires)}.</p>
       ${way}`;
   } else {
-    const why = found.kind === 'used' ? 'This link was used already' : found.kind === 'expired' ? 'This link ran out' : 'This link leads nowhere';
+    const why = found.kind === 'used' ? 'This link was used already' : found.kind === 'expired' ? 'This link ran out' : found.kind === 'ended' ? 'This invite link no longer works' : 'This link leads nowhere';
     body = `<h1>${why}</h1>
-      <p>Ask whoever sent it for a new one: a link works for one person, once.</p>`;
+      <p>Ask whoever sent it for a new one.</p>`;
   }
   return page(host, options.version, body);
 }

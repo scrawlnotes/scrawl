@@ -87,6 +87,69 @@ describe('invites', () => {
   });
 });
 
+describe('a space’s invite link', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const join = (s: Awaited<ReturnType<typeof start>>, link: string, name: string) =>
+    s.as(null).accept(codeOf(link), { name, email: `${name.toLowerCase()}@example.com`, password: PASSWORD, person: `person-${name.toLowerCase()}`, device: 'Phone' });
+
+  it('is off until a manager turns it on, then lets everyone it is sent to in until its time is over, and is off again', async () => {
+    const s = await start();
+    expect(await s.as(s.owner).spaceLink(ACME)).toBeNull();
+    const on = await s.as(s.owner).setSpaceLink(ACME, 7);
+    expect(on).toMatchObject({ days: 7, expires: Date.UTC(2026, 9, 22, 10, 0) });
+    expect(on.link).toMatch(/\/join\/[A-Za-z0-9_-]{24}$/);
+    // Every manager sees the same link, again and again.
+    expect(await s.as(s.owner).spaceLink(ACME)).toEqual(on);
+
+    await join(s, on.link, 'Mert');
+    await join(s, on.link, 'Deniz');
+    expect((await s.as(s.owner).members(ACME)).map((each) => each.name)).toEqual(['Kaan Arslan', 'Deniz', 'Mert']);
+
+    s.later(7 * DAY + 1);
+    expect(await s.as(s.owner).spaceLink(ACME)).toBeNull();
+    expect(await refusal(join(s, on.link, 'Elif'))).toMatchObject({ status: 410, code: 'invite-expired' });
+    // Turned on again, it is a new link.
+    expect((await s.as(s.owner).setSpaceLink(ACME, 7)).link).not.toBe(on.link);
+  });
+
+  it('works for as long as it is set to, from then on, the link the same; with no end until it is turned off', async () => {
+    const s = await start();
+    const on = await s.as(s.owner).setSpaceLink(ACME, 1);
+    s.later(12 * 60 * 60 * 1000);
+    const longer = await s.as(s.owner).setSpaceLink(ACME, 30);
+    expect(longer).toEqual({ link: on.link, days: 30, expires: Date.UTC(2026, 9, 15, 22, 0) + 30 * DAY });
+    const always = await s.as(s.owner).setSpaceLink(ACME, null);
+    expect(always).toEqual({ link: on.link, days: null, expires: null });
+    s.later(400 * DAY);
+    expect(await s.as(null).invitation(codeOf(on.link))).toMatchObject({ kind: 'space', expires: null });
+    expect(await (await s.fetch(on.link)).text()).toContain('Open this link in Scrawl to join it.');
+    expect(await refusal(s.as(s.owner).setSpaceLink(ACME, 3))).toMatchObject({ status: 400, code: 'bad-days' });
+
+    await s.as(s.owner).endSpaceLink(ACME);
+    expect(await s.as(s.owner).spaceLink(ACME)).toBeNull();
+    expect(await refusal(join(s, on.link, 'Mert'))).toMatchObject({ status: 410, code: 'invite-ended' });
+    expect(await (await s.fetch(on.link)).text()).toContain('This invite link no longer works');
+  });
+
+  it('puts a new link in place of the old one with Reset, for as many days; only its managers see or change it', async () => {
+    const s = await start();
+    const on = await s.as(s.owner).setSpaceLink(ACME, 30);
+    const mert = await join(s, on.link, 'Mert');
+    s.later(DAY);
+    const fresh = await s.as(s.owner).resetSpaceLink(ACME);
+    expect(fresh.link).not.toBe(on.link);
+    expect(fresh.days).toBe(30);
+    expect(await refusal(join(s, on.link, 'Deniz'))).toMatchObject({ code: 'invite-ended' });
+    await join(s, fresh.link, 'Deniz');
+
+    expect(await refusal(s.as(mert.token).spaceLink(ACME))).toMatchObject({ status: 403 });
+    expect(await refusal(s.as(mert.token).setSpaceLink(ACME, 7))).toMatchObject({ status: 403 });
+    expect(await refusal(s.as(mert.token).endSpaceLink(ACME))).toMatchObject({ status: 403 });
+    await s.as(s.owner).endSpaceLink(ACME);
+    expect(await refusal(s.as(s.owner).resetSpaceLink(ACME))).toMatchObject({ status: 409, code: 'link-off' });
+  });
+});
+
 describe('roles in a space', () => {
   it('lets its managers invite, make managers and take people out, and keeps one manager at least', async () => {
     const s = await start();

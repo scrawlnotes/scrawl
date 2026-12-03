@@ -1938,6 +1938,18 @@ p { margin: 0; max-width: 68ch; }
 .st-li .nm b .srv-role { margin-left: 7px; padding: 0 6px; border: 1px solid var(--m-line); border-radius: 8px; color: var(--m-dim); font-size: 10.5px; font-weight: 400; }
 .st-space.srv .st-note { margin-left: 66px; }
 .mdlg .srv-copy { display: flex; align-items: center; gap: 6px; }
+.mdlg .srv-sw-row { display: flex; align-items: flex-start; gap: 14px; margin: -2px 0 10px; }
+.mdlg .srv-sw-row > span:first-child { flex: 1; min-width: 0; }
+.mdlg .srv-sw-row b { display: block; font-size: 12.5px; font-weight: 600; color: var(--m-fg); }
+.mdlg .srv-sw-row small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--m-dim); }
+.srv-sw { position: relative; flex: none; width: 30px; height: 17px; margin-top: 2px; border-radius: 9px; background: var(--m-line); }
+.srv-sw::after { content: ''; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; }
+.srv-sw.on { background: var(--m-accent); }
+.srv-sw.on::after { left: 15px; }
+.mdlg .srv-for .after { color: var(--m-faint); }
+.mdlg .srv-for { position: relative; display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 12.5px; color: var(--m-dim); }
+.mdlg .srv-for .cmenu { top: 26px; left: 66px; min-width: 130px; }
+.mdlg .srv-for .cmenu svg { width: 13px; height: 13px; color: var(--m-accent); }
 .mdlg .srv-copy .field { flex: 1; min-width: 0; overflow: hidden; color: var(--m-dim); font: 12px var(--m-mono); white-space: nowrap; text-overflow: ellipsis; }
 .mock.srv-web { display: block; padding: 34px 28px; background: var(--m-rail); }
 .br { width: 860px; margin: 0 auto; overflow: hidden; border: 1px solid var(--m-line); border-radius: 9px; box-shadow: 0 12px 32px rgb(0 0 0 / .3); }
@@ -3376,6 +3388,69 @@ p { margin: 0; max-width: 68ch; }
 .ch-vis .o small { color: var(--m-faint); font-size: 11.5px; }
 .ch-vis .rdo { flex: none; width: 13px; height: 13px; margin-top: 2px; box-sizing: border-box; border: 1.5px solid var(--m-faint); border-radius: 50%; }
 .ch-vis .o.on .rdo { border: 4px solid var(--m-accent); }
+/* A room's Info as Slack's channel details (Dec 3, a draft): the name big, the bell a button under
+   it, tabs, and on a darker ground cards of rows, each with its Edit; what changes the room for
+   everyone in Settings, red where it takes something away. */
+.mdlg.ci { width: 640px; padding: 0; overflow: hidden; border-radius: 12px; color: var(--m-fg); font-size: 13px; }
+.ci-h { display: flex; align-items: center; gap: 9px; padding: 18px 20px 12px; }
+.ci-h b { font-size: 19px; font-weight: 700; }
+.mock .ci-h > svg { width: 19px; height: 19px; stroke-width: 2.2; }
+.ci-h .hs { font: 600 21px/1 var(--m-mono); }
+.ci-h .x { display: grid; margin-left: auto; color: var(--m-dim); }
+.mock .ci-h .x svg { width: 18px; height: 18px; }
+.ci-btns { display: flex; gap: 8px; padding: 0 20px 14px; }
+.ci-btn { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border: 1px solid var(--m-line); border-radius: 7px; font-size: 12.5px; font-weight: 600; }
+.mock .ci-btn svg { width: 14px; height: 14px; color: var(--m-dim); }
+.ci-btn .dd { color: var(--m-faint); font-size: 9px; }
+.ci-tabs { display: flex; gap: 22px; padding: 0 20px; border-bottom: 1px solid var(--m-line); }
+.ci-tabs span { padding: 8px 0 9px; color: var(--m-dim); font-weight: 500; }
+.ci-tabs span small { margin-left: 4px; color: var(--m-faint); }
+.ci-tabs span.on { color: var(--m-fg); box-shadow: inset 0 -2px 0 var(--m-accent); }
+.ci-body { display: flex; flex-direction: column; gap: 12px; height: 440px; box-sizing: border-box; padding: 16px 20px 20px; overflow: hidden; background: var(--m-bg); }
+.ci-card { flex: none; overflow: hidden; border: 1px solid var(--m-line); border-radius: 10px; background: var(--m-side); }
+.ci-r { display: flex; align-items: flex-start; gap: 12px; padding: 12px 16px; }
+.ci-r + .ci-r { border-top: 1px solid var(--m-line); }
+.ci-r .tx { flex: 1; min-width: 0; }
+.ci-r .tx b { display: block; font-weight: 600; }
+.ci-r .tx > span { display: flex; align-items: center; gap: 5px; margin-top: 3px; color: var(--m-dim); }
+.ci-r .tx > span.none { color: var(--m-faint); }
+.mock .ci-r .tx > span svg { width: 12px; height: 12px; }
+.ci-r .tx p { margin: 3px 0 10px; color: var(--m-dim); font-size: 12.5px; }
+.ci-r .edit { flex: none; color: var(--m-accent); font-size: 12.5px; font-weight: 600; }
+.ci-r.hot { background: color-mix(in srgb, var(--m-sel) 55%, transparent); }
+.ci-r.act { align-items: center; font-weight: 600; }
+.mock .ci-r.act > svg, .ci-r.act > .hs { flex: none; width: 17px; height: 17px; color: var(--m-dim); }
+.ci-r.act > .hs { font: 600 17px/17px var(--m-mono); text-align: center; }
+.ci-r.red, .mock .ci-r.red > svg { color: var(--m-p1); }
+.ci-r.act .tx > span { font-weight: 400; }
+.ci-note { display: flex; flex: none; align-items: center; gap: 9px; padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--m-accent) 13%, var(--m-side)); }
+.mock .ci-note svg { width: 16px; height: 16px; color: var(--m-accent); }
+.ci-find { display: flex; flex: none; align-items: center; gap: 8px; height: 34px; padding: 0 12px; border: 1.5px solid var(--m-accent); border-radius: 8px; background: var(--m-side); color: var(--m-faint); }
+.mock .ci-find svg { width: 15px; height: 15px; color: var(--m-dim); }
+.ci-body.ppl { gap: 2px; }
+.ci-body.ppl .ci-find { margin-bottom: 8px; }
+.ci-p { display: flex; flex: none; align-items: center; gap: 12px; height: 44px; padding: 0 8px; border-radius: 8px; }
+.ci-p .ch-f { width: 32px; height: 32px; font-size: 14px; }
+.ci-p b { font-weight: 600; }
+.ci-p small { color: var(--m-faint); font-size: 12.5px; }
+.ci-p .st-btn { margin-left: auto; }
+.ci-p.hot { background: color-mix(in srgb, var(--m-sel) 55%, transparent); }
+.ci-p .sq { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: color-mix(in srgb, var(--m-accent) 18%, transparent); color: var(--m-accent); }
+.mock .ci-p .sq svg { width: 17px; height: 17px; }
+.mdlg.ci-ask { width: 440px; padding: 20px; border-radius: 12px; }
+.ci-ask h2 { margin: 0 0 8px; font-size: 17px; font-weight: 700; }
+.ci-ask p { margin: 0 0 14px; color: var(--m-dim); font-size: 13px; line-height: 1.5; }
+.ci-ask .ck { display: flex; align-items: center; gap: 9px; font-size: 13px; }
+.ci-ask .ck .bx { display: grid; place-items: center; flex: none; width: 16px; height: 16px; box-sizing: border-box; border-radius: 4px; background: var(--m-accent); color: var(--m-on-accent); }
+.mock .ci-ask .ck .bx svg { width: 12px; height: 12px; stroke-width: 3; }
+.ci-ask .field { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 11px; border: 1.5px solid var(--m-accent); border-radius: 8px; background: var(--m-bg); font-size: 14px; }
+.ci-ask .field .hs { color: var(--m-faint); font: 500 15px/1 var(--m-mono); }
+.ci-ask .field .caret { width: 2px; height: 17px; margin-left: -5px; background: var(--m-accent); }
+.ci-ask .ft { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.ci-ask .ft .st-btn { padding: 6px 14px; font-size: 12.5px; }
+.ci-ask .ft .st-btn.del { border-color: var(--m-p1); background: var(--m-p1); color: #fff; font-weight: 600; }
+.ci-ask small.hint { display: block; margin-top: 6px; color: var(--m-faint); font-size: 12px; }
+.chp-info .mb-fr.red .fl { width: auto; color: inherit; }
 .mdlg .field.ch-ppl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 6px; }
 .ch-ppl .pc { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 2px 0 4px; border-radius: 12px; background: var(--m-sel); color: var(--m-fg); font-size: 12px; }
 .ch-ppl .pc .x { padding: 0 5px; color: var(--m-faint); font-size: 13px; }
@@ -5289,7 +5364,9 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-sview="srvspace">Space</button>
         <button type="button" data-sview="srvmember">Space, member menu</button>
         <button type="button" data-sview="srvasmember">Space, as a member</button>
-        <button type="button" data-sview="srvinvite">Invite</button>
+        <button type="button" data-sview="srvinvite">Invite, off</button>
+        <button type="button" data-sview="srvinviteon">Invite, on</button>
+        <button type="button" data-sview="srvinvitefor">Invite, works for</button>
         <button type="button" data-sview="srvlist">Spaces list</button>
         <button type="button" data-sview="srvserver">Server</button>
         <button type="button" data-sview="srvaccount">Server, account menu</button>
@@ -5861,6 +5938,14 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-chview="chchips5">5 Çiplerde space, beş çip</button>
         <button type="button" data-chview="chchips3">5 Çiplerde space, Rooms/Direct yok</button>
         <button type="button" data-chview="chchips3menu">5 Space çipinin menüsü</button>
+        <button type="button" data-chview="ciabout">Info: About</button>
+        <button type="button" data-chview="ciedit">Info: Edit</button>
+        <button type="button" data-chview="cipeople">Info: People</button>
+        <button type="button" data-chview="ciset">Info: Settings</button>
+        <button type="button" data-chview="cidelete">Info: Delete room</button>
+        <button type="button" data-chview="ciarch">Info: arşivli</button>
+        <button type="button" data-chview="cidm">Info: DM</button>
+        <button type="button" data-chview="chphone10">Telefon: Delete room</button>
       </span>
     </div>
     <div class="scroller"><div class="mock dir-a"></div></div>
@@ -10161,7 +10246,7 @@ p { margin: 0; max-width: 68ch; }
   // there with the name and email of Profile and a password you choose. The first to connect to a
   // new server becomes its owner; setting it up stays open an hour. The owner and admins open
   // spaces and see the server's accounts; a space's managers invite and remove. A space on a server lists who
-  // can open it, gives a link for one person with Invite…, and takes someone out with Remove; its
+  // can open it, gives one link for everyone with Invite…, and takes someone out with Remove; its
   // owner can give anyone a link for a new password. No mail is sent: links go by hand.
   ICON.server = '<svg viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="6" rx="1.5"/><rect x="4" y="13.5" width="16" height="6" rx="1.5"/><path d="M7.5 7.5h.01M7.5 16.5h.01"/></svg>';
   var SRV_HOST = 'kaan.scrawlnotes.com';
@@ -10224,7 +10309,7 @@ p { margin: 0; max-width: 68ch; }
       '<div class="st-acts srv-people"><span class="st-label">People</span>' + (member ? '' : '<span class="st-btn go right">' + ICON.plus + 'Invite…</span>') + '</div>' +
       '<p class="st-note">' + (member
         ? 'Who can open this space on the server. Its managers invite people and can remove them.'
-        : 'Who can open this space on the server. Invite… gives a link for one person, for 7 days. Someone removed can no longer reach it; what they did stays.') + '</p>' +
+        : 'Who can open this space on the server. Invite… turns on one link for everyone you send it to. Someone removed can no longer reach it; what they did stays.') + '</p>' +
       '<div class="st-list">' +
       SRV_PEOPLE.map(function (p) {
         var you = member ? p.ini === 'M' : p.you;
@@ -10309,13 +10394,30 @@ p { margin: 0; max-width: 68ch; }
       '<div class="foot"><span class="st-btn">Back</span><span class="st-btn go' + (closed ? ' off' : '') + '">' + go + '</span></div>' +
       '</div></div>';
   }
-  /** Invite…: a link for one person, to send in a message; it works once, for a week. */
-  function srvInvite() {
-    return '<div class="ovl center"><div class="mdlg" style="width: 470px"><h3>Invite to Acme</h3>' +
-      '<p class="what">Send this link to one person, in a message or a mail. It works once, until Oct 22.</p>' +
-      '<div class="srv-copy"><span class="field filled">' + SRV_LINK + '</span><span class="st-btn go">Copy</span></div>' +
-      '<div class="foot"><span class="count">Each person needs a link of their own.</span><span class="st-btn">New link</span><span class="st-btn">Done</span></div>' +
-      '</div></div>';
+  /**
+   * Invite…: the space's invite link, off until a manager turns it on. On, it is one link for as many
+   * people as it is sent to, in a message, a mail or a group chat; Works for sets how long, a week
+   * first, and once that is over it is off again by itself. Reset link ends it and puts a new one in
+   * its place. Every manager of the space sees the same switch and link. 'off', 'on', or 'menu' with
+   * Works for open.
+   */
+  var SRV_FOR = ['1 day', '1 week', '30 days', 'No end'];
+  function srvInvite(state) {
+    var on = state !== 'off';
+    var head = '<div class="srv-sw-row"><span><b>Invite link</b><small>' +
+      (on ? 'Anyone with it can join Acme: send it in a message, a mail or a group chat. It works until Oct 22.' : 'Off: nobody can join Acme with a link. Turn it on to get one.') +
+      '</small></span><span class="srv-sw' + (on ? ' on' : '') + '"></span></div>';
+    var body = on
+      ? '<div class="srv-copy"><span class="field filled">' + SRV_LINK + '</span><span class="st-btn go">Copy</span></div>' +
+        '<div class="srv-for"><span>Works for</span><span class="ch-nsel">1 week<span class="dd">▾</span></span>' +
+          (state === 'menu' ? '<div class="cmenu">' + SRV_FOR.map(function (w) { return '<span' + (w === '1 week' ? ' class="on"' : '') + '>' + w + (w === '1 week' ? ICON.check : '') + '</span>'; }).join('') + '</div>' : '') +
+          '<span class="after">Then it turns off by itself.</span>' +
+        '</div>'
+      : '';
+    var foot = on
+      ? '<div class="foot"><span class="st-btn">Reset link</span><span class="count">The link now stops working; a new one takes its place.</span><span class="st-btn">Done</span></div>'
+      : '<div class="foot"><span class="count"></span><span class="st-btn">Done</span></div>';
+    return '<div class="ovl center"><div class="mdlg" style="width: 470px"><h3>Invite to Acme</h3>' + head + body + foot + '</div></div>';
   }
   /**
    * The server's page in a browser. For an invite link: who invited you to what, and the way into
@@ -10328,7 +10430,7 @@ p { margin: 0; max-width: 68ch; }
         '<p>Open Scrawl and connect to ' + SRV_HOST + ' to set it up: in Settings › Spaces choose Add space…, then Connect a server…, and type this address. The first to connect becomes its owner.</p>' +
         '<span class="jn-copy">Copy address</span>'
       : '<h1>Lena Hartmann invited you to Acme</h1>' +
-        '<p>Acme is a space on ' + SRV_HOST + '. Open this link in Scrawl to join it; the link works once, until Oct 22.</p>' +
+        '<p>Acme is a space on ' + SRV_HOST + '. Open this link in Scrawl to join it; the link works until Oct 22.</p>' +
         '<span class="jn-btn">Open in Scrawl</span>' +
         '<p class="jn-small">Using the desktop app? Copy this link, then in Scrawl choose Add space › Connect a server… and paste it.</p>' +
         '<span class="jn-copy">Copy link</span>';
@@ -10397,7 +10499,7 @@ p { margin: 0; max-width: 68ch; }
       '<div class="mb-sec">People</div>' +
       SRV_PEOPLE.map(function (p) { return mbSrvPerson(p, p.manager ? 'Manager' : '', member ? p.ini === 'M' : p.you); }).join('') +
       (member ? '' : '<div class="mb-row srv-new">' + ICON.plus + '<span class="tx"><b>Invite…</b></span></div>') +
-      '<p class="mb-p">' + (member ? 'Who can open this space on the server. Its managers invite people and can remove them.' : 'Who can open this space on the server. A link from Invite… works for one person, for 7 days.') + '</p>');
+      '<p class="mb-p">' + (member ? 'Who can open this space on the server. Its managers invite people and can remove them.' : 'Who can open this space on the server. Invite… turns on a link for everyone you send it to.') + '</p>');
   }
   function mbSrvServerPage() {
     return mbPage(mbNav('Spaces') + mbHead(SRV_HOST, 'You are its owner'),
@@ -10415,6 +10517,34 @@ p { margin: 0; max-width: 68ch; }
       mbPhone('Join: ad ve e-posta Profile’dan, şifre seçilir', mbSrvSpaces(), mbTabsSx('browse') + mbSrvJoinSheet())
     ].join('');
   }
+  function mbSrvInviteSheet(state) {
+    var picking = state === 'pick', on = state !== 'off';
+    var sw = '<div class="mb-form"><div class="mb-group"><div class="mb-fr nf-sw"><span class="tx"><b>Invite link</b></span><span class="mb-switch' + (on ? ' on' : '') + '"></span></div></div></div>';
+    var body = picking
+      ? '<div class="mb-form"><div class="mb-group">' + SRV_FOR.map(function (w) {
+          return '<div class="mb-fr tp"><span class="tn">' + w + '</span>' + (w === '1 week' ? MB_TICK : '') + '</div>';
+        }).join('') + '</div></div>' +
+        '<p class="mb-p">Counted from now; then the link turns off by itself. The link stays the same.</p>'
+      : !on
+        ? sw + '<p class="mb-p">Off: nobody can join Acme with a link. Turn it on to get one.</p>'
+        : sw + '<p class="mb-p">Anyone with it can join Acme: send it in a message, a mail or a group chat.</p>' +
+          '<div class="mb-form"><div class="mb-group">' +
+            '<div class="mb-fr"><span class="in srv-l">' + SRV_LINK + '</span></div>' +
+            '<div class="mb-fr"><span class="fl">Works for</span><span class="val">1 week' + MB_CHEV + '</span></div>' +
+          '</div></div>' +
+          '<p class="mb-p">Until Oct 22, then it turns off by itself.</p>' +
+          '<div class="mb-form"><div class="mb-group">' +
+            '<div class="mb-fr" style="color: var(--m-accent)">Share link</div>' +
+            '<div class="mb-fr" style="color: var(--m-accent)">Copy link</div>' +
+          '</div></div>' +
+          '<div class="mb-form"><div class="mb-group"><div class="mb-fr red">Reset link</div></div></div>' +
+          '<p class="mb-p">The link now stops working; a new one takes its place.</p>';
+    return MB_DIM + '<div class="mb-sheet large"><span class="grab"></span>' +
+      (picking
+        ? '<div class="mb-sh three"><span class="cancel back">' + ICON.chevl + 'Invite</span><b>Works for</b><span></span></div>'
+        : '<div class="mb-sh three"><span></span><b>Invite to Acme</b><span class="ok">Done</span></div>') +
+      body + '</div>';
+  }
   function phoneServerMore() {
     var share = MB_DIM + '<div class="mb-share"><span class="grab"></span>' +
       '<div class="what"><span class="doc lnk">' + ICON.link + '</span><span><b>Join Acme on Scrawl</b><small>' + SRV_HOST + '/join/K8t4…</small></span></div>' +
@@ -10426,7 +10556,10 @@ p { margin: 0; max-width: 68ch; }
     ]);
     return [
       mbPhone('Sunucudaki space: Manager’lar etiketli, Invite…', mbSrvSpacePage(false), mbTabsSx('browse')),
-      mbPhone('Invite…: link telefonun paylaşma sheet’inde', mbSrvSpacePage(false), mbTabsSx('browse') + share),
+      mbPhone('Invite…: link kapalı, açılınca link gelir', mbSrvSpacePage(false), mbTabsSx('browse') + mbSrvInviteSheet('off')),
+      mbPhone('Açık: herkese tek link, süresi ve Reset link', mbSrvSpacePage(false), mbTabsSx('browse') + mbSrvInviteSheet('on')),
+      mbPhone('Works for: süre bitince kendiliğinden kapanır', mbSrvSpacePage(false), mbTabsSx('browse') + mbSrvInviteSheet('pick')),
+      mbPhone('Share link: telefonun paylaşma sheet’i', mbSrvSpacePage(false), mbTabsSx('browse') + share),
       mbPhone('Manager bir üyeye dokununca: Make manager, çıkarma', mbSrvSpacePage(false), mbTabsSx('browse') + MB_DIM + member),
       mbPhone('Member’ın gördüğü: Invite… ve menü yok', mbSrvSpacePage(true), mbTabsSx('browse'))
     ].join('');
@@ -10452,7 +10585,9 @@ p { margin: 0; max-width: 68ch; }
     srvspace: function () { return spNoteView('spaceslist') + srvSettings(srvSpacePage()); },
     srvmember: function () { return spNoteView('spaceslist') + srvSettings(srvSpacePage('menu')); },
     srvasmember: function () { return spNoteView('spaceslist') + srvSettings(srvSpacePage('member')); },
-    srvinvite: function () { return spNoteView('spaceslist') + srvSettings(srvSpacePage(), srvInvite()); },
+    srvinvite: function () { return spNoteView('spaceslist') + srvSettings(srvSpacePage(), srvInvite('off')); },
+    srvinviteon: function () { return spNoteView('spaceslist') + srvSettings(srvSpacePage(), srvInvite('on')); },
+    srvinvitefor: function () { return spNoteView('spaceslist') + srvSettings(srvSpacePage(), srvInvite('menu')); },
     srvlist: function () { return spNoteView('spaceslist') + srvSettings(srvSpacesList()); },
     srvserver: function () { return spNoteView('spaceslist') + srvSettings(srvServerPage(false)); },
     srvaccount: function () { return spNoteView('spaceslist') + srvSettings(srvServerPage(true)); },
@@ -14675,11 +14810,13 @@ p { margin: 0; max-width: 68ch; }
   var CH_P = { K: { name: 'Kaan Arslan', c: '#6aa5f0' }, M: { name: 'Mert Kaya', c: '#4cc3a0' }, E: { name: 'Elif Demir', c: '#c792ea' }, A: { name: 'Ahmet Yıldız', c: '#e0a458' },
     D: { name: 'Deniz Aydın', c: '#e07a7a' }, S: { name: 'Selin Koç', c: '#7ab8e0' }, B: { name: 'Burak Şahin', c: '#a3c46a' }, C: { name: 'Can Öztürk', c: '#e0b07a' },
     Z: { name: 'Zeynep Polat', c: '#d68ad6' }, O: { name: 'Onur Çelik', c: '#6ad6c4' }, T: { name: 'Tolga Yurt', c: '#9a9af0' }, H: { name: 'Hande Er', c: '#f09a6a' },
-    G: { name: 'Gizem Tan', c: '#c4a36a' }, Y: { name: 'Yusuf Kara', c: '#6a9af0' }, N: { name: 'Nil Ateş', c: '#e06a9a' } };
+    G: { name: 'Gizem Tan', c: '#c4a36a' }, Y: { name: 'Yusuf Kara', c: '#6a9af0' }, N: { name: 'Nil Ateş', c: '#e06a9a' },
+    // OzBI's people, as they are on the server (Dec 3).
+    AG: { name: 'Ahmet Gokus', c: '#e0a458', ini: 'A' }, ER: { name: 'Eren', c: '#c792ea', ini: 'E' } };
   /** A face: a person round in their own color, an agent square; the green dot while they use Scrawl. */
   function chF(ini, o) {
     o = o || {};
-    return '<span class="ch-f' + (o.sz ? ' ' + o.sz : '') + (o.ag ? ' ag' : '') + '" style="--fc:' + (o.ag ? 'var(--m-accent)' : CH_P[ini].c) + '">' + ini + (o.on ? '<i></i>' : '') + '</span>';
+    return '<span class="ch-f' + (o.sz ? ' ' + o.sz : '') + (o.ag ? ' ag' : '') + '" style="--fc:' + (o.ag ? 'var(--m-accent)' : CH_P[ini].c) + '">' + (CH_P[ini].ini || ini) + (o.on ? '<i></i>' : '') + '</span>';
   }
   var CH_HASH = '<span class="hs">#</span>';
   /** A message: a face, a name and the time over the first one; the same person's next ones under it, without. */
@@ -15295,12 +15432,121 @@ p { margin: 0; max-width: 68ch; }
   CH_VIEWS.chokspace = function () { return chApp(10, chCrowdList('saglik', { chip: 'All', spchip: true, space: 'OZBI', dot: true, chips: ['All', 'Unread'], recent: 10, fold: [] }), chConv(CHX_SAGLIK_HEAD, chSaglik(), { typing: '', ph: 'Message #saglik' }), '#saglik · 4 people'); };
   CH_VIEWS.chunread = function () { return chApp(10, chCrowdList('dev', { chip: 'Unread' }), chDevRight(), '#dev · 6 people'); };
 
+  // Dec 3, a draft: a room's Info as Slack's channel details, and Delete room beside Archive.
+  // OzBI's #test2 as it is on the server: private, Ahmet Gokus, Eren and Kaan in it.
+  var CI_ARCH = '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="4.5" rx="1"/><path d="M5.5 9.5V18a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5M10 13.5h4"/></svg>';
+  var CI_UNARCH = '<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="4.5" rx="1"/><path d="M5.5 9.5V18a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5M12 17v-5M9.5 14.5L12 12l2.5 2.5"/></svg>';
+  var CI_TEST2_HEAD = chHead({ lead: CI.lock, name: 'test2', ppl: 3 });
+  function ciTest2() {
+    return '<div class="ch-day">November 16</div>' +
+      chM({ who: 'AG', t: '15:41', body: 'Trying the new room before we move the reports here.' }) +
+      chM({ who: 'ER', t: '15:52', body: 'Works on my phone too.' }) +
+      chM({ who: 'K', t: '15:58', body: 'Good, we can delete this one now.' });
+  }
+  function ciApp(over) {
+    return chApp(10, chCrowdList('test2', { chip: 'All', spchip: true, space: 'OZBI', chips: ['All', 'Unread'], recent: 10, fold: [] }),
+      chConv(CI_TEST2_HEAD, ciTest2(), { typing: '', ph: 'Message #test2' }), '#test2 · 3 people', over);
+  }
+  /** A row of a card: what it is, its value under it, and Edit where it can be changed. */
+  function ciRow(label, value, o) {
+    o = o || {};
+    return '<div class="ci-r' + (o.hot ? ' hot' : '') + '"><span class="tx"><b>' + label + '</b>' + (value ? '<span' + (o.none ? ' class="none"' : '') + '>' + value + '</span>' : '') + (o.p || '') + '</span>' +
+      (o.edit ? '<span class="edit">Edit</span>' : '') + '</div>';
+  }
+  /** A row that does something: an icon and its name, red where it takes something away. */
+  function ciAct(icon, label, red, sub) {
+    return '<div class="ci-r act' + (red ? ' red' : '') + '">' + icon + '<span class="tx"><b>' + label + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</span></div>';
+  }
+  function ciExport(what) {
+    return '<div class="ci-card">' + ciRow('Export this ' + what, '', { p: '<p>Its messages as Markdown, with their files, in a zip for you to keep.</p><div><span class="st-btn">Export…</span></div>' }) + '</div>';
+  }
+  /**
+   * The window: the room's mark and name, the bell as a button, the tabs; a direct message has no
+   * Settings. A room's Settings is there for whoever can change it: who opened it and the space's managers.
+   */
+  function ciInfo(tab, body, o) {
+    o = o || {};
+    var tabs = o.dm
+      ? [['about', 'About'], ['people', 'People', 2], ['media', 'Media', 5], ['files', 'Files', 1], ['voice', 'Voice', 2], ['links', 'Links', 3]]
+      : [['about', 'About'], ['people', 'People', 3], ['media', 'Media', 2], ['files', 'Files', 1], ['voice', 'Voice', 0], ['links', 'Links', 0], ['settings', 'Settings']];
+    var lead = o.dm ? chF('ER', { sz: 'md', on: true }) : CI.lock;
+    return '<div class="ovl center"><div class="mdlg ci">' +
+      '<div class="ci-h">' + lead + '<b>' + (o.dm ? 'Eren' : 'test2') + '</b><span class="x">' + ICON.x + '</span></div>' +
+      '<div class="ci-btns"><span class="ci-btn">' + CI.bell + 'All messages<span class="dd">▾</span></span></div>' +
+      '<div class="ci-tabs">' + tabs.map(function (t) { return '<span' + (t[0] === tab ? ' class="on"' : '') + '>' + t[1] + (t[2] !== undefined ? '<small>' + t[2] + '</small>' : '') + '</span>'; }).join('') + '</div>' +
+      '<div class="ci-body' + (tab === 'people' ? ' ppl' : '') + '">' + body + '</div></div>' + (o.over || '') + '</div>';
+  }
+  function ciAbout(hot) {
+    return '<div class="ci-card">' + ciRow('Room name', CI.lock + 'test2', { edit: true, hot: hot }) + '</div>' +
+      '<div class="ci-card">' + ciRow('Topic', 'Add a topic', { edit: true, none: true }) +
+        ciRow('Created by', 'Kaan Arslan on November 12, 2026, in OzBI') +
+        ciAct('', 'Leave room', true) + '</div>' +
+      ciExport('room');
+  }
+  function ciPerson(k, o) {
+    o = o || {};
+    return '<div class="ci-p' + (o.hot ? ' hot' : '') + '">' + chF(k, { on: o.on }) + '<b>' + CH_P[k].name + (o.you ? ' <small>(you)</small>' : '') + '</b>' + (o.hot ? '<span class="st-btn">Remove</span>' : '') + '</div>';
+  }
+  function ciPeople() {
+    return '<div class="ci-find">' + ICON.find + 'Find people</div>' +
+      '<div class="ci-p"><span class="sq">' + ICON.plus + '</span><b>Add people</b></div>' +
+      ciPerson('AG') + ciPerson('ER', { on: true, hot: true }) + ciPerson('K', { on: true, you: true });
+  }
+  function ciSettings(archived) {
+    return (archived ? '<div class="ci-note">' + CI_ARCH + 'Archived on December 3, 2026. It is read, not written.</div>' : '') +
+      '<div class="ci-card">' +
+      (archived
+        ? ciAct(CI_UNARCH, 'Unarchive room')
+        : ciAct('<span class="hs">#</span>', 'Change to a public room') + ciAct(CI_ARCH, 'Archive room for everyone', true)) +
+      ciAct(ICON.trash, 'Delete this room', true) + '</div>';
+  }
+  function ciAsk(html) { return '<div class="ovl center"><div class="mdlg ci-ask">' + html + '</div></div>'; }
+  var CI_DELETE = ciAsk('<h2>Delete #test2?</h2>' +
+    '<p>Its messages and files are deleted for everyone in it, for good. To keep them where they can still be read, archive it instead.</p>' +
+    '<div class="ck"><span class="bx">' + ICON.check + '</span>Yes, delete #test2 and everything in it</div>' +
+    '<div class="ft"><span class="st-btn">Cancel</span><span class="st-btn del">Delete room</span></div>');
+  var CI_RENAME = ciAsk('<h2>Rename room</h2>' +
+    '<div class="field"><span class="hs">#</span>test2-reports<span class="caret"></span></div>' +
+    '<div class="ft"><span class="st-btn">Cancel</span><span class="st-btn go">Save</span></div>');
+  CH_VIEWS.ciabout = function () { return ciApp(ciInfo('about', ciAbout())); };
+  CH_VIEWS.ciedit = function () { return ciApp(ciInfo('about', ciAbout(true), { over: CI_RENAME })); };
+  CH_VIEWS.cipeople = function () { return ciApp(ciInfo('people', ciPeople())); };
+  CH_VIEWS.ciset = function () { return ciApp(ciInfo('settings', ciSettings(false))); };
+  CH_VIEWS.cidelete = function () { return ciApp(ciInfo('settings', ciSettings(false), { over: CI_DELETE })); };
+  CH_VIEWS.ciarch = function () { return ciApp(ciInfo('settings', ciSettings(true))); };
+  // A direct message: no Settings; About keeps Export and Hide, which were at the old window's foot.
+  CH_VIEWS.cidm = function () {
+    var info = ciInfo('about', ciExport('conversation') +
+      '<div class="ci-card">' + ciAct(ICON.eye, 'Hide conversation', false, 'It leaves the list; New message brings it back.') + '</div>', { dm: true });
+    var head = chHead({ lead: chF('ER', { sz: 'md', on: true }), name: 'Eren', sub: 'Active', active: true });
+    var msgs = '<div class="ch-day">Today</div>' + chM({ who: 'ER', t: '16:33', body: 'Can you look at the clinic report before tomorrow?' });
+    return chApp(10, chCrowdList('', { chip: 'All', spchip: true, space: 'OZBI', chips: ['All', 'Unread'], recent: 10, fold: [] }), chConv(head, msgs, { typing: '', ph: 'Message Eren' }), 'Eren', info);
+  };
+  // On a phone the page stays as it is; Delete room comes under Archive room, and asks first.
+  function ciPhoneInfo() {
+    function fr(icon, label, val, red) { return '<div class="mb-fr' + (red ? ' red' : '') + '">' + icon + '<span class="fl">' + label + '</span>' + (val !== undefined ? '<span class="val">' + val + '</span>' + MB_CHEV : '') + '</div>'; }
+    // Drawn scrolled to its foot, where the room's own buttons are.
+    return mbPage(mbNav('test2', []), '<div class="chp-info">' +
+      '<div class="cap">Media · 2<span class="all">See all</span></div><div class="chp-media">' + chThumbs(2) + '</div>' +
+      '<div class="mb-group">' + fr(ICON.file, 'Files', '1') + fr(CI.mic, 'Voice', '0') + fr(ICON.link, 'Links', '0') + '</div>' +
+      '<div class="mb-group">' + fr(CI.dl, 'Export…') + fr(CI_ARCH, 'Archive room') + '</div>' +
+      '<div class="mb-group">' + fr('', 'Leave room', undefined, true) + fr('', 'Delete room', undefined, true) + '</div></div>');
+  }
+  function chPhone10() {
+    var ask = MB_DIM + '<div class="mb-acts"><div class="mb-card"><div class="ask"><b>Delete #test2?</b><small>Its messages and files are deleted for everyone in it, for good.</small></div>' +
+      '<span class="a red center">Delete room</span></div><div class="mb-card"><span class="a cancel">Cancel</span></div></div>';
+    return [
+      mbPhone('Room’un sayfası: Archive room’un altında Delete room', ciPhoneInfo()),
+      mbPhone('Delete room önce sorar', ciPhoneInfo(), ask)
+    ].join('');
+  }
+
   function renderCh(section, view) {
     var mock = section.querySelector('.mock');
     mock.dataset.mode = document.documentElement.dataset.theme || 'dark';
-    if (/^chphone[2-9]?$/.test(view)) {
+    if (/^chphone\d*$/.test(view)) {
       mock.className = 'mock dir-a phones mbs chm four';
-      mock.innerHTML = { chphone: chPhone, chphone2: chPhone2, chphone3: chPhone3, chphone4: chPhone4, chphone5: chPhone5, chphone6: chPhone6, chphone7: chPhone7, chphone8: chPhone8, chphone9: chPhone9 }[view]();
+      mock.innerHTML = { chphone: chPhone, chphone2: chPhone2, chphone3: chPhone3, chphone4: chPhone4, chphone5: chPhone5, chphone6: chPhone6, chphone7: chPhone7, chphone8: chPhone8, chphone9: chPhone9, chphone10: chPhone10 }[view]();
     } else {
       mock.className = 'mock dir-a wider chm';
       mock.innerHTML = CH_VIEWS[view]();

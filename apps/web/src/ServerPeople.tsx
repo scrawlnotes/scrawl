@@ -1,4 +1,4 @@
-import { dayOf, type Me, RemoteSignedOut, type ServerAccountInfo, type ServerAgent, type ServerLink, type ServerMember, type ServerPerson, type ServerSharedSpace, type ServerSpace, type ServerStatus } from '@scrawlnotes/core';
+import { dayOf, type Me, RemoteSignedOut, type ServerAccountInfo, type ServerAgent, type ServerLink, type ServerMember, type ServerPerson, type ServerSharedSpace, type ServerSpace, type ServerSpaceLink, type ServerStatus } from '@scrawlnotes/core';
 import { PictureOr } from './ChatFaces';
 import { locale, t } from '@scrawlnotes/i18n';
 import { Fragment, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
@@ -8,13 +8,13 @@ import { writeClipboard } from './Keys';
 import { serverFailure } from './ServerConnect';
 import { hostOf, type KnownServer, knownServers, noteRole, serverAccount, useKnownServers, useServerUpdates } from './servers';
 import type { SpaceView } from './session';
-import { ActionSheet } from './sheets';
+import { ActionSheet, Sheet } from './sheets';
 import { ServerIcon } from './SyncViews';
 import { dueLabel } from './Tasks';
 
 // The people of a Scrawl server, after the Server part of design/mockups.html. A space on a
-// server lists who can open it, its managers marked; its managers invite with a link for one
-// person and take people out. The server's page, from Settings › Spaces › Servers, has the account
+// server lists who can open it, its managers marked; its managers turn its invite link on and off
+// and take people out. The server's page, from Settings › Spaces › Servers, has the account
 // this device is signed in with and Sign out; its owner and admins see everyone with an account
 // there, make admins (the owner), give a link for a new password and take people off. On a
 // computer in Settings, on a phone as pages and sheets. No mail is sent: links go by hand.
@@ -130,28 +130,230 @@ export function useServerSpace(space: SpaceView, me: Me | null) {
     error,
     setMemberRole: (member: ServerMember, to: ServerMember['role']) => act(() => serverAccount(url).setMemberRole(id, member.id, to)),
     remove: (member: ServerMember) => act(() => serverAccount(url).removeMember(id, member.id)),
-    fail: (failure: unknown) => setError(serverFailure(failure, host)),
-    invite: () => serverAccount(url).invite(id),
   };
 }
 
+/** How many days a space's invite link works, as Works for offers it; null is no end. */
+const LINK_DAYS = [1, 7, 30, null] as const;
+const daysWord = (days: number | null) => t(days === 1 ? 'server.days1' : days === 7 ? 'server.days7' : days === 30 ? 'server.days30' : 'server.daysNone');
+
+/**
+ * A space's invite link, for Invite…: off until a manager turns it on, then for a week; Works for
+ * sets how long from now, Reset puts a new link in its place. Undefined while the server is asked.
+ */
+function useSpaceLink(space: SpaceView) {
+  const url = space.source?.place.url ?? '';
+  const id = space.source?.place.space ?? '';
+  const [link, setLink] = useState<ServerSpaceLink | null | undefined>(undefined);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const run = useCallback(
+    (ask: () => Promise<ServerSpaceLink | null>) => {
+      setError(null);
+      setCopied(false);
+      ask().then(setLink, (failure: unknown) => setError(serverFailure(failure, hostOf(url))));
+    },
+    [url],
+  );
+  useEffect(() => run(() => serverAccount(url).spaceLink(id)), [run, url, id]);
+  const account = () => serverAccount(url);
+  return {
+    link,
+    error,
+    copied,
+    /** What the switch says under Invite link: off, or who joins with it until when. */
+    about: link === undefined ? '' : link === null ? t('server.inviteOff', { space: space.name }) : link.expires === null ? t('server.inviteOnNoEnd', { space: space.name }) : t('server.inviteOn', { space: space.name, day: dayText(link.expires) }),
+    turn: (on: boolean) => run(() => (on ? account().setSpaceLink(id, 7) : account().endSpaceLink(id).then(() => null))),
+    setDays: (days: number | null) => run(() => account().setSpaceLink(id, days)),
+    reset: () => run(() => account().resetSpaceLink(id)),
+    copy: () => {
+      if (link) void writeClipboard(link.link).then(setCopied);
+    },
+  };
+}
+
+/** Invite… on a computer: Invite link's switch; on, the link with Copy, Works for, and Reset link. */
+function InviteDialog({ space, onClose }: { space: SpaceView; onClose: () => void }) {
+  const l = useSpaceLink(space);
+  const title = t('server.inviteTitle', { space: space.name });
+  const on = !!l.link;
+  return (
+    <Dialog label={title} className="srv-link" onClose={onClose}>
+      <h2>{title}</h2>
+      <div className="srv-sw-row">
+        <span>
+          <b>{t('server.inviteLink')}</b>
+          <small>{l.about}</small>
+        </span>
+        <button type="button" role="switch" className={on ? 'srv-sw on' : 'srv-sw'} aria-checked={on} aria-label={t('server.inviteLink')} disabled={l.link === undefined} onClick={() => l.turn(!on)} />
+      </div>
+      {l.error && (
+        <p className="srv-err" role="alert">
+          <Icon name="warn" />
+          <span>{l.error}</span>
+        </p>
+      )}
+      {l.link && (
+        <>
+          <div className="srv-copy">
+            <input readOnly value={l.link.link} aria-label={t('server.inviteLink')} onFocus={(event) => event.target.select()} />
+            <button type="button" className="go" onClick={l.copy}>
+              {l.copied ? t('server.copied') : t('server.copy')}
+            </button>
+          </div>
+          <div className="srv-for">
+            <label htmlFor="srv-days">{t('server.worksFor')}</label>
+            <select id="srv-days" value={String(l.link.days)} onChange={(event) => l.setDays(event.target.value === 'null' ? null : Number(event.target.value))}>
+              {LINK_DAYS.map((days) => (
+                <option key={String(days)} value={String(days)}>
+                  {daysWord(days)}
+                </option>
+              ))}
+            </select>
+            {l.link.days !== null && <span className="after">{t('server.turnsOff')}</span>}
+          </div>
+        </>
+      )}
+      <div className="dialog-actions">
+        {l.link && (
+          <>
+            <button type="button" onClick={l.reset}>
+              {t('server.resetLink')}
+            </button>
+            <span className="srv-note">{t('server.resetLinkNote')}</span>
+          </>
+        )}
+        <button type="button" className="done" onClick={onClose}>
+          {t('server.done')}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Invite… on a phone: a sheet with Invite link's switch; on, the link, Works for, Share link, Copy link and Reset link. */
+function PhoneInviteSheet({ space, onClose }: { space: SpaceView; onClose: () => void }) {
+  const l = useSpaceLink(space);
+  const [picking, setPicking] = useState(false);
+  const title = t('server.inviteTitle', { space: space.name });
+  const on = !!l.link;
+  const share = () => {
+    if (!l.link) return;
+    const text = t('server.shareText', { space: space.name });
+    navigator.share({ title: text, text, url: l.link.link }).catch(() => undefined);
+  };
+  if (picking && l.link) {
+    const now = l.link.days;
+    return (
+      <Sheet label={t('server.worksFor')} className="mb-create" onClose={onClose} onEscape={() => setPicking(false)}>
+        <div className="mb-sh three">
+          <button type="button" className="cancel back" onClick={() => setPicking(false)}>
+            <Icon name="back" />
+            {t('server.inviteBack')}
+          </button>
+          <b>{t('server.worksFor')}</b>
+          <span />
+        </div>
+        <div className="mb-form">
+          <div className="mb-group">
+            {LINK_DAYS.map((days) => (
+              <button
+                key={String(days)}
+                type="button"
+                className="mb-fr tp"
+                onClick={() => {
+                  if (days !== now) l.setDays(days);
+                  setPicking(false);
+                }}
+              >
+                <span className="tn">{daysWord(days)}</span>
+                <span className="tick">{days === now && <Icon name="check" />}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="mb-p">{t('server.worksForNote')}</p>
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet label={title} className="mb-create" onClose={onClose}>
+      <div className="mb-sh three">
+        <span />
+        <b>{title}</b>
+        <button type="button" className="ok" onClick={onClose}>
+          {t('server.done')}
+        </button>
+      </div>
+      <div className="mb-form">
+        <div className="mb-group">
+          <button type="button" className="mb-fr" role="switch" aria-checked={on} disabled={l.link === undefined} onClick={() => l.turn(!on)}>
+            <span className="in">{t('server.inviteLink')}</span>
+            <span className={on ? 'mb-sw on' : 'mb-sw'} />
+          </button>
+        </div>
+      </div>
+      {l.error && <p className="mb-p err">{l.error}</p>}
+      {!l.link ? (
+        l.link === null && <p className="mb-p">{l.about}</p>
+      ) : (
+        <>
+          <p className="mb-p">{t('server.inviteOnNoEnd', { space: space.name })}</p>
+          <div className="mb-form">
+            <div className="mb-group">
+              <div className="mb-fr">
+                <span className="in srv-l">{l.link.link}</span>
+              </div>
+              <button type="button" className="mb-fr" onClick={() => setPicking(true)}>
+                <span className="fl">{t('server.worksFor')}</span>
+                <span className="val">
+                  {daysWord(l.link.days)}
+                  <Icon name="chevron" />
+                </span>
+              </button>
+            </div>
+          </div>
+          {l.link.expires !== null && <p className="mb-p">{t('server.untilPhone', { day: dayText(l.link.expires) })}</p>}
+          <div className="mb-form">
+            <div className="mb-group">
+              {'share' in navigator && (
+                <button type="button" className="mb-fr go" onClick={share}>
+                  {t('server.shareLink')}
+                </button>
+              )}
+              <button type="button" className="mb-fr go" onClick={l.copy}>
+                {l.copied ? t('server.copied') : t('server.copyLink')}
+              </button>
+            </div>
+          </div>
+          <div className="mb-form">
+            <div className="mb-group">
+              <button type="button" className="mb-fr red" onClick={l.reset}>
+                {t('server.resetLink')}
+              </button>
+            </div>
+          </div>
+          <p className="mb-p">{t('server.resetLinkNote')}</p>
+        </>
+      )}
+    </Sheet>
+  );
+}
+
 /** A link a server made, to send by hand: copied with a button; a new one made in its place when asked. */
-export function LinkDialog({ title, about, note, first, make, onClose }: {
+export function LinkDialog({ title, about, make, onClose }: {
   title: string;
   /** What the link does, told with the day it runs out. */
   about: (day: string) => string;
-  note?: string;
-  /** A link made already, shown first; otherwise one is made as the window opens. */
-  first?: ServerLink;
   make: () => Promise<ServerLink>;
   onClose: () => void;
 }) {
-  const [link, setLink] = useState<ServerLink | null>(first ?? null);
+  const [link, setLink] = useState<ServerLink | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The link is made once as the window opens, and again with New link; not on every render.
   const maker = useRef(make);
-  const made = useRef(!!first);
+  const made = useRef(false);
   const fresh = useCallback(() => {
     setCopied(false);
     setError(null);
@@ -184,7 +386,6 @@ export function LinkDialog({ title, about, note, first, make, onClose }: {
         </button>
       </div>
       <div className="dialog-actions">
-        {note && <span className="srv-note">{note}</span>}
         <button type="button" className="again" onClick={fresh}>
           {t('server.newLink')}
         </button>
@@ -293,42 +494,17 @@ export function ServerMembers({ space, me }: { space: SpaceView; me: Me | null }
           onClose={() => setRemoving(null)}
         />
       )}
-      {inviting && (
-        <LinkDialog
-          title={t('server.inviteTitle', { space: space.name })}
-          about={(day) => t('server.inviteText', { day })}
-          note={t('server.inviteEach')}
-          make={s.invite}
-          onClose={() => setInviting(false)}
-        />
-      )}
+      {inviting && <InviteDialog space={space} onClose={() => setInviting(false)} />}
     </>
   );
 }
 
-/** A space on a server, People on its page on a phone: rows, a tap on one for its manager's sheet, Invite… to the phone's share sheet. */
+/** A space on a server, People on its page on a phone: rows, a tap on one for its manager's sheet, Invite… for the invite link's sheet. */
 export function PhoneServerMembers({ space, me }: { space: SpaceView; me: Me | null }) {
   const s = useServerSpace(space, me);
   const [held, setHeld] = useState<ServerMember | null>(null);
   const [removing, setRemoving] = useState<ServerMember | null>(null);
-  const [linking, setLinking] = useState<ServerLink | null>(null);
-  // The phone's own share sheet takes the link; where there is none, or it would not open, the link shows in a sheet to copy.
-  const invite = async () => {
-    let made: ServerLink;
-    try {
-      made = await s.invite();
-    } catch (failure) {
-      s.fail(failure);
-      return;
-    }
-    try {
-      if (!navigator.share) throw new Error('No share sheet');
-      await navigator.share({ title: t('server.shareText', { space: space.name }), text: t('server.shareText', { space: space.name }), url: made.link });
-    } catch (failure) {
-      if (failure instanceof DOMException && failure.name === 'AbortError') return;
-      setLinking(made);
-    }
-  };
+  const [inviting, setInviting] = useState(false);
   return (
     <>
       <div className="mb-sec">
@@ -364,7 +540,7 @@ export function PhoneServerMembers({ space, me }: { space: SpaceView; me: Me | n
           );
         })}
         {s.manages && (
-          <button type="button" className="mb-row srv-new" onClick={() => void invite()}>
+          <button type="button" className="mb-row srv-new" onClick={() => setInviting(true)}>
             <Icon name="plus" />
             <span className="tx">
               <b>{t('server.invite')}</b>
@@ -388,16 +564,7 @@ export function PhoneServerMembers({ space, me }: { space: SpaceView; me: Me | n
           onClose={() => setRemoving(null)}
         />
       )}
-      {linking && (
-        <LinkDialog
-          title={t('server.inviteTitle', { space: space.name })}
-          about={(day) => t('server.inviteText', { day })}
-          note={t('server.inviteEach')}
-          first={linking}
-          make={s.invite}
-          onClose={() => setLinking(null)}
-        />
-      )}
+      {inviting && <PhoneInviteSheet space={space} onClose={() => setInviting(false)} />}
     </>
   );
 }

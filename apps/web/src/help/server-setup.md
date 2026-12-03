@@ -19,8 +19,9 @@ In Scrawl, go to **Settings › Spaces › Add space… › Connect a server…*
 ## Spaces and people
 
 1. In **Settings › Spaces › Add space…**, choose the server and make a new space on it.
-2. On the space's page in **Settings › Spaces**, **Invite…** gives a link. Send it as you like; the server sends no email.
+2. On the space's page in **Settings › Spaces**, **Invite…** has the space's **Invite link**. Turn it on and send the link as you like, to one person or a group chat; the server sends no email.
 3. Whoever opens the link makes an account, or signs in, and the space comes to their devices.
+4. **Works for** sets how long the link works: 1 day, 1 week, 30 days or no end. Then it turns off by itself. **Reset link** stops it and gives a new one; turned off, it no longer works, and turned on again it is a new link.
 
 A forgotten password is reset with a link the Owner or an Admin gives.
 

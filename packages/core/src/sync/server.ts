@@ -287,9 +287,17 @@ export interface ServerLink {
   expires: number;
 }
 
+/** A space's invite link while it is on: one for everyone it is sent to, for so many days or with no end (null). */
+export interface ServerSpaceLink {
+  link: string;
+  days: number | null;
+  /** When it turns off by itself; null with no end. */
+  expires: number | null;
+}
+
 /** What a link is, before it is used. */
 export type ServerInvitation =
-  | { kind: 'space'; space: { id: string; name: string }; by: string; expires: number }
+  | { kind: 'space'; space: { id: string; name: string }; by: string; expires: number | null }
   | { kind: 'reset'; email: string; name: string; expires: number };
 
 /** The server itself: how it stands, setting it up, signing in and out, and its spaces. */
@@ -453,6 +461,27 @@ export class ServerAccount {
   /** An invite into a space, for one person, for a week. */
   invite(space: string): Promise<ServerLink> {
     return this.client.json(`/spaces/${encodeURIComponent(space)}/invites`, { method: 'POST' });
+  }
+
+  /** A space's invite link, for its managers; null while it is off. */
+  spaceLink(space: string): Promise<ServerSpaceLink | null> {
+    return this.client.json(`/spaces/${encodeURIComponent(space)}/link`);
+  }
+
+  /** Turns a space's invite link on for 1, 7 or 30 days or with no end (null), or sets how long the one on works, from now. */
+  setSpaceLink(space: string, days: number | null): Promise<ServerSpaceLink> {
+    return this.client.json(`/spaces/${encodeURIComponent(space)}/link`, { ...jsonBody({ days }), method: 'PUT' });
+  }
+
+  /** Ends a space's invite link and puts a new one in its place. */
+  resetSpaceLink(space: string): Promise<ServerSpaceLink> {
+    return this.client.json(`/spaces/${encodeURIComponent(space)}/link/reset`, { method: 'POST' });
+  }
+
+  /** Turns a space's invite link off. */
+  async endSpaceLink(space: string): Promise<void> {
+    const response = await this.client.request(`/spaces/${encodeURIComponent(space)}/link`, { method: 'DELETE' });
+    if (!response.ok) throw await errorOf(response);
   }
 
   /** The agents connected to this account on the server, the newest first. */

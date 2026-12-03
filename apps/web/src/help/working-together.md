@@ -5,7 +5,7 @@ A shared space is where a team works on the same notes, lists, boards and collec
 ## Sharing a space
 
 - **With OneDrive:** share the space's folder in OneDrive. The other person adds it in **Settings › Spaces › Add space…**. Changes reach them within a minute or so.
-- **With a Scrawl server:** make the space on the server, then **Invite…** on its page in **Settings › Spaces** gives a link to send. Changes reach the others in a second or two. See [What a server is](server-about).
+- **With a Scrawl server:** make the space on the server, then **Invite…** on its page in **Settings › Spaces** turns on a link to send to everyone. Changes reach the others in a second or two. See [What a server is](server-about).
 
 ## Your name
 

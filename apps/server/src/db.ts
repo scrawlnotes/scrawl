@@ -331,6 +331,30 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE chat_members ADD COLUMN muted_until INTEGER;
   `,
+  // A space's invite link (design/server.md 6): one link for everyone it is sent to, turned on and
+  // off by its managers. Its code is kept so that they see it again; how many days it works, none
+  // for no end, so no runs-out day either; when it was turned off or reset. The table is made anew
+  // because a link with no end has no expires_at.
+  `
+  CREATE TABLE invites_new (
+    code_hash TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('space', 'reset')),
+    space_id TEXT REFERENCES spaces (id),
+    account_id TEXT REFERENCES accounts (id),
+    created_by TEXT NOT NULL REFERENCES accounts (id),
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER,
+    used_at INTEGER,
+    code TEXT,
+    days INTEGER,
+    ended_at INTEGER
+  );
+  INSERT INTO invites_new (code_hash, kind, space_id, account_id, created_by, created_at, expires_at, used_at)
+    SELECT code_hash, kind, space_id, account_id, created_by, created_at, expires_at, used_at FROM invites;
+  DROP TABLE invites;
+  ALTER TABLE invites_new RENAME TO invites;
+  CREATE INDEX invites_space_link ON invites (space_id) WHERE code IS NOT NULL AND ended_at IS NULL;
+  `,
 ];
 
 export function openDb(file: string): Db {

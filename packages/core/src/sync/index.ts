@@ -62,6 +62,7 @@ export {
   type ServerWake,
   type ServerInvitation,
   type ServerLink,
+  type ServerSpaceLink,
   type ServerMember,
   type ServerPerson,
   type ServerSharedSpace,

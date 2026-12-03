@@ -110,7 +110,7 @@ export function createApp(parts: Parts) {
       found = invitation.kind === 'space' ? { kind: 'space', space: invitation.space.name, by: invitation.by, expires: invitation.expires } : { kind: 'reset', email: invitation.email, expires: invitation.expires };
     } catch (error) {
       const why = error instanceof Refused ? error.code : '';
-      found = { kind: why === 'invite-used' ? 'used' : why === 'invite-expired' ? 'expired' : 'none' };
+      found = { kind: why === 'invite-used' ? 'used' : why === 'invite-expired' ? 'expired' : why === 'invite-ended' ? 'ended' : 'none' };
     }
     return c.html(joinPage({ host, version: VERSION, link: `${config.url}/join/${code}`, appUrl: config.appUrl, found }));
   });
@@ -295,6 +295,14 @@ export function createApp(parts: Parts) {
     return c.body(null, 204);
   });
   app.post('/api/v1/spaces/:id/invites', (c) => c.json(invites.invite(c.req.param('id'), c.get('account'))));
+  // Its invite link: null while off; on, or how long it works; Reset; off.
+  app.get('/api/v1/spaces/:id/link', (c) => c.json(invites.spaceLink(c.req.param('id'), c.get('account'))));
+  app.put('/api/v1/spaces/:id/link', async (c) => c.json(invites.setSpaceLink(c.req.param('id'), await json(c), c.get('account'))));
+  app.post('/api/v1/spaces/:id/link/reset', (c) => c.json(invites.resetSpaceLink(c.req.param('id'), c.get('account'))));
+  app.delete('/api/v1/spaces/:id/link', (c) => {
+    invites.endSpaceLink(c.req.param('id'), c.get('account'));
+    return c.body(null, 204);
+  });
   // Its rooms for Browse rooms (design/chat.md, 8.1).
   app.get('/api/v1/spaces/:id/rooms', (c) => c.json(chats.rooms(c.get('account').id, c.req.param('id'))));
 

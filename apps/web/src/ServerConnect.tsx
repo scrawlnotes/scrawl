@@ -24,7 +24,7 @@ type Found =
   | { kind: 'bad' }
   | { kind: 'new' | 'closed' | 'ready' | 'none'; url: string }
   | { kind: 'invite'; url: string; code: string; invitation: ServerInvitation }
-  | { kind: 'used' | 'expired' | 'gone'; url: string };
+  | { kind: 'used' | 'expired' | 'ended' | 'gone'; url: string };
 
 type Step = 'address' | 'setup' | 'signin' | 'join' | 'reset';
 
@@ -80,6 +80,8 @@ export function serverFailure(error: unknown, host: string): string {
         return t('server.linkUsed');
       case 'invite-expired':
         return t('server.linkExpired');
+      case 'invite-ended':
+        return t('server.linkEnded');
       case 'no-invite':
         return t('server.linkNone');
       default:
@@ -125,7 +127,7 @@ function useServerConnect({ me, device, again, start, onDone }: ConnectOptions) 
           (failure: unknown) => {
             if (!live) return;
             const code = failure instanceof ServerError ? failure.code : '';
-            setFound({ kind: code === 'invite-used' ? 'used' : code === 'invite-expired' ? 'expired' : code === 'no-invite' ? 'gone' : 'none', url });
+            setFound({ kind: code === 'invite-used' ? 'used' : code === 'invite-expired' ? 'expired' : code === 'invite-ended' ? 'ended' : code === 'no-invite' ? 'gone' : 'none', url });
           },
         );
         return;
@@ -239,10 +241,11 @@ function foundWords(found: Found | null, short = false): { card?: { title: strin
   if (found.kind === 'closed') return { card: { title: t('server.closed', { host }), text: t('server.closedText'), late: true } };
   if (found.kind === 'used') return { line: { text: t('server.linkUsed'), err: true } };
   if (found.kind === 'expired') return { line: { text: t('server.linkExpired'), err: true } };
+  if (found.kind === 'ended') return { line: { text: t('server.linkEnded'), err: true } };
   if (found.kind === 'gone') return { line: { text: t('server.linkNone'), err: true } };
   if (found.kind === 'invite') {
     const { invitation } = found;
-    const text = t(short ? 'server.linkUntilShort' : 'server.linkUntil', { host, day: dayText(invitation.expires) });
+    const text = invitation.expires === null ? host : t(short ? 'server.linkUntilShort' : 'server.linkUntil', { host, day: dayText(invitation.expires) });
     if (invitation.kind === 'reset') return { card: { title: t('server.resetFor', { email: invitation.email }), text, late: false } };
     return { card: { title: invitation.by ? t('server.invited', { by: invitation.by, space: invitation.space.name }) : t('server.invitedNoOne', { space: invitation.space.name }), text, late: false } };
   }
