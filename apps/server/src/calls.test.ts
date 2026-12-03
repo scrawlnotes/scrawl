@@ -418,7 +418,7 @@ describe('the signal', () => {
     closers.push(() => new Promise<void>((resolve) => upstream.close(() => resolve())));
     const asked: string[] = [];
     upstream.on('connection', (socket, request) => {
-      asked.push(request.url ?? '');
+      asked.push(`${request.url ?? ''} ${request.headers.authorization ?? '-'}`);
       socket.on('message', (data, binary) => socket.send(binary ? Buffer.concat([Buffer.from([0]), data as Buffer]) : `echo ${String(data)}`));
     });
     const s = await start();
@@ -437,7 +437,12 @@ describe('the signal', () => {
     client.send(Buffer.from([1, 2, 3]));
     client.send('hello');
     await vi.waitFor(() => expect(got).toEqual([[0, 1, 2, 3], 'echo hello']));
-    expect(asked).toEqual(['/rtc?access_token=abc&protocol=16']);
+    expect(asked).toEqual(['/rtc?access_token=abc&protocol=16 -']);
+    // LiveKit's own clients outside a browser give the token as a header.
+    const sdk = new WebSocket(`ws://127.0.0.1:${port}/api/v1/calls/rtc?protocol=16`, { headers: { Authorization: 'Bearer abc' } });
+    await new Promise((resolve) => sdk.once('open', resolve));
+    await vi.waitFor(() => expect(asked).toEqual(['/rtc?access_token=abc&protocol=16 -', '/rtc?protocol=16 Bearer abc']));
+    sdk.close();
     // LiveKit closes: the device's end closes too.
     const closed = new Promise<number>((resolve) => client.once('close', (code) => resolve(code)));
     for (const each of upstream.clients) each.close(4000, 'bye');

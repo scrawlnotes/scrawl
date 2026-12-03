@@ -203,17 +203,23 @@ export function createApp(parts: Parts) {
   // A call's signal passes through here to LiveKit on this computer (design/calls.md 8.2):
   // livekit-client asks <server>/api/v1/calls/rtc with LiveKit's token, which LiveKit checks; the
   // media go straight to its ports. Frames pass as they are, both ways; one end closing closes the other.
+  // A browser gives LiveKit's token in the address; LiveKit's own clients elsewhere give it as a header, which goes on too.
+  const tokenOf = (c: Context): Record<string, string> => {
+    const authorization = c.req.header('Authorization');
+    return authorization ? { Authorization: authorization } : {};
+  };
   const toLiveKit = (c: Context) => {
     const url = new URL(c.req.url);
     return `${url.pathname.slice('/api/v1/calls'.length)}${url.search}`;
   };
   const signal = upgradeWebSocket((c) => {
     const target = `${LIVEKIT_URL.replace(/^http/, 'ws')}${toLiveKit(c)}`;
+    const headers = tokenOf(c);
     let upstream: Socket | null = null;
     const waiting: (string | ArrayBuffer)[] = [];
     return {
       onOpen(_event, ws) {
-        const to = new Socket(target);
+        const to = new Socket(target, { headers });
         upstream = to;
         to.on('open', () => {
           for (const each of waiting.splice(0)) to.send(each);
@@ -240,7 +246,7 @@ export function createApp(parts: Parts) {
   for (const path of ['/api/v1/calls/rtc', '/api/v1/calls/rtc/*']) {
     app.get(path, callsOn, signal, async (c) => {
       // Not a WebSocket: why a connection failed, as LiveKit says it (/rtc/validate).
-      const response = await fetch(`${LIVEKIT_URL}${toLiveKit(c)}`, { signal: AbortSignal.timeout(5000) });
+      const response = await fetch(`${LIVEKIT_URL}${toLiveKit(c)}`, { headers: tokenOf(c), signal: AbortSignal.timeout(5000) });
       return new Response(await response.text(), { status: response.status, headers: { 'Content-Type': response.headers.get('Content-Type') ?? 'text/plain' } });
     });
   }
