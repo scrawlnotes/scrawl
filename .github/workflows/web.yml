@@ -39,6 +39,8 @@ jobs:
       - run: pnpm install --frozen-lockfile --filter "@scrawlnotes/web..." --filter "@scrawlnotes/server..." --filter "@scrawlnotes/e2e..."
       - run: pnpm --filter @scrawlnotes/web typecheck
       - run: pnpm --filter @scrawlnotes/web test
+      # LiveKit, the program the server's image carries for calls (design/calls.md 8), so the test server has calls.
+      - run: docker create --name livekit livekit/livekit-server:v1.13.11 && sudo docker cp livekit:/livekit-server /usr/local/bin/livekit-server && docker rm livekit
       # The runner's own Chrome: no browser to download.
       - run: pnpm e2e
         env:

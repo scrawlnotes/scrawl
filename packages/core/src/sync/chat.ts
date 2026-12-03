@@ -50,11 +50,47 @@ export interface ChatMessage {
   reactions: { emoji: string; people: string[] }[];
   /** What its first web link's page says it is, once the server read it (design/chat.md 29). */
   preview?: LinkPreview;
+  /** A call's one message (design/calls.md 2.6): the call as it now is; its body is empty. */
+  call?: CallState;
   at: number;
   edited: number | null;
   deleted: number | null;
   rev: number;
 }
+
+/** A voice or video call in a conversation (design/calls.md 8), as its message carries it and the live channel tells it. */
+export interface CallState {
+  id: string;
+  chat: string;
+  video: boolean;
+  /** Who started it. */
+  by: string;
+  startedAt: number;
+  /** When someone other than who started it first came in. */
+  answeredAt: number | null;
+  endedAt: number | null;
+  /** Who is in it now. */
+  in: string[];
+  /** Everyone who came in, the first first. */
+  joined: string[];
+  /** Whom it rang. */
+  rung: string[];
+  /** Of them, those who said no. */
+  declined: string[];
+}
+
+/** What coming into a call gives: the call, LiveKit's token and where to take it. */
+export interface CallJoined {
+  call: CallState;
+  token: string;
+  url: string;
+}
+
+/** What the live channel tells of calls (design/calls.md 8.6). */
+export type CallEvent =
+  | { type: 'ring'; call: string; chat: string; from: string; video: boolean }
+  | { type: 'ring-stop'; call: string; why: 'answered' | 'declined' | 'missed' | 'ended' }
+  | { type: 'call'; call: CallState };
 
 /** A web link's card: the page's site, title, a line of what it is about, and its picture among the conversation's files. */
 export interface LinkPreview {
@@ -154,7 +190,8 @@ export type ChatEvent =
   | { type: 'presence'; account: string; active: boolean }
   | ChatNoticeEvent
   | ChatOpenedEvent
-  | ChatWakeEvent;
+  | ChatWakeEvent
+  | CallEvent;
 
 /** Cards and tasks the person opened on a device, how many ms ago: their notifications go everywhere (design/notifications.md 19). */
 export interface ChatOpenedEvent {
@@ -327,6 +364,21 @@ export class ChatClient {
   /** A card or a task opened here: a notice of it waiting for the person's other devices is not sent (design/notifications.md 9.3). */
   async opened(space: string, item: string): Promise<void> {
     const response = await this.client.request('/opened', json('POST', { space, item }));
+    if (!response.ok) throw await errorOf(response);
+  }
+
+  /** Starts a call in a conversation, or comes into the one going on there (design/calls.md 8.5). */
+  startCall(chat: string, video: boolean): Promise<CallJoined> {
+    return this.client.json(`/chat/${encodeURIComponent(chat)}/calls`, json('POST', { video }));
+  }
+
+  joinCall(call: string): Promise<CallJoined> {
+    return this.client.json(`/calls/${encodeURIComponent(call)}/join`, { method: 'POST' });
+  }
+
+  /** Says no to a call ringing: it stops ringing on this person's devices. */
+  async declineCall(call: string): Promise<void> {
+    const response = await this.client.request(`/calls/${encodeURIComponent(call)}/decline`, { method: 'POST' });
     if (!response.ok) throw await errorOf(response);
   }
 

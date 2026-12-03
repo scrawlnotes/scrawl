@@ -41,6 +41,7 @@ import { suppressClick } from './sheets';
 import { ITEM_DRAG_TYPE } from './Sidebar';
 import { clipboardFilesOnDesktop, isDesktop, openUrlOnDesktop } from './storage';
 import { isPhone } from './device';
+import { CallButtons, CallCard } from './calls/CallParts';
 
 // Chat (design/chat.md, 8.1; design/mockups.html, Messaging): one tab, the conversations of every
 // server on its left, each server's rooms under their spaces and then the direct messages; the
@@ -617,7 +618,7 @@ export interface PhoneMode {
 }
 
 /** One conversation: its head, its messages with the days between them and the line before what is new, and the box to write in. */
-export function Conversation({ server, chat, menu, links, target, settingsAt, onFollow, onList, onSearch, phone }: {
+export function Conversation({ server, chat, menu, links, target, settingsAt, onFollow, onList, onSearch, phone, inCall }: {
   server: ChatServer;
   chat: ChatInfo;
   menu: Props['menu'];
@@ -630,6 +631,8 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
   onFollow: (href: string) => void;
   onList: () => void;
   phone?: PhoneMode;
+  /** Beside a call's pictures (design/calls.md 2.5): its head is the call's Chat, which closes it. */
+  inCall?: () => void;
 }) {
   const one = store.server(server.url);
   // Made again only as a name changes: a read or a turn makes the chats anew, and every message would be drawn again.
@@ -1101,6 +1104,13 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
             <Icon name="info" />
           </button>
         </div>
+      ) : inCall ? (
+        <header className="vc-sh">
+          <b>{t('call.chat')}</b>
+          <button type="button" className="ib" aria-label={t('dialog.close')} title={t('dialog.close')} onClick={inCall}>
+            <Icon name="close" />
+          </button>
+        </header>
       ) : (
       <header className="ch-head">
         <button type="button" className="ch-back" aria-label={t('chat.title')} onClick={onList}>
@@ -1110,6 +1120,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
         <b>{titleOf(chat, server.me)}</b>
         {chat.agent ? <span className="tp">{t('chat.yourAgent')}</span> : chat.kind === 'direct' ? otherActive && <span className="tp act">{t('chat.active')}</span> : chat.topic && <span className="tp">{chat.topic}</span>}
         <span className="acts">
+          {chat.kind === 'direct' && !chat.agent && server.calls && chat.joined && !goneAll && <CallButtons server={server} chat={chat} />}
           {chat.kind === 'private' && (
             <button type="button" className="ppl" title={chat.members.map((person) => person.name).join(', ')} onClick={() => setInfo('people')}>
               <Icon name="people" />
@@ -1394,7 +1405,7 @@ const MessageRow = memo(function MessageRow(props: {
       data-id={message.id}
       style={press.style}
       // While edited, a held finger moves the caret and selects, as in any text box.
-      {...(props.editing ? {} : props.onHold ? press.handlers : { onContextMenu: message.deleted ? undefined : (event: MouseEvent) => (event.preventDefault(), props.onMenu(event)) })}
+      {...(props.editing || message.call ? {} : props.onHold ? press.handlers : { onContextMenu: message.deleted ? undefined : (event: MouseEvent) => (event.preventDefault(), props.onMenu(event)) })}
     >
       {press.pulled > 0 && (
         <span className="chp-swipe" style={{ opacity: Math.min(1, press.pulled / SWIPE) }}>
@@ -1424,7 +1435,9 @@ const MessageRow = memo(function MessageRow(props: {
             <span>{quote.deleted ? t('chat.quoteDeleted') : quoteText(quote.text, quote.file)}</span>
           </button>
         )}
-        {message.deleted ? (
+        {message.call ? (
+          <CallCard url={props.url} call={message.call} me={me} nameOf={nameOf} />
+        ) : message.deleted ? (
           <div className="ch-del">{t('chat.deleted')}</div>
         ) : props.editing ? (
           <MessageEditor body={message.body} server={props.editing.server} chat={props.editing.chat} onSave={props.onEdit} onCancel={props.onCancelEdit} />
@@ -1461,7 +1474,7 @@ const MessageRow = memo(function MessageRow(props: {
           </div>
         )}
       </div>
-      {!message.deleted && !props.editing && !props.onHold && (
+      {!message.deleted && !message.call && !props.editing && !props.onHold && (
         <div className="ch-acts">
           <button type="button" className={props.reacting ? 'on' : ''} title={t('chat.react')} aria-label={t('chat.react')} onClick={() => props.onReacting(!props.reacting)}>
             <Icon name="smile" />

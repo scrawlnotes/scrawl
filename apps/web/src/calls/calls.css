@@ -1,0 +1,852 @@
+/* Voice and video calls (design/calls.md; the mockup's calls). The call itself is dark in both
+   themes, as in Meet, Zoom and Teams: pictures read best on it. */
+
+.vc-stage,
+.vc-mini,
+.vc-ring {
+  --s-fg: #eceef2;
+  --s-dim: #a2a9b4;
+  --s-btn: rgb(255 255 255 / 0.09);
+}
+
+/* ---------- in Chat: the buttons over a direct message, and a call's message ---------- */
+
+.vc-join {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 6px;
+  background: #2ea043;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.vc-join:hover {
+  background: #33b24b;
+}
+
+.vc-join .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.vc-join small {
+  margin-left: 2px;
+  padding-left: 7px;
+  border-left: 1px solid rgb(255 255 255 / 0.35);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ch-head .vc-join {
+  margin-right: 6px;
+}
+
+.ch-head .vc-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: var(--sl-line);
+}
+
+.tab.vc-tab .tab-title .icon {
+  color: #3fb950;
+}
+
+/* a call's one message in its conversation, kept up to date while it lasts */
+.vc-cm {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: min(320px, 100%);
+  max-width: 100%;
+  margin: 5px 0 3px;
+  padding: 9px 12px 9px 10px;
+  box-sizing: border-box;
+  border: 1px solid var(--sl-line);
+  border-radius: 10px;
+  background: var(--sl-side);
+}
+
+.vc-cm .ic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sl-fg) 9%, transparent);
+  color: var(--sl-dim);
+}
+
+.vc-cm .ic .icon {
+  width: 17px;
+  height: 17px;
+}
+
+.vc-cm.live .ic {
+  background: #2ea043;
+  color: #fff;
+}
+
+.vc-cm.missed.mine .ic {
+  background: color-mix(in srgb, var(--sl-p1) 18%, transparent);
+  color: var(--sl-p1);
+}
+
+.vc-cm .tx {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.vc-cm .tx b {
+  font-weight: 600;
+}
+
+.vc-cm.missed.mine .tx b {
+  color: var(--sl-p1);
+}
+
+.vc-cm .tx small {
+  color: var(--sl-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.vc-cm .ch-faces {
+  margin-left: 10px;
+}
+
+.vc-cm .ch-face.sm {
+  width: 22px;
+  height: 22px;
+  font-size: 10.5px;
+}
+
+.vc-cm .vc-join {
+  margin-left: 4px;
+}
+
+/* ---------- the call's tab ---------- */
+
+.vc-call {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.vc-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  background: #0f1115;
+  color: var(--s-fg);
+}
+
+.vc-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 18px;
+}
+
+.vc-top b {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-top .tm {
+  color: var(--s-dim);
+  font: 12.5px var(--sl-font-mono);
+}
+
+.vc-mid {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 16px;
+}
+
+.vc-say {
+  margin: auto;
+  color: var(--s-dim);
+  font-size: 15px;
+}
+
+/* ringing the other: their face, their name, Calling… */
+.vc-ringing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: auto;
+}
+
+.vc-ringing .ch-face.xl {
+  width: 96px;
+  height: 96px;
+  margin-bottom: 10px;
+  font-size: 36px;
+  animation: vc-ring 1.6s ease-in-out infinite;
+}
+
+.vc-ringing b {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.vc-ringing small {
+  color: var(--s-dim);
+  font-size: 13px;
+}
+
+@keyframes vc-ring {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, #3fb950 45%, transparent);
+  }
+  60% {
+    box-shadow: 0 0 0 16px color-mix(in srgb, #3fb950 0%, transparent);
+  }
+}
+
+/* who is in it: a picture, or a face while the camera is off */
+.vc-tile {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #22262e;
+}
+
+.vc-tile.speak {
+  outline: 3px solid #3fb950;
+  outline-offset: -3px;
+}
+
+.vc-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.vc-video.contain {
+  object-fit: contain;
+}
+
+.vc-video.mirror {
+  transform: scaleX(-1);
+}
+
+.vc-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.vc-face .ch-face.xl {
+  width: 72px;
+  height: 72px;
+  font-size: 26px;
+}
+
+.vc-nm {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(100% - 16px);
+  padding: 2px 8px;
+  overflow: hidden;
+  box-sizing: border-box;
+  border-radius: 5px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-nm .icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: #ff7b72;
+}
+
+.vc-grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: center;
+  gap: 8px;
+  min-height: 0;
+}
+
+.vc-grid.n1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.vc-grid.n2,
+.vc-grid.n4 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.vc-grid .vc-tile {
+  aspect-ratio: 16 / 10;
+}
+
+/* two people: the other large, oneself in the corner */
+.vc-one {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  margin-bottom: 4px;
+}
+
+.vc-one > .vc-tile {
+  flex: 1;
+}
+
+.vc-one > .vc-tile.pip {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: 220px;
+  height: 138px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  box-shadow: 0 8px 22px rgb(0 0 0 / 0.5);
+}
+
+.vc-one > .vc-tile.pip .vc-face .ch-face.xl {
+  width: 48px;
+  height: 48px;
+  font-size: 18px;
+}
+
+/* someone's screen, the faces in a row under it */
+.vc-share {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.vc-shot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #1b1f26;
+}
+
+.vc-row {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  height: 100px;
+}
+
+.vc-row .vc-face .ch-face.xl {
+  width: 44px;
+  height: 44px;
+  font-size: 17px;
+}
+
+.vc-row .vc-nm {
+  bottom: 6px;
+  left: 6px;
+  padding: 1px 6px;
+  font-size: 11px;
+}
+
+/* sharing one's own screen: said over the bar, with Stop sharing */
+.vc-sharing {
+  display: flex;
+  align-items: center;
+  align-self: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 8px;
+  background: #262a32;
+  color: var(--s-fg);
+  font-size: 12.5px;
+}
+
+.vc-sharing .icon {
+  width: 16px;
+  height: 16px;
+  color: #3fb950;
+}
+
+.vc-sharing button {
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: #d9473f;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* the bar: Mute, Camera, Share screen, Chat, People, Leave */
+.vc-bar {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 16px 14px;
+}
+
+.vc-bar[inert] {
+  opacity: 0.5;
+}
+
+.vc-b {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 64px;
+}
+
+.vc-b .rw {
+  display: flex;
+  gap: 2px;
+}
+
+.vc-b .bx {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--s-btn);
+  color: var(--s-fg);
+}
+
+.vc-b .bx:hover,
+.vc-b .dd:hover {
+  background: rgb(255 255 255 / 0.16);
+}
+
+.vc-b .rw .bx:not(:last-child) {
+  border-radius: 10px 0 0 10px;
+}
+
+.vc-b .dd {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 40px;
+  border-radius: 0 10px 10px 0;
+  background: var(--s-btn);
+  color: var(--s-dim);
+}
+
+.vc-b .bx .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.vc-b .dd .icon {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.2;
+  transform: rotate(-90deg);
+}
+
+.vc-b small {
+  color: var(--s-dim);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.vc-b.off .bx,
+.vc-b.off .bx:hover {
+  background: #d9473f;
+  color: #fff;
+}
+
+.vc-b.on .bx,
+.vc-b.on .bx:hover {
+  background: #e8eaee;
+  color: #15181d;
+}
+
+.vc-b.open .dd {
+  background: rgb(255 255 255 / 0.24);
+  color: var(--s-fg);
+}
+
+.vc-b .bx em {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 17px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--sl-accent);
+  color: var(--sl-bg);
+  font: 600 10.5px/17px var(--sl-font-ui);
+  font-style: normal;
+  text-align: center;
+}
+
+.vc-b.leave .bx,
+.vc-b.leave .bx:hover {
+  width: 64px;
+  background: #d9473f;
+  color: #fff;
+}
+
+.vc-b.leave small {
+  color: #ff8a80;
+}
+
+/* over the bar: who is in it; the devices */
+.vc-pop {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  z-index: 4;
+  width: 320px;
+  max-height: 60vh;
+  padding: 6px;
+  overflow-y: auto;
+  box-sizing: border-box;
+  border: 1px solid var(--sl-line);
+  border-radius: 10px;
+  background: var(--sl-side);
+  color: var(--sl-fg);
+  box-shadow: 0 14px 34px rgb(0 0 0 / 0.5);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.vc-pop .cap {
+  padding: 7px 8px 4px;
+  color: var(--sl-faint);
+  font-size: 10.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.vc-pop .r {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 34px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  color: var(--sl-fg);
+  text-align: left;
+}
+
+button.r:hover {
+  background: var(--sl-sel);
+}
+
+.vc-pop .r .nm {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-pop .r .nm small {
+  color: var(--sl-faint);
+  font-size: 12px;
+}
+
+.vc-pop .r > .icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--sl-p1);
+}
+
+.vc-pop .sep {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--sl-line);
+}
+
+.vc-pop .r .tk {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+}
+
+.vc-pop .r .tk .icon {
+  width: 14px;
+  height: 14px;
+  color: var(--sl-accent);
+  stroke-width: 2.4;
+}
+
+/* the call's chat, beside the pictures */
+.vc-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 340px;
+  min-height: 0;
+  border-left: 1px solid var(--sl-line);
+  background: var(--sl-bg);
+}
+
+.vc-side .chat-conv {
+  flex: 1;
+  min-height: 0;
+}
+
+.vc-sh {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 48px;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--sl-line);
+}
+
+.vc-sh b {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.vc-sh .ib {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border-radius: 5px;
+  color: var(--sl-dim);
+}
+
+.vc-sh .ib:hover {
+  background: var(--sl-sel);
+  color: var(--sl-fg);
+}
+
+.vc-sh .ib .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- the small window while another tab is in front ---------- */
+
+.vc-mini {
+  position: fixed;
+  right: 18px;
+  bottom: 38px;
+  z-index: 60;
+  width: 300px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #0f1115;
+  color: var(--s-fg);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.5);
+  cursor: pointer;
+}
+
+.vc-mini > .vc-tile {
+  height: 168px;
+  border-radius: 0;
+}
+
+.vc-mini .ft {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+.vc-mini .ft .t {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.vc-mini .ft b {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-mini .ft small {
+  color: var(--s-dim);
+  font: 11px var(--sl-font-mono);
+}
+
+.vc-mini .vc-mb {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--s-btn);
+  color: var(--s-fg);
+}
+
+.vc-mini .vc-mb:hover {
+  background: rgb(255 255 255 / 0.16);
+}
+
+.vc-mini .vc-mb.off {
+  background: #d9473f;
+  color: #fff;
+}
+
+.vc-mini .vc-mb.end {
+  width: 42px;
+  background: #d9473f;
+  color: #fff;
+}
+
+.vc-mini .vc-mb .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- a call coming in: over everything at the window's bottom right ---------- */
+
+.vc-ring {
+  position: fixed;
+  right: 18px;
+  bottom: 38px;
+  z-index: 70;
+  width: 356px;
+  padding: 16px;
+  box-sizing: border-box;
+  border: 1px solid var(--sl-line);
+  border-radius: 14px;
+  background: var(--sl-side);
+  color: var(--sl-fg);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.45);
+}
+
+.vc-ring .who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.vc-ring .who .ch-face.xl {
+  width: 48px;
+  height: 48px;
+  font-size: 18px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, #3fb950 35%, transparent);
+}
+
+.vc-ring .who > span:not(.ch-face) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vc-ring .who b {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-ring .who small {
+  color: var(--sl-dim);
+  font-size: 12.5px;
+}
+
+.vc-ring .btns {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.vc-ring .btns.three {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.vc-ring .b {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  color: var(--sl-dim);
+  font-size: 11.5px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.vc-ring .b:hover {
+  color: var(--sl-fg);
+}
+
+.vc-ring .b i {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: #fff;
+}
+
+.vc-ring .b.no i {
+  background: #d9473f;
+}
+
+.vc-ring .b.ok i {
+  background: #2ea043;
+}
+
+.vc-ring .b:hover i {
+  filter: brightness(1.12);
+}
+
+.vc-ring .b .icon {
+  width: 20px;
+  height: 20px;
+}

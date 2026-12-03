@@ -49,8 +49,9 @@ self.addEventListener('push', (event) => {
 const hrefOf = (data) =>
   typeof data.href === 'string' && (data.href.startsWith('scrawl:item/') || data.href.startsWith('scrawl:chat/') || data.href === 'scrawl:today' || data.href === 'scrawl:agents')
     ? data.href
-    : data.chat && data.message
-      ? `scrawl:chat/${encodeURIComponent(data.server)}/${encodeURIComponent(data.chat)}/${encodeURIComponent(data.message)}`
+    : data.chat && (data.message || data.call)
+      ? // A call ringing has no message: its conversation opens (design/calls.md 8.7).
+        `scrawl:chat/${encodeURIComponent(data.server)}/${encodeURIComponent(data.chat)}/${encodeURIComponent(data.message || '')}`
       : null;
 
 self.addEventListener('notificationclick', (event) => {

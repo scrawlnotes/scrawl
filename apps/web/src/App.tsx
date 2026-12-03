@@ -174,6 +174,7 @@ import { ImportDialog } from './Import';
 import { isSpreadsheet, readSheets, type Sheet, writeSheet } from './spreadsheet';
 import { folderLabel, setSpaceNames,
   boardLabel,
+  CALL,
   CHAT,
   appPathOf,
   appTab,
@@ -272,6 +273,8 @@ import { type ChatLinks, type ChipState, ChatView } from './Chat';
 import { store as chatStore, useChat } from './chatStore';
 import { closeSteps, useHome } from './homeScreen';
 import { onNotificationClick, startNotifications } from './notify';
+import { callLabel, startCalls, useCalls } from './calls/callStore';
+import { CallMini, CallView, IncomingCall } from './calls/CallView';
 import { showComment } from './commentFocus';
 import type { Hit } from './messageSearch';
 import { PhoneScope, PhoneUpcoming, type PhoneUpcomingView, PhoneViews } from './PhoneUpcoming';
@@ -538,11 +541,12 @@ export function App() {
   }, [session, calendarChoice]);
   // A record open as a note is named in its tab by what the record is called; its file is named by its id.
   // The onboarding note is not in the tree, which names the notes.
+  const calls = useCalls();
   const tabTitles = useMemo(() => {
-    const out: Record<string, string> = { ...titles, [WELCOME_NOTE]: t('welcome.title') };
+    const out: Record<string, string> = { ...titles, [WELCOME_NOTE]: t('welcome.title'), [CALL]: callLabel() };
     for (const collection of Object.values(collections)) for (const record of collection.records) out[record.path] = recordTitle(record);
     return out;
-  }, [titles, collections]);
+  }, [titles, collections, calls.current?.title]);
   // What the note on screen can link to, offered as a link's address is typed.
   const noteLinks = useMemo(() => (active && isNote(active) ? linkChoices(tree, active) : []), [tree, active]);
   const noteHref = (choice: LinkChoice) => choiceHref(active ?? '', choice);
@@ -646,7 +650,17 @@ export function App() {
   useEffect(() => {
     chatStore.start();
     startNotifications();
+    // Calls on a computer; a phone's come with its own pages (design/calls.md 12, slice 6).
+    if (!phone) startCalls();
   }, []);
+  // The call this device is in (design/calls.md 5.1): its tab opens as it is asked for, and closes as the call does.
+  useEffect(() => {
+    if (calls.shown && calls.current) void session.open(CALL);
+  }, [calls.shown]);
+  const inCall = !!calls.current;
+  useEffect(() => {
+    if (!inCall && session.getSnapshot().tabs.includes(CALL)) void session.close(CALL);
+  }, [inCall]);
   /** Where a dragged tab would land: the gap before the tab at this index, or after the last one. */
   const [tabGap, setTabGap] = useState<number | null>(null);
   // With nothing open, a computer shows the start page; a phone its own Recent.
@@ -1787,6 +1801,7 @@ export function App() {
     [
       'tab',
       id === active && 'on',
+      id === CALL && 'vc-tab',
       menu?.target === `tab:${id}` && 'marked',
       id === draggedTab && 'dragging',
       shownGap === i && 'gap-before',
@@ -3347,6 +3362,7 @@ export function App() {
       />
     )}
     {!phone && active === CHAT && <ChatView snapshot={chat} menu={openMenu} onStatus={setViewStatus} links={chatLinks} goTo={chatGoTo} />}
+    {!phone && active === CALL && <CallView menu={openMenu} links={chatLinks} onFollow={(href) => openScrawl.current(href)} />}
     {tasksView && (
       <Upcoming
         key={active === UPCOMING ? todayAsked : active}
@@ -3432,7 +3448,7 @@ export function App() {
         onOpen={(path) => setQuickWindow({ path, made: Date.now() })}
       />
     )}
-    {!phone && !showingEditor && !itemLoading && list === null && !board && keysText === undefined && !collection && appPath === null && !isDueView && !filterPageOn && active !== TRASH && active !== FILES && active !== MENTIONS && active !== CHAT && active !== QUICK &&
+    {!phone && !showingEditor && !itemLoading && list === null && !board && keysText === undefined && !collection && appPath === null && !isDueView && !filterPageOn && active !== TRASH && active !== FILES && active !== MENTIONS && active !== CHAT && active !== CALL && active !== QUICK &&
       (active ? (
         <section className="placeholder">
           <h1>{labelOf(active, tabTitles, filters)}</h1>
@@ -4055,6 +4071,8 @@ export function App() {
           </div>
           {itemContent}
           {tabTip.tip}
+          {!phone && active !== CALL && <CallMini />}
+          {!phone && <IncomingCall />}
           <footer className="status">
             {stats && <span>{position(stats)}</span>}
             {stats && <span>{t('count.words', { count: stats.words })}</span>}

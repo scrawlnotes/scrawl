@@ -1,5 +1,6 @@
 import {
   applyChatChanges,
+  type CallEvent,
   ChatClient,
   type ChatEvent,
   type ChatFile,
@@ -96,6 +97,8 @@ export interface ChatServer {
   visiting: ChatInfo | null;
   /** Whether it sends notifications by Web Push (design/chat.md, 11.4). */
   push: boolean;
+  /** Whether voice and video calls work there (design/calls.md 1.2). */
+  calls: boolean;
   /** Whether its conversations were asked of the server once, reached or not: before that, one missing may only be on its way. */
   ready: boolean;
   /** By message, how waking the person's agents it mentions goes (design/agent-wake.md 13); not kept: gone when the page opens again. */
@@ -133,6 +136,7 @@ interface Kept extends ChatKept {
   /** What the server said of itself the last time: the largest file it takes, whether it sends notifications. */
   maxFileMb?: number | null;
   push?: boolean;
+  calls?: boolean;
 }
 
 const DB = 'scrawl-chat';
@@ -240,12 +244,13 @@ class OneServer {
     me: string,
     maxFileMb: number | null,
     push: boolean,
+    calls: boolean,
     private readonly changed: () => void,
     /** Opened from what this device keeps, the server out of reach: it is asked about itself once reached. */
     private unconfirmed = false,
   ) {
     this.client = new ChatClient({ url, token: () => serverKey(url) });
-    this.state = { url, me, chats: [], messages: {}, older: {}, pending: [], typing: {}, active: [], maxFileMb, visiting: null, push, ready: false, woken: {} };
+    this.state = { url, me, chats: [], messages: {}, older: {}, pending: [], typing: {}, active: [], maxFileMb, visiting: null, push, calls, ready: false, woken: {} };
   }
 
   async start() {
@@ -300,8 +305,8 @@ class OneServer {
   }
 
   /** What the server says of itself now, once it is reached after an opening without it. */
-  took(maxFileMb: number | null, push: boolean) {
-    this.set({ maxFileMb, push });
+  took(maxFileMb: number | null, push: boolean, calls: boolean) {
+    this.set({ maxFileMb, push, calls });
   }
 
   private set(change: Partial<ChatServer>) {
@@ -314,7 +319,7 @@ class OneServer {
   private save() {
     const messages: Kept['messages'] = {};
     for (const [chat, list] of Object.entries(this.state.messages)) messages[chat] = list.slice(-KEEP);
-    void writeKept({ url: this.url, me: this.state.me, chats: this.state.chats, messages, cursor: this.cursor, pending: this.state.pending, maxFileMb: this.state.maxFileMb, push: this.state.push });
+    void writeKept({ url: this.url, me: this.state.me, chats: this.state.chats, messages, cursor: this.cursor, pending: this.state.pending, maxFileMb: this.state.maxFileMb, push: this.state.push, calls: this.state.calls });
   }
 
   /** Asks what changed since the last number seen, as many pages as there are; one turn at a time. */
@@ -357,6 +362,7 @@ class OneServer {
     } else if (event.type === 'chat') void this.turn();
     else if (event.type === 'notice') store.onNotice?.(this.url, event);
     else if (event.type === 'opened') store.onOpened?.(this.url, event);
+    else if (event.type === 'ring' || event.type === 'ring-stop' || event.type === 'call') store.onCall?.(this.url, event);
     else if (event.type === 'wake') {
       // A server before `state` says only whether it went.
       const state = event.state ?? (event.ok ? 'sent' : 'failed');
@@ -805,12 +811,14 @@ class ChatStore {
       let me = each.id ?? '';
       let maxFileMb: number | null = null;
       let push = false;
+      let calls = false;
       let unconfirmed = false;
       try {
         const status = await account.status();
         if (!status.chat) continue;
         maxFileMb = status.maxFileMb ?? null;
         push = status.push === true;
+        calls = status.calls === true;
         if (!me) me = (await account.me()).id;
       } catch (error) {
         // Signed out, or refused: not opened. Out of reach: from what is kept, when this device keeps its messaging.
@@ -823,10 +831,11 @@ class ChatStore {
         me = kept.me;
         maxFileMb = kept.maxFileMb ?? null;
         push = kept.push ?? false;
+        calls = kept.calls ?? false;
         unconfirmed = true;
       }
       if (this.servers.has(each.url)) continue;
-      const server = new OneServer(each.url, me, maxFileMb, push, () => this.changed(), unconfirmed);
+      const server = new OneServer(each.url, me, maxFileMb, push, calls, () => this.changed(), unconfirmed);
       this.servers.set(each.url, server);
       void server.start();
     }
@@ -844,7 +853,7 @@ class ChatStore {
     const account = new ServerAccount({ url, token: () => serverKey(url) });
     try {
       const status = await account.status();
-      if (status.chat && (await account.me()).id === server.state.me) return server.took(status.maxFileMb ?? null, status.push === true);
+      if (status.chat && (await account.me()).id === server.state.me) return server.took(status.maxFileMb ?? null, status.push === true, status.calls === true);
     } catch (error) {
       // Out of reach again: asked once more when the channel reaches it.
       if (error instanceof RemoteOffline) return server.unconfirm();
@@ -866,6 +875,8 @@ class ChatStore {
   onNotice: ((url: string, notice: ChatNoticeEvent) => void) | null = null;
   /** Told of cards and tasks the person opened, here or on another device: what takes their notifications away (design/notifications.md 19). */
   onOpened: ((url: string, opened: ChatOpenedEvent) => void) | null = null;
+  /** Told of a call ringing, stopping, or changing (design/calls.md 8.6): what the calls on this device follow. */
+  onCall: ((url: string, event: CallEvent) => void) | null = null;
 
   /** Whether a conversation is on screen here, the window in front. */
   onScreen(url: string, chat: string): boolean {

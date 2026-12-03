@@ -585,6 +585,28 @@ const shapes = {
       <path d="M19 11.5h-8.5a6 6 0 0 0-6 6V19" />
     </>
   ),
+  // Calls (design/calls.md): the microphone and the camera, on and off, a screen shared, hanging up.
+  mic: (
+    <>
+      <rect x="9" y="3.5" width="6" height="11" rx="3" />
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5" />
+    </>
+  ),
+  micOff: <path d="M15 10.5v-4a3 3 0 0 0-5.6-1.5M9 9v2.5a3 3 0 0 0 4.5 2.6M5.5 11.5a6.5 6.5 0 0 0 10.9 4.8M18.2 13.6a6.5 6.5 0 0 0 .3-2.1M12 18v2.5M4 4l16 16" />,
+  video: (
+    <>
+      <rect x="3" y="6.5" width="12.5" height="11" rx="2.5" />
+      <path d="M15.5 10.5l5-3v9l-5-3z" />
+    </>
+  ),
+  videoOff: <path d="M9 6.5h4a2.5 2.5 0 0 1 2.5 2.5v3M15.5 15.5A2.5 2.5 0 0 1 13 17.5H5.5A2.5 2.5 0 0 1 3 15V9a2.5 2.5 0 0 1 2-2.4M15.5 10.5l5-3v9l-3-1.8M3 3l18 18" />,
+  screen: (
+    <>
+      <rect x="3" y="4.5" width="18" height="12.5" rx="2" />
+      <path d="M8.5 20.5h7M12 17v3.5M12 13.5V8.5M9.5 11L12 8.5l2.5 2.5" />
+    </>
+  ),
+  hangUp: <path d="M2.8 14.6c5.1-4.8 13.3-4.8 18.4 0l-1.9 2.7-3.9-1.4v-2.8a11 11 0 0 0-6.8 0v2.8l-3.9 1.4z" fill="currentColor" stroke="none" />,
   playFill: <path d="M7.5 5v14l11-7z" fill="currentColor" stroke="none" />,
   pauseFill: <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" stroke="none" />,
 };

@@ -385,7 +385,7 @@ import {
   toggleStrike,
   type TransactionSpec,
 } from '@scrawlnotes/editor';
-import { appPathOf, appTab, boardPathOf, CHAT, collectionPathOf, collectionTab, FILES, FILTERS, MENTIONS, NEW_FILTER, filterOf, filterTab, folderLabel, folderOf, isBoardPath, isKeysPath, isNote, isTaskListPath, keysPathOf, listOf, pathOf, QUICK, spaceOfTab, tabOf, TODAY, TRASH, UPCOMING } from './items';
+import { appPathOf, appTab, boardPathOf, CALL, CHAT, collectionPathOf, collectionTab, FILES, FILTERS, MENTIONS, NEW_FILTER, filterOf, filterTab, folderLabel, folderOf, isBoardPath, isKeysPath, isNote, isTaskListPath, keysPathOf, listOf, pathOf, QUICK, spaceOfTab, tabOf, TODAY, TRASH, UPCOMING } from './items';
 import { JobQueue } from './jobs';
 import { type OpeningMeasure, openingMeasure, seconds } from './opening';
 import welcomeComputer from './welcome.md?raw';
@@ -1052,7 +1052,7 @@ export class Session {
     // space's items come as they are read (`readOpening`). Those of a space no longer on this
     // device, a filter gone, Today, Filters & Labels or a new filter (views no more), or the onboarding note not there, go now.
     let tabs = workspace.tabs.filter((id) => {
-      if (id === TODAY || id === FILTERS || id === NEW_FILTER) return false;
+      if (id === TODAY || id === FILTERS || id === NEW_FILTER || id === CALL) return false;
       const where = spaceOfTab(id);
       if (where && !this.opened.has(where)) return false;
       const filter = filterOf(id);

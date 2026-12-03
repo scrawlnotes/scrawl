@@ -43,12 +43,13 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 120_000,
     },
-    {
+    // E2E_SERVER_STARTED: a server started apart, on E2E_SERVER_PORT, as the image with LiveKit for calls on a computer that has no LiveKit of its own.
+    ...(process.env.E2E_SERVER_STARTED ? [] : [{
       command: 'pnpm --filter @scrawlnotes/server exec node scripts/build.mjs && node ../apps/server/dist/server.mjs',
       url: `${SERVER}/`,
       env: { PORT: new URL(SERVER).port, SCRAWL_DATA: data, SCRAWL_APP_URL: WEB },
       reuseExistingServer: false,
       timeout: 120_000,
-    },
+    }]),
   ],
 });

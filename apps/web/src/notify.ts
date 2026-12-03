@@ -359,6 +359,21 @@ function heardNotice(url: string, notice: ChatNoticeEvent) {
     .catch(() => undefined);
 }
 
+/**
+ * A call coming in or missed, as the computer's own notification (design/calls.md 8.7): one a call,
+ * its tag, so that missed takes the place of ringing. A click brings the window back at the
+ * conversation, where the call's card is. A browser has the server's push instead.
+ */
+export function callAlert(url: string, call: string, chat: string, title: string, body: string) {
+  if (!isDesktop || stateNow() !== 'on') return;
+  void invoke('chat_notify', { alert: { title, body, more: null, tag: `call:${call}`, group: groupOf(url), href: chatLink(url, chat, '') } }).catch(() => undefined);
+}
+
+/** A call's notification goes: answered, said no to, or over. */
+export function callAlertGone(url: string, call: string) {
+  if (isDesktop) void invoke('chat_unnotify', { tag: `call:${call}`, group: groupOf(url) }).catch(() => undefined);
+}
+
 /** The cards' and tasks' notifications on screen on the desktop, by server and tag. */
 const noticesShown = new Map<string, { url: string; tag: string; space: string; item: string; shown: number }>();
 

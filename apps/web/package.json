@@ -22,6 +22,7 @@
     "@tauri-apps/plugin-dialog": "^2.8.1",
     "emojibase-data": "16.0.3",
     "fflate": "^0.8.3",
+    "livekit-client": "^2.26.2",
     "pdfmake": "0.3.11",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
