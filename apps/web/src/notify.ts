@@ -248,8 +248,9 @@ function titleOf(server: ChatServer, chat: ChatInfo, message: ChatMessage): stri
   return others.length > 1 ? `💬 ${author} · ${others.map((person) => person.name.split(/\s+/)[0]).join(', ')}` : `💬 ${author}`;
 }
 
-/** Its first 140 characters without Markdown's marks, or what kind of file it is. */
+/** Its first 140 characters without Markdown's marks, what kind of file it is, or a room's call started (design/calls.md 2.3). */
 function bodyOf(message: ChatMessage): string {
+  if (message.call) return t('call.started');
   const words = plainText(message.body);
   const file = message.files[0];
   let body = words;
@@ -281,7 +282,9 @@ function heardNew(url: string, message: ChatMessage) {
     const server = store.read().servers.find((each) => each.url === url);
     const chat = server?.chats.find((each) => each.id === message.chat);
     if (!server || !chat || !tellsMe(message, server.me, chat) || message.deleted) return null;
-    if (!chat.joined || chat.alerts === 0 || chat.readSeq >= message.seq || store.onScreen(url, chat.id)) return null;
+    // A room's call started tells as a message does, though it is never unread: with All messages, not muted (design/calls.md 2.3). A direct message's rings instead.
+    const quiet = message.call ? chat.kind === 'direct' || chat.notify !== 'all' || (chat.mutedUntil ?? 0) > Date.now() : chat.alerts === 0;
+    if (!chat.joined || quiet || chat.readSeq >= message.seq || store.onScreen(url, chat.id)) return null;
     return { server, chat };
   };
   const show = () => {

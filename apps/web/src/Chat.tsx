@@ -41,7 +41,7 @@ import { suppressClick } from './sheets';
 import { ITEM_DRAG_TYPE } from './Sidebar';
 import { clipboardFilesOnDesktop, isDesktop, openUrlOnDesktop } from './storage';
 import { isPhone } from './device';
-import { CallButtons, CallCard } from './calls/CallParts';
+import { CallButtons, CallCard, callIn } from './calls/CallParts';
 
 // Chat (design/chat.md, 8.1; design/mockups.html, Messaging): one tab, the conversations of every
 // server on its left, each server's rooms under their spaces and then the direct messages; the
@@ -465,6 +465,11 @@ function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box, menu }: 
       <button type="button" key={chat.id} className={`chat-row${on ? ' on' : ''}${unread ? ' un' : ''}${off ? ' off' : ''}${peek ? ' peek' : ''}`} onClick={() => onOpen({ url: server.url, chat: chat.id })} onContextMenu={(event) => onMenu(event, server, chat)}>
         {leadOf(chat, server)}
         <span className="nm">{titleOf(chat, server.me)}</span>
+        {server.calls && callIn(server, chat.id) && (
+          <span className="vc-live" title={t('call.inProgress')}>
+            <Icon name="phone" />
+          </span>
+        )}
         {chat.alerts > 0 && !on ? (
           <span className="n">{chat.alerts}</span>
         ) : muted !== null ? (
@@ -1120,7 +1125,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
         <b>{titleOf(chat, server.me)}</b>
         {chat.agent ? <span className="tp">{t('chat.yourAgent')}</span> : chat.kind === 'direct' ? otherActive && <span className="tp act">{t('chat.active')}</span> : chat.topic && <span className="tp">{chat.topic}</span>}
         <span className="acts">
-          {chat.kind === 'direct' && !chat.agent && server.calls && chat.joined && !goneAll && <CallButtons server={server} chat={chat} />}
+          {!chat.agent && server.calls && (chat.kind === 'direct' ? chat.joined && !goneAll : chat.archived === null) && <CallButtons server={server} chat={chat} />}
           {chat.kind === 'private' && (
             <button type="button" className="ppl" title={chat.members.map((person) => person.name).join(', ')} onClick={() => setInfo('people')}>
               <Icon name="people" />

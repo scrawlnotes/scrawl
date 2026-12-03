@@ -1,4 +1,4 @@
-import { test as base, expect, type Locator, type Page } from '@playwright/test';
+import { test as base, type Browser, expect, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 // Opens Scrawl on a page of a new device and waits for it to be ready; what nothing caught in it is kept.
 async function openDevice(page: Page, errors: string[]) {
@@ -8,9 +8,21 @@ async function openDevice(page: Page, errors: string[]) {
   await expect(page.getByText('Welcome to Scrawl').first()).toBeVisible({ timeout: 30_000 });
 }
 
+// Another device, of another person when a test has them join: a browser of its own, the same size.
+async function otherDevice(browser: Browser, info: TestInfo, use: (page: Page) => Promise<void>, which: string) {
+  const { viewport, deviceScaleFactor, isMobile, hasTouch, baseURL } = info.project.use;
+  const context = await browser.newContext({ viewport, deviceScaleFactor, isMobile, hasTouch, baseURL });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  await openDevice(page, errors);
+  await use(page);
+  await context.close();
+  expect(errors, `errors in the ${which} device`).toEqual([]);
+}
+
 // What every test gets: a new device (empty OPFS and storage) opened on Scrawl, and whether it is the phone.
-// `second` is another device, of another person when a test has them join: a browser of its own, the same size.
-export const test = base.extend<{ app: Page; phone: boolean; second: Page }>({
+// `second` and `third` are other devices (a call of three has them).
+export const test = base.extend<{ app: Page; phone: boolean; second: Page; third: Page }>({
   phone: async ({}, use, info) => use(info.project.name === 'phone'),
   app: async ({ page }, use) => {
     // An error nothing caught fails the test that met it, whatever the test was about.
@@ -19,16 +31,8 @@ export const test = base.extend<{ app: Page; phone: boolean; second: Page }>({
     await use(page);
     expect(errors, 'errors in the page').toEqual([]);
   },
-  second: async ({ browser }, use, info) => {
-    const { viewport, deviceScaleFactor, isMobile, hasTouch, baseURL } = info.project.use;
-    const context = await browser.newContext({ viewport, deviceScaleFactor, isMobile, hasTouch, baseURL });
-    const page = await context.newPage();
-    const errors: string[] = [];
-    await openDevice(page, errors);
-    await use(page);
-    await context.close();
-    expect(errors, 'errors in the second device').toEqual([]);
-  },
+  second: async ({ browser }, use, info) => otherDevice(browser, info, use, 'second'),
+  third: async ({ browser }, use, info) => otherDevice(browser, info, use, 'third'),
 });
 
 export { expect };

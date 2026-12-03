@@ -105,7 +105,8 @@ const nameIn = (url: string, id: string) => {
 const titleIn = (url: string, chat: string) => {
   const info = chatOf(url, chat);
   const server = serverOf(url);
-  return info && server ? titleOf(info, server.me) : t('call.call');
+  // A public room as Chat heads it: Call · #dev.
+  return info && server ? `${info.kind === 'public' ? '#' : ''}${titleOf(info, server.me)}` : t('call.call');
 };
 
 function chosenDevices(): Partial<Record<DeviceKind, string>> {

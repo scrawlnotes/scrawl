@@ -1,6 +1,6 @@
 import { t } from '@scrawlnotes/i18n';
 import type { Track } from 'livekit-client';
-import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { type ChatLinks, Conversation } from '../Chat';
 import { Face, namesOf, titleOf } from '../ChatFaces';
 import { store as chats, useChat } from '../chatStore';
@@ -100,8 +100,11 @@ function Stage({ current, me }: { current: InCall; me: string }) {
         <Tile person={mine} className="pip" />
       </div>
     );
+  // Up to 20 (design/calls.md 2.8): as many columns as keep the tiles large, as many rows as fit the stage.
+  const count = current.people.length;
+  const columns = count <= 3 ? Math.max(count, 1) : count === 4 ? 2 : count <= 9 ? 3 : count <= 16 ? 4 : 5;
   return (
-    <div className={`vc-grid n${Math.min(current.people.length, 9)}`}>
+    <div className="vc-grid" style={{ '--cols': columns, '--rows': Math.max(1, Math.ceil(count / columns)) } as CSSProperties}>
       {current.people.map((person) => (
         <Tile key={person.identity} person={person} />
       ))}

@@ -44,7 +44,10 @@ export function callIn(server: ChatServer, chat: string): CallState | null {
 /** Whether a call still rings, no one having answered: "Calling…". */
 export const isRinging = (call: CallState) => call.endedAt === null && call.answeredAt === null && call.rung.length > 0;
 
-/** Over a direct message: a voice and a video call; while one goes on there, Join and how many are in it. */
+/**
+ * Over a conversation: a direct message's voice and video call, a room's Start call, which starts
+ * with the microphone only (design/calls.md 2.1); while one goes on there, Join and how many are in it.
+ */
 export function CallButtons({ server, chat }: { server: ChatServer; chat: ChatInfo }) {
   useCalls();
   const going = callIn(server, chat.id);
@@ -56,6 +59,14 @@ export function CallButtons({ server, chat }: { server: ChatServer; chat: ChatIn
         {going.in.length > 0 && <small>{going.in.length}</small>}
       </button>
     );
+  // A public room read without being in it: its call is joined, not started (design/calls.md 2.3).
+  if (chat.kind !== 'direct')
+    return chat.joined ? (
+      <button type="button" className="vc-start" onClick={() => startCall(server.url, chat.id, false)}>
+        <Icon name="phone" />
+        {t('call.start')}
+      </button>
+    ) : null;
   return (
     <>
       <button type="button" className="ib" title={t('call.startVoice')} aria-label={t('call.startVoice')} onClick={() => startCall(server.url, chat.id, false)}>

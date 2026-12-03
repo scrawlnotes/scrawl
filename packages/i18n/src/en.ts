@@ -3582,6 +3582,8 @@ export const en = {
   'call.tab': 'Call · {name}',
   'call.startVoice': 'Start a voice call',
   'call.startVideo': 'Start a video call',
+  'call.start': 'Start call',
+  'call.started': 'Started a call',
   'call.join': 'Join',
   'call.incoming': 'Incoming call',
   'call.incomingVideo': 'Incoming video call',

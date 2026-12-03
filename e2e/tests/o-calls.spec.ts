@@ -1,12 +1,49 @@
+import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { type Page } from '@playwright/test';
 import { expect, joinSpace, test, typeInto } from '../fixtures';
 import { directMessage, invite, joinByLink, person, SERVER, spaceWithInvite } from '../server';
 
-// Calls (design/calls.md 11, slice 2): a direct message's video call, rung, answered, seen and heard
-// on both sides, its chat, and its message once over. Chromium's own camera and microphone stand in
-// for real ones. Only where the test server has LiveKit: CI puts the image's program on the runner;
-// on a computer without it, the image itself is the server (E2E_SERVER_STARTED).
-test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] } });
+// Calls (design/calls.md 11): a direct message's video call, rung, answered, seen and heard on both
+// sides, its chat, and its message once over; a room's call and a group's, of three. Chromium's own
+// camera and microphone stand in for real ones. Only where the test server has LiveKit: CI puts the
+// image's program on the runner; on a computer without it, the image itself is the server (E2E_SERVER_STARTED).
+
+/**
+ * What the microphone hears: a tone that rises and falls, loud half of each second. Chromium's own
+ * beep is too short for LiveKit to take anyone as speaking, and a steady tone is taken for noise.
+ */
+function voice(): string {
+  const rate = 48_000;
+  const samples = rate * 4;
+  const wav = Buffer.alloc(44 + samples * 2);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(36 + samples * 2, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); // PCM
+  wav.writeUInt16LE(1, 22); // mono
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(samples * 2, 40);
+  let phase = 0;
+  for (let i = 0; i < samples; i++) {
+    const s = i / rate;
+    phase += (2 * Math.PI * (300 + 250 * Math.sin(2 * Math.PI * 1.3 * s))) / rate;
+    const loud = s % 1 < 0.6 ? 0.6 : 0.02;
+    wav.writeInt16LE(Math.round(Math.sin(phase) * loud * 32_767), 44 + i * 2);
+  }
+  // One a worker: they write it at once.
+  const path = join(tmpdir(), `scrawl-e2e-voice-${process.pid}.wav`);
+  writeFileSync(path, wav);
+  return path;
+}
+
+test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', `--use-file-for-fake-audio-capture=${voice()}`] } });
 test.describe.configure({ timeout: 120_000 });
 
 /** Ada and Ben, each on a device of their own, with a direct message between them. */
@@ -100,4 +137,92 @@ test('a call declined tells the caller, and stays as a missed call', async ({ ap
   // Missed in red for Ben, whom it rang.
   await expect(second.locator('.vc-cm.missed.mine')).toContainText('Missed call', { timeout: 20_000 });
   await expect(app.locator('.vc-cm.missed')).toBeVisible();
+});
+
+/** Chat, at a conversation of the list by its name. */
+async function openChat(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Chat', exact: true }).first().click();
+  await page.locator('.chat-list .chat-row', { hasText: name }).first().click();
+}
+
+const tiles = (page: Page) => page.locator('.vc-grid .vc-tile');
+
+test('a room’s call rings no one, shows in the list, and three come in by Join', async ({ app, second, third, phone }) => {
+  test.skip(phone, 'A phone’s call screens come in slice 6.');
+  const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
+  test.skip(!server.calls, 'The test server has no LiveKit.');
+  const space = await spaceWithInvite('Room calls');
+  await joinSpace(app, space.link, person('Ada'));
+  await joinSpace(second, await invite(space.id), person('Ben'));
+  await joinSpace(third, await invite(space.id), person('Cem'));
+  for (const page of [app, second, third]) await openChat(page, 'general');
+
+  // Start call: the microphone only, Ada alone in the grid, the tab named after the room.
+  await app.locator('.ch-head').getByRole('button', { name: 'Start call' }).click();
+  await expect(app.locator('.tab.vc-tab')).toContainText('Call · #general', { timeout: 20_000 });
+  await expect(tiles(app)).toHaveCount(1, { timeout: 20_000 });
+  await expect(app.locator('.vc-bar').getByRole('button', { name: 'Camera', exact: true })).toBeVisible();
+  await expect(app.locator('.vc-tile video')).toHaveCount(0);
+
+  // Ben: no ring, the list marks the room, its head has Join and how many are in.
+  await expect(second.locator('.chat-list .chat-row', { hasText: 'general' }).locator('.vc-live')).toBeVisible({ timeout: 20_000 });
+  await expect(second.getByRole('alertdialog')).toHaveCount(0);
+  await expect(second.locator('.ch-head .vc-join')).toContainText('1');
+  await second.locator('.ch-head .vc-join').click();
+  // Cem comes in by the message's Join.
+  await third.locator('.vc-cm.live .vc-join').click();
+
+  for (const page of [app, second, third]) await expect(tiles(page)).toHaveCount(3, { timeout: 30_000 });
+  // Whoever speaks has the frame round their tile.
+  await expect(app.locator('.vc-tile.speak').first()).toBeVisible({ timeout: 20_000 });
+  // Each hears the other two.
+  const sounds = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLAudioElement>('body > audio')].filter((audio) => audio.srcObject !== null).length);
+  await expect.poll(() => sounds(app), { timeout: 20_000 }).toBe(2);
+
+  // Ada leaves: the call goes on for the two others, the other large and oneself in the corner.
+  await app.locator('.vc-bar').getByRole('button', { name: 'Leave' }).click();
+  await expect(second.locator('.vc-one')).toBeVisible({ timeout: 20_000 });
+  await expect(app.locator('.chat-list .chat-row', { hasText: 'general' }).locator('.vc-live')).toBeVisible();
+  // The last to leave ends it: the mark goes, the message says how long it lasted.
+  await second.locator('.vc-bar').getByRole('button', { name: 'Leave' }).click();
+  await third.locator('.vc-bar').getByRole('button', { name: 'Leave' }).click();
+  await openChat(app, 'general');
+  await expect(app.locator('.vc-cm.ended')).toContainText(/Call · \d+ (sec|min)/, { timeout: 20_000 });
+  await expect(app.locator('.chat-list .vc-live')).toHaveCount(0);
+});
+
+test('a group’s call rings everyone; one declines for themselves alone, and comes in later by Join', async ({ app, second, third, phone }) => {
+  test.skip(phone, 'A phone’s call screens come in slice 6.');
+  const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
+  test.skip(!server.calls, 'The test server has no LiveKit.');
+  const space = await spaceWithInvite('Group calls');
+  const [ada, ben, cem] = [person('Ada'), person('Ben'), person('Cem')];
+  await joinSpace(app, space.link, ada);
+  await joinSpace(second, await invite(space.id), ben);
+  await joinSpace(third, await invite(space.id), cem);
+  const other = await spaceWithInvite('Keys');
+  const [adaKey, benKey, cemKey] = [await joinByLink(await invite(other.id), ada), await joinByLink(await invite(other.id), ben), await joinByLink(await invite(other.id), cem)];
+  await directMessage(adaKey.token, [benKey.id, cemKey.id], 'Standup now?');
+  await openChat(app, 'Ben, Cem');
+  await openChat(second, 'Ada, Cem');
+
+  await app.getByRole('button', { name: 'Start a voice call' }).click();
+  const benRing = second.getByRole('alertdialog');
+  const cemRing = third.getByRole('alertdialog');
+  await expect(benRing).toContainText('Incoming call', { timeout: 20_000 });
+  await expect(cemRing).toContainText('Incoming call', { timeout: 20_000 });
+  // The group's name under the caller's.
+  await expect(cemRing).toContainText('Ada, Ben');
+
+  // Ben declines for himself: Ada still calls Cem.
+  await benRing.getByRole('button', { name: 'Decline' }).click();
+  await expect(benRing).toHaveCount(0);
+  await expect(app.locator('.vc-ringing')).toContainText('Calling…');
+  await cemRing.getByRole('button', { name: 'Accept', exact: true }).click();
+  await expect(app.locator('.vc-one')).toBeVisible({ timeout: 30_000 });
+
+  // Ben comes in by the conversation's Join after all: three in the grid.
+  await expect(second.locator('.vc-cm.live .vc-join')).toBeVisible({ timeout: 20_000 });
+  await second.locator('.vc-cm.live .vc-join').click();
+  for (const page of [app, second, third]) await expect(tiles(page)).toHaveCount(3, { timeout: 30_000 });
 });
