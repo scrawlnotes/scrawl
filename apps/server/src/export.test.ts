@@ -20,7 +20,7 @@ afterEach(() => {
 describe('export', () => {
   it('zips a space as it is now, found by its name or its id', async () => {
     const data = mkdtempSync(join(tmpdir(), 'scrawl-export-'));
-    const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com' };
+    const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com', calls: false, callsIp: null };
     const server = makeServer(config);
     opened.push(() => {
       server.live.stop();
@@ -52,7 +52,7 @@ describe('export', () => {
 
   it('puts the space’s rooms under Chat, private and archived ones too, and leaves direct messages out', async () => {
     const data = mkdtempSync(join(tmpdir(), 'scrawl-export-'));
-    const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com' };
+    const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com', calls: false, callsIp: null };
     const server = makeServer(config, { now: () => Date.UTC(2026, 9, 14, 9, 30) });
     opened.push(() => {
       server.push.stop();

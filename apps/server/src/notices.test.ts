@@ -30,7 +30,7 @@ const kaan = { id: KAAN, name: 'Kaan Arslan' };
 
 async function start() {
   const data = mkdtempSync(join(tmpdir(), 'scrawl-notices-'));
-  const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com' };
+  const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com', calls: false, callsIp: null };
   const sent: { endpoint: string; payload: PushPayload }[] = [];
   const sender: Sender = async (subscription, payload) => {
     sent.push({ endpoint: subscription.endpoint, payload: JSON.parse(payload) as PushPayload });

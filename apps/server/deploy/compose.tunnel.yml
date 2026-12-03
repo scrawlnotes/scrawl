@@ -1,12 +1,14 @@
 # The Scrawl server through a Cloudflare Tunnel: no ports to open, for a machine at home or behind
 # a router. The domain must be on Cloudflare. Put SCRAWL_DOMAIN and TUNNEL_TOKEN in .env beside
 # this file (see .env.example), then: docker compose -f compose.tunnel.yml up -d
+# A tunnel carries no call's sound and picture, so calls are off here.
 services:
   scrawl:
     image: ghcr.io/scrawlnotes/server:latest
     restart: unless-stopped
     environment:
       SCRAWL_URL: https://${SCRAWL_DOMAIN}
+      SCRAWL_CALLS: "off"
     volumes:
       - scrawl-data:/data
 

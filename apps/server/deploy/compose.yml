@@ -1,5 +1,6 @@
 # The Scrawl server behind Caddy, which gets the HTTPS certificate itself.
-# Needs a domain pointing at this machine and ports 80 and 443 open.
+# Needs a domain pointing at this machine and ports 80 and 443 open, and for calls 7881/tcp and
+# 7882/udp, which carry their sound and picture.
 # Put SCRAWL_DOMAIN in .env beside this file (see .env.example), then: docker compose up -d
 services:
   scrawl:
@@ -7,6 +8,11 @@ services:
     restart: unless-stopped
     environment:
       SCRAWL_URL: https://${SCRAWL_DOMAIN}
+      SCRAWL_CALLS: ${SCRAWL_CALLS:-on}
+      SCRAWL_CALLS_IP: ${SCRAWL_CALLS_IP:-}
+    ports:
+      - "7881:7881"
+      - "7882:7882/udp"
     volumes:
       - scrawl-data:/data
 

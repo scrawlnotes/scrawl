@@ -31,16 +31,22 @@ LABEL org.opencontainers.image.source=https://github.com/scrawlnotes/scrawl \
   org.opencontainers.image.licenses=AGPL-3.0-only
 ENV NODE_ENV=production SCRAWL_DATA=/data PORT=8080
 COPY --from=build /repo/apps/server/dist/ /app/
+# LiveKit carries calls' sound and picture beside the server (design/calls.md 7.1): one static
+# program from its own image, at a version raised only with ours, and its license (Apache 2.0).
+COPY --from=livekit/livekit-server:v1.13.11 /livekit-server /usr/local/bin/livekit-server
+ADD --chmod=644 https://raw.githubusercontent.com/livekit/livekit/v1.13.11/LICENSE /usr/share/doc/livekit/LICENSE
 # wget is for the health checks of hosting panels: Coolify's runs curl or wget inside the container.
 # ffmpeg makes the H.264 copy of a video that some computers cannot play (design/chat.md 27).
 RUN apt-get update && apt-get install --yes --no-install-recommends wget ffmpeg \
-  && rm -rf /var/lib/apt/lists/*
+  && rm -rf /var/lib/apt/lists/* \
+  && chmod 755 /usr/share/doc/livekit
 RUN printf '#!/bin/sh\nexec node --disable-warning=ExperimentalWarning --enable-source-maps /app/server.mjs "$@"\n' > /usr/local/bin/scrawl-server \
   && chmod +x /usr/local/bin/scrawl-server \
   && mkdir /data && chown node:node /data
 USER node
 VOLUME /data
-EXPOSE 8080
+# 8080 the API, 7881/tcp and 7882/udp a call's media.
+EXPOSE 8080 7881 7882/udp
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
   CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 8080) + '/api/v1/server').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
 CMD ["scrawl-server", "serve"]

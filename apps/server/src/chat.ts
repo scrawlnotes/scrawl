@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { fold, isAgentId, ownerOf, plainText, queryWords } from '@scrawlnotes/core';
 import { type Account, Refused } from './auth';
 import type { Blobs, Taken } from './blobs';
+import { type CallState, callStates } from './calls';
 import { type Db, transaction } from './db';
 import type { Spaces } from './spaces';
 import { type LinkPreview, previewLink } from './unfurl';
@@ -66,6 +67,8 @@ export interface Message {
   reactions: { emoji: string; people: string[] }[];
   /** What its first web link's page says it is, once the server read it (design/chat.md 29). */
   preview?: LinkPreview;
+  /** A call's message: the call as it is now (design/calls.md 2.6). */
+  call?: CallState;
   at: number;
   edited: number | null;
   deleted: number | null;
@@ -165,6 +168,7 @@ interface MessageRow {
   preview: string | null;
   preview_image: string | null;
   preview_state: 'looking' | 'done' | 'none' | 'removed' | null;
+  call_id: string | null;
 }
 
 interface FileRow {
@@ -676,6 +680,7 @@ export class Chats {
     if (input.forwardOf !== undefined && input.forwardOf !== null) {
       const source = typeof input.forwardOf === 'string' ? this.messageRow(input.forwardOf) : undefined;
       if (!source || source.deleted_at !== null) throw new Refused(404, 'no-message', 'No such message to forward');
+      this.notCall(source);
       const from = this.see(source.chat_id, by.id);
       body = source.body;
       files = this.filesOf([source.id]).get(source.id) ?? [];
@@ -688,6 +693,7 @@ export class Chats {
     if (!body.trim() && !files.length) throw new Refused(400, 'empty', 'A message has something in it');
     const replyTo = typeof input.replyTo === 'string' ? input.replyTo : null;
     if (replyTo !== null && this.messageRow(replyTo)?.chat_id !== chat.id) throw new Refused(404, 'no-message', 'No such message to reply to in this conversation');
+    if (replyTo !== null) this.notCall(this.messageRow(replyTo));
     this.takeTurn(by.id);
     const mentions = this.mentionsIn(body, chat, by.id);
     const roomMention = chat.kind !== 'direct' && ROOM_LINK.test(body);
@@ -720,6 +726,7 @@ export class Chats {
   edit(by: Account, messageId: string, input: { body?: unknown }): Message {
     const message = this.found(messageId);
     const chat = this.see(message.chat_id, by.id);
+    this.notCall(message);
     if (message.author_id !== by.id || message.agent_id !== null) throw new Refused(403, 'not-yours', 'You change your own messages');
     if (message.deleted_at !== null) throw new Refused(410, 'deleted', 'This message was deleted');
     if (message.forward_of !== null) throw new Refused(409, 'forwarded', 'A forwarded message stays as it was');
@@ -766,6 +773,7 @@ export class Chats {
     const message = this.found(messageId);
     const chat = this.see(message.chat_id, by.id);
     const manager = chat.kind !== 'direct' && this.spaces.manages(chat.space_id!, by);
+    this.notCall(message);
     if (message.author_id !== by.id && !manager) throw new Refused(403, 'not-yours', 'You delete your own messages');
     if (message.deleted_at !== null) return this.messagesOf([message])[0]!;
     const row = transaction(this.db, () => {
@@ -783,6 +791,7 @@ export class Chats {
     const message = this.found(messageId);
     const chat = this.see(message.chat_id, by.id);
     if (!this.isIn(chat, by.id)) throw new Refused(403, 'not-member', 'Join the room to react in it');
+    this.notCall(message);
     if (message.deleted_at !== null) throw new Refused(410, 'deleted', 'This message was deleted');
     const row = transaction(this.db, () => {
       const done = on
@@ -1129,7 +1138,11 @@ export class Chats {
     const chat = this.row(row.chat_id);
     const title = this.titleFor(chat, row.author_id, account, row.agent_id);
     let body = plainOf(row.body);
-    if (!body) {
+    if (row.call_id) {
+      const call = callStates(this.db, [row.call_id]).get(row.call_id);
+      const missed = !!call && call.endedAt !== null && call.answeredAt === null && call.rung.length > 0;
+      body = missed ? (call.video ? 'Missed video call' : 'Missed call') : 'Started a call';
+    } else if (!body) {
       const file = this.filesOf([row.id]).get(row.id)?.[0];
       if (file?.type.startsWith('image/')) body = 'Photo';
       else if (file?.type.startsWith('video/')) body = 'Video';
@@ -1182,6 +1195,59 @@ export class Chats {
     const whole = seen && seen.hash === hash;
     const copy = seen && !whole && seen.play === hash;
     return { hash, size: this.blobs.sizeOf(hash), type: whole ? seen.type : copy ? 'video/mp4' : '', name: whole ? seen.name : '' };
+  }
+
+  // ---------- calls (design/calls.md) ----------
+
+  /** Whether someone may be in a call of a conversation: whoever sees it, a public room's whole space. */
+  mayCall(id: string, account: string): boolean {
+    return this.sees(id, account);
+  }
+
+  /** Whom a call started in a conversation rings: the others in a direct message, no one in a room. Starting one is as writing in it; an agent is not called. */
+  callCheck(by: Account, id: string): string[] {
+    const chat = this.see(id, by.id);
+    if (chat.agent_id) throw new Refused(400, 'no-calls', 'An agent is not called');
+    this.checkWrite(chat, by.id);
+    if (chat.kind !== 'direct') return [];
+    return this.listeners(chat).filter((each) => each !== by.id && this.db.prepare('SELECT 1 FROM accounts WHERE id = ? AND disabled_at IS NULL').get(each));
+  }
+
+  /** A conversation's people, for its calls to tell; none once it is gone. */
+  callPeople(id: string): { direct: boolean; people: string[] } | null {
+    const chat = this.db.prepare('SELECT * FROM chats WHERE id = ?').get(id) as unknown as ChatRow | undefined;
+    return chat ? { direct: chat.kind === 'direct', people: this.listeners(chat) } : null;
+  }
+
+  /** A call's message, written as it starts: no words, the call as it is. Whoever started it has read it. */
+  callMessage(by: Account, id: string, call: string): string {
+    const chat = this.row(id);
+    const messageId = randomBytes(9).toString('base64url');
+    const row = transaction(this.db, () => {
+      const rev = this.nextRev();
+      const seq = (this.db.prepare('SELECT last_seq FROM chats WHERE id = ?').get(chat.id) as { last_seq: number }).last_seq + 1;
+      this.db.prepare('UPDATE chats SET last_seq = ? WHERE id = ?').run(seq, chat.id);
+      this.db.prepare('INSERT INTO messages (id, chat_id, seq, author_id, created_at, rev, call_id) VALUES (?, ?, ?, ?, ?, ?, ?)').run(messageId, chat.id, seq, by.id, this.now(), rev, call);
+      this.enter(chat.id, by.id, by.id, rev);
+      this.db.prepare('UPDATE chat_members SET read_seq = MAX(read_seq, ?), rev = ? WHERE chat_id = ? AND account_id = ?').run(seq, rev, chat.id, by.id);
+      if (chat.kind === 'direct') this.db.prepare('UPDATE chat_members SET hidden = 0, rev = ? WHERE chat_id = ? AND hidden = 1').run(rev, chat.id);
+      return this.messageRow(messageId)!;
+    });
+    this.told(chat, row);
+    return messageId;
+  }
+
+  /** A call changed: its message is told anew to its conversation. */
+  callChanged(messageId: string) {
+    const row = this.messageRow(messageId);
+    if (!row) return;
+    transaction(this.db, () => this.db.prepare('UPDATE messages SET rev = ? WHERE id = ?').run(this.nextRev(), row.id));
+    this.told(this.row(row.chat_id), this.messageRow(row.id)!);
+  }
+
+  /** A call's message stays as its call made it: it is not answered, forwarded, changed, deleted, nor reacted to (design/calls.md 2.6). */
+  private notCall(row: MessageRow | undefined) {
+    if (row?.call_id) throw new Refused(409, 'call', 'A call’s message stays as its call made it');
   }
 
   // ---------- inside ----------
@@ -1441,6 +1507,7 @@ export class Chats {
     const agentNames = new Map(
       agentIds.length ? (this.db.prepare(`SELECT id, name FROM agent_identities WHERE id IN (${marks(agentIds.length)})`).all(...agentIds) as { id: string; name: string }[]).map((row) => [row.id, row.name]) : [],
     );
+    const calls = callStates(this.db, rows.map((row) => row.call_id).filter((each): each is string => each !== null));
     const quoted = [...new Set(rows.map((row) => row.reply_to).filter((each): each is string => each !== null))];
     const quotes = new Map<string, Message['replyTo']>();
     if (quoted.length) {
@@ -1466,6 +1533,7 @@ export class Chats {
       files: files.get(row.id) ?? [],
       reactions: reactions.get(row.id) ?? [],
       ...(row.preview_state === 'done' && row.preview && { preview: JSON.parse(row.preview) as LinkPreview }),
+      ...(row.call_id && calls.has(row.call_id) && { call: calls.get(row.call_id)! }),
       at: row.created_at,
       edited: row.edited_at,
       deleted: row.deleted_at,
@@ -1491,7 +1559,7 @@ export class Chats {
       (
         this.db
           .prepare(
-            `SELECT COUNT(*) AS n FROM messages m WHERE m.chat_id = ? AND m.seq > ? AND m.deleted_at IS NULL
+            `SELECT COUNT(*) AS n FROM messages m WHERE m.chat_id = ? AND m.seq > ? AND m.deleted_at IS NULL AND m.call_id IS NULL
                AND (m.author_id <> ? OR ${agentTells}) ${extra}`,
           )
           .get(chat.id, readSeq, account, ...(chat.agent_id ? [] : [account]), ...args) as { n: number }

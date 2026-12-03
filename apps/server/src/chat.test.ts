@@ -35,7 +35,7 @@ afterEach(async () => {
 async function start(options: { listen?: boolean; videoTools?: VideoTools; links?: LinkOptions } = {}) {
   const data = mkdtempSync(join(tmpdir(), 'scrawl-chat-'));
   let clock = Date.UTC(2026, 9, 24, 10, 0);
-  const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com' };
+  const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com', calls: false, callsIp: null };
   const server = makeServer(config, { now: () => clock, ...(options.videoTools && { videoTools: options.videoTools }), ...(options.links && { links: options.links }) });
   closers.push(() => {
     server.live.stop();

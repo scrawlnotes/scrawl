@@ -236,7 +236,7 @@ Rakamlar tahmindir. İşlemci satırı LiveKit'in eski bir ölçümünden oranla
 
 - İki çekirdekli bir makine aynı anda bir toplantıyı rahat taşır. İki toplantı ve bir video dönüştürme birlikte zorlar.
 - ffmpeg (chat'teki videonun H.264 kopyası, `design/chat.md` 27) her zaman düşük öncelikle çalışır (`nice -n 10`); toplantı sürerken ses takılmaz.
-- LiveKit'in belleği ölçülmedi. 1. dilimde iki kişilik ve on kişilik aramada ölçülür, Help'e yazılır.
+- LiveKit'in belleği 3 Aralık'ta imajın içinde, LiveKit'in yük deneme aracıyla ölçüldü (bilgisayardaki Docker'da): boşta LiveKit 48 MB, container 81 MB; iki kişilik görüntülü aramada 66 MB, işlemci bir çekirdeğin ~%10'u; on kişilik görüntülü aramada 132 MB, işlemci ~%27, 31 Mbps. 2 GB'lık sunucu rahat taşır. Help'e 7. dilimde yazılır.
 - Bizim İlkbyte sunucumuzun aylık trafik kotası bilinmiyor, panelden bakılacak.
 
 ## 7. Kurulum
@@ -290,8 +290,8 @@ Sunucu portların dışarıdan açık olup olmadığını kendisi bilemez. Uygul
 - Ayar dosyasını Node her açılışta yazar (`/data/livekit.yaml`):
   - `port: 7880`, `bind_addresses: [127.0.0.1]`: LiveKit'in API'si dışarıya açılmaz.
   - `rtc.tcp_port: 7881`, `rtc.udp_port: 7882`, `rtc.use_external_ip: true` ya da `SCRAWL_CALLS_IP` varsa `node_ip`.
-  - `keys`: ilk açılışta üretilen tek anahtar ve sır, `/data/livekit-keys.json`'da durur, yedeğe girer.
-  - `room.max_participants: 20`, `room.empty_timeout: 30`.
+  - `keys`: ilk açılışta üretilen tek anahtar ve sır, `/data/livekit-keys.json`'da durur. Yedeğe girmez: kaybolursa yenisi üretilir, yalnız o an süren aramalar kapanır.
+  - `room.max_participants: 20`, `room.empty_timeout: 30`, `room.departure_timeout: 10`.
   - `webhook.urls: [http://127.0.0.1:8080/api/v1/calls/hook]` (8.8).
   - Tek makine: Redis yok.
 - LiveKit'in logları Node'un çıktısına `livekit:` önekiyle düşer; seviye `warn`.
@@ -325,11 +325,11 @@ calls (id TEXT PK,                 -- ca-xxxxxxxx; LiveKit'teki room'un adı
        ended_at,
        message_id TEXT)            -- konuşmadaki izi
 
-call_people (call_id, account_id,  -- misafirde account_id NULL, guest_id dolu
-             guest_id TEXT,
+call_people (call_id,
+             identity TEXT,        -- LiveKit'teki kimlik: hesabın kimliği, misafirde guest:<kimlik>
              rung INTEGER,
              joined_at, left_at, declined_at,
-             PK (call_id, account_id, guest_id))
+             PK (call_id, identity))
 
 meetings (id TEXT PK,              -- me-xxxxxxxx
           code TEXT UNIQUE,        -- linkteki kod
@@ -398,7 +398,7 @@ Misafir canlı kanala bağlanmaz. Toplantının chat'i misafire LiveKit'in veri 
 
 ### 8.7 Bildirimler
 
-- **Gelen arama:** canlı kanalı açık olmayan cihaza push: başlık arayanın adı, gövde "Incoming call" ya da "Incoming video call", `tag: call:<id>`, TTL 45 saniye, yüksek öncelik. Dokununca gelen arama sayfası; arama bitmişse DM ve "This call has ended." toast'ı. Bildirimde Answer ve Decline yoktur.
+- **Gelen arama:** o an kullanılmayan cihaza push (mesaj bildirimlerindeki gibi; kullanılan cihaz canlı kanaldan duyar): başlık arayanın adı, gövde "Incoming call" ya da "Incoming video call", `tag: call:<id>`, TTL 45 saniye, yüksek öncelik. Dokununca gelen arama sayfası; arama bitmişse DM ve "This call has ended." toast'ı. Bildirimde Answer ve Decline yoktur.
 - **Cevapsız arama:** bugünkü mesaj bildirimi, "Missed call".
 - **Room'da başlayan arama:** mesaj bildirimi, konuşmanın seçimine uyar: "Mert Kaya started a call".
 - **Toplantıya davet, değişiklik, silinme ve 5 dakika kala:** bugünkü bildirimler yolu (`notices.ts`, `design/notifications.md`); tıklayınca toplantının penceresi. Hatırlatmaları sunucunun saatlisi atar (`due.ts`'teki sabah bildirimi gibi): her dakika sıradaki 5 dakikaya bakar.
@@ -439,7 +439,7 @@ Misafir canlı kanala bağlanmaz. Toplantının chat'i misafire LiveKit'in veri 
 
 - Ajan aramayı ve toplantıyı başlatamaz, katılamaz. `messages` aracı arama mesajını düz satır olarak verir: "Call · 12 min · Kaan Arslan, Mert Kaya" ya da "Missed call".
 - Konuşmanın Export'u ve `scrawl-server export` arama mesajını aynı satırla yazar. Toplantının chat'i, açanın ve davetlilerin toplantı penceresinden Export'la alınır.
-- Sunucunun yedeği yeni tabloları zaten kapsar; `/data/livekit-keys.json` da yedektedir.
+- Sunucunun yedeği yeni tabloları zaten kapsar.
 
 ## 10. Kodda
 

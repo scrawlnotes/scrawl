@@ -35,7 +35,7 @@ afterEach(() => {
 function start(options: { ownerEmail?: string; pageSize?: number; minSyncLevel?: number } = {}) {
   const data = mkdtempSync(join(tmpdir(), 'scrawl-server-'));
   let clock = Date.UTC(2026, 9, 15, 10, 0);
-  const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: options.ownerEmail ?? null, appUrl: 'https://app.scrawlnotes.com' };
+  const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: options.ownerEmail ?? null, appUrl: 'https://app.scrawlnotes.com', calls: false, callsIp: null };
   const server = makeServer(config, { now: () => clock, ...(options.pageSize && { pageSize: options.pageSize }), ...(options.minSyncLevel !== undefined && { minSyncLevel: options.minSyncLevel }) });
   opened.push({
     data,

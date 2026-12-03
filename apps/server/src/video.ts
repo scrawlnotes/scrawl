@@ -153,7 +153,9 @@ export async function ffmpegTools(): Promise<VideoTools | null> {
 /** Runs a tool with its arguments as a list, never through a shell; stopped after `ms`. */
 function run(command: string, args: string[], ms: number): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, killSignal: 'SIGKILL' });
+    // Below everything else, so that a call's sound does not stutter while a video is made (design/calls.md 6).
+    const [program, list] = process.platform === 'win32' ? [command, args] : ['nice', ['-n', '10', command, ...args]];
+    const child = spawn(program, list, { stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, killSignal: 'SIGKILL' });
     let out = '';
     let err = '';
     child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));

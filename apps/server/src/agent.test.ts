@@ -41,7 +41,7 @@ const docs: typeof fetch = async (input) => {
 function start() {
   const data = mkdtempSync(join(tmpdir(), 'scrawl-agent-'));
   let clock = Date.UTC(2026, 9, 15, 10, 0);
-  const config: Config = { url: URL_, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com' };
+  const config: Config = { url: URL_, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com', calls: false, callsIp: null };
   // The pushes the server sends, as their payloads.
   const sent: PushPayload[] = [];
   const sender: Sender = async (_subscription, payload) => (sent.push(JSON.parse(payload) as PushPayload), { statusCode: 201 });

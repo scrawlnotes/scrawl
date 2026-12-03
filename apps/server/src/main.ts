@@ -1,8 +1,10 @@
 import { serve } from '@hono/node-server';
 import { WebSocketServer } from 'ws';
 import { backup, backups, NoSuchBackup, restore } from './backup';
+import { join } from 'node:path';
 import { addressProblem, configFromEnv, dataProblem, isLocal, VERSION } from './config';
 import { exportSpace, NoSuchSpace } from './export';
+import { LiveKit, liveKitKeys } from './livekit';
 import { makeServer } from './server';
 import { ffmpegTools } from './video';
 
@@ -55,7 +57,10 @@ if (command === 'backup') {
     process.exit(1);
   }
   // A server tried on this computer reads links' pages on it too; one on the internet never reads its own network's.
-  const server = makeServer(config, { videoTools: await ffmpegTools(), links: { loopback: isLocal(config.url) } });
+  // LiveKit carries calls beside the server, unless they are off (design/calls.md 8.1).
+  const livekit = config.calls ? new LiveKit(liveKitKeys(join(config.data, 'livekit-keys.json')), { data: config.data, ip: config.callsIp, local: isLocal(config.url), port: config.port }) : null;
+  livekit?.start();
+  const server = makeServer(config, { videoTools: await ffmpegTools(), links: { loopback: isLocal(config.url) }, callServer: livekit });
   // The morning's notification of work due (design/notifications.md 5).
   server.due.start();
   // Watches that ended without being renewed, told to their owners (design/agent-wake.md 15).
@@ -75,6 +80,8 @@ if (command === 'backup') {
     server.due.stop();
     server.wakes.stop();
     server.live.stop();
+    server.calls.stop();
+    livekit?.stop();
     // Open live connections would keep the server from closing; their devices connect again.
     for (const socket of sockets.clients) socket.terminate();
     sockets.close();

@@ -52,7 +52,7 @@ interface Woken {
 
 async function start() {
   const data = mkdtempSync(join(tmpdir(), 'scrawl-wake-'));
-  const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com' };
+  const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com', calls: false, callsIp: null };
   const woken: Woken[] = [];
   /** What the receiver answers next, in order; then 202. */
   const answers: (number | 'down' | 'slow')[] = [];

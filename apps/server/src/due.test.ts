@@ -26,7 +26,7 @@ const istanbul = (day: number, hour: number, minute = 0) => Date.UTC(2026, 10, d
 
 async function start() {
   const data = mkdtempSync(join(tmpdir(), 'scrawl-due-'));
-  const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com' };
+  const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com', calls: false, callsIp: null };
   const sent: PushPayload[] = [];
   const sender: Sender = async (_subscription, payload) => {
     sent.push(JSON.parse(payload) as PushPayload);

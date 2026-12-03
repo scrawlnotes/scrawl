@@ -13,7 +13,7 @@ The app reaches a server only over HTTPS, so the server needs a domain and a cer
 ways with Docker Compose: copy the files in [deploy/](deploy/) to a folder on the machine, then
 
 **Caddy**, if the domain points at the machine and ports 80 and 443 are open. Caddy gets the
-certificate itself.
+certificate itself. For calls, open 7881/tcp and 7882/udp too (see [Calls](#calls)).
 
 ```bash
 cp .env.example .env    # set SCRAWL_DOMAIN
@@ -30,7 +30,7 @@ docker compose -f compose.tunnel.yml up -d
 ```
 
 On Cloudflare's free plan a request through the tunnel can carry at most 100 MB, so larger files
-do not go through it.
+do not go through it. A tunnel carries no call's sound and picture, so calls are off in this file.
 
 Both keep the data in a named volume. To keep it in a folder of the machine instead, give that
 folder to the user the server runs as first: `chown -R 1000:1000 ./data`.
@@ -38,7 +38,8 @@ folder to the user the server runs as first: `chown -R 1000:1000 ./data`.
 **Coolify**: a new resource from the Docker image `ghcr.io/scrawlnotes/server:latest`, port 8080,
 your domain, the environment variable `SCRAWL_URL` set to that domain with `https://`, and a
 volume at `/data`. If the domain is on Cloudflare, keep its record DNS only, for the same 100 MB
-limit. A scheduled task running `scrawl-server backup` each night keeps the backups.
+limit. A scheduled task running `scrawl-server backup` each night keeps the backups. For calls, map
+the ports `7881:7881` and `7882:7882/udp` and open them in the firewall.
 
 ## Set it up
 
@@ -55,7 +56,28 @@ up. The owner then opens spaces and invites people with links; no mail is sent.
 | `SCRAWL_OWNER_EMAIL` | Only this email can set the server up. |
 | `SCRAWL_MAX_FILE_MB` | The largest file it takes, in MB. 1024 by default. |
 | `SCRAWL_APP_URL` | Where a link opened in a browser sends people. `https://app.scrawlnotes.com` by default. |
+| `SCRAWL_CALLS` | `off` turns voice and video calls off. On by default. |
+| `SCRAWL_CALLS_IP` | The machine's public IP, given to the devices for a call's media. Found by itself when empty; set it if calls do not connect. |
 | `PORT` | 8080 by default. |
+
+## Calls
+
+Voice and video calls and meetings go through [LiveKit](https://livekit.io), which runs inside the
+image beside the server. The signal of a call goes through the server's own HTTPS address; the
+sound and picture go to two more ports, which must be open to the machine, in its firewall and its
+provider's:
+
+| Port | |
+|---|---|
+| 7882/udp | A call's media. |
+| 7881/tcp | The same, for networks that block UDP. |
+
+With `ufw`: `ufw allow 7881/tcp` and `ufw allow 7882/udp`. A device on a network that blocks both
+(some offices and hotels) cannot connect to a call. Behind a Cloudflare Tunnel, or where the ports
+cannot be opened, set `SCRAWL_CALLS=off`: the app then shows no calls. LiveKit's own API listens on
+the machine only; its key is made on the first start and kept in `/data/livekit-keys.json`.
+LiveKit warns at start when the machine's UDP buffer is small; for large meetings raise it on the
+machine with `sysctl -w net.core.rmem_max=5000000` (and the same line in `/etc/sysctl.conf`).
 
 ## Agents
 

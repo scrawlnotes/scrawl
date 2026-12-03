@@ -2,15 +2,18 @@ import { PassThrough, Readable } from 'node:stream';
 import { rmSync } from 'node:fs';
 import { upgradeWebSocket } from '@hono/node-server';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
+import { WebSocket as Socket } from 'ws';
 import { cors } from 'hono/cors';
 import { type Account, type Accounts, Refused } from './auth';
 import { type Blobs, TooLarge } from './blobs';
+import type { Calls } from './calls';
 import { type Config, MIN_SYNC_LEVEL, VERSION } from './config';
 import { BadPath, checkPath, Conflict, type SpaceFiles } from './files';
 import type { Chats } from './chat';
 import type { Push } from './push';
 import type { Live, LiveSocket } from './live';
 import type { Invites } from './invites';
+import { LIVEKIT_URL } from './livekit';
 import { agentRoutes } from './agent';
 import type { OAuth } from './oauth';
 import { zipInto } from './export';
@@ -35,6 +38,7 @@ export interface Parts {
   chats: Chats;
   push: Push;
   wakes: Wakes;
+  calls: Calls;
   /** The newest version out, for /server to say when it is newer than this one. */
   updates?: { latest: string | null };
   /** The server's clock, for what is measured against it. */
@@ -75,7 +79,7 @@ function pathIn(c: Context, space: string): string {
 const unquote = (tag: string) => tag.trim().replace(/^W\//, '').replace(/^"|"$/g, '');
 
 export function createApp(parts: Parts) {
-  const { config, blobs, files, accounts, spaces, live, invites, oauth, chats, push, updates, minSyncLevel = MIN_SYNC_LEVEL } = parts;
+  const { config, blobs, files, accounts, spaces, live, invites, oauth, chats, push, calls, updates, minSyncLevel = MIN_SYNC_LEVEL } = parts;
   const app = new Hono<Env>();
 
   app.use(
@@ -120,7 +124,7 @@ export function createApp(parts: Parts) {
   // `personal`: it keeps personal spaces, so the app offers it for one (design/spaces.md); `chat`:
   // it has messaging, so the app shows Chat (design/chat.md, 1.2); `maxFileMb`: the largest file it
   // takes, which a message's file is weighed against before it is sent (design/chat.md, 4).
-  app.get('/api/v1/server', (c) => c.json({ version: VERSION, new: accounts.isNew(), setupOpen: accounts.setupOpen(), personal: true, chat: true, push: true, maxFileMb: Math.round(config.maxFileBytes / (1024 * 1024)), ...(updates?.latest && isAfter(updates.latest, VERSION) && { latest: updates.latest }) }));
+  app.get('/api/v1/server', (c) => c.json({ version: VERSION, new: accounts.isNew(), setupOpen: accounts.setupOpen(), personal: true, chat: true, push: true, calls: calls.on, maxFileMb: Math.round(config.maxFileBytes / (1024 * 1024)), ...(updates?.latest && isAfter(updates.latest, VERSION) && { latest: updates.latest }) }));
   app.post('/api/v1/setup', async (c) => c.json(await accounts.setUp(await json(c))));
   app.post('/api/v1/sessions', async (c) => c.json(await accounts.signIn(await json(c), addressOf(c))));
 
@@ -194,6 +198,62 @@ export function createApp(parts: Parts) {
     }),
   );
 
+  // ---------- calls: LiveKit's signal and its news, without a device's key ----------
+
+  // A call's signal passes through here to LiveKit on this computer (design/calls.md 8.2):
+  // livekit-client asks <server>/api/v1/calls/rtc with LiveKit's token, which LiveKit checks; the
+  // media go straight to its ports. Frames pass as they are, both ways; one end closing closes the other.
+  const toLiveKit = (c: Context) => {
+    const url = new URL(c.req.url);
+    return `${url.pathname.slice('/api/v1/calls'.length)}${url.search}`;
+  };
+  const signal = upgradeWebSocket((c) => {
+    const target = `${LIVEKIT_URL.replace(/^http/, 'ws')}${toLiveKit(c)}`;
+    let upstream: Socket | null = null;
+    const waiting: (string | ArrayBuffer)[] = [];
+    return {
+      onOpen(_event, ws) {
+        const to = new Socket(target);
+        upstream = to;
+        to.on('open', () => {
+          for (const each of waiting.splice(0)) to.send(each);
+        });
+        to.on('message', (data, binary) => ws.send(binary ? new Uint8Array(data as Buffer) : String(data)));
+        // 1005 and 1006 say no code came, and are not sent.
+        to.on('close', (code, reason) => ws.close(code === 1005 || code === 1006 ? 1000 : code, reason.toString()));
+        to.on('error', () => ws.close(1011, 'Calls are not available now'));
+      },
+      onMessage(event) {
+        const data = event.data as string | ArrayBuffer;
+        if (upstream?.readyState === Socket.OPEN) upstream.send(data);
+        else waiting.push(data);
+      },
+      onClose() {
+        upstream?.terminate();
+      },
+    };
+  });
+  const callsOn: MiddlewareHandler = async (_c, next) => {
+    if (!calls.on) throw new Refused(503, 'calls-off', 'Calls are not available on this server now');
+    await next();
+  };
+  for (const path of ['/api/v1/calls/rtc', '/api/v1/calls/rtc/*']) {
+    app.get(path, callsOn, signal, async (c) => {
+      // Not a WebSocket: why a connection failed, as LiveKit says it (/rtc/validate).
+      const response = await fetch(`${LIVEKIT_URL}${toLiveKit(c)}`, { signal: AbortSignal.timeout(5000) });
+      return new Response(await response.text(), { status: response.status, headers: { 'Content-Type': response.headers.get('Content-Type') ?? 'text/plain' } });
+    });
+  }
+  // LiveKit's news of who came in and went out (design/calls.md 8.8): from this computer only, not
+  // through a proxy, and signed with the server's key, which calls.hook checks.
+  app.post('/api/v1/calls/hook', async (c) => {
+    const incoming = (c.env as { incoming?: { socket?: { remoteAddress?: string } } } | undefined)?.incoming;
+    const from = incoming?.socket?.remoteAddress ?? '';
+    if (c.req.header('X-Forwarded-For') || !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(from)) throw new Refused(403, 'not-here', 'Only LiveKit on this computer sends this');
+    calls.hook(await c.req.text(), c.req.header('Authorization') ?? '');
+    return c.body(null, 204);
+  });
+
   // ---------- everything else is a device's, by its key ----------
 
   app.use('/api/v1/*', async (c, next) => {
@@ -220,6 +280,7 @@ export function createApp(parts: Parts) {
     const gone = accounts.remove(c.get('account'), c.req.param('id'));
     live.end({ account: gone.id });
     chats.leftSpaces(gone.id);
+    calls.recheck();
     return c.body(null, 204);
   });
   app.post('/api/v1/accounts/:id/reset', (c) => c.json(invites.reset(c.req.param('id'), c.get('account'))));
@@ -267,6 +328,7 @@ export function createApp(parts: Parts) {
   app.delete('/api/v1/spaces/:id', (c) => {
     const space = c.req.param('id');
     for (const account of chats.deleteSpace(c.get('account'), space)) live.nudge(account, space);
+    calls.recheck();
     return c.body(null, 204);
   });
 
@@ -298,6 +360,7 @@ export function createApp(parts: Parts) {
     live.nudge(account, space);
     chats.leftSpaces(account);
     chats.spaceChanged(space);
+    calls.recheck();
     return c.body(null, 204);
   });
   app.post('/api/v1/spaces/:id/invites', (c) => c.json(invites.invite(c.req.param('id'), c.get('account'))));
@@ -424,6 +487,7 @@ export function createApp(parts: Parts) {
   app.patch('/api/v1/chat/:id', async (c) => c.json(chats.change(me(c), c.req.param('id'), await json(c))));
   app.delete('/api/v1/chat/:id', (c) => {
     chats.deleteRoom(me(c), c.req.param('id'));
+    calls.recheck();
     return c.body(null, 204);
   });
   app.get('/api/v1/chat/:id/messages', (c) => {
@@ -438,10 +502,19 @@ export function createApp(parts: Parts) {
     );
   });
   app.post('/api/v1/chat/:id/messages', async (c) => c.json(chats.send(me(c), c.req.param('id'), await json(c))));
+  // Calls (design/calls.md 8.5): start one, or come into the one going on; a token to come in; no to an incoming one; how it is.
+  app.post('/api/v1/chat/:id/calls', async (c) => c.json(calls.start(me(c), c.req.param('id'), await json(c))));
+  app.post('/api/v1/calls/:id/join', (c) => c.json(calls.join(me(c), c.req.param('id'))));
+  app.post('/api/v1/calls/:id/decline', (c) => {
+    calls.decline(me(c), c.req.param('id'));
+    return c.body(null, 204);
+  });
+  app.get('/api/v1/calls/:id', (c) => c.json(calls.get(me(c), c.req.param('id'))));
   app.post('/api/v1/chat/:id/join', (c) => c.json(chats.join(me(c), c.req.param('id'))));
   app.post('/api/v1/chat/:id/members', async (c) => c.json(chats.add(me(c), c.req.param('id'), (await json(c)).accounts)));
   app.delete('/api/v1/chat/:id/members/:account', (c) => {
     chats.leave(me(c), c.req.param('id'), c.req.param('account'));
+    calls.recheck();
     return c.body(null, 204);
   });
   app.patch('/api/v1/chat/:id/me', async (c) => c.json(chats.setMine(me(c), c.req.param('id'), await json(c))));

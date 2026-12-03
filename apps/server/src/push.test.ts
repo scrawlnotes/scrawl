@@ -25,7 +25,7 @@ afterEach(() => {
 
 async function start(answer: (endpoint: string) => number = () => 201) {
   const data = mkdtempSync(join(tmpdir(), 'scrawl-push-'));
-  const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com' };
+  const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com', calls: false, callsIp: null };
   const sent: { endpoint: string; payload: PushPayload; urgency: string }[] = [];
   const sender: Sender = async (subscription, payload, options) => {
     const status = answer(subscription.endpoint);

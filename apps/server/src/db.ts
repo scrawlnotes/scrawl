@@ -355,6 +355,34 @@ const MIGRATIONS: string[] = [
   ALTER TABLE invites_new RENAME TO invites;
   CREATE INDEX invites_space_link ON invites (space_id) WHERE code IS NOT NULL AND ended_at IS NULL;
   `,
+  // Calls (design/calls.md 8.4): one a conversation at a time, LiveKit's room by the same id, and its
+  // message in the conversation. Who was in it, by LiveKit's identity (an account, later a guest):
+  // whom it rang, when they came in, went out, or said no.
+  `
+  CREATE TABLE calls (
+    id TEXT PRIMARY KEY,
+    chat_id TEXT NOT NULL,
+    meeting_id TEXT,
+    started_by TEXT NOT NULL,
+    video INTEGER NOT NULL DEFAULT 0,
+    started_at INTEGER NOT NULL,
+    answered_at INTEGER,
+    ended_at INTEGER,
+    message_id TEXT
+  );
+  CREATE INDEX calls_going ON calls (chat_id) WHERE ended_at IS NULL;
+  CREATE TABLE call_people (
+    call_id TEXT NOT NULL,
+    identity TEXT NOT NULL,
+    rung INTEGER NOT NULL DEFAULT 0,
+    joined_at INTEGER,
+    left_at INTEGER,
+    declined_at INTEGER,
+    PRIMARY KEY (call_id, identity)
+  );
+  CREATE INDEX call_people_identity ON call_people (identity);
+  ALTER TABLE messages ADD COLUMN call_id TEXT;
+  `,
 ];
 
 export function openDb(file: string): Db {

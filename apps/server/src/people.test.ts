@@ -22,7 +22,7 @@ afterEach(() => {
 async function start() {
   const data = mkdtempSync(join(tmpdir(), 'scrawl-people-'));
   let clock = Date.UTC(2026, 9, 15, 10, 0);
-  const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com' };
+  const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com', calls: false, callsIp: null };
   const server = makeServer(config, { now: () => clock });
   opened.push(() => {
     server.live.stop();

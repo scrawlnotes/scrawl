@@ -46,10 +46,15 @@ export interface PushPayload {
   /** A notice's space and thing: opened on any device, its notification goes (design/notifications.md 19). */
   space?: string;
   item?: string;
+  /** An incoming call's: a click opens it while it rings (design/calls.md 8.7). */
+  call?: string;
 }
 
 /** How long an opening is kept to tell a device that comes back: as long as a push waits for it. */
 const OPENED_KEPT_MS = 24 * 60 * 60 * 1000;
+/** How long a push waits for a device: a day, and an incoming call no longer than it rings. */
+const KEPT_S = 24 * 60 * 60;
+const RING_S = 45;
 
 /** A card's or a task's notice for one person (design/notifications.md): what it says, what a click opens, and what it is about. */
 export interface NoticePush {
@@ -148,6 +153,16 @@ export class Push {
     for (const { account } of this.chats.alertsFor(message)) this.soon(account, chat, () => this.tell(account, chat, message));
   }
 
+  /**
+   * An incoming call (design/calls.md 8.7): to the person's devices not in use, which hear it on the
+   * live channel, with the caller's name; it waits for a device no longer than the call rings.
+   */
+  async ring(account: string, ring: { call: string; chat: string; title: string; video: boolean }) {
+    const payload: PushPayload = { title: ring.title, body: ring.video ? 'Incoming video call' : 'Incoming call', badge: this.chats.alertCount(account), count: 1, server: this.server, chat: ring.chat, message: '', tag: `call:${ring.call}`, call: ring.call };
+    const rows = this.subscriptionsOf(account).filter((row) => !this.live.isDeviceActive(row.device_id));
+    await Promise.all(rows.map((row) => this.deliver(row, payload, 'high', RING_S)));
+  }
+
   /** A reaction was put on a message: whoever wrote it hears of it as of a message, unless it is taken off before. */
   reacted(chat: string, message: string, by: string, emoji: string) {
     const account = this.chats.reactionAlertFor(message, by, emoji);
@@ -241,7 +256,8 @@ export class Push {
     if (!content) return;
     const chats = this.chats.list(account);
     const badge = chats.reduce((sum, each) => sum + each.alerts, 0);
-    const count = chats.find((each) => each.id === chat)?.alerts ?? 1;
+    // A missed call is not unread (design/calls.md 2.6), yet it is one.
+    const count = chats.find((each) => each.id === chat)?.alerts || 1;
     const payload: PushPayload = { title: content.title, body: content.body, badge, count, server: this.server, chat, message, tag: chat };
     // The device in use hears it on the live channel.
     const rows = this.subscriptionsOf(account).filter((row) => !this.live.isDeviceActive(row.device_id));
@@ -259,9 +275,9 @@ export class Push {
   }
 
   /** One push; a subscription its service says is gone (404, 410) goes too, one that failed otherwise is marked. */
-  private async deliver(row: SubscriptionRow, payload: PushPayload, urgency: 'high' | 'normal') {
+  private async deliver(row: SubscriptionRow, payload: PushPayload, urgency: 'high' | 'normal', ttl = KEPT_S) {
     try {
-      await this.sender({ endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } }, JSON.stringify(payload), { TTL: 24 * 60 * 60, urgency });
+      await this.sender({ endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } }, JSON.stringify(payload), { TTL: ttl, urgency });
       this.db.prepare('UPDATE push_subscriptions SET failed_at = NULL WHERE endpoint = ? AND failed_at IS NOT NULL').run(row.endpoint);
     } catch (error) {
       const status = (error as { statusCode?: number }).statusCode;

@@ -14,6 +14,10 @@ export interface Config {
   ownerEmail: string | null;
   /** The web app a link opened in a browser goes on to. */
   appUrl: string;
+  /** Voice and video calls, which LiveKit carries beside the server (design/calls.md 7.4); off where its ports cannot be opened. */
+  calls: boolean;
+  /** The machine's public address, for LiveKit to give the devices; none for LiveKit to find it itself. */
+  callsIp: string | null;
 }
 
 export const VERSION = '0.2.56';
@@ -41,6 +45,8 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): Config {
     maxFileBytes: (Number(env.SCRAWL_MAX_FILE_MB) || 1024) * 1024 * 1024,
     ownerEmail: env.SCRAWL_OWNER_EMAIL?.trim() || null,
     appUrl: (env.SCRAWL_APP_URL?.trim() || 'https://app.scrawlnotes.com').replace(/\/+$/, ''),
+    calls: env.SCRAWL_CALLS?.trim().toLowerCase() !== 'off',
+    callsIp: env.SCRAWL_CALLS_IP?.trim() || null,
   };
 }
 

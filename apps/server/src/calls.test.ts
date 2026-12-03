@@ -1,0 +1,449 @@
+import { createHash, createHmac } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { serve } from '@hono/node-server';
+import { ServerAccount } from '@scrawlnotes/core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WebSocket, WebSocketServer } from 'ws';
+import { RING_MS } from './calls';
+import { type Config, configFromEnv } from './config';
+import type { LiveSocket } from './live';
+import { type CallServer, isLiveKitNews, LiveKit, liveKitConfig, type LiveKitKeys, liveKitToken } from './livekit';
+import type { PushPayload, Sender } from './push';
+import { makeServer } from './server';
+
+// Calls (design/calls.md 11): who may come in, ringing and what stops it, a missed call, the
+// call's message, LiveKit's news, people taken out, a restart, the signal passing through, and
+// LiveKit as a process. LiveKit itself is a fake here; the e2e tests run the real one.
+
+const URL = 'https://kaan.scrawlnotes.com';
+const ACME = 'sp-acmeacme';
+const OTHER = 'sp-otherrrr';
+const PASSWORD = 'a long password';
+const KAAN = 'person-kaan-01';
+const MERT = 'person-mert';
+const ELIF = 'person-elif';
+const KEYS: LiveKitKeys = { key: 'scrawl-test', secret: 'a-secret-of-forty-three-characters-or-so-xx' };
+const closers: (() => Promise<void> | void)[] = [];
+
+afterEach(async () => {
+  for (const close of closers.splice(0)) await close();
+});
+
+/** LiveKit as the calls see it: up, with the server's key, and what it was asked. */
+function fakeLiveKit() {
+  return { up: true as boolean, keys: KEYS, removed: [] as string[], deleted: [] as string[], removeParticipant: async function (room: string, identity: string) { this.removed.push(`${room} ${identity}`); }, deleteRoom: async function (room: string) { this.deleted.push(room); } } satisfies CallServer & { removed: string[]; deleted: string[] };
+}
+
+/** Kaan owns the server; Mert and Elif are in Acme with him; Deniz only in Other. */
+async function start(options: { livekit?: ReturnType<typeof fakeLiveKit> | null } = {}) {
+  const data = mkdtempSync(join(tmpdir(), 'scrawl-calls-'));
+  let clock = Date.UTC(2026, 11, 3, 10, 0);
+  const config: Config = { url: URL, port: 0, data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com', calls: true, callsIp: null };
+  const pushes: { endpoint: string; payload: PushPayload; ttl: number }[] = [];
+  const sender: Sender = async (subscription, payload, sent) => {
+    pushes.push({ endpoint: subscription.endpoint, payload: JSON.parse(payload) as PushPayload, ttl: sent.TTL });
+    return { statusCode: 201 };
+  };
+  const waits: { run: () => void; ms: number }[] = [];
+  const livekit = options.livekit === undefined ? fakeLiveKit() : options.livekit;
+  const server = makeServer(config, { now: () => clock, sender, callServer: livekit, later: (run, ms) => (waits.push({ run, ms }), setTimeout(() => undefined, 0)) });
+  closers.push(() => {
+    server.calls.stop();
+    server.push.stop();
+    server.live.stop();
+    server.db.close();
+    rmSync(data, { recursive: true, force: true });
+  });
+  const fetch: typeof globalThis.fetch = (input, init) => Promise.resolve(server.app.request(input instanceof Request ? input : String(input), init));
+  const as = (token: string | null) => new ServerAccount({ url: URL, token: () => token, fetch });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const call = async (token: string, method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
+    const response = await server.app.request(`${URL}/api/v1${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, ...(body !== undefined && { 'Content-Type': 'application/json' }) },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+    });
+    const text = await response.text();
+    return { status: response.status, body: text ? JSON.parse(text) : null };
+  };
+  const { token: kaan } = await as(null).setUp({ name: 'Kaan Arslan', email: 'kaan@example.com', password: PASSWORD, person: KAAN, device: 'Laptop' });
+  await as(kaan).openSpace(ACME, 'Acme');
+  await as(kaan).openSpace(OTHER, 'Other');
+  const invited = async (space: string, name: string) => {
+    const { link } = await as(kaan).invite(space);
+    return (await as(null).accept(link.split('/').pop()!, { name, email: `${name.toLowerCase()}@example.com`, password: PASSWORD, person: `person-${name.toLowerCase()}`, device: 'Phone' })).token;
+  };
+  const mert = await invited(ACME, 'Mert');
+  const elif = await invited(ACME, 'Elif');
+  const deniz = await invited(OTHER, 'Deniz');
+  // Everyone has a phone that takes pushes, and a computer on the live channel that hears.
+  const events = new Map<string, { type: string; [key: string]: unknown }[]>();
+  for (const [token, account] of [[kaan, KAAN], [mert, MERT], [elif, ELIF]] as const) {
+    await call(token, 'POST', '/push/subscriptions', { endpoint: `https://push.example.com/${account}`, keys: { p256dh: 'BKey', auth: 'auth' } });
+    const socket: LiveSocket = { account, device: `computer-of-${account}`, send: (text) => events.get(account)!.push(JSON.parse(text)), close: () => undefined };
+    events.set(account, []);
+    server.live.add(socket);
+  }
+  /** What someone's computer heard of calls. */
+  const heard = (account: string) => events.get(account)!.filter((event) => ['ring', 'ring-stop', 'call'].includes(event.type));
+  /** LiveKit's news, signed as LiveKit signs it, from this computer. */
+  const hook = async (news: object, options: { key?: LiveKitKeys; from?: string } = {}) => {
+    const body = JSON.stringify(news);
+    const response = await server.app.request(
+      `${URL}/api/v1/calls/hook`,
+      { method: 'POST', headers: { Authorization: newsToken(options.key ?? KEYS, body, clock), 'Content-Type': 'application/webhook+json' }, body },
+      { incoming: { socket: { remoteAddress: options.from ?? '127.0.0.1' } } },
+    );
+    return response.status;
+  };
+  return { server, data, livekit, pushes, waits, call, kaan, mert, elif, deniz, heard, hook, later: (ms: number) => (clock += ms) };
+}
+
+/** LiveKit's webhook token: its key, signed with its secret, with the body's SHA-256. */
+function newsToken(keys: LiveKitKeys, body: string, now: number): string {
+  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const head = `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ iss: keys.key, nbf: Math.floor(now / 1000) - 5, exp: Math.floor(now / 1000) + 300, sha256: createHash('sha256').update(body).digest('base64') })}`;
+  return `${head}.${createHmac('sha256', keys.secret).update(head).digest('base64url')}`;
+}
+
+const claimsOf = (token: string) => JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString()) as { iss: string; sub: string; name: string; exp: number; nbf: number; video: { room: string; roomJoin: boolean } };
+
+/** Lets the 45 seconds of every ringing call run out now. */
+const ringRunsOut = (s: { waits: { run: () => void; ms: number }[] }) => {
+  for (const { run } of s.waits.splice(0).filter((wait) => wait.ms === RING_MS)) run();
+};
+
+describe('who comes into a call', () => {
+  it('gives a token to those in the direct message only, and in a room to those in its space', async () => {
+    const s = await start();
+    const dm = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [MERT] })).body;
+    const started = await s.call(s.kaan, 'POST', `/chat/${dm.id}/calls`, { video: true });
+    expect(started.status).toBe(200);
+    expect(started.body.url).toBe('wss://kaan.scrawlnotes.com/api/v1/calls');
+    expect(started.body.call).toMatchObject({ chat: dm.id, video: true, by: KAAN, rung: [MERT], in: [], endedAt: null });
+    const claims = claimsOf(started.body.token);
+    expect(claims).toMatchObject({ iss: KEYS.key, sub: KAAN, name: 'Kaan Arslan', video: { room: started.body.call.id, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true } });
+    expect(claims.exp - claims.nbf).toBe(610);
+    const id = started.body.call.id as string;
+    expect(id).toMatch(/^ca-[0-9a-f]{20}$/);
+
+    expect(claimsOf((await s.call(s.mert, 'POST', `/calls/${id}/join`)).body.token).sub).toBe(MERT);
+    // Elif is not in it: the call is not there for her.
+    expect((await s.call(s.elif, 'POST', `/calls/${id}/join`)).body.error.code).toBe('no-call');
+    expect((await s.call(s.elif, 'GET', `/calls/${id}`)).status).toBe(404);
+
+    // A public room's call: everyone in its space comes in, without joining the room; no one else.
+    const design = (await s.call(s.kaan, 'POST', '/chat/rooms', { space: ACME, name: 'design', kind: 'public' })).body;
+    const roomCall = (await s.call(s.kaan, 'POST', `/chat/${design.id}/calls`, {})).body.call;
+    expect(roomCall).toMatchObject({ video: false, rung: [] });
+    expect((await s.call(s.elif, 'POST', `/calls/${roomCall.id}/join`)).status).toBe(200);
+    expect((await s.call(s.deniz, 'POST', `/calls/${roomCall.id}/join`)).status).toBe(404);
+    // Starting one is as writing there: not in a room one has not joined.
+    const other = (await s.call(s.kaan, 'POST', '/chat/rooms', { space: ACME, name: 'other', kind: 'public' })).body;
+    expect((await s.call(s.mert, 'POST', `/chat/${other.id}/calls`, {})).body.error.code).toBe('not-member');
+  });
+
+  it('starts one call a conversation, takes twenty people, and is off without LiveKit', async () => {
+    const s = await start();
+    const general = ((await s.call(s.kaan, 'GET', '/chat')).body.chats as { id: string; general: boolean; space: string }[]).find((chat) => chat.general && chat.space === ACME)!;
+    const first = (await s.call(s.kaan, 'POST', `/chat/${general.id}/calls`, {})).body.call;
+    // Starting again comes into the one going on.
+    const again = await s.call(s.mert, 'POST', `/chat/${general.id}/calls`, { video: true });
+    expect(again.body.call.id).toBe(first.id);
+    expect(claimsOf(again.body.token).sub).toBe(MERT);
+
+    for (const identity of [KAAN, MERT, 'person-stranger']) expect(await s.hook({ event: 'participant_joined', room: { name: first.id }, participant: { identity } })).toBe(204);
+    // Someone not in the space is taken out as they come.
+    expect(s.livekit!.removed).toEqual([`${first.id} person-stranger`]);
+    expect((await s.call(s.kaan, 'GET', `/calls/${first.id}`)).body.in).toEqual([KAAN, MERT]);
+    // Twenty in: the twenty-first is told it is full.
+    for (let n = 0; n < 18; n++) s.server.db.prepare('INSERT INTO call_people (call_id, identity, joined_at) VALUES (?, ?, 1)').run(first.id, `person-${n}`);
+    expect((await s.call(s.elif, 'POST', `/calls/${first.id}/join`)).body.error.code).toBe('full');
+    // One already in comes in again, as from another device.
+    expect((await s.call(s.mert, 'POST', `/calls/${first.id}/join`)).status).toBe(200);
+
+    // Ten calls a minute, each person: the general room's and nine more.
+    for (let n = 0; n < 9; n++) {
+      const room = (await s.call(s.kaan, 'POST', '/chat/rooms', { space: ACME, name: `room-${n}`, kind: 'public' })).body;
+      expect((await s.call(s.kaan, 'POST', `/chat/${room.id}/calls`, {})).status).toBe(200);
+    }
+    const dm = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [MERT, ELIF] })).body;
+    expect((await s.call(s.kaan, 'POST', `/chat/${dm.id}/calls`, {})).body.error.code).toBe('too-many');
+    s.later(60_000);
+    expect((await s.call(s.kaan, 'POST', `/chat/${dm.id}/calls`, {})).status).toBe(200);
+
+    s.livekit!.up = false;
+    expect((await s.call(s.mert, 'POST', `/chat/${dm.id}/calls`, {})).body.error.code).toBe('calls-off');
+    expect(await (await s.server.app.request(`${URL}/api/v1/server`)).json()).toMatchObject({ calls: false });
+    s.livekit!.up = true;
+    expect(await (await s.server.app.request(`${URL}/api/v1/server`)).json()).toMatchObject({ calls: true });
+  });
+});
+
+describe('ringing', () => {
+  it('rings the other in a direct message on every device, and stops when one answers', async () => {
+    const s = await start();
+    const dm = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [MERT] })).body;
+    const { call } = (await s.call(s.kaan, 'POST', `/chat/${dm.id}/calls`, { video: true })).body;
+    expect(s.heard(MERT).filter((event) => event.type === 'ring')).toEqual([{ type: 'ring', call: call.id, chat: dm.id, from: KAAN, video: true }]);
+    expect(s.heard(KAAN).some((event) => event.type === 'ring')).toBe(false);
+    // His phone, not in use, gets a push that waits no longer than the call rings.
+    expect(s.pushes).toEqual([
+      { endpoint: `https://push.example.com/${MERT}`, ttl: 45, payload: expect.objectContaining({ title: 'Kaan Arslan', body: 'Incoming video call', tag: `call:${call.id}`, call: call.id, chat: dm.id }) },
+    ]);
+
+    // He answers on his phone: his computer stops ringing; the call is answered and stays after 45 seconds.
+    await s.call(s.mert, 'POST', `/calls/${call.id}/join`);
+    expect(s.heard(MERT).filter((event) => event.type === 'ring-stop')).toEqual([{ type: 'ring-stop', call: call.id, why: 'answered' }]);
+    await s.hook({ event: 'participant_joined', room: { name: call.id }, participant: { identity: KAAN } });
+    await s.hook({ event: 'participant_joined', room: { name: call.id }, participant: { identity: MERT } });
+    ringRunsOut(s);
+    const now = (await s.call(s.kaan, 'GET', `/calls/${call.id}`)).body;
+    expect(now).toMatchObject({ in: [KAAN, MERT], joined: [KAAN, MERT], endedAt: null });
+    expect(now.answeredAt).not.toBeNull();
+    // A call of two ends as one of them goes.
+    s.later(60_000);
+    await s.hook({ event: 'participant_left', room: { name: call.id }, participant: { identity: MERT } });
+    expect((await s.call(s.kaan, 'GET', `/calls/${call.id}`)).body).toMatchObject({ in: [], joined: [KAAN, MERT] });
+    expect((await s.call(s.kaan, 'GET', `/calls/${call.id}`)).body.endedAt).not.toBeNull();
+    expect(s.livekit!.deleted).toEqual([call.id]);
+    expect(s.heard(KAAN).at(-1)).toMatchObject({ type: 'call', call: { id: call.id, in: [] } });
+    // No missed call: one push only, the ring.
+    expect(s.pushes).toHaveLength(1);
+  });
+
+  it('makes a call no one answers in 45 seconds a missed call, which tells', async () => {
+    const s = await start();
+    const dm = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [MERT] })).body;
+    const { call } = (await s.call(s.kaan, 'POST', `/chat/${dm.id}/calls`, {})).body;
+    await s.hook({ event: 'participant_joined', room: { name: call.id }, participant: { identity: KAAN } });
+    s.pushes.length = 0;
+    s.later(RING_MS);
+    ringRunsOut(s);
+    expect(s.heard(MERT).filter((event) => event.type === 'ring-stop')).toEqual([{ type: 'ring-stop', call: call.id, why: 'missed' }]);
+    expect(s.livekit!.deleted).toEqual([call.id]);
+    const message = (await s.call(s.mert, 'GET', `/chat/${dm.id}/messages`)).body.messages.at(-1);
+    expect(message).toMatchObject({ body: '', author: KAAN, call: { id: call.id, answeredAt: null, rung: [MERT], in: [] } });
+    expect(message.call.endedAt).not.toBeNull();
+    expect(s.pushes).toEqual([{ endpoint: `https://push.example.com/${MERT}`, ttl: 86400, payload: expect.objectContaining({ title: '💬 Kaan Arslan', body: 'Missed call', chat: dm.id, count: 1 }) }]);
+    // Not unread, and it stays as the call made it.
+    expect(((await s.call(s.mert, 'GET', '/chat')).body.chats as { id: string; unread: number }[]).find((chat) => chat.id === dm.id)!.unread).toBe(0);
+    expect((await s.call(s.kaan, 'PATCH', `/chat/messages/${message.id}`, { body: 'Hi' })).body.error.code).toBe('call');
+    expect((await s.call(s.kaan, 'DELETE', `/chat/messages/${message.id}`)).body.error.code).toBe('call');
+    expect((await s.call(s.mert, 'PUT', `/chat/messages/${message.id}/reactions/${encodeURIComponent('👍')}`)).body.error.code).toBe('call');
+    expect((await s.call(s.mert, 'POST', `/chat/${dm.id}/messages`, { id: 'm-reply-001', body: 'Sorry', replyTo: message.id })).body.error.code).toBe('call');
+    // Ended, it takes no one in.
+    expect((await s.call(s.mert, 'POST', `/calls/${call.id}/join`)).body.error.code).toBe('ended');
+  });
+
+  it('ends a call the other declines, and tells no one of a missed call', async () => {
+    const s = await start();
+    const dm = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [MERT] })).body;
+    const { call } = (await s.call(s.kaan, 'POST', `/chat/${dm.id}/calls`, {})).body;
+    s.pushes.length = 0;
+    expect((await s.call(s.mert, 'POST', `/calls/${call.id}/decline`)).status).toBe(204);
+    expect(s.heard(MERT).filter((event) => event.type === 'ring-stop')).toEqual([{ type: 'ring-stop', call: call.id, why: 'declined' }]);
+    const after = (await s.call(s.kaan, 'GET', `/calls/${call.id}`)).body;
+    expect(after).toMatchObject({ declined: [MERT], answeredAt: null });
+    expect(after.endedAt).not.toBeNull();
+    expect(s.heard(KAAN).at(-1)).toMatchObject({ type: 'call', call: { id: call.id, declined: [MERT] } });
+    expect(s.pushes).toEqual([]);
+  });
+
+  it('rings everyone in a group, and those who did not answer stop ringing at 45 seconds while it goes on', async () => {
+    const s = await start();
+    const group = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [MERT, ELIF] })).body;
+    const { call } = (await s.call(s.kaan, 'POST', `/chat/${group.id}/calls`, {})).body;
+    expect(call.rung.sort()).toEqual([ELIF, MERT]);
+    expect(s.heard(ELIF).filter((event) => event.type === 'ring')).toHaveLength(1);
+    // Elif says no for herself only; Mert answers.
+    await s.call(s.elif, 'POST', `/calls/${call.id}/decline`);
+    expect((await s.call(s.kaan, 'GET', `/calls/${call.id}`)).body.endedAt).toBeNull();
+    await s.hook({ event: 'participant_joined', room: { name: call.id }, participant: { identity: KAAN } });
+    await s.hook({ event: 'participant_joined', room: { name: call.id }, participant: { identity: MERT } });
+    ringRunsOut(s);
+    expect((await s.call(s.kaan, 'GET', `/calls/${call.id}`)).body.endedAt).toBeNull();
+    // A group's call goes on as one leaves; it ends with the last.
+    await s.hook({ event: 'participant_left', room: { name: call.id }, participant: { identity: KAAN } });
+    expect((await s.call(s.mert, 'GET', `/calls/${call.id}`)).body).toMatchObject({ in: [MERT], endedAt: null });
+    await s.hook({ event: 'participant_left', room: { name: call.id }, participant: { identity: MERT } });
+    expect((await s.call(s.mert, 'GET', `/calls/${call.id}`)).body.endedAt).not.toBeNull();
+  });
+
+  it('rings no one in a room, and tells its people as a message does', async () => {
+    const s = await start();
+    const design = (await s.call(s.kaan, 'POST', '/chat/rooms', { space: ACME, name: 'design', kind: 'private', members: [MERT] })).body;
+    const { call } = (await s.call(s.kaan, 'POST', `/chat/${design.id}/calls`, {})).body;
+    expect(s.heard(MERT).some((event) => event.type === 'ring')).toBe(false);
+    expect(s.pushes).toEqual([{ endpoint: `https://push.example.com/${MERT}`, ttl: 86400, payload: expect.objectContaining({ title: '💬 #design · Kaan Arslan', body: 'Started a call' }) }]);
+    // No one came in within 45 seconds: it ends, missed by no one.
+    ringRunsOut(s);
+    expect((await s.call(s.kaan, 'GET', `/calls/${call.id}`)).body.endedAt).not.toBeNull();
+    expect(s.pushes).toHaveLength(1);
+  });
+});
+
+describe('LiveKit’s news', () => {
+  it('takes only news signed with the server’s key, from this computer', async () => {
+    const s = await start();
+    const dm = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [MERT] })).body;
+    const { call } = (await s.call(s.kaan, 'POST', `/chat/${dm.id}/calls`, {})).body;
+    const news = { event: 'participant_joined', room: { name: call.id }, participant: { identity: KAAN } };
+    expect(await s.hook(news, { key: { key: KEYS.key, secret: 'another-secret-of-forty-three-characters-x' } })).toBe(401);
+    expect(await s.hook(news, { key: { key: 'another-key', secret: KEYS.secret } })).toBe(401);
+    expect(await s.hook(news, { from: '203.0.113.7' })).toBe(403);
+    const body = JSON.stringify(news);
+    // A body changed after it was signed.
+    const forged = await s.server.app.request(`${URL}/api/v1/calls/hook`, { method: 'POST', headers: { Authorization: newsToken(KEYS, body, Date.UTC(2026, 11, 3, 10, 0)) }, body: body.replace(KAAN, MERT) }, { incoming: { socket: { remoteAddress: '127.0.0.1' } } });
+    expect(forged.status).toBe(401);
+    expect((await s.call(s.kaan, 'GET', `/calls/${call.id}`)).body.in).toEqual([]);
+    expect(await s.hook(news)).toBe(204);
+    expect((await s.call(s.kaan, 'GET', `/calls/${call.id}`)).body.in).toEqual([KAAN]);
+    // A room LiveKit says it finished.
+    expect(await s.hook({ event: 'room_finished', room: { name: call.id } })).toBe(204);
+    expect((await s.call(s.kaan, 'GET', `/calls/${call.id}`)).body.endedAt).not.toBeNull();
+  });
+
+  it('checks its token itself', () => {
+    const body = '{"event":"room_finished"}';
+    const now = Date.UTC(2026, 11, 3, 10, 0);
+    expect(isLiveKitNews(KEYS, body, newsToken(KEYS, body, now), now)).toBe(true);
+    expect(isLiveKitNews(KEYS, body, `Bearer ${newsToken(KEYS, body, now)}`, now)).toBe(true);
+    expect(isLiveKitNews(KEYS, body, newsToken(KEYS, body, now), now + 10 * 60_000)).toBe(false);
+    expect(isLiveKitNews(KEYS, body, liveKitToken(KEYS, { video: {} }, now), now)).toBe(false);
+    expect(isLiveKitNews(KEYS, body, 'nonsense', now)).toBe(false);
+  });
+});
+
+describe('taken out', () => {
+  it('takes someone out of a space out of its calls going on, and ends the calls of a room deleted', async () => {
+    const s = await start();
+    const design = (await s.call(s.kaan, 'POST', '/chat/rooms', { space: ACME, name: 'design', kind: 'public' })).body;
+    const { call } = (await s.call(s.kaan, 'POST', `/chat/${design.id}/calls`, {})).body;
+    for (const identity of [KAAN, MERT, ELIF]) await s.hook({ event: 'participant_joined', room: { name: call.id }, participant: { identity } });
+    expect(s.livekit!.removed).toEqual([]);
+    expect((await s.call(s.kaan, 'DELETE', `/spaces/${ACME}/members/${MERT}`)).status).toBe(204);
+    expect(s.livekit!.removed).toEqual([`${call.id} ${MERT}`]);
+    // Out, he gets no token, and coming back by LiveKit he is taken out again.
+    expect((await s.call(s.mert, 'POST', `/calls/${call.id}/join`)).status).toBe(404);
+
+    expect((await s.call(s.kaan, 'DELETE', `/chat/${design.id}`)).status).toBe(204);
+    expect(s.livekit!.deleted).toEqual([call.id]);
+    expect(s.server.db.prepare('SELECT COUNT(*) AS n FROM calls').get()).toEqual({ n: 0 });
+    expect(s.server.db.prepare('SELECT COUNT(*) AS n FROM call_people').get()).toEqual({ n: 0 });
+  });
+
+  it('leaves the call one is in as one comes into another', async () => {
+    const s = await start();
+    const dm = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [MERT] })).body;
+    const first = (await s.call(s.kaan, 'POST', `/chat/${dm.id}/calls`, {})).body.call;
+    await s.hook({ event: 'participant_joined', room: { name: first.id }, participant: { identity: KAAN } });
+    const design = (await s.call(s.mert, 'POST', '/chat/rooms', { space: ACME, name: 'design', kind: 'public' })).body;
+    await s.call(s.kaan, 'POST', `/chat/${design.id}/join`);
+    const second = (await s.call(s.kaan, 'POST', `/chat/${design.id}/calls`, {})).body.call;
+    expect(s.livekit!.removed).toEqual([`${first.id} ${KAAN}`]);
+    expect(second.id).not.toBe(first.id);
+  });
+});
+
+describe('a restart', () => {
+  it('ends the calls left going', async () => {
+    const s = await start();
+    const dm = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [MERT] })).body;
+    const { call } = (await s.call(s.kaan, 'POST', `/chat/${dm.id}/calls`, {})).body;
+    await s.hook({ event: 'participant_joined', room: { name: call.id }, participant: { identity: KAAN } });
+    // The same data, opened again.
+    const again = makeServer({ url: URL, port: 0, data: s.data, maxFileBytes: 1024 * 1024, ownerEmail: null, appUrl: 'https://app.scrawlnotes.com', calls: true, callsIp: null }, { callServer: fakeLiveKit() });
+    closers.unshift(() => {
+      again.live.stop();
+      again.db.close();
+    });
+    expect((again.db.prepare('SELECT ended_at FROM calls WHERE id = ?').get(call.id) as { ended_at: number | null }).ended_at).not.toBeNull();
+    expect((again.db.prepare('SELECT left_at FROM call_people WHERE call_id = ? AND identity = ?').get(call.id, KAAN) as { left_at: number | null }).left_at).not.toBeNull();
+  });
+});
+
+describe('LiveKit', () => {
+  it('is configured on this computer only, with its ports, its key and the server’s hook', () => {
+    const text = liveKitConfig(KEYS, { ip: null, local: false, hook: 'http://127.0.0.1:8080/api/v1/calls/hook' });
+    expect(text).toContain('bind_addresses:\n  - 127.0.0.1');
+    expect(text).toContain('  tcp_port: 7881\n  udp_port: 7882\n  use_external_ip: true');
+    expect(text).toContain(`keys:\n  ${KEYS.key}: ${KEYS.secret}`);
+    expect(text).toContain('  max_participants: 20');
+    expect(text).toContain(`webhook:\n  api_key: ${KEYS.key}\n  urls:\n    - http://127.0.0.1:8080/api/v1/calls/hook`);
+    expect(liveKitConfig(KEYS, { ip: '203.0.113.7', local: false, hook: '' })).toContain('  node_ip: 203.0.113.7');
+    expect(liveKitConfig(KEYS, { ip: null, local: true, hook: '' })).toContain('  node_ip: 127.0.0.1');
+  });
+
+  it('is on unless SCRAWL_CALLS is off', () => {
+    expect(configFromEnv({}).calls).toBe(true);
+    expect(configFromEnv({ SCRAWL_CALLS: 'off' }).calls).toBe(false);
+    expect(configFromEnv({ SCRAWL_CALLS: 'OFF ', SCRAWL_CALLS_IP: ' 203.0.113.7 ' })).toMatchObject({ calls: false, callsIp: '203.0.113.7' });
+  });
+
+  it('starts again when it stops, and not once stopped', async () => {
+    const data = mkdtempSync(join(tmpdir(), 'scrawl-livekit-'));
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    // Node takes --config for a file of its own and stops at once: a LiveKit that keeps falling over.
+    const livekit = new LiveKit(KEYS, { data, ip: null, local: true, port: 8080, program: process.execPath });
+    closers.push(() => {
+      livekit.stop();
+      vi.restoreAllMocks();
+      rmSync(data, { recursive: true, force: true });
+    });
+    livekit.start();
+    await vi.waitFor(() => expect(said.mock.calls.filter(([text]) => String(text).includes('starting again in 2 s'))).toHaveLength(1), { timeout: 5000 });
+    expect(livekit.up).toBe(false);
+    expect(said.mock.calls.some(([text]) => String(text).includes('starting again in 1 s'))).toBe(true);
+    livekit.stop();
+    const count = said.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    expect(said.mock.calls.filter(([text]) => String(text).includes('starting again')).length).toBe(said.mock.calls.slice(0, count).filter(([text]) => String(text).includes('starting again')).length);
+  });
+});
+
+describe('the signal', () => {
+  it('passes a call’s signal through to LiveKit on this computer, frames as they are', async () => {
+    const upstream = new WebSocketServer({ host: '127.0.0.1', port: 7880 });
+    const listening = await new Promise<boolean>((resolve) => {
+      upstream.once('listening', () => resolve(true));
+      upstream.once('error', () => resolve(false));
+    });
+    // Something else has LiveKit's port on this computer: this test has nowhere to listen.
+    if (!listening) return;
+    closers.push(() => new Promise<void>((resolve) => upstream.close(() => resolve())));
+    const asked: string[] = [];
+    upstream.on('connection', (socket, request) => {
+      asked.push(request.url ?? '');
+      socket.on('message', (data, binary) => socket.send(binary ? Buffer.concat([Buffer.from([0]), data as Buffer]) : `echo ${String(data)}`));
+    });
+    const s = await start();
+    const sockets = new WebSocketServer({ noServer: true });
+    const http = serve({ fetch: s.server.app.fetch, port: 0, websocket: { server: sockets } });
+    await new Promise<void>((resolve) => http.once('listening', () => resolve()));
+    closers.unshift(() => {
+      for (const each of sockets.clients) each.terminate();
+      return new Promise<void>((resolve) => http.close(() => resolve()));
+    });
+    const port = (http.address() as AddressInfo).port;
+    const client = new WebSocket(`ws://127.0.0.1:${port}/api/v1/calls/rtc?access_token=abc&protocol=16`);
+    const got: (string | number[])[] = [];
+    client.on('message', (data, binary) => got.push(binary ? [...(data as Buffer)] : String(data)));
+    await new Promise((resolve) => client.once('open', resolve));
+    client.send(Buffer.from([1, 2, 3]));
+    client.send('hello');
+    await vi.waitFor(() => expect(got).toEqual([[0, 1, 2, 3], 'echo hello']));
+    expect(asked).toEqual(['/rtc?access_token=abc&protocol=16']);
+    // LiveKit closes: the device's end closes too.
+    const closed = new Promise<number>((resolve) => client.once('close', (code) => resolve(code)));
+    for (const each of upstream.clients) each.close(4000, 'bye');
+    expect(await closed).toBe(4000);
+    // Calls off: no signal.
+    s.livekit!.up = false;
+    expect((await s.server.app.request(`${URL}/api/v1/calls/rtc/validate?access_token=abc`)).status).toBe(503);
+  });
+});
