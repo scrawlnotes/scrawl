@@ -6013,6 +6013,15 @@ body > .mb-lifted {
   opacity: 0.4;
 }
 
+/* Delete space: the red word, and what goes above its name typed in. */
+.mb-sh .ok.red {
+  color: var(--sl-p1);
+}
+
+.mb-p.sd-p {
+  padding: 4px 16px 12px;
+}
+
 .mb-keysheet .mb-fr.red {
   justify-content: center;
 }

@@ -12325,6 +12325,11 @@ button.st-li:hover,
   color: var(--sl-fg);
 }
 
+.st-acts button.danger {
+  border-color: color-mix(in srgb, var(--sl-danger, #e5484d) 60%, transparent);
+  color: var(--sl-danger, #e5484d);
+}
+
 .st-acts .primary {
   border-color: var(--sl-accent);
   background: var(--sl-accent);
@@ -12472,6 +12477,93 @@ button.st-li:hover,
 
 .dialog.confirm-check .dialog-actions .danger:disabled {
   opacity: 0.4;
+}
+
+/* A space deleted for everyone (design/spaces.md 10): what goes, its name typed in, then Delete space in red works. */
+.dialog.space-delete {
+  gap: 0;
+  width: min(440px, calc(100vw - 32px));
+  padding: 20px;
+  border-radius: 12px;
+}
+
+.dialog.space-delete h2 {
+  margin: 0 0 8px;
+  color: var(--sl-fg);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.dialog.space-delete p.confirm {
+  margin: 0 0 14px;
+  color: var(--sl-dim);
+  line-height: 1.5;
+}
+
+.dialog.space-delete .type {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--sl-dim);
+  font-size: 13px;
+}
+
+.dialog.space-delete .type input {
+  height: 36px;
+  padding: 0 11px;
+  border-width: 1.5px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.backdrop > .dialog.space-delete .dialog-actions {
+  gap: 8px;
+  margin: 18px -20px -20px;
+  padding: 0 20px 20px;
+  border-radius: 0 0 11px 11px;
+}
+
+.dialog.space-delete .dialog-actions button {
+  padding: 6px 14px;
+  font-size: 12.5px;
+}
+
+.dialog.space-delete .type b {
+  color: var(--sl-fg);
+  font-weight: 600;
+}
+
+.dialog.space-delete .gone {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 10px 0 0;
+  color: var(--sl-danger, #e5484d);
+  font-size: 12px;
+}
+
+.dialog.space-delete .gone .icon {
+  flex: none;
+  width: var(--icon-14);
+  height: var(--icon-14);
+  margin-top: 1px;
+}
+
+.dialog.space-delete .dialog-actions .danger {
+  border-color: var(--sl-danger, #e5484d);
+  background: var(--sl-danger, #e5484d);
+  color: #fff;
+  font-weight: 600;
+}
+
+.dialog.space-delete .dialog-actions .danger:disabled {
+  opacity: 0.4;
+}
+
+.st-acts.sp-delete {
+  margin-top: -4px;
 }
 
 /* Add space, after the Add space views of design/mockups.html: a name, the place it lives, the folder there. */

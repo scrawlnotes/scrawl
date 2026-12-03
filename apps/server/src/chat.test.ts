@@ -216,6 +216,49 @@ describe('rooms', () => {
     expect((await s.call(s.kaan, 'DELETE', `/chat/${again.id}`)).status).toBe(204);
   });
 
+  it('goes with its space, which its managers delete for everyone: its files, rooms, invite link and who was in it (design/spaces.md 10)', async () => {
+    const s = await start();
+    const blob = (hash: string) => existsSync(join(s.data, 'blobs', hash.slice(0, 2), hash));
+    const put = (space: string, path: string, body: string) =>
+      s.server.app.request(`${URL}/api/v1/spaces/${space}/files/${path}`, { method: 'PUT', headers: { Authorization: `Bearer ${s.kaan}`, 'Scrawl-Sync': '999', 'If-None-Match': '*' }, body });
+    const hashOf = (space: string, path: string) => (s.server.db.prepare('SELECT hash FROM entries WHERE space_id = ? AND path = ?').get(space, path) as { hash: string }).hash;
+    expect((await put(ACME, 'Notes/Plan.md', 'only in Acme')).status).toBe(200);
+    expect((await put(ACME, 'Notes/Shared.md', 'in both spaces')).status).toBe(200);
+    expect((await put(OTHER, 'Shared.md', 'in both spaces')).status).toBe(200);
+    const plan = hashOf(ACME, 'Notes/Plan.md');
+    const both = hashOf(ACME, 'Notes/Shared.md');
+    const test = await s.room(s.mert, 'test2', 'private', [ELIF]);
+    const photo = await s.call(s.elif, 'POST', '/chat/files', new Uint8Array([4, 4, 4]));
+    await s.say(s.elif, test.id, 'Trying the reports here', { files: [{ hash: photo.body.hash, name: 'report.png', type: 'image/png' }] });
+    const { link } = await s.as(s.kaan).setSpaceLink(ACME, 7);
+    const idOf = async (email: string) => (await s.as(s.kaan).members(ACME)).find((member) => member.email === email)!.id;
+    // A member does not delete it, nor someone not in it, nor the owner of a space he is not in; a personal space is not deleted.
+    expect((await s.call(s.mert, 'DELETE', `/spaces/${ACME}`)).body.error.code).toBe('not-allowed');
+    expect((await s.call(s.deniz, 'DELETE', `/spaces/${ACME}`)).body.error.code).toBe('not-member');
+    await s.as(s.mert).openSpace('sp-mertmert', 'Personal', true);
+    expect((await s.call(s.mert, 'DELETE', '/spaces/sp-mertmert')).body.error.code).toBe('personal');
+    await s.as(s.kaan).setRole(await idOf('elif@example.com'), 'admin');
+    await s.as(s.elif).openSpace('sp-elifelif', 'Elif’s');
+    expect((await s.call(s.kaan, 'DELETE', '/spaces/sp-elifelif')).body.error.code).toBe('not-member');
+    // Made a manager, Mert deletes it.
+    await s.as(s.kaan).setMemberRole(ACME, await idOf('mert@example.com'), 'manager');
+    expect((await s.call(s.mert, 'DELETE', `/spaces/${ACME}`)).status).toBe(204);
+    // Gone for everyone in it: from their spaces, its files, its rooms and their messages.
+    for (const token of [s.kaan, s.mert, s.elif]) expect((await s.call(token, 'GET', '/spaces')).body.some((space: { id: string }) => space.id === ACME)).toBe(false);
+    expect((await s.call(s.elif, 'GET', `/spaces/${ACME}/changes`)).body.error.code).toBe('no-space');
+    expect((await s.list(s.elif)).some((chat) => chat.space === ACME)).toBe(false);
+    expect((await s.call(s.elif, 'GET', '/chat/search?q=reports')).body.messages).toEqual([]);
+    // What only it had leaves the disk; a file another space has too stays.
+    expect(blob(plan)).toBe(false);
+    expect(blob(photo.body.hash)).toBe(false);
+    expect(blob(both)).toBe(true);
+    expect((await s.call(s.deniz, 'GET', `/spaces/${OTHER}/files/Shared.md`)).status).toBe(200);
+    // Its invite link leads nowhere; its id is free again, with no one in it but who opens it.
+    expect((await s.call(s.kaan, 'GET', `/invites/${link.split('/').pop()}`)).body.error.code).toBe('no-invite');
+    expect((await s.call(s.kaan, 'POST', '/spaces', { id: ACME, name: 'Acme' })).status).toBe(200);
+    expect(await s.as(s.kaan).members(ACME)).toHaveLength(1);
+  });
+
   it('is made private or public by whoever opened it and the space’s managers; the general room stays public', async () => {
     const s = await start();
     const design = await s.room(s.mert, 'design', 'public');

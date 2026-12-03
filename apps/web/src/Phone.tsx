@@ -1939,6 +1939,10 @@ export function Phone(props: PhoneProps) {
           space={spaceMenu === null ? null : props.spaces.find((space) => space.id === spaceMenu)!}
           values={props.settings.values}
           onRemove={() => spaceMenu && setRemovingSpace(spaceMenu)}
+          onDeleted={() => {
+            pop();
+            if (spaceMenu) props.settings.values.onRemoveSpace(spaceMenu, true);
+          }}
           onClose={closeSpaceMenu}
         />
       )}

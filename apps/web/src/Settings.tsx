@@ -11,7 +11,7 @@ import { dueLabel } from './Tasks';
 import { ago, CloudIcon, FolderPicker, OwnApp, personalPlace, placeWords, providerName, ServerIcon, sourcePlace, SpaceSyncRow, SyncRow, ThisDevice, useTicking } from './SyncViews';
 import { paletteOf, type Shade, THEMES, type Theme, themeById } from './themes';
 import { ConnectStep, serverFailure, signInWords } from './ServerConnect';
-import { ROLE_WORD, ServerMembers, ServerOut, ServerPage, useSpaceRename } from './ServerPeople';
+import { ROLE_WORD, ServerMembers, ServerOut, ServerPage, useSpaceManage } from './ServerPeople';
 import { hostOf, knownServers, type KnownServer, noteRole, pendingJoin, serverAccount, type SignInWhy, signInWhy, tookJoin, useKnownServers } from './servers';
 import { Agents } from './Agents';
 import { LogsSection } from './Logs';
@@ -1491,6 +1491,76 @@ function SpaceAgents({ people, onActive }: { people: Person[]; onActive: (person
 }
 
 
+/** What deleting a space takes away, where it lives: everything on a server, the folder to the recycle bin in OneDrive. */
+export const deleteWords = (space: Pick<SpaceView, 'source'>, phone: boolean) =>
+  space.source?.provider === 'server' ? (phone ? 'phone.deleteOnServer' : 'settings.deleteOnServer') : phone ? 'phone.deleteOnOneDrive' : 'settings.deleteOnOneDrive';
+
+/**
+ * The question before a space is deleted for everyone (design/spaces.md 10): what goes, then its
+ * name typed in; Delete space works once it is the space's name, letter for letter. Why it could
+ * not be deleted is said here, and the window stays.
+ */
+export function DeleteSpaceDialog({ space, onDelete, onClose }: { space: Pick<SpaceView, 'name' | 'source'>; onDelete: () => Promise<void>; onClose: () => void }) {
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState('');
+  const title = t('settings.deleteTitle', { name: space.name });
+  const ready = !busy && typed.trim() === space.name.trim();
+  const run = async () => {
+    if (!ready) return;
+    setBusy(true);
+    setFailed('');
+    try {
+      await onDelete();
+      onClose();
+    } catch (error) {
+      setFailed(t('settings.notDeleted', { name: space.name, error: error instanceof Error ? error.message : String(error) }));
+      setBusy(false);
+    }
+  };
+  // The name in bold where the sentence has it.
+  const [before, after] = t('settings.deleteType', { name: '\u0001' }).split('\u0001');
+  return (
+    <Dialog label={title} className="space-delete" onClose={onClose}>
+      <h2>{title}</h2>
+      <p className="confirm">{t(deleteWords(space, false))}</p>
+      <label className="type">
+        <span>
+          {before}
+          <b>{space.name}</b>
+          {after}
+        </span>
+        <input
+          autoFocus
+          value={typed}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(event) => setTyped(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            void run();
+          }}
+        />
+      </label>
+      {failed && (
+        <p className="gone" role="alert">
+          <Icon name="warn" />
+          <span>{failed}</span>
+        </p>
+      )}
+      <div className="dialog-actions">
+        <button type="button" onClick={onClose}>
+          {t('dialog.cancel')}
+        </button>
+        <button type="button" className="danger" disabled={!ready} onClick={() => void run()}>
+          {t('settings.deleteAction')}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
 /**
  * The question before a space leaves this device: it stays in its cloud and on the other
  * devices; ticked, its copy here is deleted too, which cannot be undone, and Remove turns red.
@@ -2652,7 +2722,8 @@ function SpacePage({ space, me, onPersonActive, sync, service, onRename, onChang
   onRemoved: () => void;
   onRemoveSpace: SettingsValues['onRemoveSpace'];
 }) {
-  const renaming = useSpaceRename(space);
+  const manage = useSpaceManage(space);
+  const [deleting, setDeleting] = useState(false);
   return (
     <>
       <BackRow onBack={onBack} />
@@ -2660,9 +2731,9 @@ function SpacePage({ space, me, onPersonActive, sync, service, onRename, onChang
         <SpaceTop
           name={space.name}
           sub={t('settings.shared')}
-          canRename={renaming.canRename}
+          canRename={manage.canRename}
           onRename={async (name) => {
-            await renaming.onServer(name);
+            await manage.onServer(name);
             onRename(name);
           }}
         />
@@ -2692,7 +2763,26 @@ function SpacePage({ space, me, onPersonActive, sync, service, onRename, onChang
           {t('settings.removeSpace')}
         </button>
       </div>
+      {manage.canDelete && (
+        <div className="st-acts sp-delete">
+          <button type="button" className="danger" onClick={() => setDeleting(true)}>
+            {t('settings.deleteSpace')}
+          </button>
+          <small>{t('settings.deleteSpaceNote')}</small>
+        </div>
+      )}
       {removing && <RemoveSpaceDialog space={removing} onRemove={(deleteFiles) => onRemoveSpace(removing.id, deleteFiles)} onClose={onRemoved} />}
+      {deleting && (
+        <DeleteSpaceDialog
+          space={space}
+          onDelete={async () => {
+            await manage.deleteThere();
+            // Gone for everyone: off this device too, with its copy here.
+            onRemoveSpace(space.id, true);
+          }}
+          onClose={() => setDeleting(false)}
+        />
+      )}
     </>
   );
 }

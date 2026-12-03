@@ -263,6 +263,12 @@ export function createApp(parts: Parts) {
   });
   // A new name, by its managers.
   app.patch('/api/v1/spaces/:id', async (c) => c.json(spaces.rename(c.req.param('id'), (await json(c)).name, c.get('account'))));
+  // Deleted for everyone, by its managers (design/spaces.md 10): the devices of those who were in it find it gone.
+  app.delete('/api/v1/spaces/:id', (c) => {
+    const space = c.req.param('id');
+    for (const account of chats.deleteSpace(c.get('account'), space)) live.nudge(account, space);
+    return c.body(null, 204);
+  });
 
   // ---------- a space's files, for those in it ----------
 

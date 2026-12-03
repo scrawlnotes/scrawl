@@ -1,5 +1,6 @@
 import { dayOf, type Me, RemoteSignedOut, type ServerAccountInfo, type ServerAgent, type ServerLink, type ServerMember, type ServerPerson, type ServerSharedSpace, type ServerSpace, type ServerSpaceLink, type ServerStatus } from '@scrawlnotes/core';
 import { PictureOr } from './ChatFaces';
+import { oneDrive } from './cloud';
 import { locale, t } from '@scrawlnotes/i18n';
 import { Fragment, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmDialog, ContextMenu, Dialog, type MenuItem } from './dialogs';
@@ -41,8 +42,12 @@ export function YouAre({ url }: { url: string }) {
  * one. On a server its managers rename it, and the owner and admins who are in it; the server
  * keeps the name for everyone in it. A space in a folder of the cloud or of the device has no
  * roles: whoever has it renames it, as the personal space (null) is its person's.
+ *
+ * Whether they delete it for everyone, and deleting it where it lives (design/spaces.md 10): on a
+ * server its managers do; in OneDrive the owner of its folder, which goes to their recycle bin.
+ * The personal space is not deleted.
  */
-export function useSpaceRename(space: SpaceView | null) {
+export function useSpaceManage(space: SpaceView | null) {
   const place = space?.source?.provider === 'server' ? space.source.place : null;
   const url = place?.url ?? '';
   const id = place?.space ?? '';
@@ -76,7 +81,18 @@ export function useSpaceRename(space: SpaceView | null) {
       throw new Error(serverFailure(failure, hostOf(url)));
     }
   };
-  return { canRename: manages, onServer };
+  const source = space?.source;
+  const canDelete = url ? manages : source?.provider === 'onedrive' && !source.place.drive;
+  const deleteThere = async () => {
+    if (!source) return;
+    try {
+      if (url) await serverAccount(url).deleteSpace(id);
+      else await oneDrive().account().deleteFolder(source.place.item!);
+    } catch (failure) {
+      throw new Error(url ? serverFailure(failure, hostOf(url)) : failure instanceof Error ? failure.message : String(failure));
+    }
+  };
+  return { canRename: manages, onServer, canDelete, deleteThere };
 }
 
 /** A space on a server, for its page: who is in it, whether this person manages it, and what managing it does. */

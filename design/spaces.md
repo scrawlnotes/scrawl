@@ -36,7 +36,7 @@ Sync… ve Change… aynı pencereyi açar (2.4). Disconnect yoktur; sync'i bır
 
 ### 2.3 Paylaşılan space'in sayfası
 
-Etiketi "Shared". Bugünkü gibi: Name, Folder, Sync (yer, durum, Sync now; Change… yoktur), People, sunucuda Invite…, en altta Remove from this device.
+Etiketi "Shared". Bugünkü gibi: Name, Folder, Sync (yer, durum, Sync now; Change… yoktur), People, sunucuda Invite…, en altta Remove from this device ve onu silebilene Delete space… (10).
 
 ### 2.4 Tek pencere
 
@@ -166,3 +166,64 @@ Her dilim bitince commit sorulur; 3. dilim sunucunun yeni sürümünü ister, on
 8. Sunucudan çıkarılan hesabın kişisel space'i kalır; kimse açamaz, kişi geri gelince ona yeniden ulaşır.
 9. Sunucudaki ajan listesi verilmeyen görevi kişisel space'in Inbox'ına koyar; kişisel space o sunucuda değilse liste zorunlu kalır.
 10. Ekranda Personal ve Shared adları, "Only you" ve "Shared" etiketleri; pencerenin adı Sync Personal, şimdiki yer "Now" etiketli; Connect a server… pencerenin bir adımı ve giriş de o adımda; kişisel space'te davet linki yok; taşıma diğer cihazları kendiliğinden geçirmez; telefonda Location satırı.
+
+## 10. Space silme (3 Aralık 2026)
+
+Kaan bir space'i silmek istedi; yalnız Remove from this device vardı ve o yalnız bu cihazdan kaldırıyor. Kararlar 3 Aralık'ta onaylandı (10.6). Taslak `design/mockups.html` › Space silme: **Space'in sayfası**, **Delete: ad yazılmadan**, **Delete: ad yazılınca**, **OneDrive'da**, **Telefon**; 3 Aralık'ta onaylandı, onayla gelen dört ek 10.7'de.
+
+### 10.1 Kim, neyi
+
+- **Sunucudaki space'i** space'in Manager'ları siler. Sunucunun Owner'ı ve Admin'leri de o space'teyse siler; bugün de Manager sayılıyorlar (`Spaces.manages`). Space'te olmayan Owner silemez, space'i görmüyor.
+- **OneDrive'daki space'i** yalnız klasörün sahibi siler: bağlantısında `drive` olmayan, klasör kendi OneDrive'ında olan. Klasör OneDrive'ın çöp kutusuna gider, oradan geri alınır. Başkasının klasöründen (Shared, linkle) eklenen space'te Delete space yoktur.
+- **Personal silinmez.**
+
+### 10.2 Ne gider
+
+- **Sunucuda** herkes için, geri gelmez: dosyalar ve klasörler, geçmişleri (`versions`), space'in çöpü (o da space'in dosyası), room'lar (`general` dahil) mesajları, ekleri, tepkileri, mention'ları ve aramadaki kelimeleriyle, davetler ve davet linki, üyelikler. Bir dosya diskten de silinir, sunucuda onu başka bir şey kullanmıyorsa. DM'ler kalır. Sunucunun aldığı yedeklerde space, yedek silinene kadar durur.
+- **OneDrive'da** klasör, içindekilerle birlikte çöp kutusuna.
+- **Silen kişinin bu cihazında** space listeden kalkar, kopyası da silinir: Remove from this device'ın kutusu işaretliymiş gibi, önce sync durur.
+- **Diğer üyelerin cihazlarında** ve silen kişinin öbür cihazlarında kopya kalır. Bugünkü yazı çıkar: sunucuda "This space is no longer on …, or you were taken out of it. Its copy stays on this device.", OneDrive'da "The folder of this space is gone from OneDrive, or is no longer open to you. …". Remove from this device ile kaldırırlar. Hesabın ayarlarıyla taşınan space listesi (yukarıdaki 19 Ekim kuralı) her cihazın kendi listesidir; space, kişi onu her cihazından kaldırınca o listeden de düşer.
+
+### 10.3 Ekranlar
+
+- **Bilgisayarda** paylaşılan space'in sayfasında (2.3), Remove from this device'ın altında kırmızı çerçeveli **Delete space…** ve yanında "For everyone in it, for good." Yalnız silebilene görünür. Kenar çubuğunun ··· menüsünde ve Settings › Spaces satırının menüsünde yoktur.
+- **Pencere:** başlık `Delete “Game Development”?`. Altında ne gittiği:
+  - sunucuda: "Everything in it goes for everyone in it, for good: its notes, tasks, boards, collections and files with their history and trash, and its rooms with their messages. Direct messages stay. The copy on this device is deleted too."
+  - OneDrive'da: "Its folder goes to the recycle bin of your OneDrive with everything in it, and can be brought back from there. It is gone for everyone who works in it, and the copy on this device is deleted."
+  - Sonra "Type **Game Development** to delete it." ve bir alan. Kırmızı **Delete space** yazılan ad space'in adıyla aynı olunca çalışır (baştaki ve sondaki boşluk sayılmaz, büyük-küçük harf sayılır). Cancel ve Esc kapatır. Silinemezse neden pencerede yazar ("Could not delete Game Development: …"), pencere açık kalır.
+  - Silinince pencere kapanır, Settings › Spaces listesine döner; space listede ve kenar çubuğunda yoktur. Açık sekmeleri kapanır, Remove from this device'taki gibi.
+- **Telefonda** space sayfasının ··· menüsünde, Remove from this phone'un altında kırmızı **Delete space**. Bir sheet açılır, klavyenin üstünde: Cancel, başlık Delete space, sağda kırmızı Delete (ad yazılana kadar soluk). Altında ne gittiği (telefondaki kopya için "this phone"), sonra adı yazılan alan; yazı 16 px.
+
+### 10.4 Teknik
+
+- **Sunucu:** `DELETE /api/v1/spaces/:id` → 204. `Chats.deleteSpace(by, space)`: space yoksa 404 `no-space`, kişi içinde değilse 403 `not-member` (bugün başka space isteklerinin verdiği), kişisel space 403 `personal`, Manager değilse 403 `not-allowed`. Önce üyeler alınır. Tek transaction'da: space'in room'ları `Chats.deleteRoom`'la aynı `dropRoom` ile (`messages_fts`, `message_files`, `mentions`, `reactions`, `messages`, `chat_members`, room dosyalarının `chat_uploads`'u, `chats`), sonra `Spaces.drop`: `entries`, `versions`, `invites`, `members`, `spaces`. Sonra kullanılmayan hash'ler diskten (`Blobs.remove`): room silmedeki "başka bir yerde kullanılıyor mu" denetimi ortak `unused` yardımcısında, ikisi de onu kullanır. Bitince her üyeye `live.nudge(account, space)`: cihazları sync eder, `no-space` alır ve 10.2'deki yazıyı gösterir; `chats.leftSpaces` gibi bir `chat` olayı space'in room'larını Chat listesinden düşürür. Ajanın `spaces` listesi üyelikten geldiği için space oradan da düşer; space'e bakan bir uyandırma aboneliği bir şey bulamaz.
+- **Core:** `ServerAccount.deleteSpace(space)`. `OneDriveAccount.deleteFolder(id)`: `DELETE /me/drive/items/{id}` (OneDrive çöp kutusuna atar; 404 zaten silinmiş sayılır).
+- **Web:** `useSpaceManage(space)` (eski `useSpaceRename`) `canDelete` ve `deleteThere` da verir: sunucuda Rename'i gösteren aynı yetki, OneDrive'da bağlantıda `drive` yok. `DeleteSpaceDialog` (Settings.tsx, `RemoveSpaceDialog`'un yanında) ve telefonda `DeleteSpaceSheet` (PhoneSpaces.tsx); `PhoneSpaceMenu`'ye bir satır. Silme başarılı olunca `session.removeSpace(id, true)`.
+- **Metinler:** `settings.deleteSpace`, `settings.deleteSpaceNote`, `settings.deleteTitle`, `settings.deleteOnServer`, `settings.deleteOnOneDrive`, `settings.deleteType`, `settings.deleteAction`, `settings.notDeleted`, `phone.deleteOnServer`, `phone.deleteOnOneDrive`, `phone.deleteType`, `phone.deleteAction`.
+- **Belgeler:** PLAN 4.x Ayarlar (Spaces) ve 8. aşama satırı, `design/server.md` 5.2, Help'in spaces sayfası.
+- **Yayın:** sunucu (yeni sürüm) ve web; masaüstü sonraki sürümle.
+
+### 10.5 Testler
+
+- **Sunucu:** Member silemez (403); kişisel space silinmez; Manager siler: space herkesin `GET /spaces`'inden gider, `changes` isteği `no-space` döner; room'lar, mesajlar ve arama gider; davet linki çalışmaz; yalnız o space'te kullanılan dosya diskten silinir, başka bir space'te ya da DM'de kullanılan kalır; space'te olmayan Owner silemez (`not-member`); aynı id'yle yeniden açılabilir.
+- **Core:** sahte Graph'ta klasör silinince öbür kasa `RemoteFolderGone` alır.
+- **E2E:** bilgisayarda Manager Delete space…'i görür, Member görmez; ad yazılmadan düğme çalışmaz; silinince space kenar çubuğundan ve Settings'ten gider; ikinci kişinin cihazında "no longer on" yazısı çıkar. Telefonda ··· › Delete space › sheet › ad › space gider.
+
+### 10.6 Kararlar (3 Aralık 2026, onaylı)
+
+1. Sunucudaki space'i space'in Manager'ları siler; sunucunun Owner'ı ve Admin'leri de o space'teyse.
+2. OneDrive'daki space'i yalnız klasörün sahibi siler; klasör OneDrive'ın çöp kutusuna gider. Başkasının klasöründen eklenen space'te yalnız Remove from this device kalır.
+3. Personal silinmez.
+4. Sunucuda her şey herkes için, geri alınamaz biçimde gider; DM'ler kalır. Sunucuda geri alma beklemesi yok.
+5. Silen kişinin cihazında space listeden kalkar, kopyası da silinir.
+6. Diğer üyelerin cihazlarında kopya kalır, bugünkü "no longer on …" yazısı çıkar, Remove from this device ile kaldırırlar; silen kişinin öbür cihazları da böyle. Sunucu silinen space'i hatırlamaz.
+7. Bilgisayarda Delete space… space'in sayfasında, Remove from this device'ın altında, kırmızı; yalnız silebilene görünür; kenar çubuğu menüsünde yok.
+8. Pencere neyin gideceğini söyler; space'in adı yazılmadan Delete space çalışmaz.
+9. Telefonda space sayfasında (··· menüsü) Remove'un altında kırmızı Delete space; sheet'te ad yazılır.
+
+### 10.7 Taslağın onayıyla gelenler (3 Aralık 2026)
+
+1. Settings › Spaces satırının ··· menüsünde Delete space yok; yalnız space'in sayfasında ve telefonda sayfanın ··· menüsünde.
+2. Yazılan ad büyük-küçük harfe duyarlı; baştaki ve sondaki boşluk sayılmaz.
+3. Silinemezse neden pencerede (telefonda sheet'te) yazar, pencere açık kalır.
+4. Silinince Settings, Spaces listesine döner; space'in açık sekmeleri kapanır.

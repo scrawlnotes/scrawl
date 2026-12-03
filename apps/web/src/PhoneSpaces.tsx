@@ -7,12 +7,12 @@ import { Icon } from './Icon';
 import { type SpacePeople, Who } from './People';
 import type { SpaceView } from './session';
 import type { Connection } from './sync';
-import { type PersonalPlace, type SettingsValues, spaceWords, useAddSpace, useSyncPersonal } from './Settings';
+import { deleteWords, type PersonalPlace, type SettingsValues, spaceWords, useAddSpace, useSyncPersonal } from './Settings';
 import { OwnAppSheet, PhoneFolderSheet } from './PhoneSync';
 import { ActionSheet, Sheet, SheetClose, suppressClick, useActsPlace } from './sheets';
 import { CloudIcon, personalPlace, placeWords, providerName, ServerIcon, shortOf, sourcePlace } from './SyncViews';
 import { ConnectServerSheet, signInWords } from './ServerConnect';
-import { PhoneServerMembers, ROLE_WORD, ServerOut, useSpaceRename } from './ServerPeople';
+import { PhoneServerMembers, ROLE_WORD, ServerOut, useSpaceManage } from './ServerPeople';
 import { hostOf, type KnownServer, useKnownServers } from './servers';
 
 // The spaces on a phone, after the Phone spaces views of design/mockups.html: Settings › Spaces as
@@ -230,6 +230,66 @@ function NameSheet({ name, onSave, onClose }: { name: string; onSave: (name: str
   );
 }
 
+/**
+ * Deleting a space for everyone in it (design/spaces.md 10): what goes, and its name typed before
+ * Delete works. A refusal shows under it, the sheet still open.
+ */
+export function DeleteSpaceSheet({ space, onDelete, onClose }: { space: SpaceView; onDelete: () => Promise<void>; onClose: () => void }) {
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ready = !busy && typed.trim() === space.name.trim();
+  const remove = async (event?: FormEvent) => {
+    event?.preventDefault();
+    if (!ready) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onDelete();
+    } catch (failure) {
+      setError(t('settings.notDeleted', { name: space.name, error: failure instanceof Error ? failure.message : String(failure) }));
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet label={t('settings.deleteAction')} className="mb-create" onClose={onClose}>
+      <div className="mb-sh three">
+        <button type="button" className="cancel" onClick={onClose}>
+          {t('dialog.cancel')}
+        </button>
+        <b>{t('settings.deleteAction')}</b>
+        <button type="button" className="ok red" disabled={!ready} onClick={() => void remove()}>
+          {t('phone.deleteAction')}
+        </button>
+      </div>
+      <p className="mb-p sd-p">{t(deleteWords(space, true), { name: space.name })}</p>
+      <form className="mb-form" onSubmit={(event) => void remove(event)}>
+        <div className="mb-group">
+          <label className="mb-fr">
+            <input
+              className="in"
+              autoFocus
+              enterKeyHint="done"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-label={t('settings.deleteType', { name: space.name })}
+              placeholder={t('phone.deleteType', { name: space.name })}
+              value={typed}
+              onChange={(event) => setTyped(event.target.value)}
+            />
+          </label>
+        </div>
+      </form>
+      {error && (
+        <p className="mb-hint err end" role="alert">
+          {error}
+        </p>
+      )}
+    </Sheet>
+  );
+}
+
 /** A space's Sync row: its cloud, how it stands in a word, a sign when something needs the user; it opens the space's sync. */
 function SyncField({ provider, word, onSync }: { provider: string | undefined; word: { text: string; bad: boolean } | undefined; onSync: () => void }) {
   return (
@@ -249,20 +309,23 @@ function SyncField({ provider, word, onSync }: { provider: string | undefined; w
 
 /**
  * A space's menu, from the ··· of its page: Rename, which names it in a sheet, where this person
- * renames it, and for a space beside the personal one Remove from this phone.
+ * renames it, and for a space beside the personal one Remove from this phone; Delete space under it
+ * for whoever can delete it for everyone (design/spaces.md 10).
  */
-export function PhoneSpaceMenu({ space, values, onRemove, onClose }: { space: SpaceView | null; values: SettingsValues; onRemove: () => void; onClose: () => void }) {
-  const renaming = useSpaceRename(space);
+export function PhoneSpaceMenu({ space, values, onRemove, onDeleted, onClose }: { space: SpaceView | null; values: SettingsValues; onRemove: () => void; onDeleted: () => void; onClose: () => void }) {
+  const manage = useSpaceManage(space);
   const [showing, setShowing] = useState(true);
   const [naming, setNaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const name = space ? space.name : (values.spaceName ?? t('settings.personal'));
   // The sheet closes as an item is chosen; the menu is gone once neither it nor the name's sheet is open.
   useEffect(() => {
-    if (!showing && !naming) onClose();
-  }, [showing, naming, onClose]);
+    if (!showing && !naming && !deleting) onClose();
+  }, [showing, naming, deleting, onClose]);
   const items: MenuItem[] = [
-    ...(renaming.canRename ? [{ label: t('menu.rename'), icon: 'pen' as const, run: () => setNaming(true) }] : []),
+    ...(manage.canRename ? [{ label: t('menu.rename'), icon: 'pen' as const, run: () => setNaming(true) }] : []),
     ...(space ? [{ label: t('phone.removeFromPhone'), danger: true, run: onRemove }] : []),
+    ...(space && manage.canDelete ? [{ label: t('settings.deleteAction'), danger: true, run: () => setDeleting(true) }] : []),
   ];
   return (
     <>
@@ -272,10 +335,20 @@ export function PhoneSpaceMenu({ space, values, onRemove, onClose }: { space: Sp
           name={name}
           onSave={async (named) => {
             if (!space) return values.onRenameSpace(named);
-            await renaming.onServer(named);
+            await manage.onServer(named);
             values.onRenameSpaceById(space.id, named);
           }}
           onClose={() => setNaming(false)}
+        />
+      )}
+      {deleting && space && (
+        <DeleteSpaceSheet
+          space={space}
+          onDelete={async () => {
+            await manage.deleteThere();
+            onDeleted();
+          }}
+          onClose={() => setDeleting(false)}
         />
       )}
     </>

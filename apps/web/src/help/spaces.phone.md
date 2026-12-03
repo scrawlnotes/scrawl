@@ -10,6 +10,8 @@ With more than one space, each is a section of **Browse** with its folders under
 
 **Settings › Spaces** lists them all; **Reorder** puts the shared ones in order. **Add space…** adds one: a OneDrive folder someone shared with you, or a space on a server. Removing a space takes it off this phone only; it stays where it syncs and on your other devices.
 
+**Delete space**, in the **···** menu of a shared space's page, deletes it for everyone in it. On a server its managers can delete it, and everything in it goes for good, its rooms too; direct messages stay. In OneDrive only the folder's owner can, and the folder goes to the OneDrive recycle bin. Type the space's name to delete it. The others keep their copy until they remove it; your personal space is never deleted.
+
 Tasks, Search and filters cover every space. Something in another space says it before its folder: `Acme · Sales`.
 
 ## Folders

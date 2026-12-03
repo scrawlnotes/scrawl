@@ -293,6 +293,18 @@ describe('OneDrive adapter', () => {
     await expect(laptopRemote.changes(first.cursor)).rejects.toBeInstanceOf(RemoteFolderGone);
   });
 
+  it('deletes its own space folder for everyone, the other devices finding it gone (design/spaces.md 10)', async () => {
+    const { graph, folder, laptopRemote, phoneRemote } = setup();
+    await graph.put('Scrawl/a.md', 'a');
+    const first = await phoneRemote.changes(null);
+    await laptopRemote.changes(null);
+    const account = new OneDriveAccount({ fetch: graph.fetch, token: async () => graph.token });
+    await account.deleteFolder(folder);
+    await expect(phoneRemote.changes(first.cursor)).rejects.toBeInstanceOf(RemoteFolderGone);
+    // Gone already, it is done.
+    await account.deleteFolder(folder);
+  });
+
   it('follows a work account through the whole drive, keeping to the folder', async () => {
     const { graph, laptopRemote } = setup();
     graph.driveType = 'business';

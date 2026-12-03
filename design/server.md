@@ -145,6 +145,7 @@ Hepsi `https://<sunucu>/api/v1` altında, JSON; her istek `Authorization: Bearer
 | `POST /spaces` `{ id, name }` (Owner, Admin) | yeni paylaşılan space; açan Manager'ı olur |
 | `POST /spaces` `{ id, name, personal: true }` (herkes) | hesabın kişisel space'i; hesabın orada zaten varsa 409 `personal-exists` |
 | `GET /spaces/:id/members` | üyeler |
+| `DELETE /spaces/:id` (Manager; Owner ve Admin space'teyse) | space'i herkes için siler: dosyaları, geçmişi, room'ları ve mesajları, davetleri, üyelikleri; başka bir şeyin kullanmadığı dosyalar diskten de gider. Üyelerin cihazları `not-member` alır. Kişisel space'te 403 `personal` (`design/spaces.md` 10) |
 | `PATCH /spaces/:id/members/:account` `{ role }` (Manager) | Manager yapar ya da Member'a döndürür; son Manager Member olamaz. Kişisel space'te 403 `personal` |
 | `DELETE /spaces/:id/members/:account` (Manager; Owner ve Admin her space'te) | space'ten çıkarma; erişim hemen biter. Owner'ı ve Admin'leri yalnız Owner ya da bir Admin çıkarır. Kişisel space'te 403 `personal` |
 | `GET /spaces/:id/link` (Manager) | space'in davet linki `{ link, days, expires }`; kapalıyken `null`. Kişisel space'te 403 `personal` |

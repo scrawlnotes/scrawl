@@ -3450,6 +3450,306 @@ p { margin: 0; max-width: 68ch; }
 .ci-ask .ft .st-btn { padding: 6px 14px; font-size: 12.5px; }
 .ci-ask .ft .st-btn.del { border-color: var(--m-p1); background: var(--m-p1); color: #fff; font-weight: 600; }
 .ci-ask small.hint { display: block; margin-top: 6px; color: var(--m-faint); font-size: 12px; }
+/* Deleting a space (Dec 3, a draft): its name is typed before Delete space works. */
+.sd-ask .lb { display: block; margin: 0 0 8px; color: var(--m-dim); font-size: 13px; }
+.sd-ask .lb b { color: var(--m-fg); font-weight: 600; }
+.sd-ask .field { color: var(--m-fg); }
+.sd-ask .field.empty { color: var(--m-faint); }
+.sd-ask .field.empty .caret { margin-left: 0; }
+.sd-ask .ft .st-btn.del.off { opacity: .45; }
+/* Voice and video calls and meetings (Dec 3, a draft; design/calls.md). The call itself is dark in
+   both themes, as in Meet, Zoom and Teams: pictures read best on it. */
+.vc-stage, .vc-mini, .vc-knock, .vc-pcall { --s-fg: #eceef2; --s-dim: #a2a9b4; --s-btn: rgb(255 255 255 / .09); }
+.vc-live { display: grid; flex: none; place-items: center; margin-left: auto; color: #3fb950; }
+.mock .vc-live svg { width: 13px; height: 13px; }
+.vc-join { display: inline-flex; flex: none; align-items: center; gap: 6px; height: 26px; padding: 0 11px; border-radius: 6px; background: #2ea043; color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.mock .vc-join svg { width: 13px; height: 13px; }
+.vc-join small { margin-left: 2px; padding-left: 7px; border-left: 1px solid rgb(255 255 255 / .35); font-size: 12px; font-weight: 600; }
+.vc-start { display: inline-flex; align-items: center; gap: 6px; height: 26px; margin-right: 6px; padding: 0 10px; border: 1px solid var(--m-line); border-radius: 6px; color: var(--m-fg); font-size: 12px; font-weight: 500; }
+.mock .vc-start svg { width: 14px; height: 14px; color: var(--m-dim); }
+.ch-head .vc-join { margin-right: 6px; }
+.ch-head .vc-sep { width: 1px; height: 18px; margin: 0 4px; background: var(--m-line); }
+.tab.vc-tab svg { color: #3fb950; }
+/* a call's one message in its conversation, kept up to date while it lasts */
+.vc-cm { display: inline-flex; align-items: center; gap: 12px; min-width: 320px; margin: 5px 0 3px; padding: 9px 12px 9px 10px; border: 1px solid var(--m-line); border-radius: 10px; background: var(--m-side); }
+.vc-cm .ic { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: color-mix(in srgb, var(--m-fg) 9%, transparent); color: var(--m-dim); }
+.mock .vc-cm .ic svg { width: 17px; height: 17px; }
+.vc-cm.live .ic { background: #2ea043; color: #fff; }
+.vc-cm.missed .ic { background: color-mix(in srgb, var(--m-p1) 18%, transparent); color: var(--m-p1); }
+.vc-cm .tx { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.35; }
+.vc-cm .tx b { font-weight: 600; }
+.vc-cm.missed .tx b { color: var(--m-p1); }
+.vc-cm .tx small { color: var(--m-faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.vc-cm .ch-g { margin-left: 10px; }
+.vc-cm .ch-g .ch-f + .ch-f { box-shadow: 0 0 0 2px var(--m-side); }
+.vc-cm .vc-join { margin-left: 4px; }
+.chp-msgs .vc-cm { display: flex; min-width: 0; }
+/* a call coming in: over everything at the window's bottom right */
+.vc-ring { position: absolute; right: 18px; bottom: 38px; z-index: 6; width: 356px; padding: 16px; border: 1px solid var(--m-line); border-radius: 14px; background: var(--m-side); box-shadow: 0 16px 40px rgb(0 0 0 / .45); }
+.vc-ring .who { display: flex; align-items: center; gap: 12px; }
+.vc-ring .who .ch-f { width: 48px; height: 48px; font-size: 18px; box-shadow: 0 0 0 4px color-mix(in srgb, #3fb950 35%, transparent); }
+.vc-ring .who span { display: flex; flex-direction: column; }
+.vc-ring .who b { font-size: 15px; font-weight: 700; }
+.vc-ring .who small { color: var(--m-dim); font-size: 12.5px; }
+.vc-ring .btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
+.vc-ring .b { display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--m-dim); font-size: 11.5px; line-height: 1.3; text-align: center; }
+.vc-ring .b i { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: #fff; }
+.vc-ring .b.no i { background: #d9473f; }
+.vc-ring .b.ok i { background: #2ea043; }
+.mock .vc-ring .b svg { width: 20px; height: 20px; }
+/* the call's tab: who is in it, the bar of buttons at its foot, its chat on the right */
+.vc-call { flex: 1; min-height: 0; display: flex; }
+.vc-stage { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: #0f1115; color: var(--s-fg); }
+.vc-top { display: flex; align-items: center; gap: 10px; flex: none; height: 48px; padding: 0 18px; }
+.vc-top b { font-size: 14px; font-weight: 600; }
+.vc-top .tm { color: var(--s-dim); font: 12.5px var(--m-mono); }
+.vc-copy { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 4px 11px; border-radius: 6px; background: var(--s-btn); color: var(--s-fg); font-size: 12px; }
+.mock .vc-copy svg { width: 14px; height: 14px; }
+.vc-mid { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 16px; }
+.vc-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: center; gap: 8px; }
+.vc-grid .vc-tile { aspect-ratio: 16 / 10; }
+.vc-tile { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: 10px; background: #22262e; }
+.vc-tile.cam { background: radial-gradient(130% 100% at 28% 18%, color-mix(in srgb, var(--fc) 45%, #2b3039), #14171c 78%); }
+.vc-tile.cam::before { content: ''; position: absolute; left: 50%; top: 24%; width: 21%; aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, var(--fc) 28%, #101216); transform: translateX(-50%); }
+.vc-tile.cam::after { content: ''; position: absolute; left: 50%; bottom: -10%; width: 50%; height: 42%; border-radius: 50% 50% 0 0 / 75% 75% 0 0; background: color-mix(in srgb, var(--fc) 28%, #101216); transform: translateX(-50%); }
+.vc-tile.speak { outline: 3px solid #3fb950; outline-offset: -3px; }
+.vc-face { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 72px; height: 72px; margin: -36px; border-radius: 50%; background: color-mix(in srgb, var(--fc) 45%, #22262e); color: #fff; font-size: 26px; font-weight: 600; }
+.vc-nm { position: absolute; left: 8px; bottom: 8px; z-index: 1; display: inline-flex; align-items: center; gap: 5px; max-width: calc(100% - 16px); padding: 2px 8px; overflow: hidden; border-radius: 5px; background: rgb(0 0 0 / .55); color: #fff; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.mock .vc-nm svg { flex: none; width: 13px; height: 13px; color: #ff7b72; }
+.vc-one { position: relative; flex: 1; min-height: 0; display: flex; }
+.vc-one > .vc-tile { flex: 1; }
+/* a wide tile: the person sized by its height, not its width */
+.vc-one > .vc-tile.cam:not(.pip)::before, .vc-prev .vc-tile.cam::before { top: 22%; width: auto; height: 30%; }
+.vc-one > .vc-tile.cam:not(.pip)::after, .vc-prev .vc-tile.cam::after { width: auto; height: 40%; aspect-ratio: 1.7; }
+.vc-one > .vc-tile.pip { position: absolute; right: 16px; bottom: 16px; width: 220px; height: 138px; border: 1px solid rgb(255 255 255 / .18); box-shadow: 0 8px 22px rgb(0 0 0 / .5); }
+.vc-bar { display: flex; align-items: flex-start; justify-content: center; gap: 10px; flex: none; padding: 12px 16px 14px; }
+.vc-b { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 64px; }
+.vc-b .rw { display: flex; gap: 2px; }
+.vc-b .bx { position: relative; display: grid; place-items: center; width: 48px; height: 40px; border-radius: 10px; background: var(--s-btn); color: var(--s-fg); }
+.vc-b .rw .bx:not(:last-child) { border-radius: 10px 0 0 10px; }
+.vc-b .dd { display: grid; place-items: center; width: 20px; height: 40px; border-radius: 0 10px 10px 0; background: var(--s-btn); color: var(--s-dim); }
+.mock .vc-b .bx svg { width: 20px; height: 20px; }
+.mock .vc-b .dd svg { width: 13px; height: 13px; stroke-width: 2.2; }
+.vc-b small { color: var(--s-dim); font-size: 11px; white-space: nowrap; }
+.vc-b.off .bx { background: #d9473f; color: #fff; }
+.vc-b.on .bx { background: #e8eaee; color: #15181d; }
+.vc-b.open .dd { background: rgb(255 255 255 / .24); color: var(--s-fg); }
+.vc-b .bx em { position: absolute; top: -5px; right: -5px; min-width: 17px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: var(--m-accent); color: var(--m-on-accent); font: 600 10.5px/17px var(--m-ui); font-style: normal; text-align: center; }
+.vc-b.leave .bx { width: 64px; background: #d9473f; color: #fff; }
+.vc-b.leave small { color: #ff8a80; }
+/* a guest at the door, to anyone from the team inside */
+.vc-knock { position: absolute; z-index: 3; display: flex; align-items: center; gap: 12px; width: 380px; padding: 12px 14px; box-sizing: border-box; border-radius: 12px; background: #262a32; color: var(--s-fg); box-shadow: 0 10px 28px rgb(0 0 0 / .5); }
+.vc-stage > .vc-knock { left: 32px; bottom: 96px; }
+.vc-knock .ch-f { width: 36px; height: 36px; font-size: 14px; }
+.vc-knock .tx { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.35; }
+.vc-knock .tx b { font-weight: 600; }
+.vc-knock .bt { padding: 5px 12px; border-radius: 7px; background: var(--s-btn); font-size: 12px; font-weight: 600; }
+.vc-knock .bt.go { background: var(--m-accent); color: var(--m-on-accent); }
+.vc-knock.on-mini { right: 18px; bottom: 270px; width: 300px; z-index: 5; }
+/* the call's chat, beside the pictures */
+.vc-side { flex: none; width: 320px; display: flex; flex-direction: column; border-left: 1px solid var(--m-line); background: var(--m-bg); }
+.vc-side .sh { display: flex; align-items: center; flex: none; height: 48px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--m-line); }
+.vc-side .sh b { font-size: 14px; font-weight: 700; }
+.vc-side .sh .x { display: grid; margin-left: auto; color: var(--m-dim); }
+.mock .vc-side .sh .x svg { width: 16px; height: 16px; }
+.vc-side .ch-m { padding-right: 14px; padding-left: 14px; }
+.vc-side .ch-cmp { margin: 6px 12px 12px; }
+.vc-side .ch-chip { max-width: 100%; }
+/* over the bar: who is in it and at the door; the devices */
+.vc-pop { position: absolute; bottom: 92px; z-index: 4; width: 320px; padding: 6px; box-sizing: border-box; border: 1px solid var(--m-line); border-radius: 10px; background: var(--m-side); color: var(--m-fg); box-shadow: 0 14px 34px rgb(0 0 0 / .5); font-size: 12.5px; }
+.vc-pop .cap { padding: 7px 8px 4px; color: var(--m-faint); font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; }
+.vc-pop .r { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 0 8px; border-radius: 6px; }
+.vc-pop .r .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vc-pop .r .nm small { color: var(--m-faint); font-size: 12px; }
+.mock .vc-pop .r > svg { flex: none; width: 15px; height: 15px; color: var(--m-p1); }
+.vc-pop .r .st-btn { padding: 2px 10px; }
+.vc-pop .r.knock { margin-bottom: 4px; padding-top: 6px; padding-bottom: 6px; background: color-mix(in srgb, var(--m-accent) 12%, transparent); }
+.vc-pop .sep { height: 1px; margin: 4px 2px; background: var(--m-line); }
+.vc-pop .r .tk { display: grid; flex: none; place-items: center; width: 16px; }
+.mock .vc-pop .r .tk svg { width: 14px; height: 14px; color: var(--m-accent); stroke-width: 2.4; }
+/* someone's screen, the faces in a row under it */
+.vc-share { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.vc-shot { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 10px; background: #1b1f26; }
+.vc-shot .sbar { display: flex; align-items: center; gap: 12px; flex: none; height: 30px; padding: 0 12px; background: #15181d; color: #9aa3b0; font-size: 11.5px; }
+.vc-shot .sbar .dots { display: flex; gap: 5px; }
+.vc-shot .sbar .dots i { width: 8px; height: 8px; border-radius: 50%; background: #2c313b; }
+.vc-shot .cols { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; padding: 18px; }
+.vc-shot .col { display: flex; flex-direction: column; gap: 9px; padding: 10px; border-radius: 8px; background: #20242c; }
+.vc-shot .col b { color: #aab2bf; font-size: 11.5px; font-weight: 600; }
+.vc-shot .col i { display: flex; flex-direction: column; gap: 6px; flex: none; padding: 9px 10px; border: 1px solid #2c313b; border-radius: 6px; background: #262b34; color: #c9cfd8; font-size: 12px; font-style: normal; line-height: 1.3; }
+.vc-shot .col i small { color: #7d8794; font: 10.5px var(--m-mono); }
+.vc-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; flex: none; height: 100px; }
+.vc-row .vc-face { width: 44px; height: 44px; margin: -22px; font-size: 17px; }
+.vc-row .vc-nm { left: 6px; bottom: 6px; padding: 1px 6px; font-size: 11px; }
+/* the small window while another tab is in front */
+.vc-mini { position: absolute; right: 18px; bottom: 38px; z-index: 5; width: 300px; overflow: hidden; border-radius: 12px; background: #0f1115; color: var(--s-fg); box-shadow: 0 16px 40px rgb(0 0 0 / .5); }
+.vc-mini .vc-tile { height: 168px; border-radius: 0; }
+.vc-mini .ft { display: flex; align-items: center; gap: 6px; padding: 8px 10px; }
+.vc-mini .ft .t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.vc-mini .ft b { font-size: 12.5px; font-weight: 600; }
+.vc-mini .ft small { color: var(--s-dim); font: 11px var(--m-mono); }
+.vc-mini .mb { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--s-btn); }
+.vc-mini .mb.end { width: 42px; background: #d9473f; color: #fff; }
+.mock .vc-mini .mb svg { width: 16px; height: 16px; }
+/* Meetings: now, by day, then the links for no time */
+.vc-mt { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.vc-new { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; padding: 5px 10px 5px 12px; border-radius: 7px; background: var(--m-accent); color: var(--m-on-accent); font-size: 12.5px; font-weight: 600; }
+.mock .vc-new svg { width: 15px; height: 15px; }
+.vc-new .dd { display: grid; margin-left: 2px; padding-left: 7px; border-left: 1px solid color-mix(in srgb, var(--m-on-accent) 30%, transparent); }
+.mock .vc-new .dd svg { width: 12px; height: 12px; stroke-width: 2.4; }
+.vc-ml { flex: 1; min-height: 0; overflow: hidden; padding: 0 26px 16px; }
+.vc-mr { display: grid; grid-template-columns: 110px minmax(0, 1fr) 130px 110px; align-items: center; gap: 14px; min-height: 50px; margin: 0 -10px; padding: 0 10px; border-bottom: 1px solid var(--m-line); }
+.vc-mr .tm { color: var(--m-dim); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.vc-mr .tm.now { color: #3fb950; font-weight: 600; }
+.vc-mr .nm { display: flex; flex-direction: column; min-width: 0; }
+.vc-mr .nm b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.vc-mr .nm small { display: flex; align-items: center; gap: 5px; color: var(--m-faint); font-size: 12px; }
+.mock .vc-mr .nm small svg { width: 12px; height: 12px; }
+.vc-mr .ch-g .ch-f + .ch-f { box-shadow: 0 0 0 1.5px var(--m-bg); }
+.vc-mr .acts { display: flex; justify-content: flex-end; }
+.vc-mr.hot { border-radius: 6px; background: var(--m-side); }
+.vc-mr.hot .ch-g .ch-f + .ch-f { box-shadow: 0 0 0 1.5px var(--m-side); }
+.mock .vc-mr .st-btn svg { width: 13px; height: 13px; }
+.vc-menu { position: absolute; top: 50px; right: 26px; z-index: 4; display: flex; flex-direction: column; width: 230px; padding: 5px; box-sizing: border-box; border: 1px solid var(--m-line); border-radius: 9px; background: var(--m-side); box-shadow: 0 12px 30px rgb(0 0 0 / .4); }
+.vc-menu .r { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 6px; }
+.vc-menu .r.hot { background: var(--m-sel); }
+.mock .vc-menu .r svg { flex: none; width: 16px; height: 16px; color: var(--m-dim); }
+/* Schedule… and the link for later: windows in the middle, laid out for a computer */
+.mdlg.vc-dlg { width: 560px; }
+.mdlg.vc-dlg.sm { width: 480px; }
+.vc-fr { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 36px; }
+.vc-fr + .vc-fr { margin-top: 10px; }
+.vc-fr .fl { color: var(--m-dim); font-size: 12.5px; }
+.vc-fr .row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vc-fr .lbl { color: var(--m-dim); font-size: 12.5px; }
+.vc-fr .help { margin-top: -4px; color: var(--m-faint); font-size: 12px; }
+.vc-in { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 10px; box-sizing: border-box; border: 1px solid var(--m-line); border-radius: 7px; background: var(--m-bg); color: var(--m-fg); font-size: 13px; white-space: nowrap; }
+.vc-in.on { border: 1.5px solid var(--m-accent); }
+.vc-in.grow { flex: 1; min-width: 0; overflow: hidden; }
+.vc-in .dd { margin-left: auto; padding-left: 10px; color: var(--m-faint); font-size: 9px; }
+.vc-in .caret { width: 2px; height: 17px; margin-left: -6px; background: var(--m-accent); }
+.vc-in.mono { font-family: var(--m-mono); letter-spacing: 1px; }
+.vc-in.ppl { flex-wrap: wrap; gap: 5px; height: auto; min-height: 34px; padding: 4px 6px; }
+.vc-in .hint { padding-left: 4px; color: var(--m-faint); font-size: 12.5px; }
+.mock .vc-in > svg { flex: none; width: 14px; height: 14px; color: var(--m-dim); }
+.vc-pc { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 3px 0 3px; border-radius: 12px; background: color-mix(in srgb, var(--m-fg) 8%, transparent); font-size: 12px; }
+.vc-pc .x { padding: 0 4px; color: var(--m-faint); }
+.vc-dlg .ft .note { align-self: center; margin-right: auto; color: var(--m-faint); font-size: 12px; }
+.vc-dlg .srv-sw { margin-top: 0; }
+.vc-copyrow { display: flex; gap: 8px; }
+.vc-copyrow .vc-in { color: var(--m-dim); font: 12.5px var(--m-mono); }
+.mock .vc-copyrow .st-btn svg, .mock .vc-info .st-btn svg { width: 13px; height: 13px; }
+.vc-copyrow .st-btn { padding: 0 14px; }
+/* a meeting's window, from Meetings or the calendar */
+.vc-when { display: flex; flex-direction: column; gap: 2px; padding: 0 20px 14px; color: var(--m-dim); font-size: 12.5px; }
+.vc-when span { color: var(--m-faint); }
+.vc-info .ci-r { align-items: center; }
+.vc-info .ci-r .tx > span.mono { font: 12.5px var(--m-mono); color: var(--m-fg); }
+.vc-info .ci-r .tx > span.vc-ivs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-top: 10px; }
+.vc-iv { display: flex; align-items: center; gap: 8px; color: var(--m-fg); }
+.vc-iv small { color: var(--m-faint); font-size: 12px; }
+.vc-info .ci-r .tx > span.vc-icms { display: flex; flex-direction: column; align-items: stretch; gap: 6px; margin-top: 8px; }
+.vc-icm { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vc-icm b { flex: none; color: var(--m-fg); font-weight: 600; }
+.vc-icm span { min-width: 0; overflow: hidden; color: var(--m-dim); text-overflow: ellipsis; white-space: nowrap; }
+.vc-info .ci-r .edit { align-self: flex-start; }
+.vc-ift { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--m-line); }
+.vc-ift .del { margin-right: auto; color: var(--m-p1); font-size: 12.5px; font-weight: 600; }
+.vc-ift .st-btn { padding: 5px 14px; }
+/* a meeting among the day's events in Tasks, with Join */
+.mock .ol-ev.vc-ev > svg { display: block; flex: none; width: 13px; height: 13px; margin: 0; color: var(--m-dim); }
+.ol-ev .vc-join { flex: none; height: 20px; margin-left: auto; padding: 0 9px; color: #fff; font-size: 11.5px; }
+.ol-ev .vc-ej { display: inline-flex; flex: none; align-items: center; height: 20px; margin-left: auto; padding: 0 9px; border: 1px solid var(--m-line); border-radius: 6px; color: var(--m-dim); font-size: 11.5px; font-weight: 600; }
+/* the link in a browser: the server's page, then the guest's */
+.br.vc-br { width: 1060px; }
+.br-page.vc-prep { padding: 44px 40px 18px; }
+.vc-pre { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: center; gap: 44px; width: 100%; max-width: 960px; }
+.vc-prev { position: relative; aspect-ratio: 16 / 10; }
+.vc-prev .vc-tile { position: absolute; inset: 0; border-radius: 12px; }
+.vc-prev .tg { position: absolute; left: 50%; bottom: 16px; z-index: 1; display: flex; gap: 12px; transform: translateX(-50%); }
+.vc-prev .tg i { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid rgb(255 255 255 / .28); border-radius: 50%; background: rgb(255 255 255 / .14); color: #fff; }
+.mock .vc-prev .tg svg { width: 20px; height: 20px; }
+.vc-devs { display: flex; gap: 8px; margin-top: 12px; }
+.vc-devs .vc-in { flex: 1; min-width: 0; height: 32px; overflow: hidden; color: var(--m-dim); font-size: 12px; }
+.vc-form { display: flex; flex-direction: column; gap: 12px; }
+.vc-form h1 { margin: 0; color: var(--m-fg); font-size: 24px; font-weight: 600; }
+.vc-form p { margin: -6px 0 6px; color: var(--m-dim); font-size: 13.5px; }
+.vc-form label { display: flex; flex-direction: column; gap: 5px; color: var(--m-dim); font-size: 12.5px; }
+.vc-form .vc-in { height: 38px; }
+.vc-form .jn-btn { margin-top: 8px; text-align: center; }
+.vc-form .jn-copy { align-self: flex-start; }
+.vc-wait { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--m-line); border-radius: 10px; background: var(--m-side); }
+.vc-wait span { display: flex; flex-direction: column; }
+.vc-wait b { color: var(--m-fg); font-weight: 600; }
+.vc-wait small { color: var(--m-dim); font-size: 12.5px; }
+.vc-spin { flex: none; width: 18px; height: 18px; box-sizing: border-box; border: 2px solid var(--m-line); border-top-color: var(--m-accent); border-radius: 50%; }
+.br-page.vc-full { height: 572px; min-height: 0; padding: 0; align-items: stretch; }
+.vc-full > .vc-stage { flex: 1; min-height: 0; }
+/* on a phone: the call is the whole screen */
+.phone.mb.vc-dark { background: #0f1115; }
+.phone.mb.vc-dark .mb-status { color: #eceef2; }
+.phone.mb.vc-dark .mb-home { background: #eceef2; }
+.vc-pcall { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; background: #0f1115; color: var(--s-fg); }
+.vc-pcall.one > .vc-tile:first-child { position: absolute; inset: 0; border-radius: 0; }
+.vc-pcall.one > .vc-tile.cam:first-child::before { top: 36%; width: 40%; }
+.vc-pcall.one > .vc-tile.cam:first-child::after { width: 84%; height: 48%; }
+.vc-pcall .vc-tile.pip { position: absolute; top: 64px; right: 14px; z-index: 1; width: 104px; height: 150px; border-radius: 12px; box-shadow: 0 8px 20px rgb(0 0 0 / .5); }
+.vc-ptop { position: absolute; top: 0; right: 0; left: 0; z-index: 2; display: flex; align-items: center; height: 56px; padding: 0 6px; background: linear-gradient(rgb(0 0 0 / .45), transparent); }
+.vc-ptop.rel { position: relative; flex: none; background: none; }
+.vc-ptop .mn { display: grid; place-items: center; width: 44px; height: 44px; color: #fff; }
+.mock .vc-ptop .mn svg { width: 26px; height: 26px; stroke-width: 2; }
+.vc-ptop .t { flex: 1; display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
+.vc-ptop .t b { font-size: 16px; font-weight: 600; }
+.vc-ptop .t small { color: #c3c8d0; font: 13px var(--m-mono); }
+.vc-ptop .sp { width: 44px; }
+.vc-ptop .pp { display: flex; align-items: center; justify-content: center; gap: 5px; width: 56px; height: 44px; color: #fff; font-size: 15px; }
+.mock .vc-ptop .pp svg { width: 21px; height: 21px; }
+.vc-pgrid { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 6px; padding: 0 8px 112px; }
+.vc-pgrid .vc-face { width: 56px; height: 56px; margin: -28px; font-size: 21px; }
+.vc-pbar { position: absolute; right: 12px; bottom: 26px; left: 12px; z-index: 2; display: flex; justify-content: space-between; padding: 12px 14px; border-radius: 24px; background: rgb(32 35 42 / .86); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.vc-pbar span { position: relative; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: rgb(255 255 255 / .13); color: #fff; }
+.vc-pbar span.off { background: #fff; color: #15181d; }
+.vc-pbar span.end { background: #d9473f; }
+.mock .vc-pbar svg { width: 24px; height: 24px; }
+.vc-pbar em { position: absolute; top: -3px; right: -3px; min-width: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--m-accent); color: var(--m-on-accent); font: 600 11px/18px var(--m-ui); font-style: normal; text-align: center; }
+.vc-pring { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; background: radial-gradient(120% 70% at 50% 25%, color-mix(in srgb, var(--fc) 40%, #1a1d23), #0f1115 70%); color: #eceef2; }
+.vc-pring .ch-f { width: 104px; height: 104px; margin-top: 110px; font-size: 38px; }
+.vc-pring b { margin-top: 18px; font-size: 28px; font-weight: 600; }
+.vc-pring small { margin-top: 4px; color: #a2a9b4; font-size: 16px; }
+.vc-pring .btns { display: flex; justify-content: space-between; width: 250px; margin: auto 0 70px; }
+.vc-pring .b { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 14px; }
+.vc-pring .b i { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; color: #fff; }
+.vc-pring .b.no i { background: #d9473f; }
+.vc-pring .b.ok i { background: #2ea043; }
+.mock .vc-pring .b svg { width: 30px; height: 30px; }
+.vc-pstrip { display: flex; align-items: center; justify-content: center; gap: 8px; flex: none; height: 34px; background: #2ea043; color: #fff; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mock .vc-pstrip svg { width: 15px; height: 15px; }
+.mb-nav.vc-dmnav .ib { width: 40px; }
+.vc-pmr { position: relative; display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 0 16px; }
+.vc-pmr + .vc-pmr::before { content: ''; position: absolute; top: 0; right: 0; left: 76px; border-top: 1px solid var(--m-line); }
+.vc-pmr .tm { display: flex; flex: none; flex-direction: column; width: 48px; font-size: 15px; font-variant-numeric: tabular-nums; }
+.vc-pmr .tm small { color: var(--m-faint); font-size: 13px; }
+.vc-pmr .tm.now { color: #3fb950; font-weight: 600; }
+.vc-pmr .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.vc-pmr .tx b { overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.vc-pmr .tx small { display: flex; align-items: center; gap: 5px; color: var(--m-faint); font-size: 13.5px; }
+.mock .vc-pmr .tx small svg { width: 13px; height: 13px; }
+.vc-pmr .vc-join { height: 34px; padding: 0 14px; border-radius: 17px; font-size: 15px; }
+.vc-pform { gap: 16px; padding-top: 8px; }
+.vc-pform .mono { font-family: var(--m-mono); letter-spacing: 1px; }
+.vc-pg { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.vc-pg .vc-prev { aspect-ratio: auto; height: 220px; }
+.vc-pg h3 { margin: 6px 0 0; font-size: 22px; font-weight: 700; }
+.vc-pg p { margin: -6px 0 4px; color: var(--m-dim); font-size: 14px; }
+.vc-pg .mb-group { background: var(--m-side); }
+.vc-pbtn { display: grid; place-items: center; height: 50px; margin-top: 4px; border-radius: 12px; background: var(--m-accent); color: var(--m-on-accent); font-size: 17px; font-weight: 600; }
+.vc-alert { position: absolute; top: 50%; left: 50%; z-index: 7; width: 270px; overflow: hidden; border-radius: 14px; background: var(--m-side); color: var(--m-fg); text-align: center; transform: translate(-50%, -50%); }
+.vc-alert b { display: block; padding: 18px 16px 4px; font-size: 17px; font-weight: 600; }
+.vc-alert p { margin: 0; padding: 0 16px 16px; color: var(--m-dim); font-size: 13.5px; line-height: 1.35; }
+.vc-alert .ok { display: block; padding: 11px 0; border-top: 1px solid var(--m-line); color: var(--m-accent); font-size: 17px; font-weight: 600; }
+.st-acts.sd-del { margin-top: -6px; }
+.mb-sh.three .ok.red { color: var(--m-p1); }
+.mb-p.sd-p { padding: 4px 16px 12px; }
 .chp-info .mb-fr.red .fl { width: auto; color: inherit; }
 .mdlg .field.ch-ppl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 6px; }
 .ch-ppl .pc { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 2px 0 4px; border-radius: 12px; background: var(--m-sel); color: var(--m-fg); font-size: 12px; }
@@ -6736,6 +7036,62 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-nbview="nbdesknow">Bilgisayar: bugün</button>
         <button type="button" data-nbview="nbdesk">Bilgisayar: yeni</button>
         <button type="button" data-nbview="nbphone">Telefon</button>
+      </span>
+    </div>
+    <div class="scroller"><div class="mock dir-a"></div></div>
+  </section>
+
+  <section class="dir" data-dir="spdelete">
+    <div class="brief">
+      <div>
+        <span class="letter">SPACE SİLME · TASLAK</span>
+        <h2>Bir space'i herkes için silmek</h2>
+        <p>Bugün bir space yalnız bu cihazdan kaldırılabiliyor. Space'in sayfasında, Remove from this device'ın altında kırmızı <b>Delete space…</b> durur; yalnız silebilene görünür, kenar çubuğunun ··· menüsünde yoktur. Sunucudaki space'i space'in Manager'ları siler; sunucunun Owner'ı ve Admin'leri de o space'teyse siler. Orada her şey herkes için ve geri alınamaz biçimde gider: notlar, görevler, panolar, koleksiyonlar, dosyalar, geçmiş ve space'in çöpü, room'lar ve mesajları, davetler ve link. DM'ler kalır. OneDrive'daki space'i yalnız klasörün sahibi siler; klasör OneDrive'ın çöp kutusuna gider ve oradan geri alınır. Başkasının klasöründen eklenen space'te ve Personal'da Delete space yoktur. Pencere neyin gideceğini söyler; space'in adı yazılmadan Delete space çalışmaz. Silen kişinin bu cihazındaki kopyası da silinir. Diğer üyelerin cihazlarında kopya kalır, bugünkü "This space is no longer on …" yazısı çıkar, Remove from this device ile kaldırırlar. Telefonda space sayfasının ··· menüsünde, Remove from this phone'un altında kırmızı <b>Delete space</b>; sheet'te ad yazılır.</p>
+        <ul class="traits"><li>sunucuda Manager siler</li><li>OneDrive'da klasörün sahibi</li><li>Personal silinmez</li><li>herkes için, geri alınamaz</li><li>DM'ler kalır</li><li>ad yazılır</li><li>kenar çubuğunda yok</li><li>telefonda ··· menüsünde</li></ul>
+      </div>
+      <span class="pick" role="group" aria-label="Space silme görünümü">
+        <button type="button" data-sdview="sdpage">Space'in sayfası</button>
+        <button type="button" data-sdview="sdask">Delete: ad yazılmadan</button>
+        <button type="button" data-sdview="sdtyped">Delete: ad yazılınca</button>
+        <button type="button" data-sdview="sdonedrive">OneDrive'da</button>
+        <button type="button" data-sdview="sdphone">Telefon</button>
+      </span>
+    </div>
+    <div class="scroller"><div class="mock dir-a"></div></div>
+  </section>
+
+  <section class="dir" data-dir="calls">
+    <div class="brief">
+      <div>
+        <span class="letter">ARAMA VE TOPLANTILAR · TASLAK</span>
+        <h2>Sesli ve görüntülü arama, Meet gibi toplantı</h2>
+        <p>Arama Chat'teki konuşmadan başlar. DM'in başlığında telefon ve kamera var; DM karşı tarafı çaldırır. Room'da tek <b>Start call</b> var; kimseyi çaldırmaz, konuşmaya Join'li bir mesaj düşer. Arama sürerken düğmenin yerinde yeşil <b>Join</b> durur. Her arama konuşmada tek mesajdır: sürerken Join, bitince süresi, açılmayınca kırmızı Missed call. Arama kendi sekmesinde açılır. Başka sekmeye geçince sağ altta küçük pencere kalır. Toplantılar kenar çubuğunun altında, Files'ın üstündeki <b>Meetings</b>'tedir: Now, günler ve No time. <b>New meeting</b>'in üç yolu var: Start now, Get a link for later, Schedule…. Linki alan misafir tarayıcıda adını ve varsa şifreyi yazar, içeriden biri Admit diyene kadar bekler. Teknik tasarım <code>design/calls.md</code>.</p>
+        <ul class="traits"><li>DM çalar, room çalmaz</li><li>konuşmada tek mesaj</li><li>kendi sekmesi</li><li>küçük pencere</li><li>arama içinde chat</li><li>Meetings altta</li><li>linkle misafir</li><li>şifre isteğe bağlı</li><li>telefonda da</li></ul>
+      </div>
+      <span class="pick" role="group" aria-label="Arama görünümü">
+        <button type="button" data-vcview="vcdm">DM: telefon ve kamera</button>
+        <button type="button" data-vcview="vcroom">Room: Start call</button>
+        <button type="button" data-vcview="vcroomlive">Room: arama sürerken</button>
+        <button type="button" data-vcview="vcring">Gelen arama</button>
+        <button type="button" data-vcview="vc1on1">Birebir arama</button>
+        <button type="button" data-vcview="vcgrid">Toplantı: ızgara ve chat</button>
+        <button type="button" data-vcview="vcshare">Ekran paylaşımı</button>
+        <button type="button" data-vcview="vcpeople">People ve kapıdaki misafir</button>
+        <button type="button" data-vcview="vcdev">Mikrofon ve hoparlör</button>
+        <button type="button" data-vcview="vcmini">Küçük pencere</button>
+        <button type="button" data-vcview="vcmeet">Meetings</button>
+        <button type="button" data-vcview="vcnew">New meeting</button>
+        <button type="button" data-vcview="vcsched">Schedule…</button>
+        <button type="button" data-vcview="vclater">Sonrası için link</button>
+        <button type="button" data-vcview="vcinfo">Toplantının penceresi</button>
+        <button type="button" data-vcview="vctasks">Tasks'ta toplantı</button>
+        <button type="button" data-vcview="vclink">Link açılınca</button>
+        <button type="button" data-vcview="vcguest">Misafir: girmeden</button>
+        <button type="button" data-vcview="vcwait">Misafir: bekliyor</button>
+        <button type="button" data-vcview="vcguestin">Misafir: içeride</button>
+        <button type="button" data-vcview="vcphone1">Telefon: arama</button>
+        <button type="button" data-vcview="vcphone2">Telefon: toplantı</button>
+        <button type="button" data-vcview="vcphone3">Telefon: oluşturma ve misafir</button>
       </span>
     </div>
     <div class="scroller"><div class="mock dir-a"></div></div>
@@ -14816,7 +15172,7 @@ p { margin: 0; max-width: 68ch; }
   /** A face: a person round in their own color, an agent square; the green dot while they use Scrawl. */
   function chF(ini, o) {
     o = o || {};
-    return '<span class="ch-f' + (o.sz ? ' ' + o.sz : '') + (o.ag ? ' ag' : '') + '" style="--fc:' + (o.ag ? 'var(--m-accent)' : CH_P[ini].c) + '">' + (CH_P[ini].ini || ini) + (o.on ? '<i></i>' : '') + '</span>';
+    return '<span class="ch-f' + (o.sz ? ' ' + o.sz : '') + (o.ag ? ' ag' : '') + '" style="--fc:' + (o.ag ? 'var(--m-accent)' : CH_P[ini].c) + '">' + ((CH_P[ini] && CH_P[ini].ini) || ini) + (o.on ? '<i></i>' : '') + '</span>';
   }
   var CH_HASH = '<span class="hs">#</span>';
   /** A message: a face, a name and the time over the first one; the same person's next ones under it, without. */
@@ -21896,6 +22252,455 @@ p { margin: 0; max-width: 68ch; }
     if (b) renderNb(sectionNb, b.dataset.nbview);
   });
   renderNb(sectionNb, 'nbdesk');
+
+  // Deleting a space (Dec 3, a draft). Game Development as it is on the server: Kaan alone, its manager.
+  var SD_HOST = 'scrawl.kaanarslan.dev';
+  var SD_SERVER_TEXT = 'Everything in it goes for everyone in it, for good: its notes, tasks, boards, collections and files with their history and trash, and its rooms with their messages. Direct messages stay. The copy on this device is deleted too.';
+  var SD_ONEDRIVE_TEXT = 'Its folder goes to the recycle bin of your OneDrive with everything in it, and can be brought back from there. It is gone for everyone who works in it, and the copy on this device is deleted.';
+  /** Under Remove from this device, for whoever can delete the space: its managers, or the owner of its OneDrive folder. */
+  var SD_FOOT = '<div class="st-acts"><span class="st-btn">Remove from this device</span></div>' +
+    '<div class="st-acts sd-del"><span class="st-btn red">Delete space…</span><small>For everyone in it, for good.</small></div>';
+  function sdServerPage() {
+    return '<span class="st-back">' + ICON.chevl + 'Spaces</span>' +
+      '<div class="st-space tight"><div class="top">' + ICON.space + '<b>Game Development</b><small>Shared</small></div>' +
+      '<div class="st-row"><span class="fl">Name</span><span class="in">Game Development</span><span class="btn save">Save</span></div>' +
+      '<div class="st-row"><span class="fl">Folder</span><span class="path">' + SP_DEFAULT + 'Game Development</span><span class="btn">Change…</span></div>' +
+      '<div class="st-sync"><span class="fl">Sync</span><div class="what">' +
+        '<span class="who">' + ICON.server + '<b>' + SD_HOST + '</b><small>kaan@outlook.com</small></span>' +
+        '<span class="state"><i class="live"></i>Synced just now · changes come in as they are made</span><span class="acts"><span class="st-btn">Sync now</span></span></div></div>' +
+      '</div>' +
+      '<div class="st-acts srv-people"><span class="st-label">People</span><span class="st-btn go right">' + ICON.plus + 'Invite…</span></div>' +
+      '<p class="st-note">Who can open this space on the server. Invite… turns on one link for everyone you send it to. Someone removed can no longer reach it; what they did stays.</p>' +
+      '<div class="st-list">' + spLi({ who: 'K', name: 'Kaan Arslan <small>you</small>' + srvRole('Manager'), sub: 'kaan@outlook.com', r: 'now', cls: 'one' }) + '</div>' +
+      SD_FOOT;
+  }
+  /** A space in a folder of your own OneDrive: only you have opened it so far. */
+  function sdOneDrivePage() {
+    return '<span class="st-back">' + ICON.chevl + 'Spaces</span>' +
+      '<div class="st-space tight"><div class="top">' + ICON.space + '<b>Side projects</b><small>Shared</small></div>' +
+      '<div class="st-row"><span class="fl">Name</span><span class="in">Side projects</span><span class="btn save">Save</span></div>' +
+      '<div class="st-row"><span class="fl">Folder</span><span class="path">' + SP_DEFAULT + 'Side projects</span><span class="btn">Change…</span></div>' +
+      '<div class="st-sync"><span class="fl">Sync</span><div class="what">' +
+        '<span class="who">' + ICON.cloud + '<b>OneDrive</b><small>kaan@outlook.com · My files › Side projects</small></span>' +
+        '<span class="state"><i></i>Synced 8 s ago · your folder</span><span class="acts"><span class="st-btn">Sync now</span></span></div></div>' +
+      '</div>' +
+      '<span class="st-label">People</span>' +
+      '<p class="st-note">Everyone who has opened this space; a task or a card is given to one of them. One can be made inactive; opening the space again makes them active.</p>' +
+      '<div class="st-list">' + spLi({ who: 'K', name: 'Kaan Arslan <small>you</small>', sub: 'kaan@outlook.com', r: 'now', cls: 'one' }) + '</div>' +
+      SD_FOOT;
+  }
+  /** The question: what goes, then the space's name typed in; Delete space works once it matches. */
+  function sdAsk(name, text, typed) {
+    return '<div class="ovl center"><div class="mdlg ci-ask sd-ask"><h2>Delete “' + name + '”?</h2>' +
+      '<p>' + text + '</p>' +
+      '<span class="lb">Type <b>' + name + '</b> to delete it.</span>' +
+      '<div class="field' + (typed ? '' : ' empty') + '">' + (typed ? name : '') + '<span class="caret"></span></div>' +
+      '<div class="ft"><span class="st-btn">Cancel</span><span class="st-btn del' + (typed ? '' : ' off') + '">Delete space</span></div></div></div>';
+  }
+  var SD_VIEWS = {
+    sdpage: function () { return spNoteView('spaceslist') + srvSettings(sdServerPage()); },
+    sdask: function () { return spNoteView('spaceslist') + srvSettings(sdServerPage(), sdAsk('Game Development', SD_SERVER_TEXT, false)); },
+    sdtyped: function () { return spNoteView('spaceslist') + srvSettings(sdServerPage(), sdAsk('Game Development', SD_SERVER_TEXT, true)); },
+    sdonedrive: function () { return spNoteView('spaceslist') + srvSettings(sdOneDrivePage(), sdAsk('Side projects', SD_ONEDRIVE_TEXT, true)); }
+  };
+  // On a phone the space's ··· menu has Rename and Remove from this phone; Delete space comes last, and asks in a sheet.
+  function sdPhonePage(name, me, manager) {
+    return mbPage(mbNav('Spaces', ['dots']) + mbHead(name, 'Shared · on ' + SD_HOST),
+      '<div class="mb-form"><div class="mb-fr"><span class="fl">Sync</span><span class="in">Scrawl server</span><span class="val">Just now' + MB_CHEV + '</span></div></div>' +
+      '<div class="mb-sec">People</div>' + me +
+      (manager ? '<div class="mb-row srv-new">' + ICON.plus + '<span class="tx"><b>Invite…</b></span></div>' : '') +
+      '<p class="mb-p">' + (manager ? 'Who can open this space on the server. Invite… turns on a link for everyone you send it to.' : 'Who can open this space on the server. Its managers invite people and can remove them.') + '</p>');
+  }
+  var SD_PHONE_GD = sdPhonePage('Game Development', mbSrvPerson({ ini: 'K', name: 'Kaan Arslan', mail: 'kaan@outlook.com' }, 'Manager', true), true);
+  var SD_PHONE_KL = sdPhonePage('Klinitra',
+    mbSrvPerson({ ini: 'K', name: 'Kaan Arslan', mail: 'kaan@outlook.com' }, 'Manager') + mbSrvPerson({ ini: 'N', name: 'Nezih Çetinkaya', mail: 'nezih@klinitra.example' }, '', true), false);
+  function sdPhoneMenu(name, items) {
+    return MB_DIM + '<div class="mb-acts"><div class="mb-card"><div class="hd">' + ICON.space + '<span><b>' + name + '</b><small>Shared · on ' + SD_HOST + '</small></span></div>' +
+      items + '</div><div class="mb-card"><div class="a cancel">Cancel</div></div></div>';
+  }
+  function sdPhoneSheet(typed) {
+    return MB_DIM + '<div class="mb-sheet overkb"><span class="grab"></span>' +
+      '<div class="mb-sh three"><span class="cancel">Cancel</span><b>Delete space</b><span class="ok red' + (typed ? '' : ' off') + '">Delete</span></div>' +
+      '<p class="mb-p sd-p">Everything in Game Development goes for everyone in it, for good: notes, tasks, boards, collections, files, and its rooms with their messages. Direct messages stay; the copy on this phone is deleted too.</p>' +
+      '<div class="mb-form"><div class="mb-group"><div class="mb-fr"><span class="in' + (typed ? '' : ' none') + '">' +
+        (typed ? 'Game Development<span class="caret"></span>' : '<span class="caret"></span>Type Game Development') + '</span></div></div></div></div>' + MB_KB;
+  }
+  function sdPhone() {
+    var mine = sdPhoneMenu('Game Development', '<div class="a">' + ICON.pen + 'Rename</div><div class="sep"></div><div class="a red">Remove from this phone</div><div class="a red">Delete space</div>');
+    var theirs = sdPhoneMenu('Klinitra', '<div class="a red">Remove from this phone</div>');
+    return [
+      mbPhone('Manager: ··· menüsünde Remove’un altında Delete space', SD_PHONE_GD, mbTabsSx('browse') + mine),
+      mbPhone('Sheet: ad yazılmadan Delete kapalı', SD_PHONE_GD, mbTabsSx('browse') + sdPhoneSheet(false)),
+      mbPhone('Ad yazılınca Delete açılır', SD_PHONE_GD, mbTabsSx('browse') + sdPhoneSheet(true)),
+      mbPhone('Member (Nezih, Klinitra’da): Delete space yok', SD_PHONE_KL, mbTabsSx('browse') + theirs)
+    ].join('');
+  }
+  function renderSd(section, view) {
+    var mock = section.querySelector('.mock');
+    mock.dataset.mode = document.documentElement.dataset.theme || 'dark';
+    mock.className = view === 'sdphone' ? 'mock dir-a phones four mbs' : 'mock dir-a';
+    mock.innerHTML = view === 'sdphone' ? sdPhone() : SD_VIEWS[view]();
+    section.querySelectorAll('.brief [data-sdview]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.sdview === view)); });
+  }
+  var sectionSd = document.querySelector('.dir[data-dir="spdelete"]');
+  sectionSd.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-sdview]');
+    if (b) renderSd(sectionSd, b.dataset.sdview);
+  });
+  renderSd(sectionSd, 'sdpage');
+
+  // Voice and video calls and meetings (Dec 3, a draft; design/calls.md). A call starts from a
+  // conversation: a direct message rings, a room does not. A meeting lives in Meetings and has a link
+  // anyone can open, a guest in a browser too, who waits at the door until someone inside admits them.
+  var VC = {
+    phone: ICON.phone,
+    video: '<svg viewBox="0 0 24 24"><rect x="3" y="6.5" width="12.5" height="11" rx="2.5"/><path d="M15.5 10.5l5-3v9l-5-3z"/></svg>',
+    mic: CI.mic,
+    micoff: '<svg viewBox="0 0 24 24"><path d="M15 10.5v-4a3 3 0 0 0-5.6-1.5M9 9v2.5a3 3 0 0 0 4.5 2.6"/><path d="M5.5 11.5a6.5 6.5 0 0 0 10.9 4.8M18.2 13.6a6.5 6.5 0 0 0 .3-2.1M12 18v2.5M4 4l16 16"/></svg>',
+    screen: '<svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12.5" rx="2"/><path d="M8.5 20.5h7M12 17v3.5M12 13.5V8.5M9.5 11L12 8.5l2.5 2.5"/></svg>',
+    end: '<svg viewBox="0 0 24 24"><path d="M2.8 14.6c5.1-4.8 13.3-4.8 18.4 0l-1.9 2.7-3.9-1.4v-2.8a11 11 0 0 0-6.8 0v2.8l-3.9 1.4z" fill="currentColor" stroke="none"/></svg>',
+    flip: '<svg viewBox="0 0 24 24"><path d="M4 9a2 2 0 0 1 2-2h2l1.5-2h5L16 7h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M9.2 12.6a2.9 2.9 0 0 1 5-1.7M14.8 13.4a2.9 2.9 0 0 1-5 1.7M14.6 9.2v1.9h-1.9M9.4 16.8v-1.9h1.9"/></svg>',
+    spk: '<svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>'
+  };
+  ICON.vcmeet = VC.video;
+  ICON.vcat = CI.at;
+  CH_P.GU = { name: 'Ayşe Demir', c: '#f09ac0', ini: 'A' };
+  var VC_HOST = 'scrawl.kaanarslan.dev';
+  var VC_CODE = 'hqkxmvbtwr';
+  var VC_LINK = VC_HOST + '/m/' + VC_CODE;
+  /** Someone in a call: their camera's picture, or their face while it is off; the name at the foot, the mic struck through when muted, green while they speak. */
+  function vcTile(k, o) {
+    o = o || {};
+    var p = CH_P[k];
+    var name = o.me ? 'You' : p.name + (o.guest ? ' (guest)' : '');
+    return '<div class="vc-tile' + (o.cam ? ' cam' : '') + (o.speak ? ' speak' : '') + (o.cls ? ' ' + o.cls : '') + '" style="--fc:' + p.c + '">' +
+      (o.cam ? '' : '<span class="vc-face">' + (p.ini || k) + '</span>') +
+      (o.noname ? '' : '<span class="vc-nm">' + (o.muted ? VC.micoff : '') + name + '</span>') + '</div>';
+  }
+  /** A button of the call's bar: its icon, ⌃ where it has devices to choose, its name under it. */
+  function vcBtn(icon, label, o) {
+    o = o || {};
+    return '<span class="vc-b' + (o.cls ? ' ' + o.cls : '') + '"><span class="rw"><span class="bx">' + icon + (o.n ? '<em>' + o.n + '</em>' : '') + '</span>' +
+      (o.dd ? '<span class="dd">' + ICON.chevu + '</span>' : '') + '</span><small>' + label + '</small></span>';
+  }
+  /** Mute, Camera, Share screen, Chat, People, Leave; a guest has no People, where the door is answered. */
+  function vcBar(o) {
+    o = o || {};
+    return '<div class="vc-bar">' +
+      vcBtn(o.muted ? VC.micoff : VC.mic, o.muted ? 'Unmute' : 'Mute', { dd: true, cls: (o.muted ? 'off' : '') + (o.dev ? ' open' : '') }) +
+      vcBtn(VC.video, 'Camera', { dd: true }) + vcBtn(VC.screen, 'Share screen') +
+      vcBtn(CI.chat, 'Chat', { cls: o.chat ? 'on' : '', n: o.unread }) +
+      (o.guest ? '' : vcBtn(CI.people, 'People', { cls: o.people ? 'on' : '', n: o.knock })) +
+      vcBtn(VC.end, 'Leave', { cls: 'leave' }) + '</div>';
+  }
+  var VC_KNOCK = '<div class="vc-knock">' + chF('GU') + '<span class="tx"><b>Ayşe Demir (guest)</b> wants to join</span><span class="bt">Deny</span><span class="bt go">Admit</span></div>';
+  /** The call: its name and how long it has lasted at the top, a meeting's Copy link; the pictures; the bar. */
+  function vcStage(o) {
+    return '<div class="vc-stage"><div class="vc-top"><b>' + o.title + '</b><span class="tm">' + o.time + '</span>' + (o.link ? '<span class="vc-copy">' + ICON.link + 'Copy link</span>' : '') + '</div>' +
+      '<div class="vc-mid">' + o.body + '</div>' + (o.knock ? VC_KNOCK : '') + vcBar(o.bar) + (o.over || '') + '</div>';
+  }
+  var VC_SIX = [['K', { cam: true, me: true }], ['M', { cam: true, speak: true }], ['E', { cam: true, muted: true }], ['D', { muted: true }], ['A', { cam: true }], ['S', { cam: true, muted: true }]];
+  function vcTiles(list) { return list.map(function (t) { return vcTile(t[0], t[1]); }).join(''); }
+  function vcGrid(list) { return '<div class="vc-grid">' + vcTiles(list) + '</div>'; }
+  /** The call's tab, its icon green while it lasts. */
+  function vcTab(label, on, icon) { return '<div class="tab vc-tab' + (on ? ' on' : '') + '">' + icon + '<span>' + label + '</span></div>'; }
+  /** The sidebar as it is now; Meetings at its foot over Files, Mentions and Trash. */
+  function vcTree(on) {
+    return '<div class="tree fxt"><div class="it sx-side">' + ICON.find + '<span>Search</span></div>' +
+      row({ label: 'Tasks', ct: '3 · 20', on: on === 'tasks' }) + '<div class="fx-gap"></div>' +
+      '<div class="it' + (on === 'chat' ? ' on' : '') + '"><span>Chat</span><span class="ch-ct">4</span></div>' + row({ label: 'Quick notes', ct: 10 }) + '<div class="fx-gap"></div>' +
+      spRowT({ sp: true, label: 'Personal' }) + spRowT({ sp: true, open: true, label: 'Scrawl' }) +
+      spRowT({ d: 1, icon: 'board', label: 'Roadmap', ct: 14 }) + spRowT({ d: 1, icon: 'tasks', label: 'Tasks', ct: 5 }) +
+      spRowT({ d: 1, icon: 'notes', label: 'Sync engine: open questions', on: on === 'note' }) + spRowT({ d: 1, folder: true, label: 'design', ct: 12 }) +
+      spRowT({ sp: true, label: 'Side projects' }) + '</div>' +
+      '<div class="side-foot">' + row({ icon: 'vcmeet', label: 'Meetings', on: on === 'meetings' }) + row({ icon: 'clip', label: 'Files', ct: 18 }) +
+      row({ icon: 'vcat', label: 'Mentions' }) + row({ icon: 'trash', label: 'Trash', ct: 244 }) +
+      '<div class="hs-icons"><span>' + ICON.cog + '</span><span>' + ICON.help + '</span></div></div>';
+  }
+  function vcApp(on, tabs, body, status, over) {
+    return '<aside class="side">' + vcTree(on) + '</aside><section class="main"><div class="panes">' + pane(tabs + '<div class="tab plus">+</div>', body) + '</div>' +
+      '<div class="status"><span>' + status + '</span>' + syncStatus(false, null) + '</div></section>' + (over || '');
+  }
+  // Chat as it was approved on Dec 2: folded spaces, the latest ten DMs, one row of chips.
+  var VC_LIST_O = { chip: 'All', spchip: true, chips: ['All', 'Unread'], recent: 10, fold: ['Game Development', 'Klinitra', 'OZBI'] };
+  function vcChat(list, conv, status, over) {
+    return vcApp('chat', tab('notes', 'Sync engine: open questions', 'x', false) + tab('chchat', 'Chat', 'x', true), '<div class="ch">' + list + conv + '</div>', status, over);
+  }
+  /** The head of a conversation with its call buttons before the rest. */
+  function vcHead(o) { return chHead(o).replace('<span class="acts">', '<span class="acts">' + o.call); }
+  /** A call's one message: while it lasts Join, once over how long; missed red for whoever was called. */
+  function vcCard(o) {
+    var title = { live: 'Call in progress', ended: 'Call · ' + o.dur, missed: 'Missed call', none: 'Call ended' }[o.kind];
+    var sub = { live: o.dur, ended: o.video ? 'Video call' : 'Voice call', missed: o.video ? 'Video call' : 'Voice call', none: 'Nobody joined' }[o.kind];
+    return '<div class="vc-cm ' + o.kind + '"><span class="ic">' + (o.video ? VC.video : VC.phone) + '</span><span class="tx"><b>' + title + '</b><small>' + sub + '</small></span>' +
+      (o.faces ? '<span class="ch-g">' + o.faces.map(function (k) { return chF(k, { sz: 'md' }); }).join('') + '</span>' : '') +
+      (o.kind === 'live' ? '<span class="vc-join">' + VC.phone + 'Join</span>' : '') + '</div>';
+  }
+  var VC_DM_CALL = '<span class="ib">' + VC.phone + '</span><span class="ib">' + VC.video + '</span><span class="vc-sep"></span>';
+  var VC_DM_HEAD = vcHead({ lead: chF('M', { sz: 'md', on: true }), name: 'Mert Kaya', sub: 'Active', active: true, call: VC_DM_CALL });
+  function vcDmMsgs() {
+    return '<div class="ch-day">Yesterday</div>' +
+      chM({ who: 'K', t: '16:40', extra: vcCard({ kind: 'ended', video: true, dur: '24 min', faces: ['K', 'M'] }) }) +
+      chM({ who: 'M', t: '17:05', body: 'Thanks for the walkthrough. I’ll send the build tonight.' }) +
+      '<div class="ch-day">Today</div>' +
+      chM({ who: 'M', t: '10:58', extra: vcCard({ kind: 'missed', video: true }) }) +
+      chM({ who: 'M', t: '10:59', cont: true, body: 'Call me when you’re free, it’s about the release.' });
+  }
+  function vcDevMsgs(live) {
+    return '<div class="ch-day">Yesterday</div>' +
+      chM({ who: 'M', t: '15:30', extra: vcCard({ kind: 'ended', dur: '18 min', faces: ['M', 'K', 'E'] }) }) +
+      chM({ who: 'M', t: '17:48', body: 'Can we freeze <span class="ic">main</span> tomorrow at noon? I’d like to cut <b>server 0.2.56</b> after the calls land.' }) +
+      '<div class="ch-day">Today</div>' +
+      chM({ who: 'K', t: '9:40', extra: vcCard({ kind: 'none' }) }) +
+      chM({ who: 'E', t: '11:40', body: 'The drag preview is cut off on narrow boards:', extra: chImg() }) +
+      (live ? chM({ who: 'M', t: '11:52', extra: vcCard({ kind: 'live', dur: '12:04', faces: ['M', 'E', 'D'] }) }) : '');
+  }
+  var VC_ROOM_HEAD = vcHead({ lead: CH_HASH, name: 'dev', sub: 'Builds, releases and bugs', ppl: 6, call: '<span class="vc-start">' + VC.phone + 'Start call</span>' });
+  var VC_RING = '<div class="vc-ring"><div class="who">' + chF('M', { sz: 'lg' }) + '<span><b>Mert Kaya</b><small>Incoming video call</small></span></div>' +
+    '<div class="btns"><span class="b no"><i>' + VC.end + '</i>Decline</span><span class="b ok"><i>' + VC.phone + '</i>Accept with audio</span><span class="b ok"><i>' + VC.video + '</i>Accept with video</span></div></div>';
+  function vcMeetTabs() { return tab('notes', 'Sync engine: open questions', 'x', false) + tab('chchat', 'Chat', 'x', false) + vcTab('Daily standup', true, VC.video); }
+  function vcChatMsgs() {
+    return chM({ who: 'E', t: '10:02', body: 'Morning! I’ll show the iPad build after Mert.' }) +
+      chM({ who: 'A', t: '10:04', body: 'Staging is up: <span class="lk">staging.scrawlnotes.com/app</span>' }) +
+      chM({ who: 'M', t: '10:06', body: 'Can someone take notes?' }) +
+      chM({ who: 'K', t: '10:06', body: 'On it:', extra: chChip('notes', 'Standup notes', 'Scrawl') });
+  }
+  function vcSide() {
+    return '<div class="vc-side"><div class="sh"><b>Chat</b><span class="x">' + ICON.x + '</span></div><div class="ch-msgs">' + vcChatMsgs() + '</div>' + chCmp({ ph: 'Message Daily standup' }) + '</div>';
+  }
+  function vcMeet(o) {
+    return vcApp('', vcMeetTabs(), '<div class="vc-call">' + vcStage({ title: 'Daily standup', time: o.time || '12:04', link: true, body: o.body || vcGrid(VC_SIX), knock: o.knock, bar: o.bar || {}, over: o.over }) + (o.side || '') + '</div>', o.status || 'Daily standup · 6 people');
+  }
+  /** Mert's screen: the Roadmap board, as he shows it. */
+  function vcShot() {
+    var key = 412;
+    function col(name, cards) { return '<span class="col"><b>' + name + '</b>' + cards.map(function (t) { return '<i>' + t + '<small>ROA-' + (++key) + '</small></i>'; }).join('') + '</span>'; }
+    return '<div class="vc-shot"><div class="sbar"><span class="dots"><i></i><i></i><i></i></span>Roadmap · Scrawl</div><div class="cols">' + col('Todo', ['Guest page', 'Knock to join', 'Meetings in Browse', 'Recurring meetings']) + col('Doing', ['LiveKit in the image', 'Call bar', 'Ringing on the desktop']) + col('Review', ['Screen sharing', 'Call card in chat']) + col('Done', ['Invite link', 'Delete a room', 'Link previews']) + '</div><span class="vc-nm">Mert Kaya’s screen</span></div>';
+  }
+  /** People: who is at the door first, to admit or deny; then who is in it, a struck mic where it is off. */
+  function vcPeople() {
+    function r(k, o) { o = o || {}; return '<div class="r">' + chF(k, { sz: 'md' }) + '<span class="nm">' + CH_P[k].name + (o.me ? ' <small>(you)</small>' : '') + '</span>' + (o.muted ? VC.micoff : '') + '</div>'; }
+    return '<div class="vc-pop" style="left: calc(50% - 169px)"><div class="cap">Waiting to join · 1</div>' +
+      '<div class="r knock">' + chF('GU', { sz: 'md' }) + '<span class="nm">Ayşe Demir <small>(guest)</small></span><span class="st-btn">Deny</span><span class="st-btn go">Admit</span></div>' +
+      '<div class="cap">In the call · 6</div>' + r('K', { me: true }) + r('M') + r('E', { muted: true }) + r('D', { muted: true }) + r('A') + r('S', { muted: true }) + '</div>';
+  }
+  /** Mute's ⌃: the microphone and the speaker; Camera's has the cameras. */
+  function vcDevices() {
+    function r(name, on) { return '<div class="r"><span class="tk">' + (on ? ICON.check : '') + '</span><span class="nm">' + name + '</span></div>'; }
+    return '<div class="vc-pop" style="left: calc(50% - 225px)"><div class="cap">Microphone</div>' + r('Headset (Jabra Evolve2 65)', true) + r('Microphone Array (Realtek Audio)') +
+      '<div class="sep"></div><div class="cap">Speaker</div>' + r('Headset (Jabra Evolve2 65)', true) + r('Speakers (Realtek Audio)') + '</div>';
+  }
+  /** A meeting in the list: its time, its name and who opened it, who is invited; Join while it lasts, Copy link under the pointer. */
+  function vcMr(o) {
+    var faces = o.faces ? '<span class="ch-g">' + o.faces.map(function (k) { return chF(k, { sz: 'sm' }); }).join('') + '</span>' : '<span></span>';
+    var acts = o.join ? '<span class="vc-join">' + VC.video + 'Join<small>3</small></span>' : o.hot ? '<span class="st-btn">' + ICON.link + 'Copy link</span>' : '';
+    return '<div class="vc-mr' + (o.hot ? ' hot' : '') + '"><span class="tm' + (o.join ? ' now' : '') + '">' + o.t + '</span><span class="nm"><b>' + o.name + '</b><small>' + o.sub + '</small></span>' + faces + '<span class="acts">' + acts + '</span></div>';
+  }
+  var VC_MENU = '<div class="vc-menu"><div class="r hot">' + VC.video + 'Start now</div><div class="r">' + ICON.link + 'Get a link for later</div><div class="r">' + ICON.cal + 'Schedule…</div></div>';
+  function vcMeetings(o) {
+    o = o || {};
+    return '<div class="vc-mt"><div class="th"><b>Meetings</b><span class="vc-new">' + VC.video + 'New meeting<span class="dd">' + ICON.chevd + '</span></span></div><div class="vc-ml">' +
+      '<div class="sec">Now</div>' + vcMr({ t: 'Since 14:00', name: 'Design review', sub: 'Elif Demir', faces: ['E', 'M', 'D'], join: true }) +
+      '<div class="sec">Today <small>Thu, Dec 3</small></div>' + vcMr({ t: '16:30–17:00', name: 'Acme onboarding', sub: CI.lock + 'Password · Kaan Arslan', faces: ['K', 'S'], hot: o.hot }) +
+      '<div class="sec">Tomorrow <small>Fri, Dec 4</small></div>' + vcMr({ t: '10:00–10:15', name: 'Daily standup', sub: 'Every weekday · Kaan Arslan', faces: ['K', 'M', 'E', 'D', 'A'] }) +
+        vcMr({ t: '15:00–16:00', name: 'Interview: Leyla Yıldırım', sub: CI.lock + 'Password · Elif Demir', faces: ['E', 'K'] }) +
+      '<div class="sec">Mon, Dec 7</div>' + vcMr({ t: '11:00–12:00', name: 'Sprint planning', sub: 'Every week · Mert Kaya', faces: ['M', 'K', 'E', 'D', 'A', 'S'] }) +
+      '<div class="sec">No time</div>' + vcMr({ t: '', name: 'Client calls', sub: 'A link for later · Kaan Arslan' }) +
+      '</div>' + (o.menu ? VC_MENU : '') + '</div>';
+  }
+  function vcMeetApp(o, over) { return vcApp('meetings', tab('notes', 'Sync engine: open questions', 'x', false) + tab('vcmeet', 'Meetings', 'x', true), vcMeetings(o), '6 meetings', over); }
+  var VC_SCHED = '<div class="ovl center"><div class="mdlg ci-ask vc-dlg"><h2>Schedule a meeting</h2>' +
+    '<div class="vc-fr"><span class="fl">Name</span><span class="vc-in on">Weekly sync with Acme<span class="caret"></span></span></div>' +
+    '<div class="vc-fr"><span class="fl">When</span><span class="row"><span class="vc-in">Thu, Dec 10<span class="dd">▾</span></span><span class="vc-in">15:00<span class="dd">▾</span></span>' +
+      '<span class="lbl">for</span><span class="vc-in">30 min<span class="dd">▾</span></span></span></div>' +
+    '<div class="vc-fr"><span class="fl">Repeat</span><span class="row"><span class="vc-in">Every week<span class="dd">▾</span></span></span></div>' +
+    '<div class="vc-fr"><span class="fl">Invite</span><span class="vc-in ppl"><span class="vc-pc">' + chF('M', { sz: 'xs' }) + 'Mert Kaya<span class="x">×</span></span>' +
+      '<span class="vc-pc">' + chF('E', { sz: 'xs' }) + 'Elif Demir<span class="x">×</span></span><span class="hint">Add people</span></span></div>' +
+    '<div class="vc-fr"><span class="fl">Password</span><span class="row"><span class="srv-sw on"></span><span class="vc-in mono">482915</span></span></div>' +
+    '<div class="vc-fr"><span></span><span class="help">Guests type it to join; people on the server don’t.</span></div>' +
+    '<div class="ft"><span class="note">The link is copied once it is scheduled.</span><span class="st-btn">Cancel</span><span class="st-btn go">Schedule</span></div></div></div>';
+  var VC_LATER = '<div class="ovl center"><div class="mdlg ci-ask vc-dlg sm"><h2>Your meeting link</h2>' +
+    '<p>Send it to whoever should join. The meeting starts when someone opens it; until then it waits in Meetings under No time.</p>' +
+    '<div class="vc-copyrow"><span class="vc-in grow">' + VC_HOST + '/m/vwnkqtrzbp</span><span class="st-btn go">' + CI.copy + 'Copy</span></div>' +
+    '<div class="ft"><span class="st-btn">Done</span></div></div></div>';
+  /** A meeting's window: when, its link and password to copy, who is invited, its chat; Join, and Edit and Delete for who opened it. */
+  function vcInfo() {
+    function inv(k, sub) { return '<span class="vc-iv">' + chF(k, { sz: 'md' }) + CH_P[k].name + (sub ? '<small>' + sub + '</small>' : '') + '</span>'; }
+    function cm(k, text) { return '<span class="vc-icm">' + chF(k, { sz: 'sm' }) + '<b>' + CH_P[k].name + '</b><span>' + text + '</span></span>'; }
+    return '<div class="ovl center"><div class="mdlg ci vc-info"><div class="ci-h">' + VC.video + '<b>Daily standup</b><span class="x">' + ICON.x + '</span></div>' +
+      '<div class="vc-when">Every weekday · 10:00–10:15 · next tomorrow, Fri, Dec 4<span>Opened by Kaan Arslan</span></div><div class="ci-body">' +
+      '<div class="ci-card"><div class="ci-r"><span class="tx"><b>Link</b><span class="mono">' + VC_LINK + '</span></span><span class="st-btn">' + CI.copy + 'Copy</span></div>' +
+        '<div class="ci-r"><span class="tx"><b>Password</b><span class="mono">482915</span></span><span class="st-btn">' + CI.copy + 'Copy</span></div></div>' +
+      '<div class="ci-card"><div class="ci-r"><span class="tx"><b>Invited · 5</b><span class="vc-ivs">' + inv('K', 'opened it') + inv('M') + inv('E') + inv('D') + inv('A') + '</span></span></div></div>' +
+      '<div class="ci-card"><div class="ci-r"><span class="tx"><b>Chat</b><span class="vc-icms">' + cm('M', 'Can someone take notes?') + cm('K', 'On it: Standup notes') + '</span></span><span class="edit">Open chat</span></div></div>' +
+      '</div><div class="vc-ift"><span class="del">Delete</span><span class="st-btn">Edit</span><span class="st-btn go">Join</span></div></div></div>';
+  }
+  /** Tasks: the day's meetings among its events, Join on each, green while it lasts. */
+  function vcTasks() {
+    function ev(t, name, o) {
+      o = o || {};
+      return '<span class="ol-ev' + (o.past ? ' past' : '') + (o.meet ? ' vc-ev' : '') + '" style="--cc:' + (o.meet ? 'var(--m-accent)' : '#6aa5f0') + '"><em>' + t + '</em>' + (o.meet ? VC.video : '') + '<span>' + name + '</span>' +
+        (o.meet ? (o.live ? '<span class="vc-join">Join</span>' : '<span class="vc-ej">Join</span>') : '') + '</span>';
+    }
+    var today = '<div class="ol-evs" style="grid-template-rows: repeat(2, auto)">' + ev('9:30–10:00', 'Standup with Atlas', { past: true }) + ev('11:00–12:00', 'Acme demo', { past: true }) +
+      ev('14:00–15:00', 'Design review', { meet: true, live: true }) + ev('16:30–17:00', 'Acme onboarding', { meet: true }) + '</div>';
+    var tomorrow = '<div class="ol-evs" style="grid-template-rows: repeat(1, auto)">' + ev('10:00–10:15', 'Daily standup', { meet: true }) + ev('15:00–16:00', 'Interview: Leyla Yıldırım', { meet: true }) + '</div>';
+    return '<div class="tasksv"><div class="th"><b>Tasks</b><span class="ch-nsel">Mine<span class="dd">▾</span></span><button type="button" class="add">Add task</button></div><div class="tl">' +
+      '<div class="sec">Today <small>Thu, Dec 3</small></div>' + today +
+      upTask({ t: 'Write the release notes for 0.2.56', w: 'Tasks · Scrawl', p: 'p2' }) + upTask({ key: 'SCR-52', t: 'Calls: LiveKit in the image', w: 'Roadmap · Scrawl', col: 'Doing', p: 'p1' }) +
+      '<div class="sec">Tomorrow <small>Fri, Dec 4</small></div>' + tomorrow +
+      upTask({ t: 'Send the invoice for November', w: 'Tasks · Scrawl', p: 'p3' }) + '<div class="qa">+ Add task</div></div></div>';
+  }
+  /** A page in a browser, as the server's own page is drawn. */
+  function vcBr(url, page) { return '<div class="br vc-br"><div class="br-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">' + url + '</span></div>' + page + '</div>'; }
+  var VC_GUEST_URL = 'app.scrawlnotes.com/meet#' + VC_HOST + '/' + VC_CODE;
+  /** Before joining, as Meet's: the camera's picture with the mic and camera on it, the devices under it; on the right what it is and the way in. */
+  function vcPre(right) {
+    return '<div class="br-page vc-prep"><div class="vc-pre"><div><div class="vc-prev">' + vcTile('GU', { cam: true, noname: true }) + '<span class="tg"><i>' + VC.mic + '</i><i>' + VC.video + '</i></span></div>' +
+      '<div class="vc-devs"><span class="vc-in">' + VC.mic + 'Microphone Array<span class="dd">▾</span></span><span class="vc-in">' + VC.spk + 'Speakers<span class="dd">▾</span></span><span class="vc-in">' + VC.video + 'HD Webcam<span class="dd">▾</span></span></div></div>' +
+      '<div class="vc-form"><h1>Daily standup</h1><p>Kaan Arslan’s meeting on ' + VC_HOST + '</p>' + right + '</div></div><div class="jn-foot">Scrawl · ' + VC_HOST + '</div></div>';
+  }
+  var VC_VIEWS = {
+    vcdm: function () { return vcChat(chCrowdList('M', VC_LIST_O), chConv(VC_DM_HEAD, vcDmMsgs(), { typing: '', ph: 'Message Mert Kaya' }), 'Mert Kaya'); },
+    vcroom: function () { return vcChat(chCrowdList('dev', VC_LIST_O), chConv(VC_ROOM_HEAD, vcDevMsgs(false), { typing: '' }), '#dev · 6 people'); },
+    vcroomlive: function () {
+      var head = vcHead({ lead: CH_HASH, name: 'dev', sub: 'Builds, releases and bugs', ppl: 6, call: '<span class="vc-join">' + VC.phone + 'Join<small>3</small></span>' });
+      var list = chCrowdList('dev', VC_LIST_O).replace('<span class="nm">dev</span>', '<span class="nm">dev</span><span class="vc-live">' + VC.phone + '</span>');
+      return vcChat(list, chConv(head, vcDevMsgs(true), { typing: '' }), '#dev · a call with 3 people');
+    },
+    vcring: function () { return vcChat(chCrowdList('dev', VC_LIST_O), chConv(VC_ROOM_HEAD, vcDevMsgs(false), { typing: '' }), '#dev · 6 people', VC_RING); },
+    vc1on1: function () {
+      var body = '<div class="vc-one">' + vcTile('M', { cam: true }) + vcTile('K', { cam: true, me: true, cls: 'pip' }) + '</div>';
+      return vcApp('', tab('notes', 'Sync engine: open questions', 'x', false) + tab('chchat', 'Chat', 'x', false) + vcTab('Call · Mert Kaya', true, VC.phone),
+        '<div class="vc-call">' + vcStage({ title: 'Mert Kaya', time: '03:12', body: body, bar: {} }) + '</div>', 'Video call · Mert Kaya');
+    },
+    vcgrid: function () { return vcMeet({ knock: true, bar: { chat: true, knock: 1 }, side: vcSide() }); },
+    vcshare: function () { return vcMeet({ time: '18:40', body: '<div class="vc-share">' + vcShot() + '<div class="vc-row">' + vcTiles(VC_SIX) + '</div></div>', status: 'Daily standup · Mert Kaya is sharing' }); },
+    vcpeople: function () { return vcMeet({ bar: { people: true, knock: 1 }, over: vcPeople() }); },
+    vcdev: function () { return vcMeet({ bar: { dev: true }, over: vcDevices() }); },
+    vcmini: function () {
+      var mini = '<div class="vc-mini">' + vcTile('M', { cam: true, speak: true }) + '<div class="ft"><span class="t"><b>Daily standup</b><small>12:31</small></span>' +
+        '<span class="mb">' + VC.mic + '</span><span class="mb">' + VC.video + '</span><span class="mb end">' + VC.end + '</span></div></div>';
+      return vcApp('note', tab('notes', 'Sync engine: open questions', 'x', true) + tab('chchat', 'Chat', 'x', false) + vcTab('Daily standup', false, VC.video), edFull, 'Markdown',
+        mini + VC_KNOCK.replace('class="vc-knock"', 'class="vc-knock on-mini"'));
+    },
+    vcmeet: function () { return vcMeetApp({ hot: true }); },
+    vcnew: function () { return vcMeetApp({ menu: true }); },
+    vcsched: function () { return vcMeetApp({}, VC_SCHED); },
+    vclater: function () { return vcMeetApp({}, VC_LATER); },
+    vcinfo: function () { return vcMeetApp({}, vcInfo()); },
+    vctasks: function () { return vcApp('tasks', tab('tasks', 'Tasks', 'x', true), vcTasks(), '2 meetings today'); },
+    vclink: function () {
+      return vcBr(VC_LINK, '<div class="br-page"><div class="jn"><span class="jn-mark">' + ICON.server + 'Scrawl server</span><h1>Daily standup</h1>' +
+        '<p>Kaan Arslan’s meeting on ' + VC_HOST + ', every weekday at 10:00.</p><span class="jn-btn">Open in Scrawl</span>' +
+        '<p class="jn-small">No Scrawl on this device, or not on this server?</p><span class="jn-copy">Join as a guest</span></div>' +
+        '<div class="jn-foot">' + VC_HOST + ' · Scrawl server 1.0</div></div>');
+    },
+    vcguest: function () {
+      return vcBr(VC_GUEST_URL, vcPre('<label>Your name<span class="vc-in on">Ayşe Demir<span class="caret"></span></span></label>' +
+        '<label>Password<span class="vc-in">••••••</span></label><span class="jn-btn">Ask to join</span>'));
+    },
+    vcwait: function () {
+      return vcBr(VC_GUEST_URL, vcPre('<div class="vc-wait"><span class="vc-spin"></span><span><b>Asking to join…</b><small>Waiting for someone to let you in.</small></span></div><span class="jn-copy">Cancel</span>'));
+    },
+    vcguestin: function () {
+      var tiles = [['GU', { cam: true, me: true }], ['K', { cam: true, speak: true }], ['M', { cam: true }], ['E', { cam: true, muted: true }], ['D', { muted: true }], ['A', { cam: true }]];
+      return vcBr(VC_GUEST_URL, '<div class="br-page vc-full">' + vcStage({ title: 'Daily standup', time: '04:51', body: vcGrid(tiles), bar: { guest: true } }) + '</div>');
+    }
+  };
+  // On a phone the call is the whole screen, dark, its buttons round in a bar at its foot.
+  function vcPhone(label, screen, over) { return mbPhone(label, screen, over).replace('class="phone mb"', 'class="phone mb vc-dark"'); }
+  function vcpBar(o) {
+    o = o || {};
+    return '<div class="vc-pbar"><span>' + VC.mic + '</span><span>' + VC.video + '</span><span>' + VC.flip + '</span><span>' + CI.chat + (o.unread ? '<em>' + o.unread + '</em>' : '') + '</span><span class="end">' + VC.end + '</span></div>';
+  }
+  var VCP_ONE = '<div class="vc-pcall one">' + vcTile('M', { cam: true, noname: true }) + vcTile('K', { cam: true, noname: true, cls: 'pip' }) +
+    '<div class="vc-ptop"><span class="mn">' + ICON.chevd + '</span><span class="t"><b>Mert Kaya</b><small>03:12</small></span><span class="sp"></span></div>' + vcpBar() + '</div>';
+  var VCP_GRID = '<div class="vc-pcall"><div class="vc-ptop rel"><span class="mn">' + ICON.chevd + '</span><span class="t"><b>Daily standup</b><small>12:04</small></span><span class="pp">' + CI.people + '6</span></div>' +
+    '<div class="vc-pgrid">' + vcTiles(VC_SIX) + '</div>' + vcpBar({ unread: 2 }) + '</div>';
+  var VCP_RING = '<div class="vc-pring" style="--fc:' + CH_P.M.c + '">' + chF('M') + '<b>Mert Kaya</b><small>Incoming video call</small>' +
+    '<div class="btns"><span class="b no"><i>' + VC.end + '</i>Decline</span><span class="b ok"><i>' + VC.video + '</i>Accept</span></div></div>';
+  var VCP_STRIP = '<div class="vc-pstrip">' + VC.phone + 'Mert Kaya · 03:12</div>';
+  var VCP_ALERT = MB_DIM + '<div class="vc-alert"><b>Keep Scrawl open during the call</b><p>On iPhone, leaving Scrawl turns off your microphone.</p><span class="ok">Got it</span></div>';
+  function vcpDm() {
+    var nav = '<div class="mb-nav bar vc-dmnav"><span class="back">' + ICON.chevl + 'Chat</span><span class="mid chp-mid"><b>Mert Kaya</b><small class="act">Active</small></span>' +
+      '<span class="acts"><span class="ib">' + VC.phone + '</span><span class="ib">' + VC.video + '</span><span class="ib">' + CI.info + '</span></span></div>';
+    return '<div class="mb-page">' + nav + '<div class="mb-body chp-msgs">' + vcDmMsgs() + '</div>' + chpPill('Message Mert Kaya') + '</div>';
+  }
+  function vcpChat() {
+    return '<div class="mb-page"><div class="mb-nav bar"><span class="back">' + ICON.chevl + 'Call</span><span class="mid">Chat</span></div>' +
+      '<div class="mb-body chp-msgs">' + vcChatMsgs() + '</div>' + chpPill('Message Daily standup') + '</div>';
+  }
+  function vcpBrowse() {
+    return mbPage(mbHead('Browse', null, true),
+      mbRow({ icon: 'quick', label: 'Quick notes', ct: 10 }) + '<div class="fx-mgap"></div>' +
+      mbRow({ icon: 'space', label: 'Personal' }) + mbRow({ icon: 'space', label: 'Scrawl' }) + mbRow({ icon: 'space', label: 'Side projects' }) + '<div class="fx-mgap"></div>' +
+      mbRow({ icon: 'vcmeet', label: 'Meetings' }) + mbRow({ icon: 'clip', label: 'Files', ct: 18 }) + mbRow({ icon: 'vcat', label: 'Mentions' }) + mbRow({ icon: 'trash', label: 'Trash', ct: 244 }) +
+      mbRow({ icon: 'cloud', label: 'Sync', ct: '12 s ago' }) + mbRow({ icon: 'help', label: 'Help' }));
+  }
+  function vcpMr(o) {
+    return '<div class="vc-pmr"><span class="tm' + (o.now ? ' now' : '') + '">' + (o.now ? 'Now' : o.t + (o.t2 ? '<small>' + o.t2 + '</small>' : '')) + '</span>' +
+      '<span class="tx"><b>' + o.name + '</b><small>' + o.sub + '</small></span>' + (o.now ? '<span class="vc-join">Join<small>3</small></span>' : '') + '</div>';
+  }
+  function vcpMeetings() {
+    return mbPage(mbNav('Browse', []) + '<div class="mb-head split"><div><h2>Meetings</h2></div><span class="chp-new">' + ICON.plus + '</span></div>',
+      '<div class="mb-sec">Now</div>' + vcpMr({ now: true, name: 'Design review', sub: 'Elif Demir' }) +
+      '<div class="mb-sec">Today</div>' + vcpMr({ t: '16:30', t2: '17:00', name: 'Acme onboarding', sub: CI.lock + 'Password · Kaan Arslan' }) +
+      '<div class="mb-sec">Tomorrow</div>' + vcpMr({ t: '10:00', t2: '10:15', name: 'Daily standup', sub: 'Every weekday' }) + vcpMr({ t: '15:00', t2: '16:00', name: 'Interview: Leyla Yıldırım', sub: CI.lock + 'Password · Elif Demir' }) +
+      '<div class="mb-sec">Mon, Dec 7</div>' + vcpMr({ t: '11:00', t2: '12:00', name: 'Sprint planning', sub: 'Every week · Mert Kaya' }) +
+      '<div class="mb-sec">No time</div>' + vcpMr({ t: '', name: 'Client calls', sub: 'A link for later' }));
+  }
+  var VCP_NEW = MB_DIM + '<div class="mb-acts"><div class="mb-card"><div class="a">' + VC.video + 'Start now</div><div class="a">' + ICON.link + 'Get a link for later</div><div class="a">' + ICON.cal + 'Schedule…</div></div>' +
+    '<div class="mb-card"><div class="a cancel">Cancel</div></div></div>';
+  function vcpSched() {
+    function fr(label, val, o) { o = o || {}; return '<div class="mb-fr"><span class="fl">' + label + '</span>' + (o.in ? '<span class="in">' + val + '</span>' : '<span class="val' + (o.cls ? ' ' + o.cls : '') + '">' + val + MB_CHEV + '</span>') + '</div>'; }
+    return MB_DIM + '<div class="mb-sheet large"><span class="grab"></span><div class="mb-sh three"><span class="cancel">Cancel</span><b>New meeting</b><span class="ok">Schedule</span></div><div class="mb-form vc-pform">' +
+      '<div class="mb-group">' + fr('Name', 'Weekly sync with Acme<span class="caret"></span>', { in: true }) + '</div>' +
+      '<div class="mb-group">' + fr('Day', 'Thu, Dec 10', { cls: 'date' }) + fr('Time', '15:00') + fr('Duration', '30 min') + fr('Repeat', 'Every week') + '</div>' +
+      '<div class="mb-group">' + fr('Invite', 'Mert, Elif') + '</div>' +
+      '<div class="mb-group"><div class="mb-fr"><span class="fl">Password</span><span class="mb-sw on"></span></div>' + fr('Code', '<span class="mono">482915</span>', { in: true }) + '</div>' +
+      '<p class="mb-p">Guests type it to join; people on the server don’t.</p></div></div>';
+  }
+  function vcpGuest() {
+    return mbPage('', '<div class="vc-pg"><div class="vc-prev">' + vcTile('GU', { cam: true, noname: true }) + '<span class="tg"><i>' + VC.mic + '</i><i>' + VC.video + '</i></span></div>' +
+      '<h3>Daily standup</h3><p>Kaan Arslan’s meeting on ' + VC_HOST + '</p>' +
+      '<div class="mb-group"><div class="mb-fr"><span class="fl">Name</span><span class="in">Ayşe Demir</span></div><div class="mb-fr"><span class="fl">Password</span><span class="in pw">••••••</span></div></div>' +
+      '<span class="vc-pbtn">Ask to join</span></div>');
+  }
+  var VC_PHONES = {
+    vcphone1: function () {
+      return mbPhone('DM: telefon ve kamera, aramanın izi', vcpDm()) +
+        vcPhone('Gelen arama: tam sayfa', VCP_RING) +
+        vcPhone('Birebir: karşı taraf tam ekran, sen köşede', VCP_ONE) +
+        mbPhone('Arama sayfasından çıkınca: yeşil şerit', nbChat('').replace('<div class="mb-page">', '<div class="mb-page">' + VCP_STRIP), hsTabs('chat', true));
+    },
+    vcphone2: function () {
+      return vcPhone('Toplantı: ızgara, üstte People', VCP_GRID) +
+        mbPhone('Chat: aramanın üstüne açılan sayfa', vcpChat()) +
+        mbPhone('Browse: Files’ın üstünde Meetings', vcpBrowse(), hsTabs('browse', true)) +
+        mbPhone('Meetings: New meeting sağ üstte', vcpMeetings(), hsTabs('browse', true));
+    },
+    vcphone3: function () {
+      return mbPhone('New meeting: üç yol', vcpMeetings(), hsTabs('browse', true) + VCP_NEW) +
+        mbPhone('Schedule…: sheet', vcpMeetings(), vcpSched()) +
+        hsPhone('Misafir: linkten, Safari’de', vcpGuest(), '', 'safari') +
+        vcPhone('iPhone’da ilk arama: bir kez not', VCP_ONE, VCP_ALERT);
+    }
+  };
+  function renderVc(section, view) {
+    var mock = section.querySelector('.mock');
+    mock.dataset.mode = document.documentElement.dataset.theme || 'dark';
+    var web = /^vc(link|guest|wait|guestin)$/.test(view);
+    mock.className = VC_PHONES[view] ? 'mock dir-a phones mbs chm four' : web ? 'mock dir-a srv-web' : 'mock dir-a wider chm';
+    mock.innerHTML = VC_PHONES[view] ? VC_PHONES[view]() : VC_VIEWS[view]();
+    section.querySelectorAll('.brief [data-vcview]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.vcview === view)); });
+  }
+  var sectionVc = document.querySelector('.dir[data-dir="calls"]');
+  sectionVc.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-vcview]');
+    if (b) renderVc(sectionVc, b.dataset.vcview);
+  });
+  renderVc(sectionVc, 'vcdm');
 
   document.querySelectorAll('.controls [data-mode]').forEach(function (b) {
     b.addEventListener('click', function () { setMode(b.dataset.mode); });

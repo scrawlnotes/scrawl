@@ -458,6 +458,12 @@ export class ServerAccount {
     if (!response.ok) throw await errorOf(response);
   }
 
+  /** Deletes a space for everyone in it, for good; its managers do (design/spaces.md 10). */
+  async deleteSpace(space: string): Promise<void> {
+    const response = await this.client.request(`/spaces/${encodeURIComponent(space)}`, { method: 'DELETE' });
+    if (!response.ok) throw await errorOf(response);
+  }
+
   /** An invite into a space, for one person, for a week. */
   invite(space: string): Promise<ServerLink> {
     return this.client.json(`/spaces/${encodeURIComponent(space)}/invites`, { method: 'POST' });

@@ -681,6 +681,15 @@ export class OneDriveAccount {
     return { id: item.id, name: item.name ?? '', drive, ...(owner && { owner }) };
   }
 
+  /**
+   * Sends one of the user's own folders, with everything in it, to the recycle bin of their
+   * OneDrive, where it can be brought back from (design/spaces.md 10). One gone already is done.
+   */
+  async deleteFolder(id: string): Promise<void> {
+    const response = await this.graph.request(`${GRAPH}/me/drive/items/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (!response.ok && response.status !== 404) throw await failure(response);
+  }
+
   /** Makes a folder; one of that name already there is used as it is. */
   async createFolder(parent: string | null, name: string): Promise<OneDriveFolder> {
     const from = parent === null ? 'root' : `items/${parent}`;

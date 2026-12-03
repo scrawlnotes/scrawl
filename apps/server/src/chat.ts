@@ -433,26 +433,56 @@ export class Chats {
     if (chat.kind === 'direct') throw new Refused(400, 'direct', 'A direct message is hidden, not deleted');
     if (chat.general) throw new Refused(409, 'general', 'The general room is not deleted');
     if (chat.created_by !== by.id && !this.spaces.manages(chat.space_id!, by)) throw new Refused(403, 'not-allowed', 'Only whoever opened the room and the managers of its space delete it');
-    const unused = transaction(this.db, () => {
-      const inRoom = 'SELECT id FROM messages WHERE chat_id = ?';
-      const files = this.db
-        .prepare(`SELECT f.hash, f.thumb, f.play, m.author_id FROM message_files f JOIN messages m ON m.id = f.message_id WHERE m.chat_id = ?`)
-        .all(chat.id) as { hash: string; thumb: string | null; play: string | null; author_id: string }[];
-      this.db.prepare(`DELETE FROM messages_fts WHERE rowid IN (SELECT rowid FROM messages WHERE chat_id = ?)`).run(chat.id);
-      for (const table of ['message_files', 'mentions', 'reactions']) this.db.prepare(`DELETE FROM ${table} WHERE message_id IN (${inRoom})`).run(chat.id);
-      this.db.prepare('DELETE FROM messages WHERE chat_id = ?').run(chat.id);
-      this.db.prepare('DELETE FROM chat_members WHERE chat_id = ?').run(chat.id);
-      this.db.prepare('DELETE FROM chats WHERE id = ?').run(chat.id);
-      this.nextRev();
-      // What each sender uploaded to send here is no longer theirs to fetch; a file they sent elsewhere they still reach through that message.
-      // shortcut: the same content uploaded again and not yet sent loses its upload too; it is sent again from the app.
-      for (const file of files) for (const hash of [file.hash, file.thumb]) if (hash) this.db.prepare('DELETE FROM chat_uploads WHERE hash = ? AND account_id = ?').run(hash, file.author_id);
-      const hashes = new Set(files.flatMap((file) => [file.hash, file.thumb, file.play].filter((each): each is string => !!each)));
-      return [...hashes].filter((hash) => !this.blobUsed(hash));
-    });
+    const unused = transaction(this.db, () => this.unused(this.dropRoom(chat.id)));
     for (const hash of unused) this.blobs.remove(hash);
     // Everyone in its space hears it: those in it, and those reading it without being in it.
     this.tell(this.spacePeople(chat.space_id!), { type: 'chat', cursor: this.cursor() });
+  }
+
+  /**
+   * Deletes a space for everyone, for good (design/spaces.md 10): its rooms as deleteRoom does,
+   * the general one too, then its files with their versions, its invites and who was in it. Its
+   * managers do; a personal space is not deleted. A file nothing else on the server has leaves the
+   * disk. Gives who was in it, for their devices to hear.
+   */
+  deleteSpace(by: Account, space: string): string[] {
+    this.spaces.check(space, by.id);
+    this.spaces.checkManager(space, by);
+    const people = this.spacePeople(space);
+    const unused = transaction(this.db, () => {
+      const hashes = (
+        this.db.prepare('SELECT hash FROM entries WHERE space_id = ?1 AND hash IS NOT NULL UNION SELECT hash FROM versions WHERE space_id = ?1 AND hash IS NOT NULL').all(space) as { hash: string }[]
+      ).map((row) => row.hash);
+      for (const room of this.db.prepare('SELECT id FROM chats WHERE space_id = ?').all(space) as { id: string }[]) hashes.push(...this.dropRoom(room.id));
+      this.spaces.drop(space);
+      return this.unused(hashes);
+    });
+    for (const hash of unused) this.blobs.remove(hash);
+    this.tell(people, { type: 'chat', cursor: this.cursor() });
+    return people;
+  }
+
+  /** Takes a room off the server, in the caller's transaction; gives the files its messages had. */
+  private dropRoom(id: string): string[] {
+    const inRoom = 'SELECT id FROM messages WHERE chat_id = ?';
+    const files = this.db
+      .prepare(`SELECT f.hash, f.thumb, f.play, m.author_id FROM message_files f JOIN messages m ON m.id = f.message_id WHERE m.chat_id = ?`)
+      .all(id) as { hash: string; thumb: string | null; play: string | null; author_id: string }[];
+    this.db.prepare(`DELETE FROM messages_fts WHERE rowid IN (SELECT rowid FROM messages WHERE chat_id = ?)`).run(id);
+    for (const table of ['message_files', 'mentions', 'reactions']) this.db.prepare(`DELETE FROM ${table} WHERE message_id IN (${inRoom})`).run(id);
+    this.db.prepare('DELETE FROM messages WHERE chat_id = ?').run(id);
+    this.db.prepare('DELETE FROM chat_members WHERE chat_id = ?').run(id);
+    this.db.prepare('DELETE FROM chats WHERE id = ?').run(id);
+    this.nextRev();
+    // What each sender uploaded to send here is no longer theirs to fetch; a file they sent elsewhere they still reach through that message.
+    // shortcut: the same content uploaded again and not yet sent loses its upload too; it is sent again from the app.
+    for (const file of files) for (const hash of [file.hash, file.thumb]) if (hash) this.db.prepare('DELETE FROM chat_uploads WHERE hash = ? AND account_id = ?').run(hash, file.author_id);
+    return files.flatMap((file) => [file.hash, file.thumb, file.play].filter((each): each is string => !!each));
+  }
+
+  /** Of these files, the ones nothing on the server has any more. */
+  private unused(hashes: string[]): string[] {
+    return [...new Set(hashes)].filter((hash) => !this.blobUsed(hash));
   }
 
   /** Whether a blob is still had by something: a message's file, its picture or copy, a link's card, an upload, a space's file or version. */

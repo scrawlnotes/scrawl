@@ -173,6 +173,15 @@ export class Spaces {
     this.db.prepare('DELETE FROM members WHERE space_id = ? AND account_id = ?').run(space, account);
   }
 
+  /**
+   * Takes a space's own rows off the server, in the caller's transaction: its files and their
+   * versions, its invites, who is in it, and itself. Its rooms go first (Chats.deleteSpace).
+   */
+  drop(space: string) {
+    for (const table of ['entries', 'versions', 'invites', 'members']) this.db.prepare(`DELETE FROM ${table} WHERE space_id = ?`).run(space);
+    this.db.prepare('DELETE FROM spaces WHERE id = ?').run(space);
+  }
+
   private roleOf(space: string, account: string): SpaceRole | undefined {
     return (this.db.prepare('SELECT role FROM members WHERE space_id = ? AND account_id = ?').get(space, account) as { role: SpaceRole } | undefined)?.role;
   }
