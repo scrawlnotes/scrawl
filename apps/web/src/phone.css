@@ -10416,7 +10416,7 @@ body > .mb-lifted {
 .chp-info .mb-fr.red,
 .chp-info .mb-fr.red .fl,
 .mb .chp-info .mb-fr.red > .icon:first-child {
-  color: var(--sl-danger);
+  color: var(--sl-p1);
 }
 
 .chp-info .cap {

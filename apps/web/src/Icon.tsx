@@ -389,6 +389,19 @@ const shapes = {
       <path d="M10.5 10.5v5.5M13.5 10.5v5.5" />
     </>
   ),
+  /** A box with its lid: a room archived; with an arrow out of it, unarchived. */
+  archive: (
+    <>
+      <rect x="4" y="5" width="16" height="4.5" rx="1" />
+      <path d="M5.5 9.5V18a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5M10 13.5h4" />
+    </>
+  ),
+  unarchive: (
+    <>
+      <rect x="4" y="5" width="16" height="4.5" rx="1" />
+      <path d="M5.5 9.5V18a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5M12 17v-5M9.5 14.5 12 12l2.5 2.5" />
+    </>
+  ),
   info: (
     <>
       <circle cx="12" cy="12" r="8.5" />

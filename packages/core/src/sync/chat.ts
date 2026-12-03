@@ -269,6 +269,12 @@ export class ChatClient {
     return this.client.json(`/chat/${encodeURIComponent(chat)}`, json('PATCH', change));
   }
 
+  /** Deletes a room for everyone, with its messages and files (design/chat.md 31). */
+  async deleteRoom(chat: string): Promise<void> {
+    const response = await this.client.request(`/chat/${encodeURIComponent(chat)}`, { method: 'DELETE' });
+    if (!response.ok) throw await errorOf(response);
+  }
+
   rooms(space: string): Promise<ChatInfo[]> {
     return this.client.json(`/spaces/${encodeURIComponent(space)}/rooms`);
   }

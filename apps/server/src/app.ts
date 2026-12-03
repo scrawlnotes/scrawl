@@ -416,6 +416,10 @@ export function createApp(parts: Parts) {
 
   app.get('/api/v1/chat/:id', (c) => c.json(chats.one(me(c).id, c.req.param('id'))));
   app.patch('/api/v1/chat/:id', async (c) => c.json(chats.change(me(c), c.req.param('id'), await json(c))));
+  app.delete('/api/v1/chat/:id', (c) => {
+    chats.deleteRoom(me(c), c.req.param('id'));
+    return c.body(null, 204);
+  });
   app.get('/api/v1/chat/:id/messages', (c) => {
     const around = c.req.query('around');
     return c.json(

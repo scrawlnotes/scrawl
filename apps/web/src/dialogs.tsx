@@ -1337,7 +1337,7 @@ export function ExportDialog({ name, files, onPick, onClose }: {
 }
 
 /** Asks before something is deleted. Enter confirms, Esc or Cancel leaves it be. On a phone it is an action sheet. */
-export function ConfirmDialog({ title, message, places, after, brief, action, danger, onConfirm, onClose }: {
+export function ConfirmDialog({ title, message, places, after, brief, action, danger, check, onConfirm, onClose }: {
   title: string;
   message: string;
   /** Named in a box under the message: where what is deleted is taken out of. */
@@ -1350,18 +1350,22 @@ export function ConfirmDialog({ title, message, places, after, brief, action, da
   action: string;
   /** Whether it takes something away: on a phone its button is red. */
   danger?: boolean;
+  /** For what cannot be undone, on a computer: a box to tick before the button, red then, works. A phone's sheet is its own second tap. */
+  check?: string;
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const [checked, setChecked] = useState(false);
   if (isPhone()) return <AskSheet title={title} message={brief ?? message} action={action} danger={danger} onConfirm={onConfirm} onClose={onClose} />;
+  const ready = !check || checked;
   const onKey = (event: KeyboardEvent) => {
     // Enter on Cancel is that button's own click.
-    if (event.key !== 'Enter' || event.target instanceof HTMLButtonElement) return;
+    if (event.key !== 'Enter' || event.target instanceof HTMLButtonElement || !ready) return;
     event.preventDefault();
     onConfirm();
   };
   return (
-    <Dialog label={title} onClose={onClose} onKeyDown={onKey}>
+    <Dialog label={title} className={check ? 'confirm-check' : undefined} onClose={onClose} onKeyDown={onKey}>
       <h2>{title}</h2>
       <p className="confirm">{message}</p>
       {places && places.length > 0 && (
@@ -1376,11 +1380,17 @@ export function ConfirmDialog({ title, message, places, after, brief, action, da
         </ul>
       )}
       {after && <p className="confirm">{after}</p>}
+      {check && (
+        <label className="check">
+          <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} />
+          <span>{check}</span>
+        </label>
+      )}
       <div className="dialog-actions">
         <button type="button" onClick={onClose}>
           {t('dialog.cancel')}
         </button>
-        <button type="button" className="primary" onClick={onConfirm}>
+        <button type="button" className={check ? 'danger' : 'primary'} disabled={!ready} onClick={onConfirm}>
           {action}
         </button>
       </div>

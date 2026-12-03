@@ -586,9 +586,9 @@ class OneServer {
 
   // ---------- rooms (design/chat.md, 2 and 8.1) ----------
 
-  /** Reads a room without being in it; null leaves it. */
+  /** Reads a room without being in it; null leaves it. The same room given again is taken as it is now: archived, say. */
   visit(chat: ChatInfo | null) {
-    if (this.state.visiting?.id !== chat?.id) this.set({ visiting: chat });
+    if (this.state.visiting !== chat) this.set({ visiting: chat });
   }
 
   /** A change made, then what changed asked for, so that the list shows it before the answer is used. */
@@ -645,6 +645,12 @@ class OneServer {
 
   changeRoom(chat: string, change: { name?: string; topic?: string; kind?: 'public' | 'private'; archived?: boolean }) {
     return this.made(this.client.changeRoom(chat, change));
+  }
+
+  /** Deletes a room for everyone; an archived one read here goes with it. */
+  async deleteRoom(chat: string) {
+    await this.made(this.client.deleteRoom(chat));
+    if (this.state.visiting?.id === chat) this.set({ visiting: null });
   }
 
   /** The direct message with these people: the one there is, back on the list, or a new one. */

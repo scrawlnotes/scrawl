@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -184,6 +184,36 @@ describe('rooms', () => {
     expect((await s.list(s.mert)).some((chat) => chat.id === design.id)).toBe(false);
     expect(((await s.call(s.mert, 'GET', `/spaces/${ACME}/rooms`)).body as { name: string; archived: number | null }[]).find((each) => each.name === 'Design')!.archived).not.toBeNull();
     expect((await s.call(s.mert, 'POST', `/chat/${design.id}/messages`, { id: s.id(), body: 'Still here?' })).body.error.code).toBe('archived');
+  });
+
+  it('is deleted for everyone by whoever opened it and the space’s managers, with its messages and the files nothing else has', async () => {
+    const s = await start();
+    const general = await s.general(s.kaan);
+    const test = await s.room(s.mert, 'test2', 'private', [ELIF]);
+    const blob = (hash: string) => existsSync(join(s.data, 'blobs', hash.slice(0, 2), hash));
+    const photo = await s.call(s.elif, 'POST', '/chat/files', new Uint8Array([4, 4, 4]));
+    const shared = await s.call(s.elif, 'POST', '/chat/files', new Uint8Array([6, 6]));
+    await s.say(s.elif, test.id, 'Trying the reports here', { files: [{ hash: photo.body.hash, name: 'report.png', type: 'image/png' }] });
+    await s.say(s.elif, test.id, 'And this one', { files: [{ hash: shared.body.hash, name: 'plan.pdf' }] });
+    await s.say(s.elif, general.id, 'Also for everyone', { files: [{ hash: shared.body.hash, name: 'plan.pdf' }] });
+    // Elif is in it but did not open it; the general room stays.
+    expect((await s.call(s.elif, 'DELETE', `/chat/${test.id}`)).body.error.code).toBe('not-allowed');
+    expect((await s.call(s.kaan, 'DELETE', `/chat/${general.id}`)).body.error.code).toBe('general');
+    // Archived first, it is deleted all the same.
+    await s.call(s.mert, 'PATCH', `/chat/${test.id}`, { archived: true });
+    expect((await s.call(s.mert, 'DELETE', `/chat/${test.id}`)).status).toBe(204);
+    expect((await s.list(s.elif)).some((chat) => chat.id === test.id)).toBe(false);
+    expect((await s.call(s.mert, 'GET', `/spaces/${ACME}/rooms`)).body.some((each: { id: string }) => each.id === test.id)).toBe(false);
+    expect((await s.call(s.elif, 'GET', `/chat/${test.id}/messages`)).status).toBe(404);
+    expect((await s.call(s.elif, 'GET', '/chat/search?q=reports')).body.messages).toEqual([]);
+    // The photo was only here: gone from the disk, and from its sender too. The plan stays, in the general room.
+    expect(blob(photo.body.hash)).toBe(false);
+    expect((await s.call(s.elif, 'GET', `/chat/files/${photo.body.hash}`)).status).toBe(404);
+    expect(blob(shared.body.hash)).toBe(true);
+    expect((await s.call(s.mert, 'GET', `/chat/files/${shared.body.hash}`)).status).toBe(200);
+    // Its name is free again; a manager deletes a room he did not open.
+    const again = await s.room(s.mert, 'test2', 'public');
+    expect((await s.call(s.kaan, 'DELETE', `/chat/${again.id}`)).status).toBe(204);
   });
 
   it('is made private or public by whoever opened it and the space’s managers; the general room stays public', async () => {

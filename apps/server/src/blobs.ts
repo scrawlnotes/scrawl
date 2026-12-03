@@ -86,4 +86,9 @@ export class Blobs {
   sizeOf(hash: string): number {
     return statSync(this.pathOf(hash)).size;
   }
+
+  /** Takes a file off the disk, once nothing on the server has it. */
+  remove(hash: string) {
+    rmSync(this.pathOf(hash), { force: true });
+  }
 }

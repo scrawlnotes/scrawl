@@ -248,7 +248,7 @@ Mockup: `design/mockups.html`, Mesajlaşma.
   - Aynı kişinin beş dakika içindeki mesajları başlıksız, alt alta durur.
   - Mesajın üstüne gelince sağda düğmeler: React, Reply, Forward, ···. ··· menüsünde (Claude Code gibi) yazı seçiliyse önce Copy, sonra Edit, Copy message (biçimsiz, okunduğu gibi), Copy message as Markdown, To task, To card ve Delete.
   - Altta yazma kutusu: "Message #dev", +, Aa, @, emoji, mikrofon ve Send.
-- **Info penceresi** ortada açılır. Bölümleri: Settings (ad, konu, public ya da private, açan ve ne zaman; 7 Kasım 2026'ya kadar adı About'tu), People (yalnız private room'da ve DM'de, private'ta Add people… ve Remove; public room'da yoktur, space'teki herkes katılıp okuyabilir; 8 Kasım 2026), Media, Files, Voice, Links. Altta bildirim seçimi, Export…, Leave room ve Archive room.
+- **Info penceresi** ortada açılır, Slack'in kanal ayrıntıları gibi (3 Aralık 2026, 31. bölüm): adın altında zil düğmesi; About, People (yalnız private room'da ve DM'de), Media, Files, Voice, Links ve room'u değiştirebilene Settings; About ve Settings kartlardır.
 - New room, Browse rooms, New message ve Forward ortada açılan pencerelerdir.
 - 640 pikselden dar pencerede liste ve konuşma ayrı ayrı görünür, telefondaki gibi; konuşmanın başında geri oku vardır.
 
@@ -832,3 +832,40 @@ Kaan iki sorun gösterdi. Bilgisayarda space'e göre gruplama yerinde, ama oda v
 
 - **Birim (`chatFilter.test.ts`):** iki space'te olan kişinin DM'i iki space'te; farklı space'lerden kişilerle grup DM yalnız All spaces'ta; ajanın DM'i; iki sunucuda aynı adlı space; gizli ve arşivli konuşma; kayıtlı space'in kalkması; Unread ve space birlikte; `notWrittenTo` space'le.
 - **E2E (masaüstü ve telefon):** bir space seçilince liste o space'e iner, başka space'e mesaj gelince çipte nokta çıkar; bilgisayarda başlık katlanınca okunmamış oda görünür kalır, katlama sayfa yenilenince durur; 10'dan çok DM'de `All direct messages` kalanları açar.
+
+## 31. Room silme ve Slack gibi Info (3 Aralık)
+
+Kaan bir room'u silmek istedi; yalnız Archive vardı. Slack'te kanalın ayarlarında public'e çevirme, herkes için arşivleme ve silme üç ayrı satırdır. Kaan Info penceresini de beğenmedi, Slack'in kanal ayrıntıları örnek verildi. Taslak `design/mockups.html` › Mesajlaşma › **Info: About**, **Info: Edit**, **Info: People**, **Info: Settings**, **Info: Delete room**, **Info: arşivli**, **Info: DM**, **Telefon: Delete room** (3 Aralık onaylandı). Bu bölüm 8.1'deki Info anlatımının yerine geçer.
+
+### 31.1 Silme
+
+- **Kim:** room'u açan kişi ve space'in Manager'ları, arşivi değiştirenlerle aynı. `general` silinmez. Arşivli room da silinir.
+- **Ne gider:** mesajlar, ekleri, tepkiler, mention'lar, aramadaki kelimeleri ve üyeleri, herkes için, geri gelmez. Ek dosya diskten de silinir, sunucuda onu başka bir şey kullanmıyorsa (başka bir mesaj, gönderilmeyi bekleyen yükleme, space'in dosyası ya da sürümü).
+- **Bilgisayarda** Info › Settings › Delete this room. Pencere sorar: "Delete #test2?", altında silinenler ve "arşivle, okunur kalsın" önerisi; "Yes, delete #test2 and everything in it" kutusu işaretlenmeden kırmızı Delete room çalışmaz.
+- **Telefonda** Info sayfasında Leave room'un altında kırmızı Delete room; sheet sorar.
+- Silinince herkesin listesinden düşer; açık olan konuşma kapanır, liste ilk konuşmaya döner. Silen kişiye "#test2 was deleted." yazar.
+
+### 31.2 Bilgisayarda Info
+
+- **Baş:** room'un işareti (# ya da kilit) ve adı büyük, ×. Altında zil bir düğmedir: şu anki seçim yazar (`All messages ▾`, `Muted until …`), tıklayınca seçenekler altında açılır; Esc yalnız seçenekleri kapatır. Arşivli room'da ve katılmadan okunan room'da zil yoktur. Eski alt çubuk kalktı.
+- **Sekmeler:** About · People (public room'da yok) · Media · Files · Voice · Links · Settings. Settings yalnız room'u değiştirebilende, `general`'da hiç yok.
+- **About:** koyu zeminde kartlar. Room name ve Edit; Topic ve Edit, Created by (açan, gün, space; `general`'da "Everyone in … is in this room."), kırmızı Leave room; Export this room ve Export…. Edit satırın tamamıdır; küçük bir pencere açar (Rename room ya da Edit topic, Cancel ve Save), reddedilen ad pencerede yazar. Değiştiremeyen Edit görmez; konu yoksa "No topic". Arşivli room'u değiştiremeyen About'un başında arşiv notunu görür.
+- **People:** Find people kutusu, Add people satırı (private room'da), kişiler büyük yüzle; Remove, üstüne gelinen satırda düğmedir.
+- **Settings:** Change to a public room ya da Change to a private room (bugünkü gibi sorar), kırmızı Archive room for everyone, kırmızı Delete this room. Arşivliyken başta "Archived on … It is read, not written." notu, Unarchive room ve Delete this room.
+- **DM:** Settings yok. About'ta Export this conversation ve Hide conversation ("It leaves the list; New message brings it back.").
+
+### 31.3 Telefonda
+
+Info sayfası olduğu gibi kalır. Son iki grup: [Export…, Archive room] ve [Leave room, Delete room], ikincisi kırmızı ve simgesiz.
+
+### 31.4 Teknik
+
+- **Sunucu:** `DELETE /api/v1/chat/:id` → 204. `Chats.deleteRoom`: DM 400 `direct`, `general` 409 `general`, yetkisiz 403 `not-allowed`. Tek transaction'da `messages_fts`, `message_files`, `mentions`, `reactions`, `messages`, `chat_members`, `chats` silinir; room'un dosyalarının yazanlarına ait `chat_uploads` satırları da. Sonra kullanılmayan hash'ler (`message_files` hash/thumb/play, `messages.preview_image`, `chat_uploads`, `entries`, `versions` hiçbirinde yoksa) `Blobs.remove` ile diskten silinir. Space'in herkesine `chat` olayı gider; istemci listeyi yeniden alır, listede olmayan konuşma düşer. Bekleyen işler (push, link kartı, video, ajan uyandırma) mesajı bulamayınca bir şey yapmaz.
+- **Core ve store:** `ChatClient.deleteRoom`, `chatStore.deleteRoom` (okunan arşivli room'u da bırakır). `visit()` aynı room'u yeni haliyle alır: arşivlenen room artık eski haliyle görünmez.
+- **Web:** `ChatInfoDialog` yeniden yazıldı: `InfoAbout`, `InfoSettings`, `EditRoomDialog`, `KindAsk`; `NotifyBell`'in `pill` hali; `ConfirmDialog`'a `check` (kutu işaretlenmeden düğme çalışmaz, telefonda sheet). Telefonun About sayfası eski `About`'u kullanır.
+- **Metinler:** `chat.deleteRoom*`, `chat.roomDeleted`, `chat.notDeleted`, `chat.about`, `chat.roomNameHead`, `chat.createdBy`, `chat.createdOn`, `chat.renameRoom`, `chat.editTopic`, `chat.save`, `chat.export*`, `chat.hideConversation`, `chat.hideAbout`, `chat.findPeople`, `chat.toPublic`, `chat.toPrivate`, `chat.archiveForEveryone`, `chat.deleteThisRoom`.
+
+### 31.5 Testler
+
+- **Sunucu (`chat.test.ts`):** Elif silemez; `general` silinmez; arşivli room silinir; room listeden, Browse rooms'tan, mesajlardan ve aramadan gider; yalnız onda olan foto diskten silinir, başka yerde kullanılan dosya kalır; ad yeniden kullanılır; açmadığı room'u Manager siler.
+- **E2E:** bilgisayarda Rename room ve Edit topic pencereleri, Settings'te kutu işaretlenmeden Delete room çalışmaz, silinen room listeden gider; telefonda Delete room sheet'le sorar ve room listeden gider; zilin `Muted until` düğmesinden Unmute.

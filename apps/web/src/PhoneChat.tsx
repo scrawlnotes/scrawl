@@ -415,17 +415,25 @@ function InfoPage({ server, chat, menu, say, onPart, onLeft, onClose }: {
           )}
           {info.canArchive && (
             <button type="button" className="mb-fr" onClick={info.askArchive}>
-              <Icon name="restore" />
+              <Icon name={chat.archived === null ? 'archive' : 'unarchive'} />
               <span className="fl">{chat.archived === null ? t('chat.archiveRoom') : t('chat.unarchiveRoom')}</span>
             </button>
           )}
-          {info.canLeave && (
-            <button type="button" className="mb-fr red" onClick={info.askLeave}>
-              <Icon name="close" />
-              <span className="fl">{t('chat.leaveRoom')}</span>
-            </button>
-          )}
         </div>
+        {(info.canLeave || info.canArchive) && (
+          <div className="mb-group">
+            {info.canLeave && (
+              <button type="button" className="mb-fr red" onClick={info.askLeave}>
+                <span className="fl">{t('chat.leaveRoom')}</span>
+              </button>
+            )}
+            {info.canArchive && (
+              <button type="button" className="mb-fr red" onClick={info.askDelete}>
+                <span className="fl">{t('chat.deleteRoom')}</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
       {info.asking}
     </>
@@ -452,4 +460,4 @@ function PartPage({ server, chat, tab, say, onJump }: { server: ChatServer; chat
 
 /** What a part of Info is called, as its page's title. */
 export const partName = (tab: InfoTab) =>
-  ({ about: t('chat.settings'), people: t('chat.people'), media: t('chat.media'), files: t('chat.files'), voice: t('chat.voiceTab'), links: t('chat.links') })[tab];
+  ({ about: t('chat.settings'), people: t('chat.people'), media: t('chat.media'), files: t('chat.files'), voice: t('chat.voiceTab'), links: t('chat.links'), settings: t('chat.settings') })[tab];

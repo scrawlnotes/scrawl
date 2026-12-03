@@ -1,7 +1,7 @@
 import { type ChatFile, type ChatInfo, type ChatNotify, type ChatPerson, type ChatShared, ServerError } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
-import { AudioPlayer, FileRow, isAudio, isImage, isVideo, Lightbox, NotifyChoices, useFileUrl } from './ChatParts';
+import { AudioPlayer, FileRow, isAudio, isImage, isVideo, Lightbox, NotifyBell, useFileUrl } from './ChatParts';
 import { Face, leadOf, shortDay, titleOf } from './ChatFaces';
 import { clock } from './chatMedia';
 import { type ChatServer, store } from './chatStore';
@@ -341,7 +341,7 @@ export function NewMessageDialog({ server, onDone, onClose }: { server: ChatServ
   );
 }
 
-export type InfoTab = 'about' | 'people' | 'media' | 'files' | 'voice' | 'links';
+export type InfoTab = 'about' | 'people' | 'media' | 'files' | 'voice' | 'links' | 'settings';
 
 const NOTIFY: ChatNotify[] = ['all', 'mentions', 'off'];
 
@@ -418,7 +418,7 @@ function monthOf(at: number): string {
 export function useChatInfo({ server, chat, say, onLeft, onClose }: { server: ChatServer; chat: ChatInfo; say: (text: string) => void; onLeft: () => void; onClose: () => void }) {
   const one = store.server(server.url)!;
   const [shared, setShared] = useState<ChatShared | null>(null);
-  const [asking, setAsking] = useState<'leave' | 'archive' | null>(null);
+  const [asking, setAsking] = useState<'leave' | 'archive' | 'delete' | null>(null);
   const [exporting, setExporting] = useState(false);
   useEffect(() => {
     let live = true;
@@ -468,6 +468,16 @@ export function useChatInfo({ server, chat, say, onLeft, onClose }: { server: Ch
       say(t('chat.notChanged'));
     }
   };
+  const deleteIt = async () => {
+    setAsking(null);
+    try {
+      await one.deleteRoom(chat.id);
+      say(t('chat.roomDeleted', { name: `#${chat.name}` }));
+      onLeft();
+    } catch {
+      say(t('chat.notDeleted'));
+    }
+  };
   const notifyItems = (): MenuItem[] =>
     NOTIFY.map((each) => ({
       label: t(`chat.notify.${each}`),
@@ -487,8 +497,11 @@ export function useChatInfo({ server, chat, say, onLeft, onClose }: { server: Ch
     askLeave: () => (chat.kind === 'private' ? setAsking('leave') : void leave()),
     /** Archive room asks first; Unarchive room does not. */
     askArchive: () => (chat.archived === null ? setAsking('archive') : void archive(false)),
+    /** Delete room asks first; on a computer a box is ticked before it works. */
+    askDelete: () => setAsking('delete'),
     notifyItems,
     canLeave: chat.kind !== 'direct' && chat.joined && !chat.general,
+    /** Archived and deleted by whoever changes it: who opened it and its space's managers; never the general room. */
     canArchive: chat.kind !== 'direct' && !chat.general && chat.manage === true,
     asking: (
       <>
@@ -497,6 +510,18 @@ export function useChatInfo({ server, chat, say, onLeft, onClose }: { server: Ch
         )}
         {asking === 'archive' && (
           <ConfirmDialog title={t('chat.archiveTitle', { name: `#${chat.name}` })} message={t('chat.archiveText')} action={t('chat.archiveRoom')} onConfirm={() => void archive(true)} onClose={() => setAsking(null)} />
+        )}
+        {asking === 'delete' && (
+          <ConfirmDialog
+            title={t('chat.deleteRoomTitle', { name: `#${chat.name}` })}
+            message={t('chat.deleteRoomText')}
+            brief={t('chat.deleteRoomBrief')}
+            check={t('chat.deleteRoomCheck', { name: `#${chat.name}` })}
+            action={t('chat.deleteRoom')}
+            danger
+            onConfirm={() => void deleteIt()}
+            onClose={() => setAsking(null)}
+          />
         )}
       </>
     ),
@@ -563,9 +588,12 @@ export function InfoBody({ server, chat, tab, info, nameOf, say, onJump, phone =
 }
 
 /**
- * A conversation's Info window (design/chat.md, 8.1): About with its name and topic, which
- * whoever opened it and the space's managers change; People; what was shared in it, each going to
- * its message; and at its foot what it tells this person, Export…, Leave room or Hide, Archive room.
+ * A conversation's Info window, as Slack's channel details (design/chat.md, 8.1 and 31): its mark and
+ * name large, what it tells this person as a button under them, then tabs. About holds cards: its name
+ * and topic, each with Edit for whoever may change them, who opened it, Leave room, Export; a direct
+ * message's About has Export and Hide conversation. People, what was shared in it, each going to its
+ * message; and Settings, for whoever opened the room and its space's managers: public or private,
+ * Archive room for everyone and Delete this room.
  */
 export function ChatInfoDialog({ server, chat, tab: first, nameOf, menu, onJump, onLeft, say, onClose }: {
   server: ChatServer;
@@ -575,90 +603,297 @@ export function ChatInfoDialog({ server, chat, tab: first, nameOf, menu, onJump,
   menu: (event: MouseEvent, items: MenuItem[]) => void;
   /** Goes to a message in the conversation, the window closed. */
   onJump: (message: string) => void;
-  /** The conversation is off the list: left, hidden or archived. */
+  /** The conversation is off the list: left, hidden, archived or deleted. */
   onLeft: () => void;
   say: (text: string) => void;
   onClose: () => void;
 }) {
-  const direct = chat.kind === 'direct';
   const [tab, setTab] = useState<InfoTab>(first);
+  const [editing, setEditing] = useState<'name' | 'topic' | null>(null);
   const one = store.server(server.url)!;
   const info = useChatInfo({ server, chat, say, onLeft, onClose });
   const count = (n: number) => (info.shared ? <small>{n}</small> : null);
   const tabs: { id: InfoTab; label: string; n?: ReactNode }[] = [
-    { id: 'about' as const, label: t('chat.general') },
+    { id: 'about' as const, label: t('chat.about') },
     // A public room has no People: anyone in its space can join and read it.
     ...(chat.kind === 'public' ? [] : [{ id: 'people' as const, label: t('chat.people'), n: <small>{chat.members.length}</small> }]),
     { id: 'media', label: t('chat.media'), n: count(info.media.length) },
     { id: 'files', label: t('chat.files'), n: count(info.files.length) },
     { id: 'voice', label: t('chat.voiceTab'), n: count(info.voice.length) },
     { id: 'links', label: t('chat.links'), n: count(info.links.length) },
+    ...(info.canArchive ? [{ id: 'settings' as const, label: t('chat.settings') }] : []),
   ];
+  // A tab that went, People made public or Settings no longer this person's, leaves About in its place.
+  const shown = tabs.some((each) => each.id === tab) ? tab : 'about';
   return (
     <>
       <Dialog label={titleOf(chat, server.me)} className="ch-info" onClose={onClose}>
         <div className="ih">
           {leadOf(chat, server)}
           <b>{titleOf(chat, server.me)}</b>
-          {!direct && chat.topic && <span className="tp">{chat.topic}</span>}
           <button type="button" className="x" aria-label={t('dialog.close')} onClick={onClose}>
             <Icon name="close" />
           </button>
         </div>
+        {chat.joined && chat.archived === null && (
+          <div className="ci-btns">
+            <NotifyBell
+              pill
+              chat={chat}
+              label={chat.kind === 'direct' ? titleOf(chat, server.me) : `#${chat.name}`}
+              me={nameOf(server.me).split(/\s+/)[0]!}
+              onPick={(notify) => void one.notify(chat.id, notify).catch(() => say(t('chat.notChanged')))}
+              onUnmute={() => void one.muteUntil(chat.id, null).catch(() => say(t('chat.notChanged')))}
+            />
+          </div>
+        )}
         <div className="ch-tabs" role="tablist">
           {tabs.map((each) => (
-            <button type="button" role="tab" aria-selected={tab === each.id} key={each.id} className={tab === each.id ? 'on' : ''} onClick={() => setTab(each.id)}>
+            <button type="button" role="tab" aria-selected={shown === each.id} key={each.id} className={shown === each.id ? 'on' : ''} onClick={() => setTab(each.id)}>
               {each.label}
               {each.n}
             </button>
           ))}
         </div>
         <div className="ch-info-body">
-          {(tab !== 'about' || !direct) && <InfoBody server={server} chat={chat} tab={tab} info={info} nameOf={nameOf} say={say} onJump={onJump} />}
-          {tab === 'about' && chat.joined && (
-            <div className="ch-notify" role="group" aria-label={t('chat.notifyAbout')}>
-              <p className="choices-label">{t('chat.notifyAbout')}</p>
-              <NotifyChoices
-                chat={chat}
-                label={chat.kind === 'public' ? `#${chat.name}` : titleOf(chat, server.me)}
-                me={nameOf(server.me).split(/\s+/)[0]!}
-                onPick={(notify) => void one.notify(chat.id, notify).catch(() => say(t('chat.notChanged')))}
-                onUnmute={() => void one.muteUntil(chat.id, null).catch(() => say(t('chat.notChanged')))}
-              />
-            </div>
-          )}
-        </div>
-        <div className="ch-info-foot">
-          <span className="gap" />
-          <button type="button" className="st-btn" disabled={info.exporting} onClick={() => void info.exportIt()}>
-            {info.exporting ? t('chat.exporting') : t('chat.export')}
-          </button>
-          {direct && (
-            <button type="button" className="st-btn" onClick={() => void info.hide()}>
-              {t('chat.hide')}
-            </button>
-          )}
-          {info.canLeave && (
-            <button type="button" className="st-btn" onClick={info.askLeave}>
-              {t('chat.leaveRoom')}
-            </button>
-          )}
-          {info.canArchive && (
-            <button type="button" className="st-btn" onClick={info.askArchive}>
-              {chat.archived === null ? t('chat.archiveRoom') : t('chat.unarchiveRoom')}
-            </button>
+          {shown === 'about' ? (
+            <InfoAbout chat={chat} info={info} nameOf={nameOf} onEdit={setEditing} />
+          ) : shown === 'settings' ? (
+            <InfoSettings server={server} chat={chat} info={info} say={say} />
+          ) : (
+            <InfoBody server={server} chat={chat} tab={shown} info={info} nameOf={nameOf} say={say} onJump={onJump} />
           )}
         </div>
       </Dialog>
+      {editing && <EditRoomDialog server={server} chat={chat} what={editing} onClose={() => setEditing(null)} />}
       {info.asking}
     </>
   );
 }
 
+const longDay = (at: number) => new Date(at).toLocaleDateString(locale(), { year: 'numeric', month: 'long', day: 'numeric' });
+
+/** What changing a room was refused for, in words: a name another room of its space has, one not allowed, or anything else. */
+const refusedOf = (error: unknown, chat: ChatInfo) => {
+  const code = error instanceof ServerError ? error.code : '';
+  return code === 'name-taken' ? t('chat.nameTaken', { space: chat.spaceName }) : code === 'bad-name' ? t('chat.badName') : t('chat.notChanged');
+};
+
+/** A row of an Info card: what it is, its value under it, and Edit, the whole row, where it can be changed. */
+function CardRow({ label, value, className, onEdit }: { label: string; value: ReactNode; className?: string; onEdit?: () => void }) {
+  const inner = (
+    <>
+      <span className="tx">
+        <b>{label}</b>
+        <span className={className}>{value}</span>
+      </span>
+      {onEdit && <span className="edit">{t('chat.edit')}</span>}
+    </>
+  );
+  return onEdit ? (
+    <button type="button" className="ci-r" onClick={onEdit}>
+      {inner}
+    </button>
+  ) : (
+    <div className="ci-r">{inner}</div>
+  );
+}
+
+/** A row of an Info card that does something: its icon and name, red where it takes something away. */
+function ActRow({ icon, label, sub, red = false, onClick }: { icon?: ReactNode; label: string; sub?: string; red?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={red ? 'ci-r act red' : 'ci-r act'} onClick={onClick}>
+      {icon}
+      <span className="tx">
+        <b>{label}</b>
+        {sub && <span>{sub}</span>}
+      </span>
+    </button>
+  );
+}
+
+/** An archived room's note, over its About for whoever cannot unarchive it, over its Settings for whoever can. */
+const ArchivedNote = ({ at }: { at: number }) => (
+  <p className="ci-note">
+    <Icon name="archive" />
+    {t('chat.archivedOn', { day: longDay(at) })}
+  </p>
+);
+
+/** Info's About: cards of what the conversation is, with Edit where this person may change it. */
+function InfoAbout({ chat, info, nameOf, onEdit }: { chat: ChatInfo; info: ChatInfoState; nameOf: (id: string) => string; onEdit: (what: 'name' | 'topic') => void }) {
+  const direct = chat.kind === 'direct';
+  const exportCard = (
+    <div className="ci-card">
+      <div className="ci-r">
+        <span className="tx">
+          <b>{direct ? t('chat.exportConversation') : t('chat.exportRoom')}</b>
+          <p>{t('chat.exportAbout')}</p>
+          <button type="button" className="st-btn" disabled={info.exporting} onClick={() => void info.exportIt()}>
+            {info.exporting ? t('chat.exporting') : t('chat.export')}
+          </button>
+        </span>
+      </div>
+    </div>
+  );
+  if (direct) {
+    return (
+      <>
+        {exportCard}
+        <div className="ci-card">
+          <ActRow icon={<Icon name="eyeOff" />} label={t('chat.hideConversation')} sub={t('chat.hideAbout')} onClick={() => void info.hide()} />
+        </div>
+      </>
+    );
+  }
+  const can = chat.manage === true && chat.archived === null;
+  return (
+    <>
+      {chat.archived !== null && !info.canArchive && <ArchivedNote at={chat.archived} />}
+      <div className="ci-card">
+        <CardRow
+          label={t('chat.roomNameHead')}
+          value={
+            <>
+              {chat.kind === 'private' ? <Icon name="lock" /> : <span className="hs">#</span>}
+              {chat.name}
+            </>
+          }
+          onEdit={can ? () => onEdit('name') : undefined}
+        />
+      </div>
+      <div className="ci-card">
+        <CardRow
+          label={t('chat.topic')}
+          value={chat.topic || (can ? t('chat.addTopic') : t('chat.noTopic'))}
+          className={chat.topic ? 'tp' : 'none'}
+          onEdit={can ? () => onEdit('topic') : undefined}
+        />
+        {chat.general ? (
+          <CardRow label={t('chat.people')} value={t('chat.generalAbout', { space: chat.spaceName })} />
+        ) : (
+          <CardRow label={t('chat.createdBy')} value={t('chat.createdOn', { name: nameOf(chat.createdBy), day: longDay(chat.createdAt), space: chat.spaceName })} />
+        )}
+        {info.canLeave && <ActRow label={t('chat.leaveRoom')} red onClick={info.askLeave} />}
+      </div>
+      {exportCard}
+    </>
+  );
+}
+
 /**
- * A room's Settings: its name, its topic and whether it is public or private, changed where they are
- * by whoever may (whoever opened it and its space's managers), the kind after asking; who opened it
- * and when. The general room is public all the time.
+ * Info's Settings, for whoever opened the room and its space's managers: public or private, asked
+ * first; Archive room for everyone, or Unarchive room; Delete this room, asked first with a box to tick.
+ */
+function InfoSettings({ server, chat, info, say }: { server: ChatServer; chat: ChatInfo; info: ChatInfoState; say: (text: string) => void }) {
+  const [asking, setAsking] = useState<'public' | 'private' | null>(null);
+  const to = chat.kind === 'private' ? 'public' : 'private';
+  const change = (kind: 'public' | 'private') => {
+    setAsking(null);
+    store
+      .server(server.url)!
+      .changeRoom(chat.id, { kind })
+      .catch((error: unknown) => say(refusedOf(error, chat)));
+  };
+  return (
+    <>
+      {chat.archived !== null && <ArchivedNote at={chat.archived} />}
+      <div className="ci-card">
+        {chat.archived === null ? (
+          <>
+            <ActRow
+              icon={to === 'public' ? <span className="hs">#</span> : <Icon name="lock" />}
+              label={to === 'public' ? t('chat.toPublic') : t('chat.toPrivate')}
+              onClick={() => setAsking(to)}
+            />
+            <ActRow icon={<Icon name="archive" />} label={t('chat.archiveForEveryone')} red onClick={info.askArchive} />
+          </>
+        ) : (
+          <ActRow icon={<Icon name="unarchive" />} label={t('chat.unarchiveRoom')} onClick={info.askArchive} />
+        )}
+        <ActRow icon={<Icon name="trash" />} label={t('chat.deleteThisRoom')} red onClick={info.askDelete} />
+      </div>
+      {asking && <KindAsk chat={chat} to={asking} onConfirm={() => change(asking)} onClose={() => setAsking(null)} />}
+    </>
+  );
+}
+
+/** Make public or Make private, asked first: who finds and reads the room changes. */
+function KindAsk({ chat, to, onConfirm, onClose }: { chat: ChatInfo; to: 'public' | 'private'; onConfirm: () => void; onClose: () => void }) {
+  const room = `#${chat.name}`;
+  return to === 'private' ? (
+    <ConfirmDialog
+      title={t('chat.makePrivateTitle', { name: room })}
+      message={t('chat.makePrivateText', { count: chat.members.length, space: chat.spaceName })}
+      action={t('chat.makePrivate')}
+      onConfirm={onConfirm}
+      onClose={onClose}
+    />
+  ) : (
+    <ConfirmDialog title={t('chat.makePublicTitle', { name: room })} message={t('chat.makePublicText', { space: chat.spaceName })} action={t('chat.makePublic')} onConfirm={onConfirm} onClose={onClose} />
+  );
+}
+
+/** Rename room or Edit topic, a small window over Info: Save keeps it, and what was refused is said in it. */
+function EditRoomDialog({ server, chat, what, onClose }: { server: ChatServer; chat: ChatInfo; what: 'name' | 'topic'; onClose: () => void }) {
+  const was = what === 'name' ? chat.name : chat.topic;
+  const [value, setValue] = useState(was);
+  const [failed, setFailed] = useState('');
+  const [busy, setBusy] = useState(false);
+  const written = value.trim();
+  const save = async () => {
+    if (busy || (what === 'name' && !written)) return;
+    if (written === was) return onClose();
+    setBusy(true);
+    try {
+      await store.server(server.url)!.changeRoom(chat.id, what === 'name' ? { name: written } : { topic: written });
+      onClose();
+    } catch (error) {
+      setFailed(refusedOf(error, chat));
+      setBusy(false);
+    }
+  };
+  const type = (text: string) => (setValue(text), setFailed(''));
+  const title = what === 'name' ? t('chat.renameRoom') : t('chat.editTopic');
+  return (
+    <Dialog label={title} className="ch-edit" onClose={onClose}>
+      <h2>{title}</h2>
+      {what === 'name' ? (
+        <label className={`ch-name${failed ? ' bad' : ''}`}>
+          <span className="hs">#</span>
+          <input
+            aria-label={t('chat.roomNameHead')}
+            autoFocus
+            maxLength={40}
+            value={value}
+            onChange={(event) => type(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              void save();
+            }}
+          />
+        </label>
+      ) : (
+        <textarea className="ch-topic" aria-label={t('chat.topic')} autoFocus rows={4} maxLength={250} value={value} placeholder={t('chat.addTopic')} onChange={(event) => type(event.target.value)} />
+      )}
+      {failed && <p className="ch-fail-note">{failed}</p>}
+      <div className="dialog-actions">
+        <button type="button" onClick={onClose}>
+          {t('dialog.cancel')}
+        </button>
+        <button type="button" className="primary" disabled={busy || (what === 'name' && !written)} onClick={() => void save()}>
+          {t('chat.save')}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/**
+ * A room's About on a phone's page: its name, its topic and whether it is public or private, changed
+ * where they are by whoever may (whoever opened it and its space's managers), the kind after asking;
+ * who opened it and when. The general room is public all the time.
  */
 function About({ server, chat, nameOf, say }: { server: ChatServer; chat: ChatInfo; nameOf: (id: string) => string; say: (text: string) => void }) {
   const one = store.server(server.url)!;
@@ -672,8 +907,7 @@ function About({ server, chat, nameOf, say }: { server: ChatServer; chat: ChatIn
     try {
       await one.changeRoom(chat.id, change);
     } catch (error) {
-      const code = error instanceof ServerError ? error.code : '';
-      say(code === 'name-taken' ? t('chat.nameTaken', { space: chat.spaceName }) : code === 'bad-name' ? t('chat.badName') : t('chat.notChanged'));
+      say(refusedOf(error, chat));
       setName(chat.name);
       setTopic(chat.topic);
     }
@@ -692,7 +926,6 @@ function About({ server, chat, nameOf, say }: { server: ChatServer; chat: ChatIn
     }
   };
   const written = topic.trim();
-  const room = `#${chat.name}`;
   return (
     <div className="ch-about">
       <p className="choices-label">{t('chat.roomName')}</p>
@@ -747,30 +980,11 @@ function About({ server, chat, nameOf, say }: { server: ChatServer; chat: ChatIn
           ))}
         </div>
       )}
-      {asking === 'private' && (
-        <ConfirmDialog
-          title={t('chat.makePrivateTitle', { name: room })}
-          message={t('chat.makePrivateText', { count: chat.members.length, space: chat.spaceName })}
-          action={t('chat.makePrivate')}
-          onConfirm={() => (setAsking(null), void keep({ kind: 'private' }))}
-          onClose={() => setAsking(null)}
-        />
-      )}
-      {asking === 'public' && (
-        <ConfirmDialog
-          title={t('chat.makePublicTitle', { name: room })}
-          message={t('chat.makePublicText', { space: chat.spaceName })}
-          action={t('chat.makePublic')}
-          onConfirm={() => (setAsking(null), void keep({ kind: 'public' }))}
-          onClose={() => setAsking(null)}
-        />
-      )}
+      {asking && <KindAsk chat={chat} to={asking} onConfirm={() => (setAsking(null), void keep({ kind: asking }))} onClose={() => setAsking(null)} />}
       <p className="ch-made">
-        {chat.general
-          ? t('chat.generalAbout', { space: chat.spaceName })
-          : t('chat.madeBy', { name: nameOf(chat.createdBy), day: new Date(chat.createdAt).toLocaleDateString(locale(), { year: 'numeric', month: 'long', day: 'numeric' }), space: chat.spaceName })}
+        {chat.general ? t('chat.generalAbout', { space: chat.spaceName }) : t('chat.madeBy', { name: nameOf(chat.createdBy), day: longDay(chat.createdAt), space: chat.spaceName })}
       </p>
-      {chat.archived !== null && <p className="ch-made">{t('chat.archivedOn', { day: new Date(chat.archived).toLocaleDateString(locale(), { year: 'numeric', month: 'long', day: 'numeric' }) })}</p>}
+      {chat.archived !== null && <p className="ch-made">{t('chat.archivedOn', { day: longDay(chat.archived) })}</p>}
     </div>
   );
 }
@@ -790,7 +1004,10 @@ function People({ server, chat, say, phone }: { server: ChatServer; chat: ChatIn
   const [busy, setBusy] = useState(false);
   const [held, setHeld] = useState<ChatPerson | null>(null);
   const [removing, setRemoving] = useState<ChatPerson | null>(null);
+  const [find, setFind] = useState('');
   const space = spacesOf(server).find((each) => each.id === chat.space);
+  const sought = find.trim().toLocaleLowerCase(locale());
+  const shown = sought ? chat.members.filter((person) => person.name.toLocaleLowerCase(locale()).includes(sought)) : chat.members;
   const canAdd = !phone && canAddPeople(server, chat);
   const canRemove = (person: ChatPerson) => chat.kind === 'private' && chat.manage === true && chat.archived === null && person.id !== server.me;
   const room = `#${chat.name}`;
@@ -816,6 +1033,12 @@ function People({ server, chat, say, phone }: { server: ChatServer; chat: ChatIn
   };
   return (
     <div className="ch-people">
+      {!phone && (
+        <label className="ci-find">
+          <Icon name="search" />
+          <input value={find} placeholder={t('chat.findPeople')} aria-label={t('chat.findPeople')} onChange={(event) => setFind(event.target.value)} />
+        </label>
+      )}
       {canAdd &&
         (adding ? (
           <div className="ch-adding">
@@ -836,14 +1059,17 @@ function People({ server, chat, say, phone }: { server: ChatServer; chat: ChatIn
           </div>
         ) : (
           <button type="button" className="ch-add-people" onClick={() => setAdding(true)}>
-            <Icon name="plus" />
-            {t('chat.addPeopleDots')}
+            <span className="sq">
+              <Icon name="plus" />
+            </span>
+            {t('chat.addPeople')}
           </button>
         ))}
-      {chat.members.map((person) => {
+      {sought && !shown.length && <p className="ch-none">{t('chat.noOneFound')}</p>}
+      {shown.map((person) => {
         const row = (
           <>
-            <Face id={person.id} name={person.name} size="sm" online={server.active.includes(person.id)} />
+            <Face id={person.id} name={person.name} size={phone ? 'sm' : 'lg'} online={server.active.includes(person.id)} />
             <span className="nm">{person.name}</span>
             {person.id === server.me && <small>{t('chat.you')}</small>}
             {chat.gone.includes(person.id) && <small>{t('chat.offServer')}</small>}
@@ -862,7 +1088,7 @@ function People({ server, chat, say, phone }: { server: ChatServer; chat: ChatIn
           <div key={person.id} className={className}>
             {row}
             {canRemove(person) && (
-              <button type="button" className="ch-rm" onClick={() => setRemoving(person)}>
+              <button type="button" className="st-btn ch-rm" onClick={() => setRemoving(person)}>
                 {t('chat.remove')}
               </button>
             )}

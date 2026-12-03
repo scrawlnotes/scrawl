@@ -925,12 +925,14 @@ export function NotifyChoices({ chat, label, me, onPick, onUnmute, onDone }: {
   );
 }
 
-export function NotifyBell({ chat, label, me, onPick, onUnmute }: {
+export function NotifyBell({ chat, label, me, pill = false, onPick, onUnmute }: {
   chat: ChatInfo;
   /** The conversation as the choices name it: #dev, founders, Elif Demir. */
   label: string;
   /** This person's first name, as a mention of them is read. */
   me: string;
+  /** Info's header: the bell with what it tells now, in words, as a button. */
+  pill?: boolean;
   onPick: (notify: ChatNotify) => void;
   onUnmute: () => void;
 }) {
@@ -961,17 +963,24 @@ export function NotifyBell({ chat, label, me, onPick, onUnmute }: {
     rows[(at + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length]?.focus();
   };
   return (
-    <span className="ch-bellw" ref={box}>
+    <span
+      className="ch-bellw"
+      ref={box}
+      // Esc closes the choices, not the window they are in.
+      onKeyDown={(event) => open && event.key === 'Escape' && (event.stopPropagation(), setOpen(false), box.current?.querySelector<HTMLButtonElement>('button')?.focus())}
+    >
       <button
         type="button"
-        className={open ? 'ib down' : 'ib'}
+        className={`${pill ? 'ch-nsel' : 'ib'}${open ? ' down' : ''}`}
         title={t('chat.notifications')}
-        aria-label={t('chat.notifications')}
+        aria-label={pill ? undefined : t('chat.notifications')}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
         <Icon name={chat.notify === 'off' || chat.mutedUntil ? 'bellOff' : 'bell'} />
+        {pill && (chat.mutedUntil ? t('chat.mutedUntil', { time: untilOf(chat.mutedUntil) }) : t(chat.notify === 'all' ? 'chat.notifyAll' : `chat.notify.${chat.notify}`))}
+        {pill && <Icon name="chevron" />}
       </button>
       {open && (
         <div className="ch-bell" role="menu" onKeyDown={move}>

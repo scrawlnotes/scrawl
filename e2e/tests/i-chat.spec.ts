@@ -130,10 +130,87 @@ test('a conversation’s right click has Settings…, Add to favorites, what it 
   await row.click({ button: 'right' });
   await app.getByRole('menuitem', { name: 'Settings…' }).click();
   const settings = app.getByRole('dialog');
-  await expect(settings.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true');
-  await expect(settings.getByText(/Muted until/)).toBeVisible();
+  await expect(settings.getByRole('tab', { name: 'About' })).toHaveAttribute('aria-selected', 'true');
+  // Under the name, the bell says what it tells; its choices open under it, Unmute with them.
+  await settings.getByRole('button', { name: /Muted until/ }).click();
   await settings.getByRole('button', { name: 'Unmute' }).click();
   await expect(settings.getByText(/Muted until/)).toHaveCount(0);
+  await expect(settings.getByRole('button', { name: 'All messages' })).toBeVisible();
+});
+
+// New room from Chat's list: a space's + on a computer, the list's Add on a phone.
+async function newRoom(page: Page, phone: boolean, name: string) {
+  if (phone) {
+    await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Chat' }).click();
+    await page.getByRole('button', { name: 'Add', exact: true }).first().click();
+    await page.getByRole('menuitem', { name: 'New room' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Create a room' });
+    await sheet.getByRole('textbox', { name: 'Name' }).fill(name);
+    await sheet.getByRole('button', { name: 'Next' }).click();
+    await sheet.getByRole('button', { name: 'Create' }).click();
+    return expect(sheet).toHaveCount(0);
+  }
+  await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  await page.locator('.gadd[aria-label="Add"]').first().click();
+  await page.getByRole('menuitem', { name: 'New room…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New room' });
+  await dialog.locator('.ch-name input').fill(name);
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
+test('a room’s Info is cards: Rename room and Edit topic in a window, Settings deletes it after a box is ticked', async ({ app, phone }) => {
+  test.skip(phone, 'A phone keeps its Info page: the next test.');
+  const space = await spaceWithInvite('Chat');
+  await joinSpace(app, space.link, person('Ada'), phone);
+  await newRoom(app, phone, 'plans');
+  await send(app, phone, '#plans', 'First draft is in');
+  await app.locator('.ch-head .ch-set').click();
+  const info = app.getByRole('dialog', { name: 'plans' });
+  await expect(info.getByRole('tab', { name: 'About' })).toHaveAttribute('aria-selected', 'true');
+  await expect(info.getByRole('button', { name: 'All messages' })).toBeVisible();
+
+  await info.getByRole('button', { name: /^Room name/ }).click();
+  const rename = app.getByRole('dialog', { name: 'Rename room' });
+  await rename.getByRole('textbox').fill('plans-2');
+  await rename.getByRole('button', { name: 'Save' }).click();
+  await expect(rename).toHaveCount(0);
+  await expect(app.getByRole('dialog', { name: 'plans-2' })).toBeVisible();
+
+  await info.getByRole('button', { name: /^Topic/ }).click();
+  const topic = app.getByRole('dialog', { name: 'Edit topic' });
+  await topic.getByRole('textbox').fill('What we ship in Q1');
+  await topic.getByRole('button', { name: 'Save' }).click();
+  await expect(info.getByText('What we ship in Q1')).toBeVisible();
+  await expect(info.getByText(/^Ada on .*, in Chat/)).toBeVisible();
+  await expect(info.getByRole('button', { name: 'Export…' })).toBeVisible();
+  await app.screenshot({ path: 'results/info-about.png' });
+
+  await info.getByRole('tab', { name: 'Settings' }).click();
+  for (const row of ['Change to a private room', 'Archive room for everyone']) await expect(info.getByRole('button', { name: row })).toBeVisible();
+  await info.getByRole('button', { name: 'Delete this room' }).click();
+  const ask = app.getByRole('dialog', { name: 'Delete #plans-2?' });
+  await expect(ask.getByRole('button', { name: 'Delete room' })).toBeDisabled();
+  await ask.getByText('Yes, delete #plans-2 and everything in it').click();
+  await app.screenshot({ path: 'results/info-delete.png' });
+  await ask.getByRole('button', { name: 'Delete room' }).click();
+  await expect(app.getByRole('dialog')).toHaveCount(0);
+  await expect(app.getByText('#plans-2 was deleted.')).toBeVisible();
+  await expect(app.locator('.chat-row', { hasText: 'plans-2' })).toHaveCount(0);
+});
+
+test('on a phone a room’s Info page has Delete room, asked in a sheet', async ({ app, phone }) => {
+  test.skip(!phone, 'A computer deletes it from Info’s Settings: the test before.');
+  const space = await spaceWithInvite('Chat');
+  await joinSpace(app, space.link, person('Ada'), phone);
+  await newRoom(app, phone, 'plans');
+  await app.getByRole('button', { name: 'Info', exact: true }).click();
+  await app.getByRole('button', { name: 'Delete room' }).click();
+  await expect(app.getByText('Its messages and files are deleted for everyone in it, for good.')).toBeVisible();
+  await app.screenshot({ path: 'results/info-phone-delete.png' });
+  await app.getByRole('button', { name: 'Delete room' }).last().click();
+  await expect(app.locator('.chp-c', { hasText: 'plans' })).toHaveCount(0);
+  await expect(app.locator('.chp-c', { hasText: 'general' })).toBeVisible();
 });
 
 test('a conversation held on a phone has its menu, and More options goes back to it', async ({ app, phone }) => {
