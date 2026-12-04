@@ -1041,11 +1041,11 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
   const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes('Files');
 
   // Seen, in a direct message of two: under the last of this person's messages the other has read,
-  // only among those at the end; once the other writes, their answer says it.
+  // only among those at the end; once the other writes, their answer says it. A call is not read: its card says how it went.
   const otherRead = chat.kind === 'direct' && chat.members.length === 2 && chat.reads ? Math.max(0, ...Object.values(chat.reads)) : 0;
   const lastOfMine: ChatMessage[] = [];
   for (const message of [...messages].reverse()) {
-    if (message.deleted) continue;
+    if (message.deleted || message.call) continue;
     if (!mine(message)) break;
     lastOfMine.push(message);
   }
