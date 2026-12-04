@@ -2,6 +2,7 @@ import { type CallEvent, type CallJoined, type CallState, ServerError } from '@s
 import { t } from '@scrawlnotes/i18n';
 import { namesOf, titleOf } from '../ChatFaces';
 import { type ChatServer, store as chats } from '../chatStore';
+import { isPhone } from '../device';
 import { callAlert, callAlertGone } from '../notify';
 import { takeAccepted } from '../notificationClicks';
 import { knownServers } from '../servers';
@@ -137,10 +138,16 @@ export function startCall(url: string, chat: string, video: boolean) {
   void enter(url, chat, video, (client) => client.startCall(chat, video));
 }
 
+/** Back to the call this device is in; on a phone the chat page over it goes, which hid it. */
+export function backToCall() {
+  if (isPhone()) showCallChat(false);
+  showCall();
+}
+
 /** Comes into a call: one ringing here, or one going on in a conversation. */
 export function joinCall(url: string, chat: string, call: string, video: boolean) {
   const current = snapshot().current;
-  if (current?.id === call && current.state !== 'ended') return showCall();
+  if (current?.id === call && current.state !== 'ended') return backToCall();
   if (snapshot().ring?.call === call) {
     ringOff();
     callAlertGone(url, call);

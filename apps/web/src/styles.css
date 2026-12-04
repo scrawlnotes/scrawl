@@ -64,6 +64,13 @@ body,
   margin: 0;
 }
 
+/* An iPhone enlarges a page's text by itself (turned sideways, or as the page's width is set for its Size):
+   messages grew past their names. The app's text is as it sets it; Size scales everything in step. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 /* On a phone the app reaches the screen's edges: turned sideways it keeps clear of the camera, and
    the bars at its foot reach down under the home indicator, their words above it. */
 #root {

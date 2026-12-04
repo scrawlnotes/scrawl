@@ -8,7 +8,7 @@ import type { MenuItem } from '../dialogs';
 import { hueOf } from '../hue';
 import { Icon } from '../Icon';
 import { Sheet } from '../sheets';
-import { declineCall, flipCamera, type InCall, joinCall, leaveCall, showCall, showCallChat, toggleCamera, toggleMic, useCalls } from './callStore';
+import { backToCall, declineCall, flipCamera, type InCall, joinCall, leaveCall, showCallChat, toggleCamera, toggleMic, useCalls } from './callStore';
 import { Knock, People, ringingOf, unreadIn } from './CallView';
 import { clockOf, Stage, useNow } from './stage';
 
@@ -78,7 +78,7 @@ function CallStrip({ current }: { current: InCall }) {
   const since = sinceOf(current);
   const now = useNow(since !== null && current.state === 'in');
   return (
-    <button type="button" className="vc-pstrip" aria-label={t('call.back')} onClick={showCall}>
+    <button type="button" className="vc-pstrip" aria-label={t('call.back')} onClick={backToCall}>
       <Icon name="phone" />
       {current.title} · {current.state === 'joining' ? t('call.joining') : since !== null ? clockOf(now - since) : ''}
     </button>

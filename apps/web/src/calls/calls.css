@@ -119,6 +119,10 @@
   background: var(--sl-side);
 }
 
+.vc-cm.back {
+  cursor: pointer;
+}
+
 .vc-cm .ic {
   display: grid;
   flex: none;

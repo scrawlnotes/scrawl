@@ -3,7 +3,7 @@ import { t } from '@scrawlnotes/i18n';
 import { Face } from '../ChatFaces';
 import type { ChatServer } from '../chatStore';
 import { Icon } from '../Icon';
-import { callIn, isRinging, joinCall, startCall, useCalls } from './callStore';
+import { backToCall, callIn, isRinging, joinCall, startCall, useCalls } from './callStore';
 import { clockOf, useNow } from './stage';
 
 export { callIn, clockOf, isRinging, useNow };
@@ -86,8 +86,14 @@ export function CallCard({ url, call, me, nameOf }: { url: string; call: CallSta
   const faces = live ? call.in : missed || nobody ? [] : call.joined;
   // Join: in a call going on one is not in; whoever started a call that still rings waits for the others.
   const join = live && !call.in.includes(me) && !(ringing && call.by === me);
+  // The call this device is in: a tap goes back to it.
+  const current = useCalls().current;
+  const back = live && current?.id === call.id && current.state !== 'ended';
   return (
-    <div className={`vc-cm ${kind}${missed && call.rung.includes(me) ? ' mine' : ''}`}>
+    <div
+      className={`vc-cm ${kind}${missed && call.rung.includes(me) ? ' mine' : ''}${back ? ' back' : ''}`}
+      {...(back && { role: 'button', tabIndex: 0, 'aria-label': t('call.back'), onClick: backToCall, onKeyDown: (event: React.KeyboardEvent) => (event.key === 'Enter' || event.key === ' ') && backToCall() })}
+    >
       <span className="ic">
         <Icon name={call.video ? 'video' : 'phone'} />
       </span>

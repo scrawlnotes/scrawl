@@ -485,6 +485,11 @@ test('on a phone a video call rings the whole screen, is the whole screen, has i
   await expect(app.locator('.vc-pbar em')).toHaveText('1', { timeout: 20_000 });
   await chat.getByRole('button', { name: 'Back to Call' }).click();
   await expect(chat).toHaveCount(0);
+  // The call's own message there takes back to it too.
+  await second.locator('.vc-pbar').getByRole('button', { name: 'Chat', exact: true }).click();
+  await chat.getByRole('button', { name: 'Back to the call' }).click();
+  await expect(chat).toHaveCount(0);
+  await expect(second.locator('.vc-pcall')).toBeVisible();
 
   // Put away: a green strip over the conversation it was started from; a tap and the call is back.
   await app.getByRole('button', { name: 'Hide the call' }).click();
