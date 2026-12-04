@@ -148,9 +148,11 @@ function watch(kept: ServiceWorkerRegistration) {
     const worker = kept.installing;
     worker?.addEventListener('statechange', () => worker.state === 'installed' && found(worker));
   });
-  // An app left open for days looks for a new version whenever it comes back on screen.
+  // An app left open for days looks for a new version whenever it comes back on screen, and so do
+  // its notifications' workers (push-sw.js): an old one kept on a phone opened Browse for a call.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void kept.update().catch(() => undefined);
+    if (document.visibilityState !== 'visible') return;
+    void navigator.serviceWorker.getRegistrations().then((all) => all.forEach((one) => void one.update().catch(() => undefined)), () => undefined);
   });
 }
 

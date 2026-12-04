@@ -194,7 +194,7 @@ describe('ringing', () => {
     expect(s.heard(KAAN).some((event) => event.type === 'ring')).toBe(false);
     // His phone, not in use, gets a push that waits no longer than the call rings.
     expect(s.pushes).toEqual([
-      { endpoint: `https://push.example.com/${MERT}`, ttl: 45, payload: expect.objectContaining({ title: 'Kaan Arslan', body: 'Incoming video call', tag: `call:${call.id}`, call: call.id, chat: dm.id }) },
+      { endpoint: `https://push.example.com/${MERT}`, ttl: 45, payload: expect.objectContaining({ title: 'Kaan Arslan', body: 'Incoming video call', tag: `call:${call.id}`, call: call.id, chat: dm.id, href: `scrawl:chat/${encodeURIComponent(URL)}/${dm.id}/` }) },
     ]);
 
     // He answers on his phone: his computer stops ringing; the call is answered and stays after 45 seconds.

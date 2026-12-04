@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import type { ChatOpenedEvent } from '@scrawlnotes/core';
+import { type ChatOpenedEvent, chatLink } from '@scrawlnotes/core';
 import webpush from 'web-push';
 import { Refused } from './auth';
 import type { Chats } from './chat';
@@ -158,7 +158,7 @@ export class Push {
    * live channel, with the caller's name; it waits for a device no longer than the call rings.
    */
   async ring(account: string, ring: { call: string; chat: string; title: string; video: boolean }) {
-    const payload: PushPayload = { title: ring.title, body: ring.video ? 'Incoming video call' : 'Incoming call', badge: this.chats.alertCount(account), count: 1, server: this.server, chat: ring.chat, message: '', tag: `call:${ring.call}`, call: ring.call };
+    const payload: PushPayload = { title: ring.title, body: ring.video ? 'Incoming video call' : 'Incoming call', badge: this.chats.alertCount(account), count: 1, server: this.server, chat: ring.chat, message: '', tag: `call:${ring.call}`, call: ring.call, href: chatLink(this.server, ring.chat, '') };
     const rows = this.subscriptionsOf(account).filter((row) => !this.live.isDeviceActive(row.device_id));
     await Promise.all(rows.map((row) => this.deliver(row, payload, 'high', RING_S)));
   }
