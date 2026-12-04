@@ -22,6 +22,7 @@ import {
   type NumberFormat,
   readingOf,
   parseSchema,
+  repeatOf,
   ROLLUP_FNS,
   type RollupFn,
   type RuleSpace,
@@ -217,6 +218,7 @@ function checkTasks(data: Json): string[] {
     if (task.due !== undefined && task.due !== null && !(typeof task.due === 'string' && isDay(task.due))) problems.push(`${name} is due ${JSON.stringify(task.due)}: a day on the calendar as YYYY-MM-DD, or null`);
     if (task.time !== undefined && !(typeof task.time === 'string' && isClock(task.time) && typeof task.due === 'string')) problems.push(`${name} is at ${JSON.stringify(task.time)}: a time is HH:MM on a 24-hour clock, and only with a due day`);
     if (task.duration !== undefined && !durationOf(task.duration)) problems.push(`${name} takes ${JSON.stringify(task.duration)}: a duration is whole minutes, 5 to 720`);
+    if (task.recurrence !== undefined && task.recurrence !== null && !(typeof task.recurrence === 'string' && repeatOf(task.recurrence) && typeof task.due === 'string')) problems.push(`${name} repeats ${JSON.stringify(task.recurrence)}: a rule as every weekday or every 2 weeks, and only with a due day`);
     if (task.priority !== undefined && ![1, 2, 3, 4].includes(task.priority as number)) problems.push(`${name} has the priority ${JSON.stringify(task.priority)}: 1 (highest) to 4 (none)`);
   });
   return problems;

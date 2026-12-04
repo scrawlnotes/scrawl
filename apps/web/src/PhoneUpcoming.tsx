@@ -8,7 +8,7 @@ import { Empty } from './sheets';
 import { dateWords } from './TaskComposer';
 import { CardRow, type Dated, type DueSubtask, placeOf, RecordRow, recordKey, recordsByDay, splitDueCards, splitDueSubtasks, SubtaskRow, subtaskRefOf, type TaskActions, TaskItem, TaskPage } from './Tasks';
 import type { SpacePeople } from './People';
-import { CompletedToday, countOf, datedByDay, dayHeading, type Entry, entryKey, EntryRow, freeWords, LoadLine, monthWords, NoDate, NoMatch, PeopleRows, useDayLoads, useNoDate } from './Upcoming';
+import { aheadBox, CompletedToday, countOf, datedByDay, RepeatAheadRow, RepeatChip, repeatsAhead, dayHeading, type Entry, entryKey, EntryRow, freeWords, LoadLine, monthWords, NoDate, NoMatch, PeopleRows, useDayLoads, useNoDate } from './Upcoming';
 import { calendarColor, openCalendarEvent, useCalendarEvents } from './calendars';
 import { EventBox, eventBoxes, openEventBox } from './OutlookEvents';
 
@@ -108,12 +108,18 @@ function PhoneDay({ lists, boards, today, actions, day, onDay, plain, still = nu
   }
   const openBox = (box: CalendarBox) => {
     if (openEventBox(box, events)) return;
+    const repeat = box.repeat && ahead.find((each) => aheadBox(each).key === box.key);
+    if (repeat) return actions.open?.(repeat.list, repeat.task.id);
     const task = timedTasks.get(box.key);
     if (task) return actions.open?.(task.list, task.task.id);
     const due = timed.find((each) => `${each.collection}@${each.record.id}` === box.key);
     if (due) actions.openRecord(due.collection, due.record.id);
   };
   const allDay = eventsOn(events, day).filter((event) => !timedOn(event, day));
+  // Repeating tasks that will be on it: faint, opened with a tap (design/day-planning.md 4.5).
+  const ahead = repeatsAhead(lists, today, day, day).get(day) ?? [];
+  boxes.push(...ahead.filter((each) => each.task.time).map(aheadBox));
+  const aheadChips = ahead.filter((each) => !each.task.time);
   const move = (box: CalendarBox, start: string) => {
     const task = timedTasks.get(box.key);
     const when = t('calendar.moved', { name: box.title, when: `${dateWords(start.slice(0, 10), today)}, ${start.slice(11)}` });
@@ -167,9 +173,12 @@ function PhoneDay({ lists, boards, today, actions, day, onDay, plain, still = nu
           <LoadLine load={load} />
         </div>
       )}
-      {entries.length + allDay.length > 0 && (
+      {entries.length + aheadChips.length + allDay.length > 0 && (
         <div className="mb-allday">
           {entries.map(chip)}
+          {aheadChips.map((each) => (
+            <RepeatChip key={each.task.id} ahead={each} className="mb-chip" onOpen={() => actions.open?.(each.list, each.task.id)} />
+          ))}
           {allDay.map((event) => (
             <button key={`${event.calendar}|${event.id}`} type="button" className="mb-chip ol" style={{ '--cc': calendarColor(event) } as CSSProperties} onClick={() => openCalendarEvent(event)}>
               <i />
@@ -276,6 +285,7 @@ function PhoneMonth({ lists, boards, today, actions, day, onDay, plain, still = 
   const [month, setMonth] = useState(day.slice(0, 7));
   const { byDay } = datedByDay(lists, boards, today, actions.dueSubtasks(), actions.dueRecords());
   const entries = byDay.get(day) ?? [];
+  const ahead = repeatsAhead(lists, today, day, day).get(day) ?? [];
   // Outlook's events: a dot under their days, and the chosen day's at the head of its list.
   const shown = monthDays(month);
   const fetched = useCalendarEvents(shown[0]! < day ? shown[0]! : day, shown.at(-1)! > day ? shown.at(-1)! : day);
@@ -326,7 +336,10 @@ function PhoneMonth({ lists, boards, today, actions, day, onDay, plain, still = 
       </div>
       {plain && <EventBox day={day} today={today} />}
       {entries.map(row)}
-      {entries.length === 0 && dayEvents.length === 0 && (
+      {ahead.map((each) => (
+        <RepeatAheadRow key={each.task.id} ahead={each} lists={lists} today={today} actions={actions} />
+      ))}
+      {entries.length === 0 && ahead.length === 0 && dayEvents.length === 0 && (
         <>
           <p className="task-empty">{t('tasks.nothingOnDay')}</p>
           <button type="button" className="qa mb-addday" onClick={() => actions.quickAdd?.(day)}>

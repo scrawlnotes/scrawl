@@ -3,7 +3,12 @@ import {
   clockOfWords,
   dayInText,
   dayOfWords,
+  firstDay,
   listName,
+  ordinal,
+  parseRepeat,
+  repeatOf,
+  repeatText,
   MAX_MINUTES,
   MIN_MINUTES,
   minutesOfWords,
@@ -25,7 +30,7 @@ import { Icon, type IconName } from './Icon';
 import { listLabel, spaceLabel } from './items';
 import { MonthDays, monthOf, WeekInitials } from './MonthGrid';
 import { priorityItems } from './PhoneTasks';
-import { lengthWords, nextWeek, RecordPicker, TitleField, toDate, whenWords } from './Tasks';
+import { lengthWords, nextWeek, RecordPicker, RepeatMark, repeatWords, TitleField, toDate, whenWords } from './Tasks';
 
 // Adding a task on a computer, after the List, add views of the Upcoming mockups: its name and
 // description, then chips for its date, priority and record, and at the foot the list it goes in,
@@ -97,9 +102,10 @@ export function useAway(pop: RefObject<HTMLElement | null>, anchor: HTMLElement,
  * its day, Later this week only while two days on is before Saturday and This weekend only on a
  * weekday; then the months one under the other, scrolled through, the one at the top named above
  * them. What is set is lit; nothing is when `current` is left out, as for moving many at once.
- * With `onTime`, Time at its foot opens the time and the length in its place (design/day-planning.md 2.2).
+ * With `onTime`, Time at its foot opens the time and the length in its place (design/day-planning.md 2.2);
+ * with `onRepeat`, Repeat beside it the rules made from its day (4.2).
  */
-export function DatePop({ anchor, current, today, time, duration, onTime, onPick, onClose }: {
+export function DatePop({ anchor, current, today, time, duration, onTime, repeat, onRepeat, onPick, onClose }: {
   anchor: HTMLElement;
   current?: string | null;
   today: string;
@@ -107,12 +113,16 @@ export function DatePop({ anchor, current, today, time, duration, onTime, onPick
   duration?: number | null;
   /** A time and a length saved, with the day they go on: today's for a time where none was set. */
   onTime?: (day: string | null, time: string | null, duration: number | null) => void;
+  /** Its rule, in its one spelling. */
+  repeat?: string | null;
+  /** A rule picked, or null for Never: it applies at once. */
+  onRepeat?: (rule: string | null) => void;
   onPick: (day: string | null) => void;
   onClose: () => void;
 }) {
   const pop = useRef<HTMLDivElement>(null);
   const place = usePopPlace(anchor, 280, 520);
-  const [timing, setTiming] = useState(false);
+  const [panel, setPanel] = useState<'time' | 'repeat' | null>(null);
   const [first] = useState(() => (current ? shortDay(current, today) : ''));
   const [typed, setTyped] = useState(first);
   useAway(pop, anchor, onClose);
@@ -142,11 +152,21 @@ export function DatePop({ anchor, current, today, time, duration, onTime, onPick
         if (event.key !== 'Escape') return;
         event.preventDefault();
         event.stopPropagation();
-        if (timing) setTiming(false);
+        if (panel) setPanel(null);
         else onClose();
       }}
     >
-      {timing && onTime ? (
+      {panel === 'repeat' && onRepeat ? (
+        <RepeatPanel
+          day={current ?? today}
+          today={today}
+          repeat={repeat ?? null}
+          onPick={(rule) => {
+            onRepeat(rule);
+            setPanel(null);
+          }}
+        />
+      ) : panel === 'time' && onTime ? (
         <TimePanel
           day={current ?? today}
           today={today}
@@ -154,9 +174,9 @@ export function DatePop({ anchor, current, today, time, duration, onTime, onPick
           duration={duration ?? null}
           onSave={(at, length) => {
             onTime(at ? (current ?? today) : (current ?? null), at, length);
-            setTiming(false);
+            setPanel(null);
           }}
-          onCancel={() => setTiming(false)}
+          onCancel={() => setPanel(null)}
         />
       ) : (
         <>
@@ -193,10 +213,16 @@ export function DatePop({ anchor, current, today, time, duration, onTime, onPick
       <MonthScroll today={today} current={current ?? null} onPick={onPick} />
       {onTime && (
         <div className="day-foot">
-          <button type="button" className={time || duration ? 'on' : undefined} onClick={() => setTiming(true)}>
+          <button type="button" className={time || duration ? 'on' : undefined} onClick={() => setPanel('time')}>
             <Icon name="clock" />
             <span>{time || duration ? [time, duration && lengthWords(duration)].filter(Boolean).join(' · ') : t('tasks.time')}</span>
           </button>
+          {onRepeat && (
+            <button type="button" className={repeat ? 'on' : undefined} onClick={() => setPanel('repeat')}>
+              <Icon name="repeat" />
+              <span>{repeat ? repeatWords(repeat) : t('tasks.repeat')}</span>
+            </button>
+          )}
         </div>
       )}
         </>
@@ -301,6 +327,102 @@ function TimePanel({ day, today, time, duration, onSave, onCancel }: {
           {t('tasks.save')}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** A rule there is a choice for, with its words and what is said beside them. */
+export interface RepeatChoice {
+  rule: string;
+  label: string;
+  side?: string;
+}
+
+const NTH_WORDS = { 1: 'tasks.repeatFirst', 2: 'tasks.repeatSecond', 3: 'tasks.repeatThird', 4: 'tasks.repeatFourth', [-1]: 'tasks.repeatLast' } as const;
+
+/**
+ * The rules a task's day makes (design/day-planning.md 4.2): every day, every weekday, its weekday
+ * each week, its date and its nth weekday each month (the last one from the 29th on), its date each year.
+ */
+export function repeatChoices(day: string): RepeatChoice[] {
+  const date = toDate(day);
+  const weekday = date.getDay();
+  const week = Math.ceil(date.getDate() / 7);
+  const nth = (week <= 4 ? week : -1) as keyof typeof NTH_WORDS;
+  const name = date.toLocaleDateString(locale(), { weekday: 'long' });
+  return [
+    { rule: 'every day', label: t('tasks.repeatDay') },
+    { rule: 'every weekday', label: t('tasks.repeatWeekday'), side: t('tasks.repeatMonFri') },
+    { rule: repeatText({ unit: 'week', every: 1, days: [weekday] }), label: t('tasks.repeatWeekOn', { day: name }) },
+    { rule: repeatText({ unit: 'month', every: 1, date: date.getDate() }), label: t('tasks.repeatMonthOn', { date: ordinal(date.getDate()) }) },
+    { rule: repeatText({ unit: 'month', every: 1, nth, weekday }), label: t('tasks.repeatMonthOnNth', { nth: t(NTH_WORDS[nth]), day: name }) },
+    { rule: 'every year', label: t('tasks.repeatYearOn', { date: date.toLocaleDateString(locale(), { month: 'short', day: 'numeric' }) }) },
+  ];
+}
+
+/**
+ * A task's rule, in the date picker's place: the rules its day makes, the one set ticked; Custom…
+ * to type one, read as it is typed and said when it is not one; Never when it repeats.
+ */
+function RepeatPanel({ day, today, repeat, onPick }: { day: string; today: string; repeat: string | null; onPick: (rule: string | null) => void }) {
+  const choices = repeatChoices(day);
+  const [typing, setTyping] = useState(false);
+  const [typed, setTyped] = useState('');
+  const found = typed.trim() ? repeatOf(typed) : null;
+  const option = (rule: string, label: string, side?: string) => (
+    <button key={rule} type="button" className={rule === repeat ? 'opt on' : 'opt'} aria-pressed={rule === repeat} onClick={() => onPick(rule)}>
+      <span>{label}</span>
+      {rule === repeat ? <Icon name="check" /> : side && <small>{side}</small>}
+    </button>
+  );
+  return (
+    <div className="time-pop repeat-pop">
+      <div className="time-head">
+        <Icon name="repeat" />
+        {t('tasks.repeat')} <span>· {t('tasks.repeatFrom', { day: dateWords(day, today) })}</span>
+      </div>
+      {choices.map((choice) => option(choice.rule, choice.label, choice.side))}
+      {repeat && !choices.some((choice) => choice.rule === repeat) && option(repeat, repeatWords(repeat))}
+      {typing ? (
+        <>
+          <input
+            className={typed.trim() && !found ? 'day-type bad' : 'day-type'}
+            autoFocus
+            value={typed}
+            placeholder={t('tasks.repeatHint')}
+            aria-label={t('tasks.repeatCustom')}
+            onChange={(event) => setTyped(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return;
+              event.preventDefault();
+              if (found) onPick(found);
+            }}
+          />
+          {found ? (
+            <button type="button" className="opt found" onClick={() => onPick(found)}>
+              <Icon name="repeat" />
+              <span>{repeatWords(found)}</span>
+              <small>↵</small>
+            </button>
+          ) : (
+            typed.trim() && <p className="repeat-bad">{t('tasks.repeatNotRule')}</p>
+          )}
+        </>
+      ) : (
+        <button type="button" className="opt" onClick={() => setTyping(true)}>
+          <span>{t('tasks.repeatCustom')}</span>
+          <small>{t('tasks.repeatHint')}</small>
+        </button>
+      )}
+      {repeat && (
+        <>
+          <div className="sep" />
+          <button type="button" className="opt" onClick={() => onPick(null)}>
+            <Icon name="noDate" />
+            <span>{t('tasks.repeatNever')}</span>
+          </button>
+        </>
+      )}
     </div>
   );
 }
@@ -538,6 +660,7 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
   const [due, setDue] = useKept(k('due'), start.due);
   const [time, setTime] = useKept<string | null>(k('time'), null);
   const [duration, setDuration] = useKept<number | null>(k('duration'), null);
+  const [repeat, setRepeat] = useKept<string | null>(k('repeat'), null);
   const [priority, setPriority] = useKept<Priority>(k('priority'), start.priority ?? 4);
   const [record, setRecord] = useKept<TaskRecord | null>(k('record'), null);
   const [labels, setLabels] = useKept<string[]>(k('labels'), start.labels ?? []);
@@ -565,7 +688,7 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
     if (!title.trim()) return;
     // A name that is only a day ("Tomorrow") stays as it is.
     const name = (named && withoutDay(title, named)) || title;
-    onAdd(place.list, { title: name, description: description.trim() || undefined, section: place.section, due: day, ...(day && time && { time }), ...(duration && { duration }), priority, record, ...(labels.length > 0 && { labels }), ...(assignee && { assignee }) });
+    onAdd(place.list, { title: name, description: description.trim() || undefined, section: place.section, due: day, ...(day && time && { time }), ...(duration && { duration }), ...(day && repeat && { recurrence: repeat }), priority, record, ...(labels.length > 0 && { labels }), ...(assignee && { assignee }) });
     setTitle('');
     setKept(null);
     setDescription('');
@@ -574,6 +697,7 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
     setDue(start.due);
     setTime(null);
     setDuration(null);
+    setRepeat(null);
     setPriority(start.priority ?? 4);
     setRecord(null);
     setLabels(start.labels ?? []);
@@ -597,8 +721,18 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
   const setDay = (picked: string | null) => {
     if (named) setKept(title.slice(named.from, named.to).toLowerCase());
     setDue(picked);
-    // A time is of a day (design/day-planning.md 2.1).
-    if (!picked) setTime(null);
+    // A time and a repeat are of a day (design/day-planning.md 2.1, 4.2).
+    if (!picked) {
+      setTime(null);
+      setRepeat(null);
+    }
+  };
+  // A rule picked puts the task on its first day from the one set, or from today.
+  const chooseRepeat = (rule: string | null) => {
+    setRepeat(rule);
+    const read = rule ? parseRepeat(rule) : null;
+    const first = read && firstDay(read, day ?? today);
+    if (first && first !== day) setDay(first);
   };
 
   // Empty, nothing typed and nothing set but what it opened with, a press anywhere else closes it;
@@ -610,6 +744,7 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
     due === start.due &&
     time === null &&
     duration === null &&
+    repeat === null &&
     priority === (start.priority ?? 4) &&
     record === null &&
     labels.join('\u0000') === (start.labels ?? []).join('\u0000') &&
@@ -687,6 +822,7 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
           >
             <Icon name="calendar" />
             {whenWords({ due: day, time, duration }, today, chipDay) || t('tasks.date')}
+            {day && repeat && <RepeatMark rule={repeat} />}
           </button>
           {(day || duration) && (
             // The day, its time and the length go together (design/day-planning.md 5).
@@ -781,6 +917,8 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
             setTime(at);
             setDuration(length);
           }}
+          repeat={day ? repeat : null}
+          onRepeat={chooseRepeat}
           onPick={(picked) => {
             setDay(picked);
             shut();

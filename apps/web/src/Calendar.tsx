@@ -39,6 +39,8 @@ export interface CalendarBox {
   task?: boolean;
   /** Its time today went by: said in red. */
   late?: boolean;
+  /** A repeating task's day ahead (design/day-planning.md 4.5): faint, only opened. */
+  repeat?: boolean;
 }
 
 const pad =(n: number) => String(n).padStart(2, '0');
@@ -216,7 +218,7 @@ export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize,
     return (
       <div
         key={box.key}
-        className={['tg-box', short && 'short', lifted && 'ghost', box.movable !== false && onMove && 'movable', box.outlook && 'ol', box.faint && 'past', box.task && 'task'].filter(Boolean).join(' ')}
+        className={['tg-box', short && 'short', lifted && 'ghost', box.movable !== false && onMove && 'movable', box.outlook && 'ol', box.faint && 'past', box.task && 'task', box.repeat && 'rep-ghost'].filter(Boolean).join(' ')}
         style={boxStyle(laidBox.from, laidBox.to, laidBox.col, laidBox.cols, box.color)}
         title={`${box.title} · ${clock(laidBox.from)} – ${clock(laidBox.to)}`}
         role="button"
@@ -443,7 +445,7 @@ export function PhoneHours({ day, today, boxes, onOpen, onSwipe, onMove, onTarge
             <button
               key={box.item.key}
               type="button"
-              className={[((box.to - box.from) / 60) * PHONE_HOUR < 40 ? 'tg-box short' : 'tg-box', held?.key === box.item.key && 'ghost', box.item.outlook && 'ol', box.item.faint && 'past', box.item.task && 'task'].filter(Boolean).join(' ')}
+              className={[((box.to - box.from) / 60) * PHONE_HOUR < 40 ? 'tg-box short' : 'tg-box', held?.key === box.item.key && 'ghost', box.item.outlook && 'ol', box.item.faint && 'past', box.item.task && 'task', box.item.repeat && 'rep-ghost'].filter(Boolean).join(' ')}
               style={style(box.from, box.to, box.col, box.cols, box.item.color)}
               onPointerDown={(event) => hold(event, box)}
               onContextMenu={(event) => onMove && event.preventDefault()}

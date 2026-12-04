@@ -10,6 +10,8 @@ A day written in a new task's name, such as `Dentist fri`, `Pay rent dec 1` or `
 
 **Time** at the foot of the date window gives a task a time on its day and how long it takes. A task with a time comes first in its day, and its time turns red once it has passed; with a Scrawl server you are told at that time. In the calendar's **Week** and **Day**, drag a task to an hour to give it that time, stretch it for how long it takes, or drag it to the row at the top to take its time off.
 
+**Repeat** beside it makes a task repeat: every day, every weekday, every week on its day, every month on its date or on its first Monday, every year, or **Custom…** to write a rule such as `every 2 weeks`, `every mon, thu`, `every last fri` or `every 3 days after done`. Ticked, a repeating task goes on to its next day: **Done · next Fri, Dec 11**, with **Undo**. It keeps its time, duration, labels and who it is given to, and its subtasks open again. Days missed do not pile up: a daily task three days late goes on to tomorrow. Moving its day keeps the rule; **Repeat › Never** stops it. ⟳ after its title says it repeats; the calendar shows its days ahead faintly, and only its next day goes to Google Calendar or Outlook.
+
 Click a task to change it. The bar under it has **Date**, **Priority**, **Labels**, **Given to**, **Record** and **Attach**. In a task's description, `@` mentions someone in the space; with a Scrawl server they are told. See [Working together](working-together).
 
 - **Subtasks:** drag a task to the right, under another, to make it a subtask, up to four levels.

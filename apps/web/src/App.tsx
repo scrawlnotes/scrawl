@@ -269,6 +269,7 @@ import { type SearchAction, SearchWindow, type Target, type Thing, thingsOf } fr
 import { addStart, recordPlace } from './taskPlace';
 import { type Dated, dueLabel, type DueSubtask, isSubtaskRef, splitDueCards, splitDueSubtasks, type SubtaskRef, subtaskRefOf, type TaskActions, TaskList } from './Tasks';
 import { Upcoming } from './Upcoming';
+import { dateWords } from './TaskComposer';
 import { titleOf } from './ChatFaces';
 import { type ChatLinks, type ChipState, ChatView } from './Chat';
 import { store as chatStore, useChat } from './chatStore';
@@ -2397,7 +2398,8 @@ export function App() {
     update: (target, id, change) => session.updateTask(target, id, change),
     setDone: (target, id, done, quiet) => {
       if (!done || quiet) return session.setTaskDone(target, id, done);
-      undoable(t('tasks.completedNotice'), session.completeTask(target, id));
+      const { undo, next } = session.completeTask(target, id);
+      undoable(next ? t('tasks.doneNext', { day: dateWords(next, dayOf(new Date())) }) : t('tasks.completedNotice'), undo);
     },
     remove: deleteTask,
     menu: (event, items, head) => (phone ? showSheet(items, head) : openMenu(event, items)),
@@ -3921,6 +3923,8 @@ export function App() {
                   time={task.time}
                   duration={task.duration}
                   onTime={(due, time, duration) => session.updateTask(taskPicker.list, task.id, { due, time, duration })}
+                  repeat={task.recurrence}
+                  onRepeat={(recurrence) => session.updateTask(taskPicker.list, task.id, { recurrence })}
                   onPick={(due) => session.updateTask(taskPicker.list, task.id, { due })}
                   onClose={close}
                 />

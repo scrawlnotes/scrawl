@@ -104,6 +104,15 @@ const shapes = {
       <path d="M4.5 4v4.5H9" />
     </>
   ),
+  /** A task that repeats (design/day-planning.md 4.5). */
+  repeat: (
+    <>
+      <path d="M4.3 10.6a7.7 7.7 0 0 1 13.9-3.7" />
+      <path d="M18.7 3.1v4.3h-4.3" />
+      <path d="M19.7 13.4a7.7 7.7 0 0 1-13.9 3.7" />
+      <path d="M5.3 20.9v-4.3h4.3" />
+    </>
+  ),
   image: (
     <>
       <rect x="4" y="5" width="16" height="14" rx="2" />

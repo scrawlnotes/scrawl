@@ -358,6 +358,18 @@ describe('tasks', () => {
     const cleared = await saveTaskTool(agent, CLIENT, { id: call.data.task.id, duration: null });
     expect((await loadList(fs, 'Inbox.tasks.json')).tasks.find((t) => t.id === cleared.data.task.id)).not.toHaveProperty('duration');
   });
+
+  it('gives a task a repeat, says its next day as it is done, and refuses words that are not a rule', async () => {
+    const { agent } = await sample();
+    // Thursday 15 October 2026: every Friday puts it on the 16th.
+    const report = await saveTaskTool(agent, CLIENT, { title: 'Weekly report', due: '2026-10-15', repeat: 'Every Friday' });
+    expect(report.data.task).toMatchObject({ due: '2026-10-16', repeat: 'every fri' });
+    const done = await saveTaskTool(agent, CLIENT, { id: report.data.task.id, done: true });
+    expect(done.data.task).toMatchObject({ done: false, due: '2026-10-23', repeat: 'every fri' });
+    expect(done.data).toMatchObject({ followed: [expect.stringContaining('2026-10-23')] });
+    expect((await refusal(saveTaskTool(agent, CLIENT, { id: report.data.task.id, repeat: 'now and then' }))).message).toContain('every weekday');
+    expect((await saveTaskTool(agent, CLIENT, { id: report.data.task.id, repeat: null })).data.task).not.toHaveProperty('repeat');
+  });
 });
 
 describe('not twice', () => {

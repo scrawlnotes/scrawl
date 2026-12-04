@@ -1,6 +1,7 @@
 import { actorIn, type By, canRemind, isObject, readRemind, readStamp, readWorkedOn, refKey, type RemindEntry, type Stamp, stampOf, workedBy, type WorkedOn, writtenBy } from './activity';
 import type { VaultFs } from './fs';
 import { isClock } from './day';
+import { firstDay, nextDay, parseRepeat, repeatOf } from './repeat';
 import { cleanLabels } from './labels';
 import { type PersonRef, readPersonRef } from './people';
 
@@ -18,6 +19,8 @@ export interface Task {
   time?: string;
   /** How long it takes, in minutes, `MIN_MINUTES` to `MAX_MINUTES`; with a time or without. Left out of the file when there is none. */
   duration?: number;
+  /** How it repeats, a rule's words in their one spelling (`every weekday`; design/day-planning.md 4, `repeat.ts`); only with a day. Done, it goes to the rule's next day. Left out of the file when it does not repeat. */
+  recurrence?: string;
   /** The task this one is a subtask of. */
   parent: string | null;
   /** Position among its siblings. */
@@ -35,9 +38,8 @@ export interface Task {
   author?: PersonRef | null;
   /** Its labels, the words its space's tasks and cards share (design/labels.md). Left out of the file when there is none. */
   labels?: string[];
-  // Not used by the interface yet. They are part of the format now so that files written today
-  // stay valid when repeating tasks and reminders arrive.
-  recurrence?: string | null;
+  // Not used by the interface yet. It is part of the format now so that files written today
+  // stay valid when reminders arrive.
   reminder?: string | null;
   /** Path of the note the task was made from. */
   note?: string | null;
@@ -58,7 +60,8 @@ export interface Task {
  */
 export type TaskEntry =
   | (Stamp & { kind: 'assign'; given?: PersonRef })
-  | (Stamp & { kind: 'done' })
+  /** `was`: a repeating task's day it was done for, as it went on to its next (design/day-planning.md 4.3). */
+  | (Stamp & { kind: 'done'; was?: string })
   | (Stamp & { kind: 'reopen' })
   | RemindEntry
   | (Stamp & { kind: 'unknown'; raw: { [key: string]: unknown } });
@@ -212,6 +215,9 @@ function parseTaskArray(list: unknown): Task[] {
     const duration = durationOf(raw.duration);
     if (duration) task.duration = duration;
     else delete task.duration;
+    const recurrence = task.due && typeof raw.recurrence === 'string' ? repeatOf(raw.recurrence) : null;
+    if (recurrence) task.recurrence = recurrence;
+    else delete task.recurrence;
     const labels = Array.isArray(raw.labels) ? raw.labels.filter((label): label is string => typeof label === 'string' && label.trim() !== '') : [];
     if (labels.length > 0) task.labels = labels;
     else delete task.labels;
@@ -416,7 +422,7 @@ export function depthOf(tasks: Task[], id: string): number {
   return depth;
 }
 
-function descendants(tasks: Task[], id: string): Set<string> {
+export function descendants(tasks: Task[], id: string): Set<string> {
   const out = new Set<string>();
   const visit = (parent: string) => {
     for (const child of tasks) {
@@ -446,6 +452,8 @@ export interface NewTask {
   time?: string | null;
   /** How long it takes, in minutes. */
   duration?: number | null;
+  /** How it repeats: a rule's words; it is put on the rule's first day from its own, or from today. */
+  recurrence?: string | null;
   priority?: Priority;
   labels?: string[];
   assignee?: PersonRef | null;
@@ -465,19 +473,22 @@ export function addTask(tasks: Task[], input: NewTask, now: Clock = () => new Da
   if (parent && (!tasks.some((t) => t.id === parent) || depthOf(tasks, parent) >= MAX_DEPTH)) return tasks;
   const siblings = childrenOf(tasks, parent).filter((t) => parent !== null || (t.section ?? null) === section);
   const stamp = iso(now);
+  const rule = input.recurrence ? parseRepeat(input.recurrence) : null;
+  const due = rule ? firstDay(rule, input.due ?? dayOf(now())) : (input.due ?? null);
   const task: Task = {
     id,
     title,
     done: false,
     priority: input.priority ?? 4,
-    due: input.due ?? null,
+    due,
     parent,
     order: (siblings[siblings.length - 1]?.order ?? -1) + 1,
     created: stamp,
     updated: stamp,
     completed: null,
-    ...(input.due && input.time && isClock(input.time) && { time: input.time }),
+    ...(due && input.time && isClock(input.time) && { time: input.time }),
     ...(durationOf(input.duration) && { duration: input.duration! }),
+    ...(rule && { recurrence: repeatOf(input.recurrence!)! }),
     ...(section !== null && { section }),
     ...(input.description?.trim() && { description: input.description.trim() }),
     ...(input.note && { note: input.note }),
@@ -493,7 +504,7 @@ export function addTask(tasks: Task[], input: NewTask, now: Clock = () => new Da
 }
 
 /** What can be changed of a task by editing it; a record or a note of null unlinks it, an assignee of null gives it to nobody, a time or a duration of null takes it off. */
-export type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'due' | 'priority' | 'labels' | 'record' | 'assignee' | 'note'>> & { time?: string | null; duration?: number | null };
+export type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'due' | 'priority' | 'labels' | 'record' | 'assignee' | 'note'>> & { time?: string | null; duration?: number | null; recurrence?: string | null };
 
 /**
  * Changes a task. An empty title keeps the old one. A description loses the blank lines and
@@ -523,6 +534,8 @@ export function updateTask(tasks: Task[], id: string, patch: TaskPatch, now: Clo
   // A time or a length that is not one changes nothing; null takes it off.
   if (clean.time && !isClock(clean.time)) delete clean.time;
   if (clean.duration != null && !durationOf(clean.duration)) delete clean.duration;
+  const rule = clean.recurrence ? parseRepeat(clean.recurrence) : null;
+  if (clean.recurrence && !rule) delete clean.recurrence;
   const actor = actorIn(by);
   return tasks.map((t) => {
     if (t.id !== id) return t;
@@ -533,7 +546,13 @@ export function updateTask(tasks: Task[], id: string, patch: TaskPatch, now: Clo
     if (!next.labels?.length) delete next.labels;
     if (next.assignee === null || next.assignee === undefined) delete next.assignee;
     if (next.note === null || next.note === undefined) delete next.note;
-    // A time is of a day: a task without one has none.
+    // A rule set puts the task on its first day from its own, or from today; a day moved by hand leaves the rule as it is.
+    if (rule) {
+      next.recurrence = repeatOf(clean.recurrence!)!;
+      next.due = firstDay(rule, next.due ?? dayOf(now()));
+    }
+    // A time and a repeat are of a day: a task without one has neither.
+    if (!next.due || !next.recurrence) delete next.recurrence;
     if (!next.due || !next.time || !isClock(next.time)) delete next.time;
     if (!durationOf(next.duration)) delete next.duration;
     if (patch.assignee !== undefined && refKey(t.assignee) !== refKey(next.assignee)) {
@@ -563,6 +582,8 @@ export function relinkTaskRecords(list: TaskList, from: string, to: string): Tas
  */
 export function setDone(tasks: Task[], id: string, done: boolean, now: Clock = () => new Date(), by?: By): Task[] {
   const byId = new Map(tasks.map((t) => [t.id, t]));
+  const task = byId.get(id);
+  if (task && !task.done && task.recurrence && task.due) return repeatDone(tasks, task, done, now, by);
   const affected = new Set([id]);
   if (done) for (const child of descendants(tasks, id)) affected.add(child);
   else for (let task = byId.get(id); task?.parent; task = byId.get(task.parent)) affected.add(task.parent);
@@ -573,6 +594,48 @@ export function setDone(tasks: Task[], id: string, done: boolean, now: Clock = (
       ? workedBy({ ...t, done, completed: done ? stamp : null, updated: stamp, timeline: [...(t.timeline ?? []), { id: newId(), at: stamp, ...stampOf(actor), kind: done ? 'done' : 'reopen' }] }, actor, stamp)
       : t,
   );
+}
+
+/**
+ * A repeating task done (design/day-planning.md 4.3): it stays open and goes to its rule's next day,
+ * its timeline saying it was done and for which day, and its subtasks open again for the next time.
+ * Opened again, as from Completed today, it goes back to that day.
+ */
+function repeatDone(tasks: Task[], task: Task, done: boolean, now: Clock, by?: By): Task[] {
+  const stamp = iso(now);
+  const actor = actorIn(by);
+  const rule = parseRepeat(task.recurrence!);
+  if (!rule) return tasks;
+  if (!done) {
+    const entries = task.timeline ?? [];
+    const at = lastDoneAt(entries);
+    const last = entries[at];
+    if (last?.kind !== 'done' || !last.was) return tasks;
+    const timeline: TaskEntry[] = at === entries.length - 1 && writtenBy(last, actor) ? entries.slice(0, -1) : [...entries, { id: newId(), at: stamp, ...stampOf(actor), kind: 'reopen' }];
+    const back: Task = { ...task, due: last.was, updated: stamp, timeline };
+    if (timeline.length === 0) delete back.timeline;
+    return tasks.map((t) => (t.id === task.id ? workedBy(back, actor, stamp) : t));
+  }
+  const due = nextDay(rule, task.due!, dayOf(now()));
+  const under = descendants(tasks, task.id);
+  return tasks.map((t) => {
+    if (t.id === task.id) return workedBy({ ...t, due, updated: stamp, timeline: [...(t.timeline ?? []), { id: newId(), at: stamp, ...stampOf(actor), kind: 'done', was: task.due! }] }, actor, stamp);
+    if (under.has(t.id) && t.done) return workedBy({ ...t, done: false, completed: null, updated: stamp, timeline: [...(t.timeline ?? []), { id: newId(), at: stamp, ...stampOf(actor), kind: 'reopen' }] }, actor, stamp);
+    return t;
+  });
+}
+
+/** Where its last done or opened again is: a repeating one's done counts only when not opened again since. */
+const lastDoneAt = (entries: readonly TaskEntry[]) => {
+  for (let i = entries.length - 1; i >= 0; i--) if (entries[i]!.kind === 'done' || entries[i]!.kind === 'reopen') return i;
+  return -1;
+};
+
+/** A repeating task's last time done, when it was `day`: as Completed today and how full a day is find it. */
+export function repeatDoneOn(task: Task, day: string): (TaskEntry & { kind: 'done' }) | null {
+  if (!task.recurrence) return null;
+  const last = task.timeline?.[lastDoneAt(task.timeline)];
+  return last?.kind === 'done' && last.was && dayOf(new Date(last.at)) === day ? last : null;
 }
 
 /**

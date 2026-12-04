@@ -26,7 +26,8 @@ function eventMinutes(event: CalendarEvent, day: string): number {
  * events do not count.
  */
 export function dayLoad(tasks: readonly Task[], events: readonly CalendarEvent[], day: string, workday: Workday = WORKDAY): DayLoad | null {
-  const on = tasks.filter((task) => task.due === day);
+  // A repeating task done is on its next day now; it still counts on the day it was done for.
+  const on = tasks.filter((task) => task.due === day || (task.recurrence && task.timeline?.some((entry) => entry.kind === 'done' && entry.was === day)));
   const timed = events.filter((event) => timedOn(event, day));
   if (timed.length === 0 && !on.some((task) => task.duration)) return null;
   const minutes = on.reduce((sum, task) => sum + (task.duration ?? 0), 0) + timed.reduce((sum, event) => sum + eventMinutes(event, day), 0);

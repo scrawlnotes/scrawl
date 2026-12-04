@@ -21,6 +21,12 @@ describe('how full a day is', () => {
     expect(dayLoad(tasks, events, '2026-12-08')).toEqual({ minutes: 45, none: 0, limit: 480 });
   });
 
+  it('counts a repeating task done on the day it was done for, gone on to its next', () => {
+    const repeat = { ...task('r', '2026-12-08', 30), recurrence: 'every day', timeline: [{ id: 'e', at: '2026-12-07T09:00:00Z', kind: 'done', was: MON }] } as Task;
+    expect(dayLoad([repeat], [], MON)).toEqual({ minutes: 30, none: 0, limit: 480 });
+    expect(dayLoad([repeat], [], '2026-12-08')).toEqual({ minutes: 30, none: 0, limit: 480 });
+  });
+
   it('is nothing on a day with no duration and no timed event', () => {
     expect(dayLoad([task('a', MON), task('b', MON)], [event('offsite', MON)], MON)).toBeNull();
   });

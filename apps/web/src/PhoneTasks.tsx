@@ -2,13 +2,16 @@ import {
   addDays,
   childrenOf,
   depthOf,
+  firstDay,
   listName,
   MAX_DEPTH,
   parseCardRef,
+  parseRepeat,
   type Priority,
   progressOf,
   type Record as CollectionRecord,
   recordTitle,
+  repeatOf,
   type Section,
   spaceOf,
   type Task,
@@ -26,7 +29,8 @@ import { MonthGrid, useMonth } from './MonthGrid';
 import { hasTaskActivity, TaskEntries } from './Activity';
 import { NameOf, WhoOf } from './People';
 import { ActionSheet, Sheet, SheetClose, useAdded } from './sheets';
-import { dueClass, dueLabel, lengthWords, type TaskActions, TitleField, whenWords } from './Tasks';
+import { dueClass, dueLabel, lengthWords, RepeatMark, repeatWords, type TaskActions, TitleField, whenWords } from './Tasks';
+import { dateWords, repeatChoices } from './TaskComposer';
 
 // Tasks on a phone, after the Phone tasks views of design/mockups.html: a task opens as a sheet
 // with everything about it; its date, its record and the list a new task goes in are picked in
@@ -60,9 +64,10 @@ export const priorityItems = (current: Priority, pick: (priority: Priority) => v
 /**
  * A due date in a sheet: Today, Tomorrow, Next week and No date, each with its day, then the month
  * to pick any other. What is set is ticked. With `onTime`, a Time row under the days, its value on
- * its right, opens the time and the length in the sheet's place (design/day-planning.md 2.2).
+ * its right, opens the time and the length in the sheet's place (design/day-planning.md 2.2); with
+ * `onRepeat`, a Repeat row under it the rules made from its day (4.2).
  */
-export function DateSheet({ label = t('tasks.date'), title, current, today, time, duration, onTime, onPick, onClose }: {
+export function DateSheet({ label = t('tasks.date'), title, current, today, time, duration, onTime, repeat, onRepeat, onPick, onClose }: {
   /** The sheet's name: Date, or the field's. */
   label?: string;
   /** What the date is for, under the sheet's name. */
@@ -73,11 +78,15 @@ export function DateSheet({ label = t('tasks.date'), title, current, today, time
   duration?: number | null;
   /** A time and a length saved, with the day they go on: today's for a time where none was set. */
   onTime?: (day: string | null, time: string | null, duration: number | null) => void;
+  /** Its rule, in its one spelling. */
+  repeat?: string | null;
+  /** A rule picked, or null for Never: it applies at once. */
+  onRepeat?: (rule: string | null) => void;
   onPick: (day: string | null) => void;
   onClose: () => void;
 }) {
   const [month, setMonth] = useMonth(current ?? today);
-  const [timing, setTiming] = useState(false);
+  const [panel, setPanel] = useState<'time' | 'repeat' | null>(null);
   const pick = (day: string | null) => {
     onPick(day);
     onClose();
@@ -92,7 +101,23 @@ export function DateSheet({ label = t('tasks.date'), title, current, today, time
       <Tick on={current === day} />
     </button>
   );
-  if (timing && onTime) {
+  if (panel === 'repeat' && onRepeat) {
+    return (
+      <Sheet label={t('tasks.repeat')} className="mb-create mb-date" onClose={onClose}>
+        <RepeatSheet
+          day={current ?? today}
+          today={today}
+          repeat={repeat ?? null}
+          onPick={(rule) => {
+            onRepeat(rule);
+            setPanel(null);
+          }}
+          onBack={() => setPanel(null)}
+        />
+      </Sheet>
+    );
+  }
+  if (panel === 'time' && onTime) {
     return (
       <Sheet label={t('tasks.time')} className="mb-create mb-date" onClose={onClose}>
         <TimeSheet
@@ -101,9 +126,9 @@ export function DateSheet({ label = t('tasks.date'), title, current, today, time
           duration={duration ?? null}
           onSave={(at, length) => {
             onTime(at ? (current ?? today) : current, at, length);
-            setTiming(false);
+            setPanel(null);
           }}
-          onCancel={() => setTiming(false)}
+          onCancel={() => setPanel(null)}
         />
       </Sheet>
     );
@@ -123,7 +148,7 @@ export function DateSheet({ label = t('tasks.date'), title, current, today, time
       </div>
       {onTime && (
         <div className="mb-kinds mb-time-row">
-          <button type="button" className="mb-row" onClick={() => setTiming(true)}>
+          <button type="button" className="mb-row" onClick={() => setPanel('time')}>
             <Icon name="clock" />
             <span className="tx">
               <b>{t('tasks.time')}</b>
@@ -133,12 +158,104 @@ export function DateSheet({ label = t('tasks.date'), title, current, today, time
               <Icon name="back" />
             </span>
           </button>
+          {onRepeat && (
+            <button type="button" className="mb-row" onClick={() => setPanel('repeat')}>
+              <Icon name="repeat" />
+              <span className="tx">
+                <b>{t('tasks.repeat')}</b>
+              </span>
+              <span className="wd">{repeat ? repeatWords(repeat) : ''}</span>
+              <span className="go">
+                <Icon name="back" />
+              </span>
+            </button>
+          )}
         </div>
       )}
       <div className="mb-cal">
         <MonthGrid month={month} onMonth={setMonth} today={today} current={current} onPick={pick} />
       </div>
     </Sheet>
+  );
+}
+
+/**
+ * A task's rule in the date sheet's place, the rules of the date picker as rows: the one set ticked,
+ * Custom… to type one, read as it is typed and said when it is not one, Never when it repeats.
+ */
+function RepeatSheet({ day, today, repeat, onPick, onBack }: { day: string; today: string; repeat: string | null; onPick: (rule: string | null) => void; onBack: () => void }) {
+  const choices = repeatChoices(day);
+  const [typing, setTyping] = useState(false);
+  const [typed, setTyped] = useState('');
+  const found = typed.trim() ? repeatOf(typed) : null;
+  const row = (rule: string, label: string, side?: string) => (
+    <button key={rule} type="button" className="mb-row" onClick={() => onPick(rule)}>
+      <span className="tx">
+        <b>{label}</b>
+      </span>
+      {side && <span className="wd">{side}</span>}
+      <Tick on={rule === repeat} />
+    </button>
+  );
+  return (
+    <>
+      <div className="mb-sh">
+        <b>{t('tasks.repeat')}</b>
+        <small>{t('tasks.repeatFrom', { day: dateWords(day, today) })}</small>
+        <SheetClose onClose={onBack} />
+      </div>
+      <div className="mb-kinds mb-repeat">
+        {choices.map((choice) => row(choice.rule, choice.label, choice.side))}
+        {repeat && !choices.some((choice) => choice.rule === repeat) && row(repeat, repeatWords(repeat))}
+        {!typing && (
+          <button type="button" className="mb-row" onClick={() => setTyping(true)}>
+            <span className="tx">
+              <b>{t('tasks.repeatCustom')}</b>
+              <small>{t('tasks.repeatHint')}</small>
+            </span>
+          </button>
+        )}
+      </div>
+      {typing && (
+        <div className="mb-repeat-type">
+          <label className={typed.trim() && !found ? 'mb-search bad' : 'mb-search'}>
+            <Icon name="repeat" />
+            <input
+              autoFocus
+              value={typed}
+              enterKeyHint="done"
+              placeholder={t('tasks.repeatHint')}
+              aria-label={t('tasks.repeatCustom')}
+              onChange={(event) => setTyped(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return;
+                event.preventDefault();
+                if (found) onPick(found);
+              }}
+            />
+          </label>
+          {found ? (
+            <button type="button" className="mb-row" onClick={() => onPick(found)}>
+              <span className="tx">
+                <b>{repeatWords(found)}</b>
+              </span>
+            </button>
+          ) : (
+            typed.trim() && <p>{t('tasks.repeatNotRule')}</p>
+          )}
+        </div>
+      )}
+      {repeat && (
+        <div className="mb-kinds mb-time-row">
+          <button type="button" className="mb-row" onClick={() => onPick(null)}>
+            <Icon name="noDate" />
+            <span className="tx">
+              <b>{t('tasks.repeatNever')}</b>
+            </span>
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -417,7 +534,7 @@ export function QuickAdd({ initial, places, today, recordChoices, recordName, de
   recordChoices: () => { dir: string; records: CollectionRecord[] }[];
   recordName: (record: TaskRecord) => string;
   description: DescriptionHost;
-  onAdd: (list: string, task: { title: string; description?: string; section: string | null; due: string | null; time?: string | null; duration?: number | null; priority: Priority; record: TaskRecord | null; labels?: string[] }) => void;
+  onAdd: (list: string, task: { title: string; description?: string; section: string | null; due: string | null; time?: string | null; duration?: number | null; recurrence?: string; priority: Priority; record: TaskRecord | null; labels?: string[] }) => void;
   onClose: () => void;
 }) {
   const [title, setTitle] = useState('');
@@ -425,6 +542,7 @@ export function QuickAdd({ initial, places, today, recordChoices, recordName, de
   const [due, setDue] = useState(initial.due);
   const [time, setTime] = useState<string | null>(null);
   const [duration, setDuration] = useState<number | null>(null);
+  const [repeat, setRepeat] = useState<string | null>(null);
   const [priority, setPriority] = useState<Priority>(initial.priority ?? 4);
   const [record, setRecord] = useState<TaskRecord | null>(null);
   const [labels, setLabels] = useState<string[]>(initial.labels ?? []);
@@ -438,11 +556,12 @@ export function QuickAdd({ initial, places, today, recordChoices, recordName, de
   const add = (event?: FormEvent) => {
     event?.preventDefault();
     if (!title.trim()) return;
-    onAdd(place.list, { title, description: description.trim() || undefined, section: place.section, due, time, duration, priority, record, ...(labels.length > 0 && { labels }) });
+    onAdd(place.list, { title, description: description.trim() || undefined, section: place.section, due, time, duration, ...(due && repeat && { recurrence: repeat }), priority, record, ...(labels.length > 0 && { labels }) });
     // The next one starts as the sheet opened: a date carried over unseen went on tasks given none.
     setDue(initial.due);
     setTime(null);
     setDuration(null);
+    setRepeat(null);
     setPriority(initial.priority ?? 4);
     setRecord(null);
     setLabels(initial.labels ?? []);
@@ -452,10 +571,11 @@ export function QuickAdd({ initial, places, today, recordChoices, recordName, de
     setCount((n) => n + 1);
     titleField.current?.focus();
   };
-  const chip = (icon: IconName, label: string, set: boolean, kind: typeof picking, className?: string) => (
+  const chip = (icon: IconName, label: string, set: boolean, kind: typeof picking, className?: string, after?: ReactNode) => (
     <button type="button" className={['mb-chip', set && 'set', className].filter(Boolean).join(' ')} onClick={() => setPicking(kind)}>
       <Icon name={icon} />
       {label}
+      {after}
     </button>
   );
   return (
@@ -487,7 +607,7 @@ export function QuickAdd({ initial, places, today, recordChoices, recordName, de
             onChange={setDescription}
           />
           <div className="mb-chips">
-            {chip('calendar', whenWords({ due, time, duration }, today) || t('tasks.date'), !!(due || duration), 'date', due ? dueClass(due, today) : undefined)}
+            {chip('calendar', whenWords({ due, time, duration }, today) || t('tasks.date'), !!(due || duration), 'date', due ? dueClass(due, today) : undefined, due && repeat && <RepeatMark rule={repeat} />)}
             {chip('flag', priority === 4 ? t('tasks.priority') : priorityLabel(priority), priority !== 4, 'priority', `p${priority}`)}
             {chip('tag', labels.length > 0 ? labels.join(', ') : t('tasks.labels'), labels.length > 0, 'labels')}
             {chip('collection', record ? recordName(record) : t('tasks.record'), !!record, 'record')}
@@ -516,9 +636,19 @@ export function QuickAdd({ initial, places, today, recordChoices, recordName, de
             setTime(at);
             setDuration(length);
           }}
+          repeat={due ? repeat : null}
+          onRepeat={(rule) => {
+            setRepeat(rule);
+            // A rule picked puts the task on its first day from the one set, or from today.
+            const read = rule ? parseRepeat(rule) : null;
+            if (read) setDue(firstDay(read, due ?? today));
+          }}
           onPick={(day) => {
             setDue(day);
-            if (!day) setTime(null);
+            if (!day) {
+              setTime(null);
+              setRepeat(null);
+            }
           }}
           onClose={() => setPicking(null)}
         />

@@ -249,6 +249,7 @@ import {
   removeSection,
   removeTask,
   reopenTasks,
+  descendants,
   renameColumn,
   renameSection,
   renameItem,
@@ -4247,12 +4248,25 @@ export class Session {
     this.changeTasks(list, (tasks) => setDone(tasks, id, done, undefined, this.by));
   }
 
-  /** Completes a task with its subtasks; returns what reopens just the ones it completed. */
-  completeTask(list: string, id: string): () => void {
+  /**
+   * Completes a task with its subtasks; returns what reopens just the ones it completed, and a
+   * repeating one's next day, where it went (design/day-planning.md 4.3).
+   */
+  completeTask(list: string, id: string): { undo: () => void; next?: string } {
+    const tasks = this.snapshot.tasks[list] ?? [];
+    const task = tasks.find((each) => each.id === id);
+    if (task && !task.done && task.recurrence && task.due) {
+      // Undo puts it back on its day, and its subtasks as they were.
+      const kept = descendants(tasks, id).add(id);
+      const was = new Map(tasks.filter((each) => kept.has(each.id)).map((each) => [each.id, each]));
+      this.setTaskDone(list, id, true);
+      const next = this.snapshot.tasks[list]?.find((each) => each.id === id)?.due ?? undefined;
+      return { next, undo: () => this.changeTasks(list, (now) => now.map((each) => was.get(each.id) ?? each)) };
+    }
     const before = new Set((this.snapshot.tasks[list] ?? []).filter((task) => !task.done).map((task) => task.id));
     this.setTaskDone(list, id, true);
     const closed = (this.snapshot.tasks[list] ?? []).filter((task) => task.done && before.has(task.id)).map((task) => task.id);
-    return () => this.changeTasks(list, (tasks) => reopenTasks(tasks, closed, undefined, this.by));
+    return { undo: () => this.changeTasks(list, (tasks) => reopenTasks(tasks, closed, undefined, this.by)) };
   }
 
   /** Deletes a task with its subtasks: it goes to the trash, from where it comes back; returns what brings it back now, for Undo. */

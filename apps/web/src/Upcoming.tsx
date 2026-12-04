@@ -31,7 +31,10 @@ import {
   matchesFilter,
   monthDays,
   type NewTask,
+  parseRepeat,
   type PersonRef,
+  repeatDoneOn,
+  repeatsBetween,
   spaceOf,
   type Task,
   type TasksLook,
@@ -66,6 +69,7 @@ import {
   recordKey,
   recordsByDay,
   recordWords,
+  repeatWords,
   splitDueCards,
   splitDueSubtasks,
   SubtaskRow,
@@ -217,6 +221,73 @@ export function datedByDay(lists: Record<string, Task[]>, boards: Record<string,
   return { tasks, cards, subtasks, records, byDay };
 }
 
+/** A repeating task on a day ahead it will be on (design/day-planning.md 4.5). */
+export interface RepeatAhead {
+  list: string;
+  task: Task;
+  day: string;
+}
+
+/** The days from `from` to `to`, after tomorrow's eve, that open repeating tasks will be on past their next: to show faintly. */
+export function repeatsAhead(lists: Record<string, Task[]>, today: string, from: string, to: string): Map<string, RepeatAhead[]> {
+  const byDay = new Map<string, RepeatAhead[]>();
+  const start = from > today ? from : addDays(today, 1);
+  for (const [list, tasks] of Object.entries(lists)) {
+    for (const task of tasks) {
+      const rule = !task.done && task.due && task.recurrence ? parseRepeat(task.recurrence) : null;
+      if (rule) for (const day of repeatsBetween(rule, task.due!, start, to)) byDay.set(day, [...(byDay.get(day) ?? []), { list, task, day }]);
+    }
+  }
+  return byDay;
+}
+
+const aheadKey = (ahead: RepeatAhead) => `rep:${ahead.list}#${ahead.task.id}@${ahead.day}`;
+const priorityColor = (task: Task) => (task.priority < 4 ? `var(--sl-p${task.priority})` : 'var(--sl-faint)');
+
+/** A repeating task's box on the hours of a day ahead: faint, not moved. */
+export const aheadBox = (ahead: RepeatAhead): CalendarBox => ({
+  key: aheadKey(ahead),
+  title: ahead.task.title,
+  sub: listLabel(ahead.list),
+  start: `${ahead.day}T${ahead.task.time}`,
+  minutes: ahead.task.duration ?? 30,
+  color: priorityColor(ahead.task),
+  task: true,
+  movable: false,
+  repeat: true,
+});
+
+/** A repeating task's chip on a day ahead: faint and dashed, only to look at; clicked, it opens. */
+export function RepeatChip({ ahead, className = 'cal-t', onOpen }: { ahead: RepeatAhead; className?: string; onOpen: () => void }) {
+  const { task } = ahead;
+  return (
+    <button
+      type="button"
+      className={`${className} rep-ghost`}
+      style={task.priority < 4 ? ({ '--pc': priorityColor(task) } as CSSProperties) : undefined}
+      title={`${task.title} · ${repeatWords(task.recurrence!)}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpen();
+      }}
+    >
+      <i />
+      {task.time && <em>{task.time}</em>}
+      <span>{task.title}</span>
+    </button>
+  );
+}
+
+/** A repeating task on a day ahead, in a phone's list: its row, faint, only to look at; tapped, it opens. */
+export function RepeatAheadRow({ ahead, lists, today, actions }: { ahead: RepeatAhead; lists: Record<string, Task[]>; today: string; actions: TaskActions }) {
+  return (
+    <div className="rep-ahead">
+      <TaskItem list={ahead.list} task={{ ...ahead.task, due: ahead.day }} tasks={lists[ahead.list] ?? []} today={today} showDone={false} actions={actions} flat byDay />
+      <button type="button" className="rep-open" aria-label={`${ahead.task.title} · ${repeatWords(ahead.task.recurrence!)}`} onClick={() => actions.open?.(ahead.list, ahead.task.id)} />
+    </div>
+  );
+}
+
 /** How many tasks and cards, said the status bar's way. */
 const countWords = (tasks: number, cards: number, records = 0) => [t('count.tasks', { count: tasks }), ...(cards > 0 ? [t('count.cards', { count: cards })] : []), ...(records > 0 ? [t('count.records', { count: records })] : [])];
 
@@ -224,7 +295,14 @@ const countWords = (tasks: number, cards: number, records = 0) => [t('count.task
 export function CompletedToday({ lists, today, actions }: { lists: Record<string, Task[]>; today: string; actions: TaskActions }) {
   const [shown, setShown] = useState(false);
   const finished = Object.entries(lists)
-    .flatMap(([list, tasks]) => tasks.filter((task) => task.done && task.completed && dayOf(new Date(task.completed)) === today).map((task) => ({ list, task })))
+    .flatMap(([list, tasks]) =>
+      tasks.flatMap((task) => {
+        if (task.done && task.completed && dayOf(new Date(task.completed)) === today) return [{ list, task }];
+        // A repeating one done today has gone on to its next day: it shows here once, done, on the day it was for.
+        const done = repeatDoneOn(task, today);
+        return done ? [{ list, task: { ...task, done: true, completed: done.at, due: done.was! } }] : [];
+      }),
+    )
     .sort((a, b) => (a.task.completed! < b.task.completed! ? 1 : -1));
   if (finished.length === 0) return null;
   return (
@@ -750,6 +828,7 @@ function UpcomingCalendar({ lists, boards, today, actions, places, onAdd, onStat
   const days = monthDays(month);
 
   const { tasks, cards, subtasks, records, byDay } = datedByDay(lists, boards, today, actions.dueSubtasks(), actions.dueRecords());
+  const ahead = repeatsAhead(lists, today, days[0]!, days.at(-1)!);
   // Outlook's events of the days shown, after each day's own (design/outlook-calendar.md 2.4).
   const fetched = useCalendarEvents(days[0]!, days[days.length - 1]!);
   const events = plain ? fetched : [];
@@ -812,13 +891,15 @@ function UpcomingCalendar({ lists, boards, today, actions, places, onAdd, onStat
       <div ref={grid} className="grid">
         {days.map((day) => {
           const entries = byDay.get(day) ?? [];
+          const repeats = ahead.get(day) ?? [];
           const dayEvents = eventsOn(events, day);
           // A day with more than fits shows one line fewer, and how many more there are in its place.
-          const lines = entries.length + dayEvents.length;
+          const lines = entries.length + repeats.length + dayEvents.length;
           const room = lines > fit ? fit - 1 : lines;
           const shown = entries.slice(0, room);
-          const shownEvents = dayEvents.slice(0, Math.max(0, room - shown.length));
-          const more = lines - shown.length - shownEvents.length;
+          const shownRepeats = repeats.slice(0, Math.max(0, room - shown.length));
+          const shownEvents = dayEvents.slice(0, Math.max(0, room - shown.length - shownRepeats.length));
+          const more = lines - shown.length - shownRepeats.length - shownEvents.length;
           const className = [
             'cd',
             !inMonth(day) && 'out',
@@ -877,6 +958,9 @@ function UpcomingCalendar({ lists, boards, today, actions, places, onAdd, onStat
                 </button>
               )}
               {shown.map((entry) => line(entry, day))}
+              {shownRepeats.map((each) => (
+                <RepeatChip key={aheadKey(each)} ahead={each} onOpen={() => openDay(day)} />
+              ))}
               {shownEvents.map((event) => (
                 <EventChip key={`${event.calendar}|${event.id}`} event={event} day={day} today={today} />
               ))}
@@ -901,7 +985,7 @@ function UpcomingCalendar({ lists, boards, today, actions, places, onAdd, onStat
           key={opened.day}
           grid={grid}
           opened={opened}
-          entries={byDay.get(opened.day) ?? []}
+          entries={withAhead(byDay.get(opened.day), ahead.get(opened.day))}
           lists={lists}
           boards={boards}
           today={today}
@@ -917,6 +1001,9 @@ function UpcomingCalendar({ lists, boards, today, actions, places, onAdd, onStat
     </div>
   );
 }
+
+/** A day's window lists the repeating tasks that will be on it too, as they are, to open and change. */
+const withAhead = (entries: Entry[] = [], repeats: RepeatAhead[] = []): Entry[] => [...entries, ...repeats.map(({ list, task }) => ({ list, task }))];
 
 /** A task, a card or a subtask on a day of the calendar: dragged to another day, it takes that day; clicked, its day opens. */
 function DayChip({ entry, day, today, boards, lifted, onDragStart, onDragEnd, onOpen }: {
@@ -1001,6 +1088,7 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
   const fetched = useCalendarEvents(days[0]!, days.at(-1)!);
   const events = plain ? fetched : [];
   const loadOn = useDayLoads(lists, events, plain);
+  const ahead = repeatsAhead(lists, today, days[0]!, days.at(-1)!);
   const one = days.length === 1;
   // A day shows all it has; a week three a day, and +N more.
   const fit = one ? Number.MAX_SAFE_INTEGER : 3;
@@ -1045,6 +1133,7 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
       late: task.due! < today || (task.due === today && task.time < now),
     });
   }
+  for (const each of [...ahead.values()].flat()) if (each.task.time) boxes.push(aheadBox(each));
   const dueOf = new Map(timed.map((due) => [recordKey(due), due]));
   const moved = (box: CalendarBox, start: string) => t('calendar.moved', { name: box.title, when: `${dateWords(start.slice(0, 10), today)}, ${timeOf(start)}` });
   const moveBox = (box: CalendarBox, start: string) => {
@@ -1093,8 +1182,11 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
   const cell = (day: string, dropping: boolean) => {
     // What has a time is on the hours.
     const entries = (byDay.get(day) ?? []).filter((entry) => !('calendar' in entry && dueOf.has(recordKey(entry.calendar))) && !('task' in entry && entry.task.time));
-    const visible = entries.length > fit ? entries.slice(0, fit - 1) : entries;
-    const more = entries.length - visible.length;
+    const repeats = (ahead.get(day) ?? []).filter((each) => !each.task.time);
+    const lines = entries.length + repeats.length;
+    const visible = lines > fit ? entries.slice(0, fit - 1) : entries;
+    const visibleRepeats = repeats.slice(0, Math.max(0, (lines > fit ? fit - 1 : lines) - visible.length));
+    const more = lines - visible.length - visibleRepeats.length;
     return (
       <div
         key={day}
@@ -1129,6 +1221,9 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
             onOpen={() => openDay(day)}
           />
         ))}
+        {visibleRepeats.map((each) => (
+          <RepeatChip key={aheadKey(each)} ahead={each} onOpen={() => openDay(day)} />
+        ))}
         {more > 0 && (
           <button
             type="button"
@@ -1148,6 +1243,7 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
 
   const openBox = (box: CalendarBox) => {
     if (openEventBox(box, events)) return;
+    if (box.repeat) return openDay(box.start.slice(0, 10));
     const task = taskOf.get(box.key);
     if (task) return openDay(task.task.due!);
     const due = dueOf.get(box.key);
@@ -1177,7 +1273,7 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
           key={opened.day}
           grid={grid}
           opened={opened}
-          entries={byDay.get(opened.day) ?? []}
+          entries={withAhead(byDay.get(opened.day), ahead.get(opened.day))}
           lists={lists}
           boards={boards}
           today={today}

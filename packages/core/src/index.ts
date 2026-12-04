@@ -34,6 +34,7 @@ export * from './recent';
 export * from './spaces';
 export * from './subtasks';
 export * from './sync';
+export * from './repeat';
 export * from './tasks';
 export * from './vault';
 export * from './search';

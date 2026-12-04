@@ -410,6 +410,7 @@ export function buildServer(agent: Agent): McpServer {
     due: day,
     time: z.string().nullable().optional().describe('Its time on its day, HH:MM on a 24-hour clock; null takes it off. Only with a day: taking the day off takes the time off too.'),
     duration: z.number().int().min(5).max(720).nullable().optional().describe('How long it takes, in minutes (5 to 720); null takes it off. With a time or without.'),
+    repeat: z.string().nullable().optional().describe("How it repeats, a rule: every day, every weekday, every week, every mon, thu, every 2 weeks, every month, every 15th, every last day, every 2nd tue, every year, every 3 days after done. null stops it. It is of a day: given none, the task goes on the rule's first day from today. Done, it stays open and goes on to the rule's next day after today; missed ones do not pile up. Moving its day keeps the rule."),
     priority: z.number().int().min(1).max(4).optional(),
     labels: z.array(z.string()).optional().describe('All its labels: they replace what it has; [] takes them off. A space’s tasks and cards share their labels: use the ones there before making new ones.'),
     assignee: z.string().nullable().optional().describe('A person or an agent of the space by name (a first or a last name is enough when only one person has it; an agent by its name, or with whose it is: "Claude Code · Mert"); "me" for the person, "self" for you; null for nobody.'),

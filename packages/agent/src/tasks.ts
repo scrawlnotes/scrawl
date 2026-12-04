@@ -5,6 +5,7 @@ import {
   childrenOf,
   depthOf,
   durationOf,
+  repeatOf,
   fold,
   INBOX_TASKS,
   isClock,
@@ -51,6 +52,7 @@ export function taskOut(list: string, tasks: TaskList, task: Task, people: Peopl
     due: task.due,
     ...(task.time && { time: task.time }),
     ...(task.duration && { duration: task.duration }),
+    ...(task.recurrence && { repeat: task.recurrence }),
     priority: task.priority,
     ...(task.labels?.length && { labels: task.labels }),
     ...(task.description && { description: task.description }),
@@ -162,6 +164,8 @@ export interface TaskArgs {
   time?: string | null;
   /** How long it takes, in minutes; null takes it off. */
   duration?: number | null;
+  /** How it repeats, a rule's words; null stops it (design/day-planning.md 4). */
+  repeat?: string | null;
   priority?: number;
   /** Its labels, all of them: what is given replaces what it had; an empty list takes them off. */
   labels?: string[];
@@ -344,6 +348,7 @@ async function applyTask(space: AgentSpace, list: TaskList, path: string, args: 
   const due = dayArg(args.due, 'Due');
   if (typeof args.time === 'string' && !isClock(args.time)) throw new Refusal('A time is HH:MM on a 24-hour clock, as 09:30 or 17:00', { given: args.time });
   if (args.duration !== undefined && args.duration !== null && !durationOf(args.duration)) throw new Refusal('A duration is whole minutes, 5 to 720', { given: args.duration });
+  if (typeof args.repeat === 'string' && !repeatOf(args.repeat)) throw new Refusal('A repeat is a rule: every day, every weekday, every week, every mon, thu, every 2 weeks, every month, every 15th, every last day, every 2nd tue, every year, every 3 days after done', { given: args.repeat });
   if (args.remind && !args.id) throw new Refusal('remind is for a task that is there, given to someone: give its id; nothing was written');
   const assignee = args.assignee === undefined ? undefined : await personRefOf(space, args.assignee, who);
   const description = args.description === undefined ? undefined : await mentionsMade(space.fs, args.description);
@@ -371,6 +376,7 @@ async function applyTask(space: AgentSpace, list: TaskList, path: string, args: 
         ...(due !== undefined && { due }),
         ...(args.time !== undefined && { time: args.time }),
         ...(args.duration !== undefined && { duration: args.duration }),
+        ...(args.repeat !== undefined && { recurrence: args.repeat }),
         ...(priority !== undefined && { priority }),
         ...(args.labels !== undefined && { labels: args.labels }),
         ...(assignee !== undefined && { assignee }),
@@ -404,6 +410,7 @@ async function applyTask(space: AgentSpace, list: TaskList, path: string, args: 
       ...(due !== undefined && { due }),
       ...(args.time && { time: args.time }),
       ...(args.duration && { duration: args.duration }),
+      ...(args.repeat && { recurrence: args.repeat }),
       ...(priority !== undefined && { priority }),
       ...(args.labels?.length && { labels: args.labels }),
       ...(assignee && { assignee }),
@@ -419,10 +426,14 @@ async function applyTask(space: AgentSpace, list: TaskList, path: string, args: 
   }
   // Completing a task completes its open subtasks too, as in the app; the result says which.
   let along: string[] = [];
+  let next: string | undefined;
   if (args.done !== undefined) {
     const open = new Set(tasks.filter((t) => !t.done && t.id !== id).map((t) => t.id));
     tasks = setDone(tasks, id, args.done, clock, actor);
-    if (args.done) along = tasks.filter((t) => open.has(t.id) && t.done).map((t) => t.title);
+    const task = tasks.find((t) => t.id === id)!;
+    // A repeating one stays open, on its rule's next day.
+    if (args.done && task.recurrence && !task.done) next = task.due!;
+    else if (args.done) along = tasks.filter((t) => open.has(t.id) && t.done).map((t) => t.title);
   }
   let reminded: string | undefined;
   if (args.remind) {
@@ -431,11 +442,15 @@ async function applyTask(space: AgentSpace, list: TaskList, path: string, args: 
     tasks = remindTask(tasks, id, clock, actor);
     reminded = task.assignee!.name ?? task.assignee!.id!;
   }
-  let next: TaskList = { ...list, tasks };
+  let written: TaskList = { ...list, tasks };
   // A new one is where parent and section put it already; after moves it among its siblings.
   if (place && (args.after !== undefined || (!created && (args.parent !== undefined || args.section !== undefined)))) {
-    next = placeTask(next, path, id, created ? undefined : args.parent, created ? undefined : args.section, clock, args.after);
+    written = placeTask(written, path, id, created ? undefined : args.parent, created ? undefined : args.section, clock, args.after);
   }
-  const followed = along.length > 0 ? [`${along.length === 1 ? 'Its open subtask was' : `Its ${along.length} open subtasks were`} completed with it: ${along.join(', ')}`] : undefined;
-  return { list: next, id, status: created ? 'created' : 'changed', ...(followed && { followed }), ...(reminded && { reminded }) };
+  const followed = next
+    ? [`It repeats: done for this time, it stays open and goes on to its next day, ${next}; its subtasks are open again`]
+    : along.length > 0
+      ? [`${along.length === 1 ? 'Its open subtask was' : `Its ${along.length} open subtasks were`} completed with it: ${along.join(', ')}`]
+      : undefined;
+  return { list: written, id, status: created ? 'created' : 'changed', ...(followed && { followed }), ...(reminded && { reminded }) };
 }

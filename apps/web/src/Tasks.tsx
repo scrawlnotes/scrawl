@@ -381,9 +381,26 @@ export function lengthWords(minutes: number): string {
   return hours && rest ? `${hours}h ${rest}m` : hours ? `${hours}h` : `${rest}m`;
 }
 
+/** A week's days by their short names, as rules write them, Sunday first. */
+const RULE_DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+/** A rule as a person reads it: `every mon, thu` is `Every Monday, Thursday`. */
+export function repeatWords(rule: string): string {
+  // Sunday 6 December 2026, and the days after it.
+  const named = rule.replace(/\b(sun|mon|tue|wed|thu|fri|sat)\b/g, (day) => toDate(addDays('2026-12-06', RULE_DAYS.indexOf(day))).toLocaleDateString(locale(), { weekday: 'long' }));
+  return named.charAt(0).toUpperCase() + named.slice(1);
+}
+
 /** A task's day, time and length as its date chip says them: `Fri 10:00 · 45m`; empty with none of them. */
 export const whenWords = (task: { due?: string | null; time?: string | null; duration?: number | null }, today: string, dayWords = dueLabel) =>
   [task.due && `${dayWords(task.due, today)}${task.time ? ` ${task.time}` : ''}`, task.duration && lengthWords(task.duration)].filter(Boolean).join(' · ');
+
+/** ⟳ after a repeating task's title; its rule shows over it. */
+export const RepeatMark = ({ rule }: { rule: string }) => (
+  <span className="rep" title={repeatWords(rule)} aria-label={repeatWords(rule)}>
+    <Icon name="repeat" />
+  </span>
+);
 
 /** Whether a task's time today has gone by; it turns so as it does (design/day-planning.md 2.5). */
 export function usePassed(day: string | null, time: string | undefined, today: string): boolean {
@@ -862,7 +879,10 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
             onClick={() => actions.setDone(list, task.id, !task.done)}
           />
           <button type="button" className="tx" onClick={() => actions.open?.(list, task.id)}>
-            <b>{task.title}</b>
+            <b>
+              {task.title}
+              {task.recurrence && <RepeatMark rule={task.recurrence} />}
+            </b>
             {described.text && <span className="desc">{described.text}</span>}
             {meta.length > 0 && <span className="meta">{meta}</span>}
           </button>
@@ -1311,6 +1331,7 @@ function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, gr
             {tm}
             <button type="button" className="tt" onClick={startEditing}>
               {task.title}
+              {task.recurrence && <RepeatMark rule={task.recurrence} />}
             </button>
             {described.text && (
               <div className="desc" onClick={startEditing}>
@@ -1387,6 +1408,8 @@ function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, gr
           time={task.time}
           duration={task.duration}
           onTime={(due, time, duration) => actions.update(list, task.id, { due, time, duration })}
+          repeat={task.recurrence}
+          onRepeat={(recurrence) => actions.update(list, task.id, { recurrence })}
           onPick={(day) => {
             setDue(day);
             closePop();

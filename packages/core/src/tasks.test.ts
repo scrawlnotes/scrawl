@@ -34,6 +34,7 @@ import {
   serializeList,
   serializeTasks,
   reopenTasks,
+  repeatDoneOn,
   setDone,
   type Task,
   type TaskList,
@@ -165,6 +166,39 @@ describe('completing', () => {
     const tasks = setDone(tree(), 'a1', true, now);
     expect(progressOf(tasks, 'a')).toEqual({ done: 1, total: 2 });
     expect(openCount(tasks)).toBe(3);
+  });
+
+  it('moves a repeating task to its rule’s next day as it is done, its subtasks open again (design/day-planning.md 4.3)', () => {
+    // Monday 5 October 2026: a rule given puts the task on its first day, Friday the 9th.
+    let tasks = addTask([], { title: 'Report', due: '2026-10-05', recurrence: 'Every Friday' }, now, 'r');
+    expect(tasks[0]).toMatchObject({ due: '2026-10-09', recurrence: 'every fri' });
+    tasks = addTask(tasks, { title: 'Draft', parent: 'r' }, now, 'r1');
+    tasks = setDone(setDone(tasks, 'r1', true, now), 'r', true, now);
+    const r = tasks.find((t) => t.id === 'r')!;
+    expect(r).toMatchObject({ done: false, completed: null, due: '2026-10-16' });
+    expect(r.timeline!.at(-1)).toMatchObject({ kind: 'done', was: '2026-10-09' });
+    expect(tasks.find((t) => t.id === 'r1')!.done).toBe(false);
+    expect(repeatDoneOn(r, dayOf(now()))).toMatchObject({ was: '2026-10-09' });
+    // Opened again, as from Completed today, it goes back to the day it was done for.
+    const back = setDone(tasks, 'r', false, now).find((t) => t.id === 'r')!;
+    expect(back.due).toBe('2026-10-09');
+    expect(back.timeline).toBeUndefined();
+  });
+
+  it('keeps a repeat only with a day and a rule; a day moved by hand keeps it, null takes it off', () => {
+    expect(addTask([], { title: 'Nope', recurrence: 'every so often' }, now, 'a')[0]).not.toHaveProperty('recurrence');
+    // No day: its first is the rule's first from today.
+    expect(addTask([], { title: 'Daily', recurrence: 'daily' }, now, 'a')[0]).toMatchObject({ due: '2026-10-05', recurrence: 'every day' });
+    let tasks = addTask([], { title: 'Rent', due: '2026-10-05' }, now, 'a');
+    tasks = updateTask(tasks, 'a', { recurrence: 'every 1st' }, now);
+    expect(tasks[0]).toMatchObject({ due: '2026-11-01', recurrence: 'every 1st' });
+    tasks = updateTask(tasks, 'a', { due: '2026-11-03' }, now);
+    expect(tasks[0]).toMatchObject({ due: '2026-11-03', recurrence: 'every 1st' });
+    expect(updateTask(tasks, 'a', { recurrence: 'every fun' }, now)[0]!.recurrence).toBe('every 1st');
+    expect(updateTask(tasks, 'a', { recurrence: null }, now)[0]).not.toHaveProperty('recurrence');
+    expect(updateTask(tasks, 'a', { due: null }, now)[0]).not.toHaveProperty('recurrence');
+    const read = parseTasks(serializeTasks([{ ...tasks[0]!, recurrence: 'Weekly' }]));
+    expect(read[0]!.recurrence).toBe('every week');
   });
 
   it('removes a task together with its subtasks', () => {
