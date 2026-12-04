@@ -97,6 +97,34 @@ describe('adding and editing', () => {
     expect(updateTask(tasks, 'a', { title: ' ' }, now)[0]!.title).toBe('Buy milk');
   });
 
+  it('gives a task a time and a duration, the time only with a day; null or out of range takes them off (design/day-planning.md 2.1)', () => {
+    let tasks = addTask([], { title: 'Standup', due: '2026-10-06', time: '10:00', duration: 15 }, now, 'a');
+    expect(tasks[0]).toMatchObject({ due: '2026-10-06', time: '10:00', duration: 15 });
+    expect(addTask([], { title: 'No day', time: '10:00', duration: 45 }, now, 'b')[0]).toMatchObject({ duration: 45 });
+    expect(addTask([], { title: 'No day', time: '10:00' }, now, 'b')[0]!.time).toBeUndefined();
+    tasks = updateTask(tasks, 'a', { time: '9:00', duration: 721 }, now);
+    expect(tasks[0]).toMatchObject({ time: '10:00', duration: 15 });
+    tasks = updateTask(tasks, 'a', { time: '14:30', duration: 90 }, now);
+    expect(tasks[0]).toMatchObject({ time: '14:30', duration: 90 });
+    // The day taken off takes its time with it; the duration stays.
+    tasks = updateTask(tasks, 'a', { due: null }, now);
+    expect(tasks[0]!.time).toBeUndefined();
+    expect(tasks[0]!.duration).toBe(90);
+    tasks = updateTask(tasks, 'a', { duration: null }, now);
+    expect(serializeTasks(tasks)).not.toMatch(/"time"|"duration"/);
+  });
+
+  it('reads a time and a duration back from the file, and drops ones that are not', () => {
+    const text = JSON.stringify({ tasks: [
+      { id: 'a', title: 'a', due: '2026-10-06', time: '10:00', duration: 30 },
+      { id: 'b', title: 'b', due: '2026-10-06', time: '10am', duration: 2 },
+      { id: 'c', title: 'c', due: null, time: '10:00', duration: 12.5 },
+    ] });
+    expect(parseTasks(text).map((t) => [t.time, t.duration])).toEqual([['10:00', 30], [undefined, undefined], [undefined, undefined]]);
+    const kept = parseTasks(text)[0]!;
+    expect(parseTasks(serializeTasks([kept]))[0]).toMatchObject({ time: '10:00', duration: 30 });
+  });
+
   it('keeps a description with its line breaks, and leaves an empty one out of the file', () => {
     let tasks = updateTask(list(['a']), 'a', { description: '\n  Ask the owner first.\n  Else @scrawlnotes.\n\n' }, now);
     expect(tasks[0]!.description).toBe('Ask the owner first.\n  Else @scrawlnotes.');
@@ -318,6 +346,8 @@ describe('due views', () => {
     'Work/Tasks.tasks.json': list(
       ['late', null, { due: '2026-10-03' }],
       ['today-p3', null, { due: '2026-10-05', priority: 3 }],
+      ['today-at-14', null, { due: '2026-10-05', time: '14:00', priority: 4 }],
+      ['today-at-9', null, { due: '2026-10-05', time: '09:00', priority: 4 }],
       ['done-today', null, { due: '2026-10-05', done: true }],
       ['next', null, { due: '2026-10-09' }],
       ['undated'],
@@ -326,10 +356,10 @@ describe('due views', () => {
   };
   const ids = (due: { list: string; task: Task }[]) => due.map((d) => `${d.list.split('/')[0]}/${d.task.id}`);
 
-  it('collects what is due today from every list, late tasks apart, by priority', () => {
+  it('collects what is due today from every list, late tasks apart, what has a time first by it, then by priority', () => {
     const { overdue, today } = dueToday(lists, '2026-10-05');
     expect(ids(overdue)).toEqual(['Work/late']);
-    expect(ids(today)).toEqual(['Home/today-p1', 'Work/today-p3']);
+    expect(ids(today)).toEqual(['Work/today-at-9', 'Work/today-at-14', 'Home/today-p1', 'Work/today-p3']);
   });
 
   it('groups what comes later by day', () => {

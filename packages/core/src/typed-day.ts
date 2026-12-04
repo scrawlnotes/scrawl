@@ -95,3 +95,32 @@ export function dayOfWords(text: string, today: string): string | null {
 
 /** `text` without the words of the day found in it, as a task's name is added. */
 export const withoutDay = (text: string, found: TypedDay): string => `${text.slice(0, found.from)} ${text.slice(found.to)}`.replace(/\s+/g, ' ').trim();
+
+/**
+ * The time of day `text` is, all of it, as a time box takes it: `10`, `9:30`, `930`, `15:00`,
+ * `10am`, `3:30 pm`, `noon`; `HH:MM`, or null.
+ */
+export function clockOfWords(text: string): string | null {
+  const typed = text.trim().toLowerCase().replace(/\./g, '');
+  if (typed === 'noon') return '12:00';
+  if (typed === 'midnight') return '00:00';
+  const match = /^(\d{1,2})(?::?(\d{2}))?\s*(am|pm|a|p)?$/.exec(typed);
+  if (!match) return null;
+  let hour = Number(match[1]);
+  const minute = match[2] ? Number(match[2]) : 0;
+  const half = match[3]?.[0];
+  if (minute > 59 || (half ? hour < 1 || hour > 12 : hour > 23)) return null;
+  if (half === 'p' && hour < 12) hour += 12;
+  if (half === 'a' && hour === 12) hour = 0;
+  return `${pad(hour)}:${pad(minute)}`;
+}
+
+/** How many minutes `text` is, all of it: `45`, `45m`, `45 min`, `1h`, `1h30`, `1h 30m`, `1.5h`, `2 hours`; null when it is none. */
+export function minutesOfWords(text: string): number | null {
+  const typed = text.trim().toLowerCase();
+  const match = /^(?:(\d+(?:[.,]\d+)?)\s*h(?:ours?|rs?)?)?\s*(?:(\d+)\s*(?:m|mins?|minutes?)?)?$/.exec(typed);
+  if (!typed || !match || (!match[1] && !match[2])) return null;
+  const hours = match[1] ? Number(match[1].replace(',', '.')) : 0;
+  const total = Math.round(hours * 60) + (match[2] ? Number(match[2]) : 0);
+  return total > 0 ? total : null;
+}

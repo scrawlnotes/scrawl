@@ -221,6 +221,8 @@ export function noticeWords(notice: Notice, where: string, nameOf: (id: string) 
 export interface DueWork {
   name: string;
   due: string;
+  /** A task's time on its day (design/day-planning.md 2.6). */
+  time?: string;
 }
 
 /**
@@ -240,9 +242,15 @@ export function dueWorkIn(path: string, text: string, me: string, days: string[]
   if (path.endsWith(TASK_LIST_EXT)) {
     return parseList(text)
       .tasks.filter((task) => task.due && on.has(task.due) && !task.done && isMyWork(task, me))
-      .map((task) => ({ name: task.title, due: task.due! }));
+      .map((task) => ({ name: task.title, due: task.due!, ...(task.time && { time: task.time }) }));
   }
   return [];
+}
+
+/** A list's tasks that have a day and a time and are not done: those that tell at their time (design/day-planning.md 2.6). */
+export function timedTasksIn(text: string): Task[] {
+  if (!readable(text)) return [];
+  return parseList(text).tasks.filter((task) => task.due && task.time && !task.done);
 }
 
 /**
@@ -251,10 +259,12 @@ export function dueWorkIn(path: string, text: string, me: string, days: string[]
  */
 export function dueWords(work: DueWork[], today: string): { title: string; body: string } | null {
   if (!work.length) return null;
-  const now = work.filter((each) => each.due === today);
-  const later = work.filter((each) => each.due !== today);
+  // What has a time first, by it, said with it (design/day-planning.md 2.6).
+  const byTime = (a: DueWork, b: DueWork) => (a.time ? 0 : 1) - (b.time ? 0 : 1) || (a.time ?? '').localeCompare(b.time ?? '');
+  const now = work.filter((each) => each.due === today).sort(byTime);
+  const later = work.filter((each) => each.due !== today).sort(byTime);
   const count = [now.length && `${now.length} due today`, later.length && `${later.length} due tomorrow`].filter(Boolean).join(', ');
-  const names = [...now, ...later].map((each) => each.name);
+  const names = [...now, ...later].map((each) => (each.time ? `${each.name} at ${each.time}` : each.name));
   const which = names.length <= 3 ? names.join(', ').replace(/, ([^,]*)$/, ' and $1') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
   return { title: '📅 Today', body: `${count}: ${which}` };
 }

@@ -1,6 +1,8 @@
 import {
   addDays,
   assigneesOf,
+  atMinutes,
+  MAX_MINUTES,
   type Board,
   byPerson,
   dayInToday,
@@ -40,7 +42,7 @@ import { type CalendarBox, choiceColor, TimeGrid } from './Calendar';
 import { type CalendarRange, loadCalendarRange, loadUpcomingView, pageBox, pageWindow, saveCalendarRange, saveUpcomingView, type UpcomingView } from './device';
 import type { TaskPlaceChoice } from './dialogs';
 import { type FilterPlace, keepingWho, personText, ScopeButton, SearchBox, useFilter, withWho } from './FilterBar';
-import { placeHeading } from './items';
+import { listLabel, placeHeading } from './items';
 import { StillOpening } from './Loading';
 import { Icon } from './Icon';
 import { dateWords, DatePop, TaskComposer, useKept } from './TaskComposer';
@@ -429,8 +431,8 @@ function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, 
     return [composer];
   };
 
-  const item = ({ list, task }: { list: string; task: Task }) => (
-    <TaskItem key={`${list}/${task.id}`} list={list} task={task} tasks={lists[list] ?? []} today={today} showDone={false} actions={actions} flat byDay />
+  const item = ({ list, task }: { list: string; task: Task }, clock = false) => (
+    <TaskItem key={`${list}/${task.id}`} list={list} task={task} tasks={lists[list] ?? []} today={today} showDone={false} actions={actions} flat byDay clock={clock} />
   );
   const cardItem = ({ board, card }: { board: string; card: Card }) => (
     <CardRow key={`${board}#${card.id}`} board={board} whole={boards[board]!} card={card} today={today} actions={actions} byDay />
@@ -456,7 +458,7 @@ function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, 
           </button>
         )}
       </div>,
-      ...due.overdue.map(item),
+      ...due.overdue.map((d) => item(d)),
       ...cards.overdue.map(cardItem),
       ...subtasks.overdue.map(subtaskItem),
       ...lateRecords.map((d) => <RecordRow key={recordKey(d)} due={d} day={d.day!} today={today} actions={actions} />),
@@ -484,15 +486,27 @@ function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, 
     const daySubtasks = subtasks.later.get(day) ?? [];
     const dayRecords = recordsOn.get(day) ?? [];
     const count = dayTasks.length + dayCards.length + daySubtasks.length + dayRecords.length;
+    // What has a time comes first, tasks and records together by it; then the rest (design/day-planning.md 2.4).
+    const recordAt = (due: DueRecord) => (due.start.slice(0, 10) === day ? timeOf(due.start) : null);
+    const recordItem = (due: DueRecord) => <RecordRow key={recordKey(due)} due={due} day={day} today={today} actions={actions} />;
+    const clock = dayTasks.some((d) => d.task.time);
+    const timed = [
+      ...dayTasks.filter((d) => d.task.time).map((d) => ({ at: d.task.time!, row: item(d, true) })),
+      ...dayRecords.flatMap((due) => {
+        const at = recordAt(due);
+        return at ? [{ at, row: recordItem(due) }] : [];
+      }),
+    ].sort((a, b) => a.at.localeCompare(b.at));
     rows.push(
       <div key={`sec:${day}`} className="sec" data-day={day}>
         {dayHeading(day, today)} {count > 0 && <small>{count}</small>}
       </div>,
       ...(plain ? [<EventBox key={`events:${day}`} day={day} today={today} />] : []),
-      ...dayTasks.map(item),
+      ...timed.map((each) => each.row),
+      ...dayTasks.filter((d) => !d.task.time).map((d) => item(d, clock)),
       ...dayCards.map(cardItem),
       ...daySubtasks.map(subtaskItem),
-      ...dayRecords.map((due) => <RecordRow key={recordKey(due)} due={due} day={day} today={today} actions={actions} />),
+      ...dayRecords.filter((due) => !recordAt(due)).map(recordItem),
     );
     if (!plain) continue;
     const here = place(adding?.at === day);
@@ -914,11 +928,12 @@ function DayChip({ entry, day, today, boards, lifted, onDragStart, onDragEnd, on
   }
   const isCard = 'card' in entry && !('subtask' in entry);
   const { title, priority } = 'subtask' in entry ? entry.subtask : 'task' in entry ? entry.task : entry.card;
+  const time = 'task' in entry && !('subtask' in entry) ? entry.task.time : undefined;
   return (
     <button
       type="button"
       draggable
-      className={['cal-t', day < today && 'late', lifted && 'ghost'].filter(Boolean).join(' ')}
+      className={['cal-t', time && 'timed', day < today && 'late', lifted && 'ghost'].filter(Boolean).join(' ')}
       style={priority < 4 ? ({ '--pc': `var(--sl-p${priority})` } as CSSProperties) : undefined}
       title={title}
       onDragStart={(event) => {
@@ -933,6 +948,7 @@ function DayChip({ entry, day, today, boards, lifted, onDragStart, onDragEnd, on
       }}
     >
       <i className={isCard ? 'sq' : undefined} />
+      {time && <em>{time}</em>}
       {isCard && boards[entry.board] && <span className="key">{keyOf(boards[entry.board]!, entry.card)}</span>}
       <span>{title}</span>
     </button>
@@ -978,13 +994,38 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
     movable: !!movedValues(due.schema, due.view.calendar!, due, due.start),
   }));
   boxes.push(...eventBoxes(events, days, today));
+  // Tasks with a time, on the hours, in their priority's color (design/day-planning.md 2.2); one with no length is half an hour.
+  const taskOf = new Map<string, { list: string; task: Task }>();
+  const now = new Date().toTimeString().slice(0, 5);
+  for (const each of tasks) {
+    const { task } = each;
+    if (!task.time || !shown(task.due!)) continue;
+    const key = `task:${each.list}#${task.id}`;
+    taskOf.set(key, each);
+    boxes.push({
+      key,
+      title: task.title,
+      sub: listLabel(each.list),
+      start: `${task.due}T${task.time}`,
+      minutes: task.duration ?? 30,
+      color: task.priority < 4 ? `var(--sl-p${task.priority})` : 'var(--sl-faint)',
+      task: true,
+      late: task.due! < today || (task.due === today && task.time < now),
+    });
+  }
   const dueOf = new Map(timed.map((due) => [recordKey(due), due]));
+  const moved = (box: CalendarBox, start: string) => t('calendar.moved', { name: box.title, when: `${dateWords(start.slice(0, 10), today)}, ${timeOf(start)}` });
   const moveBox = (box: CalendarBox, start: string) => {
+    const task = taskOf.get(box.key);
+    if (task) return actions.retime(task.list, task.task.id, { due: start.slice(0, 10), time: timeOf(start) }, moved(box, start));
     const due = dueOf.get(box.key);
     const values = due && movedValues(due.schema, due.view.calendar!, due, start);
     if (due && values) actions.moveRecord(due.collection, due.record.id, values, t('calendar.moved', { name: box.title, when: `${dateWords(start.slice(0, 10), today)}, ${timeOf(start)}` }));
   };
   const stretchBox = (box: CalendarBox, end: string) => {
+    const task = taskOf.get(box.key);
+    const minutes = Math.min(MAX_MINUTES, Math.round((new Date(end).getTime() - new Date(box.start).getTime()) / 60_000));
+    if (task) return actions.retime(task.list, task.task.id, { duration: minutes }, t('calendar.stretched', { name: box.title, time: timeOf(atMinutes(box.start.slice(0, 10), (minutesOfDay(box.start) ?? 0) + minutes)) ?? '' }));
     const due = dueOf.get(box.key);
     const values = due && stretchedValues(due.schema, due.view.calendar!, due, end);
     if (due && values) actions.moveRecord(due.collection, due.record.id, values, t('calendar.stretched', { name: box.title, time: timeOf(end) ?? '' }));
@@ -1003,15 +1044,29 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
     setDropOn(null);
   };
 
-  const cell = (day: string) => {
+  // A task's chip let go on the hours takes that time (design/day-planning.md 2.2).
+  const draggedTask = dragging && 'list' in dragging.item ? dragging.item : null;
+  const dropAt = (day: string, minutes: number) => {
+    const name = draggedTask && tasks.find((each) => each.list === draggedTask.list && each.task.id === draggedTask.id)?.task.title;
+    const start = atMinutes(day, minutes);
+    if (draggedTask && name) actions.retime(draggedTask.list, draggedTask.id, { due: day, time: timeOf(start) }, t('calendar.moved', { name, when: `${dateWords(day, today)}, ${timeOf(start)}` }));
+    end();
+  };
+  // A task's box let go on the all-day row is that day's, with no time.
+  const allDayBox = (box: CalendarBox, day: string) => {
+    const task = taskOf.get(box.key);
+    if (task) actions.retime(task.list, task.task.id, { due: day, time: null }, t('calendar.moved', { name: box.title, when: dateWords(day, today) }));
+  };
+
+  const cell = (day: string, dropping: boolean) => {
     // What has a time is on the hours.
-    const entries = (byDay.get(day) ?? []).filter((entry) => !('calendar' in entry && dueOf.has(recordKey(entry.calendar))));
+    const entries = (byDay.get(day) ?? []).filter((entry) => !('calendar' in entry && dueOf.has(recordKey(entry.calendar))) && !('task' in entry && entry.task.time));
     const visible = entries.length > fit ? entries.slice(0, fit - 1) : entries;
     const more = entries.length - visible.length;
     return (
       <div
         key={day}
-        className={['tg-ad', day === today && 'today', day < today && 'past', opened?.day === day && 'on', dropOn === day && 'drop-on'].filter(Boolean).join(' ')}
+        className={['tg-ad', day === today && 'today', day < today && 'past', opened?.day === day && 'on', (dropOn === day || dropping) && 'drop-on'].filter(Boolean).join(' ')}
         data-day={day}
         onClick={() => openDay(day)}
         onDragOver={(event) => {
@@ -1061,13 +1116,26 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
 
   const openBox = (box: CalendarBox) => {
     if (openEventBox(box, events)) return;
+    const task = taskOf.get(box.key);
+    if (task) return openDay(task.task.due!);
     const due = dueOf.get(box.key);
     if (due) actions.openRecord(due.collection, due.record.id);
   };
 
   return (
     <div className="up-week">
-      <TimeGrid days={days} today={today} allDay={cell} boxes={boxes} onOpen={openBox} onMove={moveBox} onResize={stretchBox} gridRef={grid} />
+      <TimeGrid
+        days={days}
+        today={today}
+        allDay={cell}
+        boxes={boxes}
+        onOpen={openBox}
+        onMove={moveBox}
+        onResize={stretchBox}
+        onAllDay={allDayBox}
+        onDropAt={draggedTask ? dropAt : undefined}
+        gridRef={grid}
+      />
       {opened && days.includes(opened.day) && (
         <DayWindow
           key={opened.day}

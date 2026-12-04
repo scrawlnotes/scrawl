@@ -2443,6 +2443,13 @@ export function App() {
         for (const was of before) give(was.item, was.due);
       });
     },
+    retime: (list, id, patch, text) => {
+      const task = tasks[list]?.find((each) => each.id === id);
+      if (!task) return;
+      const before = { due: task.due, time: task.time ?? null, duration: task.duration ?? null };
+      void session.updateTask(list, id, patch);
+      undoable(text, () => void session.updateTask(list, id, before));
+    },
     addSection: (list, name, after) => session.addSection(list, name, after),
     renameSection: (list, id, name) => session.renameSection(list, id, name),
     removeSection: deleteSection,
@@ -3906,7 +3913,16 @@ export function App() {
                 );
               }
               return taskPicker.kind === 'date' ? (
-                <DateSheet title={task.title} current={task.due ?? null} today={today} onPick={(due) => session.updateTask(taskPicker.list, task.id, { due })} onClose={close} />
+                <DateSheet
+                  title={task.title}
+                  current={task.due ?? null}
+                  today={today}
+                  time={task.time}
+                  duration={task.duration}
+                  onTime={(due, time, duration) => session.updateTask(taskPicker.list, task.id, { due, time, duration })}
+                  onPick={(due) => session.updateTask(taskPicker.list, task.id, { due })}
+                  onClose={close}
+                />
               ) : (
                 <RecordSheet
                   current={task.record ?? null}

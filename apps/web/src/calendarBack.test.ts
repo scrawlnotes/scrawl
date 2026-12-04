@@ -54,7 +54,30 @@ describe('What comes back from the calendar', () => {
     expect(calls.slice(3)).toEqual([
       ['putBack', 'Inbox.tasks.json', 't2'],
       ['updateCard', 'Roadmap.board.json', 'c1', { title: 'Fix the login', due: '2026-11-09' }],
-      ['updateTask', 'Inbox.tasks.json', 't1', { title: 'Pay the bill', due: '2026-11-09' }],
+      ['updateTask', 'Inbox.tasks.json', 't1', { title: 'Pay the bill', due: '2026-11-09', time: null, duration: null }],
     ]);
+  });
+
+  it('moves a task’s time and takes its length from the event, or takes its time off (design/day-planning.md 2.7)', async () => {
+    const { session: stub, calls } = session();
+    const timed = { tasks: { 'Inbox.tasks.json': [{ id: 't1', title: 'Standup', due: '2026-11-09', time: '10:00' } as Task, { id: 't2', title: 'Review', due: '2026-11-09', time: '11:00', duration: 60 } as Task] }, boards: {}, collections: {} };
+    const result = await writeBack(
+      stub,
+      timed,
+      [
+        // Moved an hour, still half an hour long: no length is written.
+        { id: 'task:Inbox.tasks.json#t1', day: '2026-11-10', start: '2026-11-10T11:00', end: '2026-11-10T11:30' },
+        { id: 'task:Inbox.tasks.json#t2', start: null },
+      ],
+      [],
+    );
+    expect(calls).toEqual([
+      ['updateTask', 'Inbox.tasks.json', 't1', { due: '2026-11-10', time: '11:00' }],
+      ['updateTask', 'Inbox.tasks.json', 't2', { time: null }],
+    ]);
+    await writeBack(stub, timed, [{ id: 'task:Inbox.tasks.json#t2', start: '2026-11-09T11:00', end: '2026-11-09T12:45' }], []);
+    expect(calls.at(-1)).toEqual(['updateTask', 'Inbox.tasks.json', 't2', { due: '2026-11-09', time: '11:00', duration: 105 }]);
+    await result.undo();
+    expect(calls.at(-1)).toEqual(['updateTask', 'Inbox.tasks.json', 't1', { title: 'Standup', due: '2026-11-09', time: '10:00', duration: null }]);
   });
 });

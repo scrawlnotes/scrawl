@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addCard, addTask, moveCardToKind, newBoard, serializeBoard, serializeList, ServerAccount, SYNC_LEVEL } from '@scrawlnotes/core';
+import { addCard, addTask, moveCardToKind, newBoard, serializeBoard, serializeList, ServerAccount, setDone, SYNC_LEVEL } from '@scrawlnotes/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Config } from './config';
 import type { PushPayload, Sender } from './push';
@@ -100,5 +100,33 @@ describe('the morning', () => {
     await s.write('Work/Tasks.tasks.json', serializeList({ sections: [], tasks: addTask([], { title: 'Call the dentist', due: '2026-11-09', assignee: toMert }, day(0), 't1', kaan) }));
     await s.at(istanbul(9, 9, 0));
     expect(s.sent).toEqual([]);
+  });
+});
+
+describe('a task with a time', () => {
+  it('tells Mert at its time on his clock, once, and opens the task; the morning says it with its time (design/day-planning.md 2.6)', async () => {
+    const s = await start();
+    let tasks = addTask([], { title: 'Sprint planning', due: '2026-11-09', time: '10:00', assignee: toMert }, day(0), 't1', kaan);
+    tasks = addTask(tasks, { title: "Kaan's call", due: '2026-11-09', time: '10:00', assignee: kaan }, day(0), 't2', kaan);
+    tasks = addTask(tasks, { title: 'Write the notes', due: '2026-11-09', assignee: toMert }, day(0), 't3', kaan);
+    await s.write('Work/Tasks.tasks.json', serializeList({ sections: [], tasks }));
+    await s.at(istanbul(9, 9, 59));
+    expect(s.sent.map((each) => each.body)).toEqual(['2 due today: Sprint planning at 10:00 and Write the notes']);
+    await s.at(istanbul(9, 10, 0));
+    expect(s.sent.slice(1).map((each) => [each.title, each.body, each.href])).toEqual([['10:00 · Sprint planning', 'Tasks', `scrawl:item/task/${ACME}/Work%2FTasks.tasks.json?id=t1`]]);
+    await s.at(istanbul(9, 10, 3));
+    expect(s.sent).toHaveLength(2);
+  });
+
+  it('tells a minute or two late after a server was down, not after five, and not a task done', async () => {
+    const s = await start();
+    let tasks = addTask([], { title: 'Standup', due: '2026-11-09', time: '14:00', assignee: toMert }, day(0), 't1', kaan);
+    tasks = addTask(tasks, { title: 'Long gone', due: '2026-11-09', time: '13:50', assignee: toMert }, day(0), 't2', kaan);
+    await s.write('Work/Tasks.tasks.json', serializeList({ sections: [], tasks }));
+    await s.at(istanbul(9, 14, 2));
+    expect(s.sent.map((each) => each.title)).toEqual(['14:00 · Standup']);
+    await s.write('Work/Done.tasks.json', serializeList({ sections: [], tasks: setDone(addTask([], { title: 'Done', due: '2026-11-09', time: '14:05', assignee: toMert }, day(0), 't3', kaan), 't3', true, day(1)) }));
+    await s.at(istanbul(9, 14, 5));
+    expect(s.sent).toHaveLength(1);
   });
 });

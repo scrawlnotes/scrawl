@@ -193,6 +193,8 @@ export interface TaskActions {
   dueRecords: () => DueRecord[];
   /** Writes values a calendar moved or stretched a record to, saying so with `text` and Undo. */
   moveRecord: (dir: string, id: string, values: CollectionRecord['values'], text: string) => void;
+  /** Writes the day, time or length a calendar moved or stretched a task to, saying so with `text` and Undo (design/day-planning.md 2.2). */
+  retime: (list: string, id: string, patch: Pick<TaskPatch, 'due' | 'time' | 'duration'>, text: string) => void;
   /** A program's day (design/gym.md 4.3): its Start opens a new record of what closes it, for that day; its other button closes it at once, with Undo. */
   startDay?: (due: DueRecord) => void;
   skipDay?: (due: DueRecord) => void;
@@ -371,6 +373,29 @@ export function dueLabel(day: string, today: string): string {
 }
 
 export const dueClass = (day: string, today: string) => (day < today ? 'due late' : day === today ? 'due today' : 'due');
+
+/** How long a task takes, as its row says it: `45m`, `1h`, `1h 30m`. */
+export function lengthWords(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return hours && rest ? `${hours}h ${rest}m` : hours ? `${hours}h` : `${rest}m`;
+}
+
+/** A task's day, time and length as its date chip says them: `Fri 10:00 · 45m`; empty with none of them. */
+export const whenWords = (task: { due?: string | null; time?: string | null; duration?: number | null }, today: string, dayWords = dueLabel) =>
+  [task.due && `${dayWords(task.due, today)}${task.time ? ` ${task.time}` : ''}`, task.duration && lengthWords(task.duration)].filter(Boolean).join(' · ');
+
+/** Whether a task's time today has gone by; it turns so as it does (design/day-planning.md 2.5). */
+export function usePassed(day: string | null, time: string | undefined, today: string): boolean {
+  const at = day === today && time ? toDate(day).setHours(Number(time.slice(0, 2)), Number(time.slice(3))) : null;
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (at === null || at <= Date.now()) return;
+    const timer = window.setTimeout(() => tick((n) => n + 1), at - Date.now() + 500);
+    return () => window.clearTimeout(timer);
+  }, [at]);
+  return at !== null && at <= Date.now();
+}
 
 /** The next Monday after `today`. */
 export function nextWeek(today: string): string {
@@ -555,6 +580,8 @@ interface ItemProps {
   grouped?: boolean;
   /** In a view that groups its tasks by day: the day is not said again, unless it is past. */
   byDay?: boolean;
+  /** In a day some of whose tasks have a time: each task's time, or its room, before its title. */
+  clock?: boolean;
   /** In a list, where tasks can be dragged to another place. */
   drag?: DragHandlers;
   /** In a filtered list, the tasks it shows: true for one that matches, false for one shown only for a subtask under it that does. */
@@ -700,14 +727,24 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
   const noteName = task.note ? actions.noteTitle(task.note) : null;
   const cardKey = task.card ? actions.cardLabel(task.card) : null;
   const due = task.due && !(byDay && task.due >= today) ? task.due : null;
+  const passed = usePassed(task.due, task.time, today);
+  const length = task.duration ? lengthWords(task.duration) : null;
   const described = rowDescription(task.description);
   const meta = [
     due && (
-      <span key="due" className={dueClass(due, today)}>
+      <span key="due" className={passed ? 'due late' : dueClass(due, today)}>
         <Icon name="calendar" />
         {dueLabel(due, today)}
+        {task.time && ` ${task.time}`}
       </span>
     ),
+    // Under a day's heading, its time and length (design/day-planning.md 2.3).
+    !due && (task.time || length) && (
+      <span key="when" className={passed ? 'late' : undefined}>
+        {[task.time, length].filter(Boolean).join(' · ')}
+      </span>
+    ),
+    due && length && <span key="length">{length}</span>,
     !!task.labels?.length && (
       <span key="labels" className="lbls">
         {task.labels.map((name) => (
@@ -842,7 +879,7 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
   );
 }
 
-function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, grouped, byDay, drag, picks, section }: ItemProps) {
+function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, grouped, byDay, clock, drag, picks, section }: ItemProps) {
   // A name or description being changed, and a subtask being typed, outlive the view too.
   const [editing, setEditing] = useKept<Draft | null>(`edit\u0000${list}\u0000${task.id}`, null);
   // The record button, while its list of records is open under it.
@@ -1001,6 +1038,10 @@ function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, gr
     </button>
   );
   const due = task.due && !(byDay && task.due >= today) ? task.due : null;
+  const passed = usePassed(task.due, task.time, today);
+  const length = task.duration ? lengthWords(task.duration) : null;
+  // Under a day's heading with no times before the titles, the time is said with the rest.
+  const loneTime = !due && !clock && task.time;
   const described = rowDescription(task.description);
   // While it is edited its files show in it; in its row they are counted.
   const clips = !editing && described.files > 0 && (
@@ -1017,13 +1058,16 @@ function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, gr
       ))}
     </button>
   );
-  const meta = (due || chips || progress.total > 0 || (flat && !grouped) || clips || task.assignee || from || fromCard || about) && (
+  const meta = (due || loneTime || length || chips || progress.total > 0 || (flat && !grouped) || clips || task.assignee || from || fromCard || about) && (
     <div className="meta">
       {due && (
-        <button type="button" className={dueClass(due, today)} title={t('tasks.changeDate')} onClick={dateMenu}>
+        <button type="button" className={passed ? 'due late' : dueClass(due, today)} title={t('tasks.changeDate')} onClick={dateMenu}>
           {dueLabel(due, today)}
+          {task.time && ` ${task.time}`}
         </button>
       )}
+      {loneTime && <span className={passed ? 'late' : undefined}>{loneTime}</span>}
+      {length && <span className="dur">{length}</span>}
       {chips}
       {progress.total > 0 &&
         (flat ? (
@@ -1064,14 +1108,14 @@ function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, gr
     <div className="edit-bar">
       <button
         type="button"
-        className={chipClass(!!task.due, !!task.due && task.due < today && 'late')}
+        className={chipClass(!!(task.due || task.duration), !!task.due && task.due < today && 'late')}
         aria-haspopup="dialog"
         aria-expanded={pop?.kind === 'date'}
         onMouseDown={keepFocus}
         onClick={openPop('date')}
       >
         <Icon name="calendar" />
-        <span>{task.due ? dueLabel(task.due, today) : t('tasks.date')}</span>
+        <span>{whenWords(task, today) || t('tasks.date')}</span>
       </button>
       <button
         type="button"
@@ -1188,6 +1232,9 @@ function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, gr
     </div>
   );
   const className = ['task', task.done && 'done', editing && 'editing', picks?.get(task.id) === false && 'kin'].filter(Boolean).join(' ');
+  // A day's times stand in a column of their own before the titles (design/day-planning.md 2.3).
+  const bodyClass = clock ? 'task-body timed' : 'task-body';
+  const tm = clock && <span className={passed ? 'tm past' : 'tm'}>{task.time}</span>;
 
   return (
     <>
@@ -1226,7 +1273,8 @@ function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, gr
         />
         {editing ? (
           <>
-            <div className="task-body">
+            <div className={bodyClass}>
+              {tm}
               <TitleField
                 ref={titleRef}
                 className="tt-edit"
@@ -1259,7 +1307,8 @@ function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, gr
             {bar}
           </>
         ) : (
-          <div className="task-body">
+          <div className={bodyClass}>
+            {tm}
             <button type="button" className="tt" onClick={startEditing}>
               {task.title}
             </button>
@@ -1335,6 +1384,9 @@ function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, gr
           anchor={pop.anchor}
           current={task.due}
           today={today}
+          time={task.time}
+          duration={task.duration}
+          onTime={(due, time, duration) => actions.update(list, task.id, { due, time, duration })}
           onPick={(day) => {
             setDue(day);
             closePop();

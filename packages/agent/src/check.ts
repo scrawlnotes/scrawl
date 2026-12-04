@@ -7,11 +7,13 @@ import {
   cleanFieldKey,
   defaultProblem,
   dirname,
+  durationOf,
   type Field,
   FIELD_TYPES,
   type FieldType,
   FORMAT_STYLES,
   formulaProblem,
+  isClock,
   isComputed,
   isDay,
   loadBoard,
@@ -213,6 +215,8 @@ function checkTasks(data: Json): string[] {
     if (task.parent !== undefined && task.parent !== null && !(typeof task.parent === 'string' && all.has(task.parent))) problems.push(`${name} is under ${String(task.parent)}, which is not a task in this list`);
     if (task.section !== undefined && task.section !== null && !(typeof task.section === 'string' && sectionIds.has(task.section))) problems.push(`${name} is in the section ${String(task.section)}, which is not in "sections"`);
     if (task.due !== undefined && task.due !== null && !(typeof task.due === 'string' && isDay(task.due))) problems.push(`${name} is due ${JSON.stringify(task.due)}: a day on the calendar as YYYY-MM-DD, or null`);
+    if (task.time !== undefined && !(typeof task.time === 'string' && isClock(task.time) && typeof task.due === 'string')) problems.push(`${name} is at ${JSON.stringify(task.time)}: a time is HH:MM on a 24-hour clock, and only with a due day`);
+    if (task.duration !== undefined && !durationOf(task.duration)) problems.push(`${name} takes ${JSON.stringify(task.duration)}: a duration is whole minutes, 5 to 720`);
     if (task.priority !== undefined && ![1, 2, 3, 4].includes(task.priority as number)) problems.push(`${name} has the priority ${JSON.stringify(task.priority)}: 1 (highest) to 4 (none)`);
   });
   return problems;

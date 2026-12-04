@@ -1,8 +1,12 @@
 import {
   addDays,
+  clockOfWords,
   dayInText,
   dayOfWords,
   listName,
+  MAX_MINUTES,
+  MIN_MINUTES,
+  minutesOfWords,
   type NewTask,
   type Priority,
   type Record as CollectionRecord,
@@ -21,7 +25,7 @@ import { Icon, type IconName } from './Icon';
 import { listLabel, spaceLabel } from './items';
 import { MonthDays, monthOf, WeekInitials } from './MonthGrid';
 import { priorityItems } from './PhoneTasks';
-import { nextWeek, RecordPicker, TitleField, toDate } from './Tasks';
+import { lengthWords, nextWeek, RecordPicker, TitleField, toDate, whenWords } from './Tasks';
 
 // Adding a task on a computer, after the List, add views of the Upcoming mockups: its name and
 // description, then chips for its date, priority and record, and at the foot the list it goes in,
@@ -93,16 +97,22 @@ export function useAway(pop: RefObject<HTMLElement | null>, anchor: HTMLElement,
  * its day, Later this week only while two days on is before Saturday and This weekend only on a
  * weekday; then the months one under the other, scrolled through, the one at the top named above
  * them. What is set is lit; nothing is when `current` is left out, as for moving many at once.
+ * With `onTime`, Time at its foot opens the time and the length in its place (design/day-planning.md 2.2).
  */
-export function DatePop({ anchor, current, today, onPick, onClose }: {
+export function DatePop({ anchor, current, today, time, duration, onTime, onPick, onClose }: {
   anchor: HTMLElement;
   current?: string | null;
   today: string;
+  time?: string | null;
+  duration?: number | null;
+  /** A time and a length saved, with the day they go on: today's for a time where none was set. */
+  onTime?: (day: string | null, time: string | null, duration: number | null) => void;
   onPick: (day: string | null) => void;
   onClose: () => void;
 }) {
   const pop = useRef<HTMLDivElement>(null);
   const place = usePopPlace(anchor, 280, 520);
+  const [timing, setTiming] = useState(false);
   const [first] = useState(() => (current ? shortDay(current, today) : ''));
   const [typed, setTyped] = useState(first);
   useAway(pop, anchor, onClose);
@@ -132,9 +142,24 @@ export function DatePop({ anchor, current, today, onPick, onClose }: {
         if (event.key !== 'Escape') return;
         event.preventDefault();
         event.stopPropagation();
-        onClose();
+        if (timing) setTiming(false);
+        else onClose();
       }}
     >
+      {timing && onTime ? (
+        <TimePanel
+          day={current ?? today}
+          today={today}
+          time={time ?? null}
+          duration={duration ?? null}
+          onSave={(at, length) => {
+            onTime(at ? (current ?? today) : (current ?? null), at, length);
+            setTiming(false);
+          }}
+          onCancel={() => setTiming(false)}
+        />
+      ) : (
+        <>
       <input
         className="day-type"
         autoFocus
@@ -166,8 +191,117 @@ export function DatePop({ anchor, current, today, onPick, onClose }: {
         {quick('noDate', t('tasks.noDate'), null, '')}
       </div>
       <MonthScroll today={today} current={current ?? null} onPick={onPick} />
+      {onTime && (
+        <div className="day-foot">
+          <button type="button" className={time || duration ? 'on' : undefined} onClick={() => setTiming(true)}>
+            <Icon name="clock" />
+            <span>{time || duration ? [time, duration && lengthWords(duration)].filter(Boolean).join(' · ') : t('tasks.time')}</span>
+          </button>
+        </div>
+      )}
+        </>
+      )}
     </div>,
     document.body,
+  );
+}
+
+/** Every quarter of an hour, as the time list gives them. */
+const QUARTERS = Array.from({ length: 96 }, (_, i) => `${String(Math.floor(i / 4)).padStart(2, '0')}:${String((i % 4) * 15).padStart(2, '0')}`);
+/** The lengths there are buttons for; any other is typed. */
+const LENGTHS = [15, 30, 45, 60, 90, 120, 180];
+
+/**
+ * A task's time and length, in the date picker's place, as Todoist's: the time typed ("10", "9:30",
+ * "3pm") or picked from the quarters, opened at the one set or at 09:00; the length None, one of the
+ * buttons or typed in Other. Save keeps both; an empty box is no time.
+ */
+function TimePanel({ day, today, time, duration, onSave, onCancel }: {
+  day: string;
+  today: string;
+  time: string | null;
+  duration: number | null;
+  onSave: (time: string | null, duration: number | null) => void;
+  onCancel: () => void;
+}) {
+  const [typed, setTyped] = useState(time ?? '');
+  const [length, setLength] = useState(duration);
+  const [other, setOther] = useState(duration && !LENGTHS.includes(duration) ? lengthWords(duration) : '');
+  const clock = typed.trim() ? clockOfWords(typed) : null;
+  const otherMinutes = other.trim() ? minutesOfWords(other) : null;
+  const otherBad = other.trim() !== '' && (otherMinutes === null || otherMinutes < MIN_MINUTES || otherMinutes > MAX_MINUTES);
+  const bad = (typed.trim() !== '' && !clock) || otherBad;
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const at = list.current?.querySelector<HTMLElement>('.on') ?? list.current?.children[36];
+    if (at instanceof HTMLElement) list.current!.scrollTop = at.offsetTop - list.current!.offsetTop;
+  }, []);
+  const save = () => !bad && onSave(clock, length);
+  return (
+    <div className="time-pop">
+      <div className="time-head">
+        <Icon name="clock" />
+        {t('tasks.time')} <span>· {dateWords(day, today)}</span>
+      </div>
+      <label className={typed.trim() && !clock ? 'time-box bad' : 'time-box'}>
+        <input
+          autoFocus
+          value={typed}
+          aria-label={t('tasks.time')}
+          onFocus={(event) => event.currentTarget.select()}
+          onChange={(event) => setTyped(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            save();
+          }}
+        />
+        <small>{t('tasks.typeOrPick')}</small>
+      </label>
+      <div ref={list} className="times" role="listbox" aria-label={t('tasks.time')}>
+        {QUARTERS.map((quarter) => (
+          <button key={quarter} type="button" role="option" aria-selected={quarter === clock} className={quarter === clock ? 'on' : undefined} onClick={() => setTyped(quarter)}>
+            {quarter}
+            {quarter === clock && <Icon name="check" />}
+          </button>
+        ))}
+      </div>
+      <div className="lab">{t('tasks.duration')}</div>
+      <div className="durs">
+        <button type="button" className={length === null && !other.trim() ? 'on' : undefined} onClick={() => (setLength(null), setOther(''))}>
+          {t('tasks.noLength')}
+        </button>
+        {LENGTHS.map((minutes) => (
+          <button key={minutes} type="button" className={length === minutes && !other.trim() ? 'on' : undefined} onClick={() => (setLength(minutes), setOther(''))}>
+            {lengthWords(minutes)}
+          </button>
+        ))}
+        <input
+          className={otherBad ? 'bad' : other.trim() ? 'on' : undefined}
+          value={other}
+          placeholder={t('tasks.otherLength')}
+          aria-label={t('tasks.otherLength')}
+          onChange={(event) => {
+            setOther(event.target.value);
+            const minutes = minutesOfWords(event.target.value);
+            if (minutes !== null && minutes >= MIN_MINUTES && minutes <= MAX_MINUTES) setLength(minutes);
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            save();
+          }}
+        />
+      </div>
+      <div className="btns">
+        <button type="button" className="ghost" onClick={onCancel}>
+          {t('dialog.cancel')}
+        </button>
+        <button type="button" className="primary" disabled={bad} onClick={save}>
+          {t('tasks.save')}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -402,6 +536,8 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
   // space, whose attachments its files go to; what was written comes along.
   const [added, setAdded] = useState(0);
   const [due, setDue] = useKept(k('due'), start.due);
+  const [time, setTime] = useKept<string | null>(k('time'), null);
+  const [duration, setDuration] = useKept<number | null>(k('duration'), null);
   const [priority, setPriority] = useKept<Priority>(k('priority'), start.priority ?? 4);
   const [record, setRecord] = useKept<TaskRecord | null>(k('record'), null);
   const [labels, setLabels] = useKept<string[]>(k('labels'), start.labels ?? []);
@@ -429,13 +565,15 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
     if (!title.trim()) return;
     // A name that is only a day ("Tomorrow") stays as it is.
     const name = (named && withoutDay(title, named)) || title;
-    onAdd(place.list, { title: name, description: description.trim() || undefined, section: place.section, due: day, priority, record, ...(labels.length > 0 && { labels }), ...(assignee && { assignee }) });
+    onAdd(place.list, { title: name, description: description.trim() || undefined, section: place.section, due: day, ...(day && time && { time }), ...(duration && { duration }), priority, record, ...(labels.length > 0 && { labels }), ...(assignee && { assignee }) });
     setTitle('');
     setKept(null);
     setDescription('');
     // The next one starts as this row opened (a date only where the view gives one): a date carried
     // over unseen went on tasks given none. The list and the section stay.
     setDue(start.due);
+    setTime(null);
+    setDuration(null);
     setPriority(start.priority ?? 4);
     setRecord(null);
     setLabels(start.labels ?? []);
@@ -459,6 +597,8 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
   const setDay = (picked: string | null) => {
     if (named) setKept(title.slice(named.from, named.to).toLowerCase());
     setDue(picked);
+    // A time is of a day (design/day-planning.md 2.1).
+    if (!picked) setTime(null);
   };
 
   // Empty, nothing typed and nothing set but what it opened with, a press anywhere else closes it;
@@ -468,6 +608,8 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
     !title.trim() &&
     !description.trim() &&
     due === start.due &&
+    time === null &&
+    duration === null &&
     priority === (start.priority ?? 4) &&
     record === null &&
     labels.join('\u0000') === (start.labels ?? []).join('\u0000') &&
@@ -538,16 +680,27 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
         <span className="chip-pair">
           <button
             type="button"
-            className={['chip', day && 'on', day && day < today && 'late'].filter(Boolean).join(' ')}
+            className={['chip', (day || duration) && 'on', day && day < today && 'late'].filter(Boolean).join(' ')}
             aria-haspopup="dialog"
             aria-expanded={open?.kind === 'date'}
             onClick={(event) => toggle('date', event.currentTarget)}
           >
             <Icon name="calendar" />
-            {day ? chipDay(day, today) : t('tasks.date')}
+            {whenWords({ due: day, time, duration }, today, chipDay) || t('tasks.date')}
           </button>
-          {day && (
-            <button type="button" className="x" title={t('tasks.removeDate')} aria-label={t('tasks.removeDate')} onMouseDown={keepTyping} onClick={() => setDay(null)}>
+          {(day || duration) && (
+            // The day, its time and the length go together (design/day-planning.md 5).
+            <button
+              type="button"
+              className="x"
+              title={t('tasks.removeDate')}
+              aria-label={t('tasks.removeDate')}
+              onMouseDown={keepTyping}
+              onClick={() => {
+                setDay(null);
+                setDuration(null);
+              }}
+            >
               <Icon name="close" />
             </button>
           )}
@@ -621,6 +774,13 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
           anchor={open.anchor}
           current={day}
           today={today}
+          time={time}
+          duration={duration}
+          onTime={(on, at, length) => {
+            if (on !== day) setDay(on);
+            setTime(at);
+            setDuration(length);
+          }}
           onPick={(picked) => {
             setDay(picked);
             shut();

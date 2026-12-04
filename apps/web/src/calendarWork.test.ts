@@ -32,6 +32,14 @@ const input = {
 };
 
 describe('What goes to the calendar', () => {
+  it('sends a task with a time as an event of its length, half an hour with none (design/day-planning.md 2.7)', () => {
+    const timed = { ...input, tasks: { 'Tasks.tasks.json': [{ ...task('a', TODAY), time: '10:00', duration: 90 }, { ...task('b', TODAY), time: '23:45' }] } };
+    expect(calendarWork(timed, NO_CHOICE, TODAY).filter((w) => w.id.startsWith('task:')).map((w) => [w.start, w.end])).toEqual([
+      ['2026-11-09T10:00', '2026-11-09T11:30'],
+      ['2026-11-09T23:45', '2026-11-10T00:15'],
+    ]);
+  });
+
   it('sends tasks and cards, finished ones with ✓ to come, and leaves apps out till chosen', () => {
     const wanted = calendarWork(input, NO_CHOICE, TODAY);
     expect(wanted.map((w) => [w.id, w.title, w.day, w.done])).toEqual([

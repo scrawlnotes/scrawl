@@ -1,5 +1,6 @@
 import { actorIn, type By, canRemind, isObject, readRemind, readStamp, readWorkedOn, refKey, type RemindEntry, type Stamp, stampOf, workedBy, type WorkedOn, writtenBy } from './activity';
 import type { VaultFs } from './fs';
+import { isClock } from './day';
 import { cleanLabels } from './labels';
 import { type PersonRef, readPersonRef } from './people';
 
@@ -13,6 +14,10 @@ export interface Task {
   priority: Priority;
   /** Due day as `YYYY-MM-DD`, in the user's own calendar. */
   due: string | null;
+  /** Its time on its day, `HH:MM` on the clock of whoever looks at it (design/day-planning.md 2.1); only with a day. Left out of the file when there is none. */
+  time?: string;
+  /** How long it takes, in minutes, `MIN_MINUTES` to `MAX_MINUTES`; with a time or without. Left out of the file when there is none. */
+  duration?: number;
   /** The task this one is a subtask of. */
   parent: string | null;
   /** Position among its siblings. */
@@ -110,6 +115,14 @@ export function parseCardRef(ref: string): { board: string; id: string } | null 
   return at > 0 && at < ref.length - 1 ? { board: ref.slice(0, at), id: ref.slice(at + 1) } : null;
 }
 
+/** How long a task may take, in minutes: five minutes to twelve hours. */
+export const MIN_MINUTES = 5;
+export const MAX_MINUTES = 720;
+
+/** A task's length as it is kept: whole minutes in range, else none. */
+export const durationOf = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isInteger(value) && value >= MIN_MINUTES && value <= MAX_MINUTES ? value : undefined;
+
 /** How deep subtasks may nest below a top-level task. */
 export const MAX_DEPTH = 4;
 /** A task list is a file of its own: `<name>.tasks.json`; the personal space's own list is `Inbox.tasks.json` at its top. */
@@ -195,6 +208,10 @@ function parseTaskArray(list: unknown): Task[] {
     });
     const task = tasks[tasks.length - 1]!;
     if (typeof raw.card !== 'string') delete task.card;
+    if (!task.due || typeof raw.time !== 'string' || !isClock(raw.time)) delete task.time;
+    const duration = durationOf(raw.duration);
+    if (duration) task.duration = duration;
+    else delete task.duration;
     const labels = Array.isArray(raw.labels) ? raw.labels.filter((label): label is string => typeof label === 'string' && label.trim() !== '') : [];
     if (labels.length > 0) task.labels = labels;
     else delete task.labels;
@@ -425,6 +442,10 @@ export interface NewTask {
   /** The record it is about. */
   record?: TaskRecord | null;
   due?: string | null;
+  /** Its time, `HH:MM`; only with a day. */
+  time?: string | null;
+  /** How long it takes, in minutes. */
+  duration?: number | null;
   priority?: Priority;
   labels?: string[];
   assignee?: PersonRef | null;
@@ -455,6 +476,8 @@ export function addTask(tasks: Task[], input: NewTask, now: Clock = () => new Da
     created: stamp,
     updated: stamp,
     completed: null,
+    ...(input.due && input.time && isClock(input.time) && { time: input.time }),
+    ...(durationOf(input.duration) && { duration: input.duration! }),
     ...(section !== null && { section }),
     ...(input.description?.trim() && { description: input.description.trim() }),
     ...(input.note && { note: input.note }),
@@ -469,8 +492,8 @@ export function addTask(tasks: Task[], input: NewTask, now: Clock = () => new Da
   return [...tasks, workedBy(task, actor, stamp)];
 }
 
-/** What can be changed of a task by editing it; a record or a note of null unlinks it, an assignee of null gives it to nobody. */
-export type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'due' | 'priority' | 'labels' | 'record' | 'assignee' | 'note'>>;
+/** What can be changed of a task by editing it; a record or a note of null unlinks it, an assignee of null gives it to nobody, a time or a duration of null takes it off. */
+export type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'due' | 'priority' | 'labels' | 'record' | 'assignee' | 'note'>> & { time?: string | null; duration?: number | null };
 
 /**
  * Changes a task. An empty title keeps the old one. A description loses the blank lines and
@@ -497,15 +520,22 @@ export function updateTask(tasks: Task[], id: string, patch: TaskPatch, now: Clo
   if (clean.title !== undefined) clean.title = clean.title.trim();
   if (clean.description !== undefined) clean.description = clean.description.trim() || undefined;
   if (clean.labels !== undefined) clean.labels = cleanLabels(clean.labels);
+  // A time or a length that is not one changes nothing; null takes it off.
+  if (clean.time && !isClock(clean.time)) delete clean.time;
+  if (clean.duration != null && !durationOf(clean.duration)) delete clean.duration;
   const actor = actorIn(by);
   return tasks.map((t) => {
     if (t.id !== id) return t;
     const stamp = iso(now);
-    const next: Task = { ...t, ...clean, updated: stamp };
+    // The patch's nulls are taken off just below.
+    const next = { ...t, ...clean, updated: stamp } as Task;
     if (next.record === null || next.record === undefined) delete next.record;
     if (!next.labels?.length) delete next.labels;
     if (next.assignee === null || next.assignee === undefined) delete next.assignee;
     if (next.note === null || next.note === undefined) delete next.note;
+    // A time is of a day: a task without one has none.
+    if (!next.due || !next.time || !isClock(next.time)) delete next.time;
+    if (!durationOf(next.duration)) delete next.duration;
     if (patch.assignee !== undefined && refKey(t.assignee) !== refKey(next.assignee)) {
       next.timeline = [...(next.timeline ?? []), { id: newId(), at: stamp, ...stampOf(actor), kind: 'assign', ...(next.assignee && { given: next.assignee }) }];
     }
@@ -583,10 +613,14 @@ export interface DueTask {
   task: Task;
 }
 
+/** Within a day, what has a time first, by it; then the rest by priority (design/day-planning.md 2.4). */
+export const byTimeThenPriority = (a: Pick<Task, 'time' | 'priority'>, b: Pick<Task, 'time' | 'priority'>) =>
+  (a.time ? 0 : 1) - (b.time ? 0 : 1) || (a.time ?? '').localeCompare(b.time ?? '') || a.priority - b.priority;
+
 function dueTasks(lists: Record<string, Task[]>): DueTask[] {
   return Object.entries(lists)
     .flatMap(([list, tasks]) => tasks.filter((t) => !t.done && t.due).map((task) => ({ list, task })))
-    .sort((a, b) => a.task.due!.localeCompare(b.task.due!) || a.task.priority - b.task.priority);
+    .sort((a, b) => a.task.due!.localeCompare(b.task.due!) || byTimeThenPriority(a.task, b.task));
 }
 
 /** What is due today across all lists, with what is already late kept apart. */

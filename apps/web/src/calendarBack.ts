@@ -14,7 +14,7 @@ import {
 import type { Session } from './session';
 
 // What the calendar changed comes back to Scrawl (design/outlook-calendar.md 2.3, 4.3): a task's or
-// a card's title and day, a record's name, day and time, a subtask's title and day; work whose
+// a card's title and day, a task's time and length (design/day-planning.md 2.7), a record's name, day and time, a subtask's title and day; work whose
 // event was removed there goes to the trash. Written as the person, in one go, with one Undo.
 
 export interface BackData {
@@ -69,8 +69,16 @@ export async function writeBack(session: Session, data: BackData, changes: reado
         skipped.push(change.id);
         continue;
       }
-      session.updateTask(at.path, task.id, { ...(change.title && { title: change.title }), ...(change.day && { due: change.day }) });
-      undos.push(() => session.updateTask(at.path, task.id, { title: task.title, due: task.due }));
+      // Its time taken off there, or moved; a length only where the event's differs from what it was.
+      const minutes = change.start && change.end ? Math.round((new Date(change.end).getTime() - new Date(change.start).getTime()) / 60_000) : null;
+      const timed =
+        change.start === null
+          ? { time: null }
+          : change.start
+            ? { due: change.start.slice(0, 10), time: change.start.slice(11, 16), ...(minutes !== null && minutes !== (task.duration ?? 30) && { duration: minutes }) }
+            : {};
+      session.updateTask(at.path, task.id, { ...(change.title && { title: change.title }), ...(change.day && { due: change.day }), ...timed });
+      undos.push(() => session.updateTask(at.path, task.id, { title: task.title, due: task.due, time: task.time ?? null, duration: task.duration ?? null }));
       count++;
     } else if (at.kind === 'card') {
       const board = data.boards[at.path];

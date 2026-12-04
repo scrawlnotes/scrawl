@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayInText, dayOfWords, withoutDay } from './typed-day';
+import { clockOfWords, dayInText, dayOfWords, minutesOfWords, withoutDay } from './typed-day';
 
 // Tuesday, 17 November 2026.
 const today = '2026-11-17';
@@ -64,5 +64,17 @@ describe('a day written in words', () => {
   it('leaves a name without its words', () => {
     const text = 'Call Ana on fri about it';
     expect(withoutDay(text, dayInText(text, today)!)).toBe('Call Ana about it');
+  });
+});
+
+describe('a time and a length written in a box', () => {
+  it('reads a time of day as the box takes it', () => {
+    expect(['10', '9:30', '930', '15:00', '10am', '3:30 pm', '12am', '12pm', 'noon', '7 p.m.'].map(clockOfWords)).toEqual(['10:00', '09:30', '09:30', '15:00', '10:00', '15:30', '00:00', '12:00', '12:00', '19:00']);
+    expect(['24:00', '9:75', '13pm', '0am', 'ten', ''].map(clockOfWords)).toEqual([null, null, null, null, null, null]);
+  });
+
+  it('reads how many minutes', () => {
+    expect(['45', '45m', '45 min', '1h', '1h30', '1h 30m', '1.5h', '2 hours', '90 minutes'].map(minutesOfWords)).toEqual([45, 45, 45, 60, 90, 90, 90, 120, 90]);
+    expect(['', 'h', 'soon', '0', '1h x'].map(minutesOfWords)).toEqual([null, null, null, null, null]);
   });
 });

@@ -1102,6 +1102,127 @@ html:has(.phone-app) {
   padding: 2px 16px 16px;
 }
 
+/* The date sheet's Time row, a group of its own under the days (design/day-planning.md 2.2). */
+.mb-time-row {
+  margin-top: 4px;
+  border-top: 8px solid var(--sl-bg);
+}
+
+.mb-time-row .wd {
+  color: var(--sl-dim);
+}
+
+.mb-time-row .go {
+  display: grid;
+  place-items: center;
+  margin-left: 6px;
+  color: var(--sl-faint);
+}
+
+.mb-time-row .go .icon {
+  width: 16px;
+  height: 16px;
+  transform: rotate(180deg);
+}
+
+.mb-sh.three .mid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.mb-sh.three .mid small {
+  font-size: 12px;
+}
+
+/* A time's wheels: the hour and the minutes, the row in the middle lit. */
+.mb-wheel {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 200px;
+  margin: 4px 16px 6px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--sl-bg);
+}
+
+.mb-wheel::before {
+  content: '';
+  position: absolute;
+  top: 80px;
+  right: 8px;
+  left: 8px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--sl-sel);
+  pointer-events: none;
+}
+
+.mb-wheel-col {
+  position: relative;
+  box-sizing: border-box;
+  height: 200px;
+  padding: 80px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+}
+
+.mb-wheel-col::-webkit-scrollbar {
+  display: none;
+}
+
+.mb-wheel-col button {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 40px;
+  color: var(--sl-faint);
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+  scroll-snap-align: center;
+}
+
+.mb-wheel-col button.on {
+  color: var(--sl-fg);
+  font-weight: 600;
+}
+
+.mb-durs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px;
+}
+
+.mb-durs button {
+  min-width: 58px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 22px;
+  background: var(--sl-bg);
+  color: var(--sl-dim);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mb-durs button.on {
+  background: color-mix(in srgb, var(--sl-accent) 22%, transparent);
+  color: var(--sl-accent);
+  font-weight: 600;
+}
+
+.mb-notime {
+  margin: 16px 16px 12px;
+}
+
+.mb-notime .in {
+  color: var(--sl-p1);
+}
+
 .mb-cap {
   padding: 16px 14px 6px;
   color: var(--sl-faint);

@@ -72,7 +72,7 @@ function TodayButton({ onClick }: { onClick: () => void }) {
 
 /** A day on a phone: its week's strip, a dot under each day that has something; the day's tasks and cards; its hours. */
 function PhoneDay({ lists, boards, today, actions, day, onDay, plain, still = null }: Props) {
-  const { byDay, records } = datedByDay(lists, boards, today, actions.dueSubtasks(), actions.dueRecords());
+  const { byDay, records, tasks } = datedByDay(lists, boards, today, actions.dueSubtasks(), actions.dueRecords());
   const [target, setTarget] = useState<string | null>(null);
   // Outlook's events of the week shown: hollow on the hours, all day above them, a dot under their day.
   const week = weekDays(day);
@@ -80,7 +80,7 @@ function PhoneDay({ lists, boards, today, actions, day, onDay, plain, still = nu
   const events = plain ? fetched : [];
   // What has a time is on the hours; the rest above them.
   const timed = records.filter((due) => minutesOfDay(due.start) !== null && due.start.slice(0, 10) === day);
-  const entries = (byDay.get(day) ?? []).filter((entry) => !('calendar' in entry && timed.includes(entry.calendar)));
+  const entries = (byDay.get(day) ?? []).filter((entry) => !('calendar' in entry && timed.includes(entry.calendar)) && !('task' in entry && entry.task.time));
   const boxes: CalendarBox[] = timed.map((due) => ({
     key: `${due.collection}@${due.record.id}`,
     title: recordLabel(due.record) || t('collection.untitled'),
@@ -91,16 +91,35 @@ function PhoneDay({ lists, boards, today, actions, day, onDay, plain, still = nu
     movable: !!movedValues(due.schema, due.view.calendar!, due, due.start),
   }));
   boxes.push(...eventBoxes(events, [day], today));
+  // Tasks with a time, in their priority's color; one with no length is half an hour (design/day-planning.md 2.2).
+  const now = new Date().toTimeString().slice(0, 5);
+  const timedTasks = new Map(tasks.filter((each) => each.task.due === day && each.task.time).map((each) => [`task:${each.list}#${each.task.id}`, each]));
+  for (const [key, { task }] of timedTasks) {
+    boxes.push({
+      key,
+      title: task.title,
+      start: `${day}T${task.time}`,
+      minutes: task.duration ?? 30,
+      color: task.priority < 4 ? `var(--sl-p${task.priority})` : 'var(--sl-faint)',
+      task: true,
+      late: day < today || (day === today && task.time! < now),
+    });
+  }
   const openBox = (box: CalendarBox) => {
     if (openEventBox(box, events)) return;
+    const task = timedTasks.get(box.key);
+    if (task) return actions.open?.(task.list, task.task.id);
     const due = timed.find((each) => `${each.collection}@${each.record.id}` === box.key);
     if (due) actions.openRecord(due.collection, due.record.id);
   };
   const allDay = eventsOn(events, day).filter((event) => !timedOn(event, day));
   const move = (box: CalendarBox, start: string) => {
+    const task = timedTasks.get(box.key);
+    const when = t('calendar.moved', { name: box.title, when: `${dateWords(start.slice(0, 10), today)}, ${start.slice(11)}` });
+    if (task) return actions.retime(task.list, task.task.id, { due: start.slice(0, 10), time: start.slice(11, 16) }, when);
     const due = timed.find((each) => `${each.collection}@${each.record.id}` === box.key);
     const values = due && movedValues(due.schema, due.view.calendar!, due, start);
-    if (due && values) actions.moveRecord(due.collection, due.record.id, values, t('calendar.moved', { name: box.title, when: `${dateWords(start.slice(0, 10), today)}, ${start.slice(11)}` }));
+    if (due && values) actions.moveRecord(due.collection, due.record.id, values, when);
   };
   // A task opens as its sheet, a card on its board, a subtask in its card or its record.
   const open = (entry: Entry) => {

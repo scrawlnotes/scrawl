@@ -2996,6 +2996,30 @@ textarea.tt-edit {
   font-weight: 600;
 }
 
+/* A day with times: each task's before its title, in a column of their own (design/day-planning.md 2.3). */
+.task-body.timed {
+  position: relative;
+  padding-left: 46px;
+}
+
+.task-body.timed > .tm {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--sl-dim);
+  font-size: 13.5px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-body.timed > .tm.past {
+  color: var(--sl-p1);
+}
+
+.meta .dur {
+  font-variant-numeric: tabular-nums;
+}
+
 .task-actions {
   position: relative;
   display: flex;
@@ -4209,6 +4233,217 @@ textarea.tt-edit {
 .day-pop .opt.found {
   margin-bottom: 4px;
   background: var(--sl-sel);
+}
+
+/* At the picker's foot, Time: what is set, or its name (design/day-planning.md 2.2). */
+.day-pop .day-foot {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--sl-line);
+}
+
+.day-pop .day-foot button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--sl-line);
+  border-radius: 6px;
+  color: var(--sl-dim);
+  white-space: nowrap;
+}
+
+.day-pop .day-foot button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.day-pop .day-foot button:hover {
+  background: color-mix(in srgb, var(--sl-sel) 60%, transparent);
+  color: var(--sl-fg);
+}
+
+.day-pop .day-foot button.on {
+  border-color: color-mix(in srgb, var(--sl-accent) 50%, var(--sl-line));
+  color: var(--sl-fg);
+}
+
+.day-pop .day-foot .icon,
+.time-pop .time-head .icon {
+  flex: none;
+  width: var(--icon-13);
+  height: var(--icon-13);
+  color: var(--sl-dim);
+}
+
+/* The time and the length, in the picker's place. */
+.time-pop {
+  display: flex;
+  flex-direction: column;
+}
+
+.time-pop .time-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 8px;
+  color: var(--sl-fg);
+  font-weight: 600;
+}
+
+.time-pop .time-head span {
+  color: var(--sl-faint);
+  font-weight: 400;
+}
+
+.time-pop .time-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 6px 4px;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--sl-accent) 55%, var(--sl-line));
+  border-radius: 6px;
+}
+
+.time-pop .time-box.bad {
+  border-color: var(--sl-p1);
+}
+
+.time-pop .time-box input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sl-fg);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.time-pop .time-box small {
+  color: var(--sl-faint);
+}
+
+.time-pop .times {
+  max-height: 150px;
+  margin: 0 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--sl-line);
+  border-radius: 6px;
+}
+
+.time-pop .times button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 5px 10px;
+  color: var(--sl-dim);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.time-pop .times button:hover {
+  background: color-mix(in srgb, var(--sl-sel) 60%, transparent);
+  color: var(--sl-fg);
+}
+
+.time-pop .times button.on {
+  background: var(--sl-sel);
+  color: var(--sl-fg);
+}
+
+.time-pop .times .icon {
+  width: var(--icon-13);
+  height: var(--icon-13);
+  margin-left: auto;
+  color: var(--sl-accent);
+}
+
+.time-pop .lab {
+  padding: 10px 8px 5px;
+  color: var(--sl-faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.time-pop .durs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 6px;
+}
+
+.time-pop .durs button,
+.time-pop .durs input {
+  box-sizing: border-box;
+  padding: 3px 9px;
+  border: 1px solid var(--sl-line);
+  border-radius: 6px;
+  background: none;
+  color: var(--sl-dim);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-pop .durs input {
+  width: 64px;
+  outline: none;
+}
+
+.time-pop .durs input::placeholder {
+  color: var(--sl-faint);
+}
+
+.time-pop .durs button:hover {
+  color: var(--sl-fg);
+}
+
+.time-pop .durs .on {
+  border-color: var(--sl-accent);
+  background: color-mix(in srgb, var(--sl-accent) 16%, transparent);
+  color: var(--sl-fg);
+}
+
+.time-pop .durs .bad {
+  border-color: var(--sl-p1);
+}
+
+.time-pop .btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px 6px 2px;
+  border-top: 1px solid var(--sl-line);
+}
+
+.time-pop .btns button {
+  padding: 4px 12px;
+  border: 1px solid var(--sl-line);
+  border-radius: 6px;
+  color: var(--sl-dim);
+}
+
+.time-pop .btns .primary {
+  border-color: var(--sl-accent);
+  background: var(--sl-accent);
+  color: var(--sl-bg);
+  font-weight: 600;
+}
+
+.time-pop .btns .primary:disabled {
+  cursor: default;
+  opacity: 0.45;
 }
 
 /* The months one under the other, scrolled through; each after the first named above it. */
@@ -16630,6 +16865,26 @@ div.ol-cal {
   font-variant-numeric: tabular-nums;
   line-height: 1.35;
   white-space: nowrap;
+}
+
+/* A task on the hours: a ring before its name, as its row's box (design/day-planning.md 2.2). */
+.tg-box.task {
+  background: color-mix(in srgb, var(--cc) 12%, var(--sl-side));
+}
+
+.tg-box .ring {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border: 1.5px solid var(--cc);
+  border-radius: 50%;
+  vertical-align: -1px;
+}
+
+.tg-box small.late {
+  color: var(--sl-p1);
 }
 
 .tg-box.short {

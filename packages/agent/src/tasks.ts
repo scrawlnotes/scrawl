@@ -1,10 +1,13 @@
 import {
   type Actor,
   addTask,
+  byTimeThenPriority,
   childrenOf,
   depthOf,
+  durationOf,
   fold,
   INBOX_TASKS,
+  isClock,
   listName,
   loadCollection,
   loadList,
@@ -46,6 +49,8 @@ export function taskOut(list: string, tasks: TaskList, task: Task, people: Peopl
     title: task.title,
     done: task.done,
     due: task.due,
+    ...(task.time && { time: task.time }),
+    ...(task.duration && { duration: task.duration }),
     priority: task.priority,
     ...(task.labels?.length && { labels: task.labels }),
     ...(task.description && { description: task.description }),
@@ -116,7 +121,7 @@ export async function tasksTool(agent: Agent, args: TasksArgs, client: Client = 
       }
     }
   }
-  out.sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || a.priority - b.priority);
+  out.sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999') || byTimeThenPriority(a, b));
   return { data: { ...(!across && { space: places[0]!.space.id }), today, total: out.length, tasks: out } };
 }
 
@@ -153,6 +158,10 @@ export interface TaskArgs {
   title?: string;
   description?: string;
   due?: string | null;
+  /** Its time on its day, `HH:MM`; null takes it off. Only with a day. */
+  time?: string | null;
+  /** How long it takes, in minutes; null takes it off. */
+  duration?: number | null;
   priority?: number;
   /** Its labels, all of them: what is given replaces what it had; an empty list takes them off. */
   labels?: string[];
@@ -333,6 +342,8 @@ async function applyTask(space: AgentSpace, list: TaskList, path: string, args: 
   const priority = args.priority === undefined ? undefined : ([1, 2, 3, 4].includes(args.priority) ? (args.priority as Priority) : undefined);
   if (args.priority !== undefined && priority === undefined) throw new Refusal('Priority is 1 (highest) to 4 (none)', { given: args.priority });
   const due = dayArg(args.due, 'Due');
+  if (typeof args.time === 'string' && !isClock(args.time)) throw new Refusal('A time is HH:MM on a 24-hour clock, as 09:30 or 17:00', { given: args.time });
+  if (args.duration !== undefined && args.duration !== null && !durationOf(args.duration)) throw new Refusal('A duration is whole minutes, 5 to 720', { given: args.duration });
   if (args.remind && !args.id) throw new Refusal('remind is for a task that is there, given to someone: give its id; nothing was written');
   const assignee = args.assignee === undefined ? undefined : await personRefOf(space, args.assignee, who);
   const description = args.description === undefined ? undefined : await mentionsMade(space.fs, args.description);
@@ -349,6 +360,7 @@ async function applyTask(space: AgentSpace, list: TaskList, path: string, args: 
       throw new Refusal(`No task ${args.id} in ${listName(path)}`, { list: path });
     }
     if (args.title !== undefined && !args.title.trim()) throw new Refusal('A task’s title cannot be empty; leave title out to keep it', { id: task.id });
+    if (args.time && !(due === undefined ? task.due : due)) throw new Refusal('A time is of a day: give due as well', { id: task.id });
     id = task.id;
     tasks = updateTask(
       tasks,
@@ -357,6 +369,8 @@ async function applyTask(space: AgentSpace, list: TaskList, path: string, args: 
         ...(args.title !== undefined && { title: args.title }),
         ...(description !== undefined && { description }),
         ...(due !== undefined && { due }),
+        ...(args.time !== undefined && { time: args.time }),
+        ...(args.duration !== undefined && { duration: args.duration }),
         ...(priority !== undefined && { priority }),
         ...(args.labels !== undefined && { labels: args.labels }),
         ...(assignee !== undefined && { assignee }),
@@ -369,6 +383,7 @@ async function applyTask(space: AgentSpace, list: TaskList, path: string, args: 
   } else {
     const title = args.title?.trim();
     if (!title) throw new Refusal('A new task needs a title');
+    if (args.time && !due) throw new Refusal('A time is of a day: give due as well');
     const parent = args.parent ?? null;
     const section = parent === null ? sectionOf(list, path, args.section ?? null) : null;
     if (parent !== null && !tasks.some((t) => t.id === parent)) throw new Refusal(`No task ${parent} to put this one under`, { list: path });
@@ -387,6 +402,8 @@ async function applyTask(space: AgentSpace, list: TaskList, path: string, args: 
       ...(parent !== null && { parent }),
       ...(description !== undefined && { description }),
       ...(due !== undefined && { due }),
+      ...(args.time && { time: args.time }),
+      ...(args.duration && { duration: args.duration }),
       ...(priority !== undefined && { priority }),
       ...(args.labels?.length && { labels: args.labels }),
       ...(assignee && { assignee }),

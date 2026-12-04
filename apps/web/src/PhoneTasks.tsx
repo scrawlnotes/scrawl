@@ -15,7 +15,7 @@ import {
   type TaskRecord,
 } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
-import { type FormEvent, type MouseEvent, type ReactNode, useRef, useState } from 'react';
+import { type FormEvent, type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { type DescriptionHost, DescriptionField } from './Description';
 import { remindLabel, remindOf } from './Remind';
 import { listCrumb, type MenuHead, type MenuItem, placesShown, type TaskPlaceChoice } from './dialogs';
@@ -26,7 +26,7 @@ import { MonthGrid, useMonth } from './MonthGrid';
 import { hasTaskActivity, TaskEntries } from './Activity';
 import { NameOf, WhoOf } from './People';
 import { ActionSheet, Sheet, SheetClose, useAdded } from './sheets';
-import { dueClass, dueLabel, type TaskActions, TitleField } from './Tasks';
+import { dueClass, dueLabel, lengthWords, type TaskActions, TitleField, whenWords } from './Tasks';
 
 // Tasks on a phone, after the Phone tasks views of design/mockups.html: a task opens as a sheet
 // with everything about it; its date, its record and the list a new task goes in are picked in
@@ -59,19 +59,25 @@ export const priorityItems = (current: Priority, pick: (priority: Priority) => v
 
 /**
  * A due date in a sheet: Today, Tomorrow, Next week and No date, each with its day, then the month
- * to pick any other. What is set is ticked.
+ * to pick any other. What is set is ticked. With `onTime`, a Time row under the days, its value on
+ * its right, opens the time and the length in the sheet's place (design/day-planning.md 2.2).
  */
-export function DateSheet({ label = t('tasks.date'), title, current, today, onPick, onClose }: {
+export function DateSheet({ label = t('tasks.date'), title, current, today, time, duration, onTime, onPick, onClose }: {
   /** The sheet's name: Date, or the field's. */
   label?: string;
   /** What the date is for, under the sheet's name. */
   title: string;
   current: string | null;
   today: string;
+  time?: string | null;
+  duration?: number | null;
+  /** A time and a length saved, with the day they go on: today's for a time where none was set. */
+  onTime?: (day: string | null, time: string | null, duration: number | null) => void;
   onPick: (day: string | null) => void;
   onClose: () => void;
 }) {
   const [month, setMonth] = useMonth(current ?? today);
+  const [timing, setTiming] = useState(false);
   const pick = (day: string | null) => {
     onPick(day);
     onClose();
@@ -86,6 +92,22 @@ export function DateSheet({ label = t('tasks.date'), title, current, today, onPi
       <Tick on={current === day} />
     </button>
   );
+  if (timing && onTime) {
+    return (
+      <Sheet label={t('tasks.time')} className="mb-create mb-date" onClose={onClose}>
+        <TimeSheet
+          day={current ?? today}
+          time={time ?? null}
+          duration={duration ?? null}
+          onSave={(at, length) => {
+            onTime(at ? (current ?? today) : current, at, length);
+            setTiming(false);
+          }}
+          onCancel={() => setTiming(false)}
+        />
+      </Sheet>
+    );
+  }
   return (
     <Sheet label={label} className="mb-create mb-date" onClose={onClose}>
       <div className="mb-sh">
@@ -99,10 +121,118 @@ export function DateSheet({ label = t('tasks.date'), title, current, today, onPi
         {quick('week', t('tasks.nextWeek'), nextWeek(today), shortDay(nextWeek(today)))}
         {quick('noDate', t('tasks.noDate'), null, '')}
       </div>
+      {onTime && (
+        <div className="mb-kinds mb-time-row">
+          <button type="button" className="mb-row" onClick={() => setTiming(true)}>
+            <Icon name="clock" />
+            <span className="tx">
+              <b>{t('tasks.time')}</b>
+            </span>
+            <span className="wd">{[time, duration && lengthWords(duration)].filter(Boolean).join(' · ')}</span>
+            <span className="go">
+              <Icon name="back" />
+            </span>
+          </button>
+        </div>
+      )}
       <div className="mb-cal">
         <MonthGrid month={month} onMonth={setMonth} today={today} current={current} onPick={pick} />
       </div>
     </Sheet>
+  );
+}
+
+/** Every hour, and the quarters of one, as the wheels give them. */
+const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const QUARTER_MINUTES = ['00', '15', '30', '45'];
+/** The lengths there are buttons for; one set otherwise has its own. */
+const LENGTHS = [15, 30, 45, 60, 90, 120, 180];
+/** How tall a wheel's row is, in pixels. */
+const WHEEL_ROW = 40;
+
+/** A column of a time's wheel, scrolled and stopping on a row; the row in the middle is the value. */
+function Wheel({ label, values, value, onChange }: { label: string; values: string[]; value: string; onChange: (value: string) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (box.current) box.current.scrollTop = values.indexOf(value) * WHEEL_ROW;
+    // Only as it opens: after that the wheel is where the finger left it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <div
+      ref={box}
+      className="mb-wheel-col"
+      role="listbox"
+      aria-label={label}
+      onScroll={(event) => {
+        const at = values[Math.max(0, Math.min(values.length - 1, Math.round(event.currentTarget.scrollTop / WHEEL_ROW)))]!;
+        if (at !== value) onChange(at);
+      }}
+    >
+      {values.map((each, i) => (
+        <button key={each} type="button" role="option" aria-selected={each === value} className={each === value ? 'on' : undefined} onClick={() => box.current?.scrollTo({ top: i * WHEEL_ROW, behavior: 'smooth' })}>
+          {each}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A task's time and length in a sheet, after the mockup: Cancel, Time over its day, Save; the hour
+ * and the minutes on wheels, opened at the time set or at 09:00; the lengths under them; No time
+ * takes the time away and keeps the length.
+ */
+function TimeSheet({ day, time, duration, onSave, onCancel }: {
+  day: string;
+  time: string | null;
+  duration: number | null;
+  onSave: (time: string | null, duration: number | null) => void;
+  onCancel: () => void;
+}) {
+  const [hour, setHour] = useState(time?.slice(0, 2) ?? '09');
+  const [minute, setMinute] = useState(time?.slice(3) ?? '00');
+  const [length, setLength] = useState(duration);
+  // A time set to a minute off the quarters keeps its minute on the wheel.
+  const minutes = QUARTER_MINUTES.includes(minute) ? QUARTER_MINUTES : [...QUARTER_MINUTES, minute].sort();
+  const lengths = length && !LENGTHS.includes(length) ? [...LENGTHS, length].sort((a, b) => a - b) : LENGTHS;
+  return (
+    <>
+      <div className="mb-sh three">
+        <button type="button" className="cancel" onClick={onCancel}>
+          {t('dialog.cancel')}
+        </button>
+        <span className="mid">
+          <b>{t('tasks.time')}</b>
+          <small>{shortDay(day)}</small>
+        </span>
+        <button type="button" className="ok" onClick={() => onSave(`${hour}:${minute}`, length)}>
+          {t('tasks.save')}
+        </button>
+      </div>
+      <div className="mb-wheel">
+        <Wheel label={t('tasks.hour')} values={HOURS} value={hour} onChange={setHour} />
+        <Wheel label={t('tasks.minutes')} values={minutes} value={minute} onChange={setMinute} />
+      </div>
+      <div className="mb-cap">{t('tasks.duration')}</div>
+      <div className="mb-durs">
+        <button type="button" className={length === null ? 'on' : undefined} onClick={() => setLength(null)}>
+          {t('tasks.noLength')}
+        </button>
+        {lengths.map((minutes) => (
+          <button key={minutes} type="button" className={length === minutes ? 'on' : undefined} onClick={() => setLength(minutes)}>
+            {lengthWords(minutes)}
+          </button>
+        ))}
+      </div>
+      {time && (
+        <div className="mb-group mb-notime">
+          <button type="button" className="mb-fr pick" onClick={() => onSave(null, length)}>
+            <span className="in">{t('tasks.noTime')}</span>
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -287,12 +417,14 @@ export function QuickAdd({ initial, places, today, recordChoices, recordName, de
   recordChoices: () => { dir: string; records: CollectionRecord[] }[];
   recordName: (record: TaskRecord) => string;
   description: DescriptionHost;
-  onAdd: (list: string, task: { title: string; description?: string; section: string | null; due: string | null; priority: Priority; record: TaskRecord | null; labels?: string[] }) => void;
+  onAdd: (list: string, task: { title: string; description?: string; section: string | null; due: string | null; time?: string | null; duration?: number | null; priority: Priority; record: TaskRecord | null; labels?: string[] }) => void;
   onClose: () => void;
 }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [due, setDue] = useState(initial.due);
+  const [time, setTime] = useState<string | null>(null);
+  const [duration, setDuration] = useState<number | null>(null);
   const [priority, setPriority] = useState<Priority>(initial.priority ?? 4);
   const [record, setRecord] = useState<TaskRecord | null>(null);
   const [labels, setLabels] = useState<string[]>(initial.labels ?? []);
@@ -306,9 +438,11 @@ export function QuickAdd({ initial, places, today, recordChoices, recordName, de
   const add = (event?: FormEvent) => {
     event?.preventDefault();
     if (!title.trim()) return;
-    onAdd(place.list, { title, description: description.trim() || undefined, section: place.section, due, priority, record, ...(labels.length > 0 && { labels }) });
+    onAdd(place.list, { title, description: description.trim() || undefined, section: place.section, due, time, duration, priority, record, ...(labels.length > 0 && { labels }) });
     // The next one starts as the sheet opened: a date carried over unseen went on tasks given none.
     setDue(initial.due);
+    setTime(null);
+    setDuration(null);
     setPriority(initial.priority ?? 4);
     setRecord(null);
     setLabels(initial.labels ?? []);
@@ -353,7 +487,7 @@ export function QuickAdd({ initial, places, today, recordChoices, recordName, de
             onChange={setDescription}
           />
           <div className="mb-chips">
-            {chip('calendar', due ? dueLabel(due, today) : t('tasks.date'), !!due, 'date', due ? dueClass(due, today) : undefined)}
+            {chip('calendar', whenWords({ due, time, duration }, today) || t('tasks.date'), !!(due || duration), 'date', due ? dueClass(due, today) : undefined)}
             {chip('flag', priority === 4 ? t('tasks.priority') : priorityLabel(priority), priority !== 4, 'priority', `p${priority}`)}
             {chip('tag', labels.length > 0 ? labels.join(', ') : t('tasks.labels'), labels.length > 0, 'labels')}
             {chip('collection', record ? recordName(record) : t('tasks.record'), !!record, 'record')}
@@ -370,7 +504,25 @@ export function QuickAdd({ initial, places, today, recordChoices, recordName, de
           </div>
         </form>
       </Sheet>
-      {picking === 'date' && <DateSheet title={title.trim() || t('tasks.name')} current={due} today={today} onPick={setDue} onClose={() => setPicking(null)} />}
+      {picking === 'date' && (
+        <DateSheet
+          title={title.trim() || t('tasks.name')}
+          current={due}
+          today={today}
+          time={time}
+          duration={duration}
+          onTime={(day, at, length) => {
+            setDue(day);
+            setTime(at);
+            setDuration(length);
+          }}
+          onPick={(day) => {
+            setDue(day);
+            if (!day) setTime(null);
+          }}
+          onClose={() => setPicking(null)}
+        />
+      )}
       {picking === 'priority' && <ActionSheet head={{ icon: 'flag', title: t('tasks.priority') }} items={priorityItems(priority, setPriority)} onClose={() => setPicking(null)} />}
       {picking === 'labels' && <LabelSheet path={place.list} about={title.trim() || undefined} labels={labels} onChange={setLabels} onClose={() => setPicking(null)} />}
       {picking === 'record' && <RecordSheet current={record} choices={recordChoices()} onPick={setRecord} onClose={() => setPicking(null)} />}
@@ -519,7 +671,7 @@ export function TaskSheet({ list, task, tasks, sections, today, actions, subtask
           {field(
             'calendar',
             t('tasks.date'),
-            task.due ? <span className={dueClass(task.due, today)}>{dueLabel(task.due, today)}</span> : <span className="none">{t('phone.none')}</span>,
+            task.due || task.duration ? <span className={task.due ? dueClass(task.due, today) : undefined}>{whenWords(task, today)}</span> : <span className="none">{t('phone.none')}</span>,
             () => actions.pickDate?.(list, task.id),
           )}
           {field(

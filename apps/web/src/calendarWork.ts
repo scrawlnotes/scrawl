@@ -1,5 +1,6 @@
 import {
   addDays,
+  atMinutes,
   type Board,
   type CalendarChoice,
   type DueRecord,
@@ -45,7 +46,11 @@ export function calendarWork(input: CalendarWorkInput, choice: Pick<CalendarChoi
   for (const [path, list] of Object.entries(input.tasks)) {
     if (!goes(path, 'tasks')) continue;
     for (const task of list) {
-      if (isDay(task.due) && inRange(task.due)) out.push({ id: `task:${path}#${task.id}`, title: task.title, day: task.due, done: task.done, where: where(path) });
+      if (!isDay(task.due) || !inRange(task.due)) continue;
+      // A task with a time is an event of its length, half an hour with none; the rest all day (design/day-planning.md 2.7).
+      const [hours, minutes] = task.time ? task.time.split(':').map(Number) : [];
+      const timed = task.time ? { start: `${task.due}T${task.time}`, end: atMinutes(task.due, hours! * 60 + minutes! + (task.duration ?? 30)) } : {};
+      out.push({ id: `task:${path}#${task.id}`, title: task.title, day: task.due, ...timed, done: task.done, where: where(path) });
     }
   }
 

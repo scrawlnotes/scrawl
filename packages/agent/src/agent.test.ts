@@ -340,6 +340,24 @@ describe('tasks', () => {
     expect(bare.data.task).not.toHaveProperty('labels');
     expect((await loadList(fs, 'Inbox.tasks.json')).tasks.find((t) => t.id === call.data.task.id)).not.toHaveProperty('labels');
   });
+
+  it('gives a task a time and a duration, timed ones first in a day, and refuses a time without a day', async () => {
+    const { agent, fs } = await sample();
+    await saveTaskTool(agent, CLIENT, { title: 'Write the notes', due: '2026-10-15', priority: 1 });
+    const call = await saveTaskTool(agent, CLIENT, { title: 'Call the bank', due: '2026-10-15', time: '14:00', duration: 30 });
+    expect(call.data.task).toMatchObject({ time: '14:00', duration: 30 });
+    await saveTaskTool(agent, CLIENT, { title: 'Stand-up', due: '2026-10-15', time: '09:30' });
+    expect((await tasksTool(agent, { due: 'today' })).data.tasks.map((t) => t.title)).toEqual(['Stand-up', 'Call the bank', 'Write the notes']);
+    expect((await refusal(saveTaskTool(agent, CLIENT, { title: 'Gym', time: '18:00' }))).message).toContain('give due');
+    expect((await refusal(saveTaskTool(agent, CLIENT, { id: call.data.task.id, time: '25:00' }))).message).toContain('HH:MM');
+    expect((await refusal(saveTaskTool(agent, CLIENT, { id: call.data.task.id, duration: 2 }))).message).toContain('5 to 720');
+    // Taking the day off takes the time with it; the duration stays.
+    const undated = await saveTaskTool(agent, CLIENT, { id: call.data.task.id, due: null });
+    expect(undated.data.task).not.toHaveProperty('time');
+    expect(undated.data.task).toMatchObject({ duration: 30 });
+    const cleared = await saveTaskTool(agent, CLIENT, { id: call.data.task.id, duration: null });
+    expect((await loadList(fs, 'Inbox.tasks.json')).tasks.find((t) => t.id === cleared.data.task.id)).not.toHaveProperty('duration');
+  });
 });
 
 describe('not twice', () => {

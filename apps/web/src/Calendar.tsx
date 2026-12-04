@@ -35,11 +35,18 @@ export interface CalendarBox {
   /** An event of Outlook's: hollow in its calendar's color, faint once it is over (design/outlook-calendar.md 2.4). */
   outlook?: boolean;
   faint?: boolean;
+  /** A task (design/day-planning.md 2.2): a ring before its name, and left on the all-day row it loses its time. */
+  task?: boolean;
+  /** Its time today went by: said in red. */
+  late?: boolean;
 }
 
 const pad =(n: number) => String(n).padStart(2, '0');
 const clock = (minutes: number) => `${pad(Math.floor(minutes / 60) % 24)}:${pad(minutes % 60)}`;
 const snap = (minutes: number) => Math.round(minutes / STEP) * STEP;
+/** The quarter hour of a day's column a drag is over. */
+const quarterAt = (event: ReactMouseEvent<HTMLElement>) =>
+  Math.max(0, Math.min(1440 - STEP, Math.floor(((event.clientY - event.currentTarget.getBoundingClientRect().top) / HOUR) * 60 / STEP) * STEP));
 
 /** The minutes of the day it is now, kept up each minute. */
 function useNow(): number {
@@ -63,16 +70,19 @@ interface Dragging {
   from: number;
   to: number;
   moved: boolean;
+  /** A task held over the all-day row: the day it is over. */
+  allDay?: string;
 }
 
 /**
  * The hours of one day or of a week. `allDay` gives each day's cell of the all-day row, its
- * `data-day` and what it does when clicked or dropped on its own; `boxes` are laid out on the hours.
+ * `data-day` and what it does when clicked or dropped on its own, lit while a task's box is held
+ * over it; `boxes` are laid out on the hours.
  */
-export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize, onSlot, gridRef }: {
+export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize, onSlot, onAllDay, onDropAt, gridRef }: {
   days: string[];
   today: string;
-  allDay: (day: string) => ReactNode;
+  allDay: (day: string, dropping: boolean) => ReactNode;
   boxes: CalendarBox[];
   onOpen: (box: CalendarBox) => void;
   /** A box left at another day or time: its new start, its length kept. */
@@ -81,6 +91,10 @@ export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize,
   onResize?: (box: CalendarBox, end: string) => void;
   /** Empty hours dragged over, from and to in minutes of the day, or a half hour clicked: what to add there. */
   onSlot?: (day: string, from: number, to: number) => void;
+  /** A task's box left on the all-day row: its day there, its time gone. */
+  onAllDay?: (box: CalendarBox, day: string) => void;
+  /** While a day's chip is dragged: where on the hours it is let go, by the quarter hour. */
+  onDropAt?: (day: string, minutes: number) => void;
   /** The grid, for a window opened beside a day. */
   gridRef?: RefObject<HTMLDivElement | null>;
 }) {
@@ -89,6 +103,11 @@ export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize,
   const now = useNow();
   const [drag, setDrag] = useState<Dragging | null>(null);
   const [pick, setPick] = useState<{ day: string; from: number; to: number } | null>(null);
+  // A chip dragged over the hours: the quarter it would be let go at.
+  const [over, setOver] = useState<{ day: string; from: number } | null>(null);
+  useEffect(() => {
+    if (!onDropAt) setOver(null);
+  }, [!onDropAt]);
   const one = days.length === 1;
   const timed: Timed<CalendarBox>[] = boxes.map((box) => ({ item: box, start: box.start, end: box.end, minutes: box.minutes }));
   const laid = new Map(days.map((day) => [day, layoutDay(timed, day)]));
@@ -121,10 +140,15 @@ export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize,
       if (mode === 'resize') {
         current = { ...current, moved: true, to: Math.min(1440, Math.max(laidBox.from + STEP, laidBox.to + delta)) };
       } else {
+        const cell = onAllDay && box.task ? (document.elementFromPoint(e.clientX, e.clientY)?.closest('.tg-all [data-day]') as HTMLElement | null) : null;
+        if (cell) {
+          current = { ...current, moved: true, allDay: cell.dataset.day };
+          return setDrag(current);
+        }
         const area = columns.current?.getBoundingClientRect();
         const index = area ? Math.max(0, Math.min(days.length - 1, Math.floor(((e.clientX - area.left) / area.width) * days.length))) : days.indexOf(day);
         const from = Math.max(0, Math.min(1440 - length, laidBox.from + delta));
-        current = { ...current, moved: true, day: days[index]!, from, to: from + length };
+        current = { ...current, moved: true, day: days[index]!, from, to: from + length, allDay: undefined };
       }
       setDrag(current);
     };
@@ -133,6 +157,7 @@ export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize,
       window.removeEventListener('pointerup', up);
       setDrag(null);
       if (!current.moved) return onOpen(box);
+      if (current.allDay) return onAllDay?.(box, current.allDay);
       if (mode === 'resize') onResize?.(box, atMinutes(current.day, current.to));
       else if (current.day !== day || current.from !== laidBox.from) onMove?.(box, atMinutes(current.day, current.from));
     };
@@ -189,7 +214,7 @@ export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize,
     return (
       <div
         key={box.key}
-        className={['tg-box', short && 'short', lifted && 'ghost', box.movable !== false && onMove && 'movable', box.outlook && 'ol', box.faint && 'past'].filter(Boolean).join(' ')}
+        className={['tg-box', short && 'short', lifted && 'ghost', box.movable !== false && onMove && 'movable', box.outlook && 'ol', box.faint && 'past', box.task && 'task'].filter(Boolean).join(' ')}
         style={boxStyle(laidBox.from, laidBox.to, laidBox.col, laidBox.cols, box.color)}
         title={`${box.title} · ${clock(laidBox.from)} – ${clock(laidBox.to)}`}
         role="button"
@@ -197,8 +222,11 @@ export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize,
         onPointerDown={(event) => begin(event, laidBox, day, 'move')}
         onKeyDown={(event) => event.key === 'Enter' && onOpen(box)}
       >
-        <b>{box.title}</b>
-        <small>
+        <b>
+          {box.task && <i className="ring" />}
+          {box.title}
+        </b>
+        <small className={box.late ? 'late' : undefined}>
           {clock(laidBox.from)}
           {!short && ` – ${clock(laidBox.to)}`}
         </small>
@@ -224,7 +252,7 @@ export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize,
       )}
       <div className="tg-row tg-all">
         <span className="g">{t('collection.allDay')}</span>
-        {days.map((day) => allDay(day))}
+        {days.map((day) => allDay(day, drag?.allDay === day))}
       </div>
       <div ref={scroll} className="tg-scroll">
         <div className="tg-grid" style={{ height: 24 * HOUR }}>
@@ -242,9 +270,32 @@ export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize,
                 className={['tg-col', day === today && 'today'].filter(Boolean).join(' ')}
                 data-day={day}
                 onPointerDown={(event) => onSlot && event.button === 0 && event.target === event.currentTarget && beginPick(event, day)}
+                onDragOver={
+                  onDropAt &&
+                  ((event) => {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = 'move';
+                    const from = quarterAt(event);
+                    if (over?.day !== day || over.from !== from) setOver({ day, from });
+                  })
+                }
+                onDragLeave={onDropAt && ((event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setOver(null))}
+                onDrop={
+                  onDropAt &&
+                  ((event) => {
+                    event.preventDefault();
+                    setOver(null);
+                    onDropAt(day, quarterAt(event));
+                  })
+                }
               >
                 {(laid.get(day) ?? []).map((laidBox) => boxOf(laidBox, day))}
-                {dragged && drag!.day === day && (
+                {over?.day === day && (
+                  <div className="tg-pick" style={{ top: (over.from / 60) * HOUR, height: HOUR / 2 }}>
+                    <span>{clock(over.from)}</span>
+                  </div>
+                )}
+                {dragged && !drag!.allDay && drag!.day === day && (
                   <div className="tg-box lift" style={boxStyle(drag!.from, drag!.to, 0, 1, dragged.color)}>
                     <b>{dragged.title}</b>
                     <small>{`${clock(drag!.from)} – ${clock(drag!.to)}`}</small>
@@ -382,7 +433,7 @@ export function PhoneHours({ day, today, boxes, onOpen, onSwipe, onMove, onTarge
             <button
               key={box.item.key}
               type="button"
-              className={[((box.to - box.from) / 60) * PHONE_HOUR < 40 ? 'tg-box short' : 'tg-box', held?.key === box.item.key && 'ghost', box.item.outlook && 'ol', box.item.faint && 'past'].filter(Boolean).join(' ')}
+              className={[((box.to - box.from) / 60) * PHONE_HOUR < 40 ? 'tg-box short' : 'tg-box', held?.key === box.item.key && 'ghost', box.item.outlook && 'ol', box.item.faint && 'past', box.item.task && 'task'].filter(Boolean).join(' ')}
               style={style(box.from, box.to, box.col, box.cols, box.item.color)}
               onPointerDown={(event) => hold(event, box)}
               onContextMenu={(event) => onMove && event.preventDefault()}
@@ -391,8 +442,11 @@ export function PhoneHours({ day, today, boxes, onOpen, onSwipe, onMove, onTarge
                 onOpen(box.item);
               }}
             >
-              <b>{box.item.title}</b>
-              <small>{`${clock(box.from)} – ${clock(box.to)}`}</small>
+              <b>
+                {box.item.task && <i className="ring" />}
+                {box.item.title}
+              </b>
+              <small className={box.item.late ? 'late' : undefined}>{`${clock(box.from)} – ${clock(box.to)}`}</small>
             </button>
           ))}
           {held && lifted && (
