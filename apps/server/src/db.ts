@@ -415,6 +415,24 @@ const MIGRATIONS: string[] = [
   );
   ALTER TABLE chats ADD COLUMN meeting_id TEXT;
   `,
+  // Guests (design/calls.md 3.6 and 8.4): someone without an account at a meeting's door, by its
+  // link; their key, kept as its hash; who let them in or said no. A guest's message in the
+  // meeting's chat is written in the name of whoever let them in, with the guest's own.
+  `
+  CREATE TABLE guests (
+    id TEXT PRIMARY KEY,
+    meeting_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    asked_at INTEGER NOT NULL,
+    admitted_by TEXT,
+    admitted_at INTEGER,
+    denied_at INTEGER,
+    left_at INTEGER
+  );
+  CREATE INDEX guests_meeting ON guests (meeting_id);
+  ALTER TABLE messages ADD COLUMN guest_id TEXT;
+  `,
 ];
 
 export function openDb(file: string): Db {

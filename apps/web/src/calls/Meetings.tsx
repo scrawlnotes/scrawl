@@ -454,8 +454,8 @@ export function MeetingWindow({ say, onOpenChat }: { say: (text: string) => void
                 ) : (
                   words.map((message) => (
                     <span key={message.id} className="vc-icm">
-                      <Face id={message.author} name={server ? namesOf(server)(message.author) : ''} size="sm" />
-                      <b>{server ? namesOf(server)(message.author) : ''}</b>
+                      <Face id={message.guest?.id ?? message.author} name={message.guest?.name ?? (server ? namesOf(server)(message.author) : '')} size="sm" />
+                      <b>{message.guest ? t('call.guestName', { name: message.guest.name }) : server ? namesOf(server)(message.author) : ''}</b>
                       <span>{message.body}</span>
                     </span>
                   ))

@@ -341,3 +341,76 @@ test('Start now opens a meeting and copies its link; a link for later waits unde
   await app.locator('.vc-bar').getByRole('button', { name: 'Leave' }).click();
   await expect(app.locator('.tab.vc-tab')).toHaveCount(0);
 });
+
+test('a guest knocks at a meeting with its password, is let in, sees and hears it, and writes in its chat; another is told no', async ({ app, second, third, phone }) => {
+  test.skip(phone, 'A phone’s call screens come in slice 6.');
+  const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
+  test.skip(!server.calls, 'The test server has no LiveKit.');
+  test.setTimeout(180_000);
+  const space = await spaceWithInvite('Guests');
+  const ada = person('Ada');
+  await joinSpace(app, space.link, ada);
+  // Ada's key, from a space of her own, to make the meeting as the app would.
+  const key = await joinByLink(await invite((await spaceWithInvite('Keys')).id), ada);
+  const response = await fetch(`${SERVER}/api/v1/meetings`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key.token}` }, body: JSON.stringify({ name: 'Acme onboarding', password: '482915' }) });
+  const meeting = (await response.json()) as { link: string };
+
+  // The guest opens its link: the server's page, then the guest page.
+  await second.goto(meeting.link);
+  await expect(second.getByRole('heading', { name: 'Acme onboarding' })).toBeVisible();
+  await second.getByRole('link', { name: 'Join as a guest' }).click();
+  await expect(second.getByRole('heading', { name: 'Acme onboarding' })).toBeVisible({ timeout: 20_000 });
+  await expect(second.getByText(/Ada’s meeting on localhost:\d+/)).toBeVisible();
+  await expect(second.locator('.gm-prev video')).toBeVisible();
+  await second.getByRole('textbox', { name: 'Your name' }).fill('Ayşe Demir');
+  await second.getByRole('textbox', { name: 'Password' }).fill('000000');
+  await second.getByRole('button', { name: 'Ask to join' }).click();
+  await expect(second.getByRole('alert')).toHaveText('Wrong password.');
+  await second.getByRole('textbox', { name: 'Password' }).fill('482915');
+  await second.getByRole('button', { name: 'Ask to join' }).click();
+  // No one of the team is in it yet.
+  await expect(second.getByRole('status')).toContainText('Waiting for someone from the team to join.');
+
+  // Ada comes in: the guest hears someone can let her in; Ada sees her at the door and admits her.
+  await openMeetings(app);
+  await app.locator('.vc-mr', { hasText: 'Acme onboarding' }).getByRole('button', { name: /Acme onboarding/ }).click();
+  await app.getByRole('dialog', { name: 'Acme onboarding' }).getByRole('button', { name: 'Join', exact: true }).click();
+  await expect(second.getByRole('status')).toContainText('Waiting for someone to let you in.', { timeout: 20_000 });
+  const knock = app.locator('.vc-knock');
+  await expect(knock).toContainText('Ayşe Demir (guest) wants to join', { timeout: 20_000 });
+  await expect(app.locator('.vc-bar .vc-b em')).toHaveText('1');
+  await knock.getByRole('button', { name: 'Admit' }).click();
+  await expect(knock).toHaveCount(0);
+
+  // Both see and hear each other; her name has (guest) on Ada's side.
+  await expect.poll(() => otherPlays(app), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect.poll(() => otherPlays(second), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect(app.locator('.vc-one > .vc-tile:not(.pip) .vc-nm')).toContainText('Ayşe Demir (guest)');
+  // No People: who comes in is the team's to say.
+  await expect(second.locator('.vc-bar').getByRole('button', { name: 'People' })).toHaveCount(0);
+
+  // She writes in the meeting's chat; Ada answers there.
+  await second.locator('.vc-bar').getByRole('button', { name: 'Chat', exact: true }).click();
+  await second.getByRole('textbox', { name: 'Message Acme onboarding' }).fill('Hello from Acme');
+  await second.keyboard.press('Enter');
+  await expect(app.locator('.vc-bar .vc-b em')).toHaveText('1', { timeout: 20_000 });
+  await app.locator('.vc-bar').getByRole('button', { name: 'Chat', exact: true }).click();
+  await expect(app.locator('.vc-side')).toContainText('Hello from Acme');
+  await typeInto(app.locator('.vc-side').getByRole('textbox').first(), 'Welcome!');
+  await app.keyboard.press('Enter');
+  await expect(second.locator('.gm-chat')).toContainText('Welcome!', { timeout: 20_000 });
+
+  // Another guest knocks, and is told no.
+  await third.goto(meeting.link);
+  await third.getByRole('link', { name: 'Join as a guest' }).click();
+  await third.getByRole('textbox', { name: 'Your name' }).fill('Bora');
+  await third.getByRole('textbox', { name: 'Password' }).fill('482915');
+  await third.getByRole('button', { name: 'Ask to join' }).click();
+  await expect(knock).toContainText('Bora (guest) wants to join', { timeout: 20_000 });
+  await knock.getByRole('button', { name: 'Deny' }).click();
+  await expect(third.getByRole('alert')).toHaveText('You can’t join this meeting.', { timeout: 20_000 });
+
+  // Ada leaves, the last of the team: the meeting ends for its guest.
+  await app.locator('.vc-bar').getByRole('button', { name: 'Leave' }).click();
+  await expect(second.getByText('The meeting has ended.')).toBeVisible({ timeout: 30_000 });
+});

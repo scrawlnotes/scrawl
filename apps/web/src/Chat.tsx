@@ -970,7 +970,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
     window.setTimeout(() => setFlash(null), 1600);
   };
 
-  const mine = (message: ChatMessage) => message.author === server.me && !message.agent;
+  const mine = (message: ChatMessage) => message.author === server.me && !message.agent && !message.guest;
   /** Where a message is, as its link back and Forward name it: #dev, or a direct message. */
   const where = chat.kind === 'direct' ? t('chat.aDirect') : `#${chat.name}`;
   /** A task or a card from a message: its first line, and its words with a link back to it under them. */
@@ -1388,7 +1388,8 @@ const MessageRow = memo(function MessageRow(props: {
 }) {
   const { message, cont, nameOf, me } = props;  const press = usePress(props.onHold, props.onSwipe);
   const quote = message.replyTo && props.quoted ? { ...message.replyTo, text: props.quoted.body, file: props.quoted.files[0]?.type ?? null, deleted: props.quoted.deleted !== null } : message.replyTo;
-  const name = nameOf(message.author);
+  // A meeting's guest wrote it (design/calls.md 3.6): their name, though whoever let them in is its author.
+  const name = message.guest ? t('call.guestName', { name: message.guest.name }) : nameOf(message.author);
   // An agent's message is the agent's, with its person after it: "Claude Code (Laptop) · Kaan".
   const agent = message.agent ? message.agentName || t('chat.agent') : null;
   const html = useMemo(() => {
@@ -1420,7 +1421,7 @@ const MessageRow = memo(function MessageRow(props: {
           <Icon name="reply" />
         </span>
       )}
-      {cont ? <span className="tm" title={fullTime(message.at)}>{timeOf(message.at)}</span> : <Face id={message.agent ?? message.author} name={agent ?? name} agent={!!agent} />}
+      {cont ? <span className="tm" title={fullTime(message.at)}>{timeOf(message.at)}</span> : <Face id={message.agent ?? message.guest?.id ?? message.author} name={agent ?? message.guest?.name ?? name} agent={!!agent} />}
       <div className="bx">
         {!cont && (
           <div className="hd">
@@ -1709,7 +1710,7 @@ function onBodyClick(event: MouseEvent, onLink: (href: string) => void) {
 /** A message written here that has not gone yet: soft while it goes; one not taken says so, with Retry and Delete. */
 function PendingRow({ url, pending, me, nameOf, after, replied, phone }: { url: string; pending: Pending; me: string; nameOf: (id: string) => string; after: ChatMessage | undefined; replied: ChatMessage | undefined; phone: boolean }) {
   const one = store.server(url);
-  const cont = !!after && after.author === me && !after.agent && pending.at - after.at < 5 * 60_000;
+  const cont = !!after && after.author === me && !after.agent && !after.guest && pending.at - after.at < 5 * 60_000;
   const html = useMemo(() => messageHtml(pending.body), [pending.body]);
   const body = useRef<HTMLDivElement>(null);
   const fold = useFold(body, html, phone);

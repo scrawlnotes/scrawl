@@ -84,6 +84,7 @@ if (command === 'backup') {
     server.wakes.stop();
     server.live.stop();
     server.calls.stop();
+    server.guests.stop();
     livekit?.stop();
     // Open live connections would keep the server from closing; their devices connect again.
     for (const socket of sockets.clients) socket.terminate();

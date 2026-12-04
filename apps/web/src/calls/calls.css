@@ -3,6 +3,7 @@
 
 .vc-stage,
 .vc-mini,
+.vc-knock,
 .vc-ring {
   --s-fg: #eceef2;
   --s-dim: #a2a9b4;
@@ -716,6 +717,89 @@ button.r:hover {
 }
 
 /* ---------- the small window while another tab is in front ---------- */
+
+/* A guest at a meeting's door (design/calls.md 3.6): a card over the stage's foot, or over the small window. */
+.vc-knock {
+  position: absolute;
+  left: 32px;
+  bottom: 96px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 400px;
+  max-width: calc(100% - 32px);
+  padding: 12px 14px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: #262a32;
+  color: var(--s-fg);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.5);
+  cursor: default;
+}
+
+.vc-knock.on-mini {
+  position: fixed;
+  left: auto;
+  right: 18px;
+  /* Over the small window: its foot, its picture and a gap. */
+  bottom: calc(38px + 169px + 48px + 10px);
+  z-index: 61;
+  width: 300px;
+}
+
+.vc-knock .tx {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+
+.vc-knock .tx b {
+  display: inline;
+  font-weight: 600;
+}
+
+.vc-knock .tx small {
+  color: var(--s-dim);
+  font-size: 11.5px;
+}
+
+.vc-knock .bt {
+  flex: none;
+  padding: 5px 12px;
+  border-radius: 7px;
+  background: var(--s-btn);
+  color: var(--s-fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.vc-knock .bt:hover {
+  background: rgb(255 255 255 / 0.16);
+}
+
+.vc-knock .bt.go {
+  background: var(--sl-accent);
+  color: var(--sl-bg);
+}
+
+.vc-knock .bt.go:hover {
+  filter: brightness(1.08);
+}
+
+.vc-pop .r.knock {
+  margin-bottom: 4px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  background: color-mix(in srgb, var(--sl-accent) 12%, transparent);
+}
+
+.vc-pop .r.knock .st-btn {
+  padding: 3px 9px;
+}
 
 .vc-mini {
   position: fixed;

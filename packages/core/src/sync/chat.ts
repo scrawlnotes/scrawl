@@ -50,6 +50,8 @@ export interface ChatMessage {
   reactions: { emoji: string; people: string[] }[];
   /** What its first web link's page says it is, once the server read it (design/chat.md 29). */
   preview?: LinkPreview;
+  /** A meeting's guest wrote it (design/calls.md 12.5): their name; author is whoever let them in. */
+  guest?: { id: string; name: string };
   /** A call's one message (design/calls.md 2.6): the call as it now is; its body is empty. */
   call?: CallState;
   at: number;
@@ -79,6 +81,10 @@ export interface CallState {
   declined: string[];
   /** A meeting's session (design/calls.md 3.5): that meeting; a server from before says nothing. */
   meeting?: string | null;
+  /** A meeting's guests in it (design/calls.md 12.5), `guest:<id>` as in `in`, with their names. */
+  guests?: { id: string; name: string }[];
+  /** Guests at the door, waiting for someone in the call to let them in. */
+  knocking?: { id: string; name: string }[];
 }
 
 /** What coming into a call gives: the call, LiveKit's token and where to take it. */
@@ -450,6 +456,17 @@ export class ChatClient {
     return this.client.json(`/meetings/${encodeURIComponent(id)}/join`, { method: 'POST' });
   }
 
+  /** Lets a guest waiting at a meeting's door into its call (design/calls.md 12.5). */
+  async admitGuest(guest: string): Promise<void> {
+    const response = await this.client.request(`/guests/${encodeURIComponent(guest)}/admit`, { method: 'POST' });
+    if (!response.ok) throw await errorOf(response);
+  }
+
+  async denyGuest(guest: string): Promise<void> {
+    const response = await this.client.request(`/guests/${encodeURIComponent(guest)}/deny`, { method: 'POST' });
+    if (!response.ok) throw await errorOf(response);
+  }
+
   /** A conversation as a zip of Markdown and its files, its days and times in `timeZone` (design/chat.md, 10). */
   async export(chat: string, timeZone: string): Promise<Blob> {
     const response = await this.client.request(`/chat/${encodeURIComponent(chat)}/export?tz=${encodeURIComponent(timeZone)}`);
@@ -650,7 +667,7 @@ const RUN_MS = 5 * 60 * 1000;
 
 /** Whether a message runs on under the face of the one before it: the same writer, within five minutes, the same day. */
 export function continues(before: ChatMessage | undefined, message: ChatMessage): boolean {
-  if (!before || before.author !== message.author || before.agent !== message.agent) return false;
+  if (!before || before.author !== message.author || before.agent !== message.agent || before.guest?.id !== message.guest?.id) return false;
   if (message.forwarded || message.at - before.at > RUN_MS) return false;
   return new Date(before.at).toDateString() === new Date(message.at).toDateString();
 }

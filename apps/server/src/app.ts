@@ -8,6 +8,7 @@ import { type Account, type Accounts, Refused } from './auth';
 import { type Blobs, TooLarge } from './blobs';
 import type { Calls } from './calls';
 import type { Meetings } from './meetings';
+import type { Guests, GuestSocket } from './guests';
 import { type Config, MIN_SYNC_LEVEL, VERSION } from './config';
 import { BadPath, checkPath, Conflict, type SpaceFiles } from './files';
 import type { Chats } from './chat';
@@ -18,7 +19,7 @@ import { LIVEKIT_URL } from './livekit';
 import { agentRoutes } from './agent';
 import type { OAuth } from './oauth';
 import { zipInto } from './export';
-import { joinPage, type JoinFound, readyPage } from './pages';
+import { joinPage, type JoinFound, meetingPage, type MeetingFound, readyPage } from './pages';
 import type { Spaces } from './spaces';
 import type { Wakes } from './wake';
 import { isAfter } from './updates';
@@ -41,6 +42,7 @@ export interface Parts {
   wakes: Wakes;
   calls: Calls;
   meetings: Meetings;
+  guests: Guests;
   /** The newest version out, for /server to say when it is newer than this one. */
   updates?: { latest: string | null };
   /** The server's clock, for what is measured against it. */
@@ -81,7 +83,7 @@ function pathIn(c: Context, space: string): string {
 const unquote = (tag: string) => tag.trim().replace(/^W\//, '').replace(/^"|"$/g, '');
 
 export function createApp(parts: Parts) {
-  const { config, blobs, files, accounts, spaces, live, invites, oauth, chats, push, calls, meetings, updates, minSyncLevel = MIN_SYNC_LEVEL } = parts;
+  const { config, blobs, files, accounts, spaces, live, invites, oauth, chats, push, calls, meetings, guests, updates, minSyncLevel = MIN_SYNC_LEVEL } = parts;
   const app = new Hono<Env>();
 
   app.use(
@@ -261,6 +263,70 @@ export function createApp(parts: Parts) {
     calls.hook(await c.req.text(), c.req.header('Authorization') ?? '');
     return c.body(null, 204);
   });
+
+  // ---------- a meeting's guests: by its link's code, and then by their own key (design/calls.md 3.6, 8.5, 8.9) ----------
+
+  // A meeting's link in a browser: Open in Scrawl for the team, which opens its window in the web
+  // app; Join as a guest, the web app's guest page, which talks to this server.
+  app.get('/m/:code', (c) => {
+    const code = c.req.param('code');
+    let found: MeetingFound;
+    try {
+      const door = guests.look(code);
+      const href = `scrawl:meeting/${encodeURIComponent(config.url)}/${encodeURIComponent(door.id)}`;
+      found = { kind: 'meeting', name: door.name, by: door.by, when: door.when, open: `${config.appUrl}/?chat=${encodeURIComponent(href)}`, guest: `${config.appUrl}/meet#${config.url.replace(/^https:\/\//, '')}/${code}` };
+    } catch (error) {
+      found = { kind: error instanceof Refused && error.code === 'deleted' ? 'deleted' : 'none' };
+    }
+    return c.html(meetingPage({ host, version: VERSION, found }));
+  });
+  const guestKey = (c: Context) => (c.req.header('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+  app.get('/api/v1/m/:code', (c) => {
+    const { id: _id, ...door } = guests.look(c.req.param('code'));
+    return c.json(door);
+  });
+  app.post('/api/v1/m/:code/ask', async (c) => c.json(guests.ask(c.req.param('code'), await json(c), addressOf(c))));
+  app.get('/api/v1/m/:code/messages', (c) => c.json(guests.messages(c.req.param('code'), guestKey(c), number(c.req.query('after')) ?? 0)));
+  app.post('/api/v1/m/:code/messages', async (c) => c.json(guests.say(c.req.param('code'), guestKey(c), await json(c))));
+  // A guest's page: its key as the first message, as the live channel's; then where it stands, the
+  // answer at the door, and the meeting's chat. Cancel leaves the door.
+  app.get(
+    '/api/v1/m/:code/wait',
+    upgradeWebSocket((c) => {
+      const code = c.req.param('code') ?? '';
+      let guest: string | null = null;
+      let socket: GuestSocket | null = null;
+      let waiting: ReturnType<typeof setTimeout> | undefined;
+      return {
+        onOpen(_event, ws) {
+          waiting = setTimeout(() => ws.close(4001, 'No key'), 5000);
+        },
+        onMessage(event, ws) {
+          let said: { type?: unknown; token?: unknown } = {};
+          try {
+            said = JSON.parse(String(event.data)) as typeof said;
+          } catch {
+            // Not a hello: refused below.
+          }
+          if (guest) {
+            if (said.type === 'cancel') guests.leave(guest);
+            return;
+          }
+          clearTimeout(waiting);
+          socket = { send: (text) => ws.send(text), close: () => ws.close(4401, 'Not a guest') };
+          guest = said.type === 'hello' && typeof said.token === 'string' ? guests.hello(code, said.token, socket) : null;
+          if (!guest) {
+            ws.send(JSON.stringify({ type: 'unknown' }));
+            ws.close(4401, 'Not a guest');
+          }
+        },
+        onClose() {
+          clearTimeout(waiting);
+          if (guest && socket) guests.bye(guest, socket);
+        },
+      };
+    }),
+  );
 
   // ---------- everything else is a device's, by its key ----------
 
@@ -528,6 +594,14 @@ export function createApp(parts: Parts) {
     return c.body(null, 204);
   });
   app.post('/api/v1/meetings/:id/join', (c) => c.json(meetings.join(me(c), c.req.param('id'))));
+  app.post('/api/v1/guests/:id/admit', (c) => {
+    guests.admit(me(c), c.req.param('id'));
+    return c.body(null, 204);
+  });
+  app.post('/api/v1/guests/:id/deny', (c) => {
+    guests.deny(me(c), c.req.param('id'));
+    return c.body(null, 204);
+  });
   app.post('/api/v1/chat/:id/join', (c) => c.json(chats.join(me(c), c.req.param('id'))));
   app.post('/api/v1/chat/:id/members', async (c) => c.json(chats.add(me(c), c.req.param('id'), (await json(c)).accounts)));
   app.delete('/api/v1/chat/:id/members/:account', (c) => {

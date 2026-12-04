@@ -32,6 +32,10 @@ export interface CallState {
   declined: string[];
   /** A meeting's session: that meeting (design/calls.md 3.5). */
   meeting: string | null;
+  /** Guests who came into it, by their identity in it, `guest:<id>`, with their names (design/calls.md 3.6). */
+  guests: { id: string; name: string }[];
+  /** Guests at its meeting's door while it goes on, the first first: whoever is in it lets them in or not. */
+  knocking: { id: string; name: string }[];
 }
 
 /** What someone coming into a call is given: the call, LiveKit's token and where to take it. */
@@ -74,14 +78,24 @@ const START_MAX = 10;
 
 const marks = (count: number) => Array.from({ length: count }, () => '?').join(', ');
 
+/** A guest's identity in a call (design/calls.md 8.3). */
+export const GUEST = 'guest:';
+export const isGuest = (identity: string) => identity.startsWith(GUEST);
+
 /** Calls as the app reads them, by their ids. */
 export function callStates(db: Db, ids: string[]): Map<string, CallState> {
   const out = new Map<string, CallState>();
   if (!ids.length) return out;
   const rows = db.prepare(`SELECT * FROM calls WHERE id IN (${marks(ids.length)})`).all(...ids) as unknown as CallRow[];
   const people = db.prepare(`SELECT * FROM call_people WHERE call_id IN (${marks(ids.length)}) ORDER BY joined_at IS NULL, joined_at, rowid`).all(...ids) as unknown as PersonRow[];
+  const guestIds = [...new Set(people.filter((each) => isGuest(each.identity)).map((each) => each.identity.slice(GUEST.length)))];
+  const guestNames = new Map(guestIds.length ? (db.prepare(`SELECT id, name FROM guests WHERE id IN (${marks(guestIds.length)})`).all(...guestIds) as { id: string; name: string }[]).map((row) => [GUEST + row.id, row.name]) : []);
   for (const row of rows) {
     const mine = people.filter((each) => each.call_id === row.id);
+    const knocking =
+      row.meeting_id && row.ended_at === null
+        ? (db.prepare('SELECT id, name FROM guests WHERE meeting_id = ? AND admitted_at IS NULL AND denied_at IS NULL AND left_at IS NULL ORDER BY asked_at, rowid').all(row.meeting_id) as { id: string; name: string }[]).map((each) => ({ id: each.id, name: each.name }))
+        : [];
     out.set(row.id, {
       id: row.id,
       chat: row.chat_id,
@@ -95,6 +109,8 @@ export function callStates(db: Db, ids: string[]): Map<string, CallState> {
       rung: mine.filter((each) => each.rung === 1).map((each) => each.identity),
       declined: mine.filter((each) => each.declined_at !== null).map((each) => each.identity),
       meeting: row.meeting_id,
+      guests: [...new Set(mine.filter((each) => isGuest(each.identity)).map((each) => each.identity))].map((id) => ({ id, name: guestNames.get(id) ?? 'Guest' })),
+      knocking,
     });
   }
   return out;
@@ -232,7 +248,7 @@ export class Calls {
         this.end(call.id);
         continue;
       }
-      for (const who of this.inside(call.id)) if (!this.chats.mayCall(call.chat_id, who)) void this.server?.removeParticipant(call.id, who);
+      for (const who of this.inside(call.id)) if (!this.mayBeIn(call, who)) void this.server?.removeParticipant(call.id, who);
     }
     transaction(this.db, () => {
       const gone = 'SELECT id FROM calls WHERE chat_id NOT IN (SELECT id FROM chats)';
@@ -254,7 +270,7 @@ export class Calls {
   // ---------- inside ----------
 
   private came(call: CallRow, who: string) {
-    if (call.ended_at !== null || !this.chats.mayCall(call.chat_id, who)) {
+    if (call.ended_at !== null || !this.mayBeIn(call, who)) {
       void this.server?.removeParticipant(call.id, who);
       return;
     }
@@ -270,13 +286,17 @@ export class Calls {
     this.changed(call.id);
   }
 
-  /** Someone went out: a call ends with its last one out, and a call of two as either goes once it was answered (design/calls.md 2.4). */
+  /**
+   * Someone went out: a call ends with its last one out, and a call of two as either goes once it
+   * was answered (design/calls.md 2.4); a meeting's, once no one from the team is left in it, its
+   * guests with it (8.8).
+   */
   private went(call: CallRow, who: string) {
     this.db.prepare('UPDATE call_people SET left_at = ? WHERE call_id = ? AND identity = ? AND joined_at IS NOT NULL AND left_at IS NULL').run(this.now(), call.id, who);
     const chat = this.chats.callPeople(call.chat_id);
     const two = !!chat?.direct && chat.people.length === 2;
     const answered = this.row(call.id)!.answered_at !== null;
-    if (!this.inside(call.id).length || (two && answered)) this.end(call.id);
+    if (!this.inside(call.id).some((each) => !isGuest(each)) || (two && answered)) this.end(call.id);
     else this.changed(call.id);
   }
 
@@ -317,13 +337,62 @@ export class Calls {
     this.changed(id);
   }
 
-  /** A call changed: its message changes with it, and its conversation's people hear it. */
+  /** A call changed: its message changes with it, and its conversation's people hear it; a meeting's guests too. */
   private changed(id: string) {
     const call = this.row(id);
     if (!call) return;
     if (call.message_id) this.chats.callChanged(call.message_id);
+    const state = this.state(id);
     const people = this.chats.callPeople(call.chat_id)?.people;
-    if (people) this.live.tell(people, { type: 'call', call: this.state(id) } satisfies CallEvent);
+    if (people) this.live.tell(people, { type: 'call', call: state } satisfies CallEvent);
+    this.onChanged?.(state);
+  }
+
+  /** Guests' part (guests.ts), told each change of a call. */
+  onChanged: ((call: CallState) => void) | null = null;
+
+  /** The call going on in a conversation changed: its guests came or went from its door. */
+  changedIn(chat: string) {
+    const going = this.goingIn(chat);
+    if (going) this.changed(going);
+  }
+
+  /** Whether someone from the team is in the call going on in a conversation: who lets a guest in. */
+  teamIn(chat: string): string[] {
+    const going = this.goingIn(chat);
+    return going ? this.inside(going).filter((each) => !isGuest(each)) : [];
+  }
+
+  /**
+   * A guest let in: LiveKit's token for the meeting's call going on, under their name, "Ayşe Demir
+   * (guest)", to send their camera, microphone and screen; not while the call is full.
+   */
+  guestJoin(chat: string, guest: { id: string; name: string }): Joined {
+    this.ready();
+    const id = this.goingIn(chat);
+    if (!id) throw new Refused(410, 'ended', 'This meeting is not going on now');
+    if (this.inside(id).length >= MAX_PEOPLE) throw new Refused(422, 'full', `A call has ${MAX_PEOPLE} people at most`);
+    const token = liveKitToken(
+      this.server!.keys,
+      { identity: GUEST + guest.id, name: `${guest.name} (guest)`, video: { room: id, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: false, canPublishSources: ['camera', 'microphone', 'screen_share', 'screen_share_audio'] } },
+      this.now(),
+    );
+    return { call: this.state(id), token, url: this.url };
+  }
+
+  /** A guest in a call no longer may be: they are taken out of it. */
+  removeGuest(chat: string, guest: string) {
+    const going = this.goingIn(chat);
+    if (going) void this.server?.removeParticipant(going, GUEST + guest);
+  }
+
+  /** Who may be in a call: one of its conversation's people, or a guest let into its meeting while it goes on. */
+  private mayBeIn(call: CallRow, who: string): boolean {
+    if (!isGuest(who)) return this.chats.mayCall(call.chat_id, who);
+    return (
+      !!call.meeting_id &&
+      !!this.db.prepare('SELECT 1 FROM guests g JOIN meetings m ON m.id = g.meeting_id WHERE g.id = ? AND g.meeting_id = ? AND g.admitted_at IS NOT NULL AND m.deleted_at IS NULL').get(who.slice(GUEST.length), call.meeting_id)
+    );
   }
 
   private ready() {

@@ -1,0 +1,463 @@
+/* A meeting's guest page (design/calls.md 3.6; the mockup's vcguest, vcwait, vcguestin and the
+   phone's guest page). Before coming in it is in the device's light or dark side; the call itself is
+   dark, as the app's. */
+
+.gm-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 100%;
+  padding: 44px 40px 18px;
+  box-sizing: border-box;
+}
+
+.gm-pre {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: center;
+  gap: 44px;
+  width: 100%;
+  max-width: 960px;
+  margin: auto 0;
+}
+
+.gm-prev {
+  --s-fg: #eceef2;
+  --s-dim: #a2a9b4;
+  --s-btn: rgb(255 255 255 / 0.09);
+  position: relative;
+  aspect-ratio: 16 / 10;
+  color: var(--s-fg);
+}
+
+.gm-prev .vc-tile {
+  position: absolute;
+  inset: 0;
+  border-radius: 12px;
+}
+
+.gm-prev .gm-tg {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  z-index: 1;
+  display: flex;
+  gap: 12px;
+  transform: translateX(-50%);
+}
+
+.gm-prev .gm-tg button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+}
+
+.gm-prev .gm-tg button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.22);
+}
+
+.gm-prev .gm-tg button.off {
+  border-color: transparent;
+  background: #d9473f;
+}
+
+.gm-prev .gm-tg .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.gm-devs {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.gm-dev {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  border: 1px solid var(--sl-line);
+  border-radius: 7px;
+  color: var(--sl-dim);
+}
+
+.gm-dev .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.gm-dev select {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+.gm-dev select option {
+  background: var(--sl-bg);
+  color: var(--sl-fg);
+}
+
+.gm-form,
+.gm-form form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gm-form h1,
+.gm-said h1 {
+  margin: 0;
+  color: var(--sl-fg);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.gm-form > p {
+  margin: -6px 0 6px;
+  color: var(--sl-dim);
+  font-size: 13.5px;
+}
+
+.gm-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--sl-dim);
+  font-size: 12.5px;
+}
+
+.gm-form .vc-in {
+  width: 100%;
+  height: 38px;
+  font-size: 14px;
+}
+
+.gm-form .vc-in.mono {
+  font-family: var(--sl-font-mono);
+  letter-spacing: 1px;
+}
+
+.gm-go {
+  margin-top: 8px;
+  padding: 9px 24px;
+  border-radius: 8px;
+  background: var(--sl-accent);
+  color: var(--sl-bg);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.gm-go:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.gm-go:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.gm-plain {
+  align-self: flex-start;
+  padding: 5px 14px;
+  border: 1px solid var(--sl-line);
+  border-radius: 7px;
+  color: var(--sl-dim);
+  font-size: 12.5px;
+}
+
+.gm-plain:hover {
+  color: var(--sl-fg);
+}
+
+.gm-err {
+  margin: 0;
+  color: var(--sl-p1);
+  font-size: 12.5px;
+}
+
+.gm-wait {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--sl-line);
+  border-radius: 10px;
+  background: var(--sl-side);
+}
+
+.gm-wait > span:not(.gm-spin) {
+  display: flex;
+  flex-direction: column;
+}
+
+.gm-wait b {
+  color: var(--sl-fg);
+  font-weight: 600;
+}
+
+.gm-wait small {
+  color: var(--sl-dim);
+  font-size: 12.5px;
+}
+
+.gm-wait.no .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--sl-dim);
+}
+
+.gm-spin {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border: 2px solid var(--sl-line);
+  border-top-color: var(--sl-accent);
+  border-radius: 50%;
+  animation: gm-spin 0.9s linear infinite;
+}
+
+@keyframes gm-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.gm-foot {
+  padding-top: 40px;
+  color: var(--sl-faint);
+  font-size: 11.5px;
+}
+
+.gm-said {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: auto 0;
+  text-align: center;
+}
+
+.gm-said p {
+  margin: 0;
+  color: var(--sl-dim);
+  font-size: 14px;
+}
+
+/* ---------- in the call ---------- */
+
+.gm-call {
+  height: 100%;
+}
+
+.gm-chat .hd {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 44px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--sl-line);
+}
+
+.gm-chat .hd b {
+  flex: 1;
+  font-weight: 600;
+}
+
+.gm-chat .hd .x {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--sl-dim);
+}
+
+.gm-chat .hd .x:hover {
+  background: var(--sl-sel);
+  color: var(--sl-fg);
+}
+
+.gm-chat .list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 12px 14px;
+  overflow-y: auto;
+}
+
+.gm-chat .none {
+  margin: auto 0;
+  color: var(--sl-faint);
+  text-align: center;
+}
+
+.gm-msg .mh {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.gm-msg .mh b {
+  font-weight: 600;
+}
+
+.gm-msg .mh small {
+  color: var(--sl-faint);
+  font-size: 11.5px;
+}
+
+.gm-msg p {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.gm-msg p.gone {
+  color: var(--sl-faint);
+  font-style: italic;
+}
+
+.gm-msg p.file {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sl-dim);
+}
+
+.gm-msg p.file .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.gm-chat > .gm-err {
+  padding: 0 14px 6px;
+}
+
+.gm-chat .box {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 6px;
+  margin: 0 10px 10px;
+  padding: 6px 6px 6px 10px;
+  border: 1px solid var(--sl-line);
+  border-radius: 10px;
+}
+
+.gm-chat .box:focus-within {
+  border-color: var(--sl-accent);
+}
+
+.gm-chat textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 120px;
+  padding: 4px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--sl-fg);
+  font: inherit;
+  field-sizing: content;
+  resize: none;
+}
+
+.gm-chat .box button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: var(--sl-accent);
+  color: var(--sl-bg);
+}
+
+.gm-chat .box button:disabled {
+  background: transparent;
+  color: var(--sl-faint);
+  cursor: default;
+}
+
+/* ---------- a phone's browser: one column, as the mockup's phone guest page ---------- */
+
+@media (max-width: 720px) {
+  .gm-page {
+    padding: 16px 16px 12px;
+  }
+
+  .gm-pre {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin: 0;
+  }
+
+  .gm-prev {
+    aspect-ratio: auto;
+    height: 220px;
+  }
+
+  .gm-devs {
+    display: none;
+  }
+
+  .gm-form h1 {
+    font-size: 22px;
+    font-weight: 700;
+  }
+
+  .gm-form .vc-in {
+    height: 44px;
+    font-size: 16px;
+  }
+
+  .gm-go {
+    height: 50px;
+    border-radius: 12px;
+    font-size: 17px;
+  }
+
+  .gm-call .vc-b small {
+    display: none;
+  }
+
+  .gm-call .vc-bar {
+    gap: 8px;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+
+  .gm-call .vc-side {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    width: auto;
+    border-left: 0;
+  }
+
+  .gm-chat textarea {
+    font-size: 16px;
+  }
+}

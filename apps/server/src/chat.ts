@@ -69,6 +69,8 @@ export interface Message {
   preview?: LinkPreview;
   /** A call's message: the call as it is now (design/calls.md 2.6). */
   call?: CallState;
+  /** A guest's message in a meeting's chat, under their name (design/calls.md 3.6); its author let them in. */
+  guest?: { id: string; name: string };
   at: number;
   edited: number | null;
   deleted: number | null;
@@ -171,6 +173,7 @@ interface MessageRow {
   preview_image: string | null;
   preview_state: 'looking' | 'done' | 'none' | 'removed' | null;
   call_id: string | null;
+  guest_id: string | null;
 }
 
 interface FileRow {
@@ -733,12 +736,34 @@ export class Chats {
     return told;
   }
 
+  /**
+   * A guest's words in a meeting's chat while they are in its call (design/calls.md 3.6): text only,
+   * written in the name of whoever let them in, with the guest's own; it tells no one, as the
+   * meeting's chat never does.
+   */
+  guestMessage(id: string, author: string, guest: string, body: string): Message {
+    const chat = this.row(id);
+    if (!chat?.meeting_id) throw new Refused(404, 'no-chat', 'No such conversation');
+    if (body.length > MAX_BODY) throw new Refused(422, 'too-long', `A message has ${MAX_BODY} characters at most`);
+    if (!body.trim()) throw new Refused(400, 'empty', 'A message has something in it');
+    const row = transaction(this.db, () => {
+      const rev = this.nextRev();
+      const seq = (this.db.prepare('SELECT last_seq FROM chats WHERE id = ?').get(chat.id) as { last_seq: number }).last_seq + 1;
+      const messageId = randomBytes(12).toString('base64url');
+      this.db.prepare('UPDATE chats SET last_seq = ? WHERE id = ?').run(seq, chat.id);
+      this.db.prepare('INSERT INTO messages (id, chat_id, seq, author_id, guest_id, body, created_at, rev) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(messageId, chat.id, seq, author, guest, body, this.now(), rev);
+      this.index(messageId);
+      return this.messageRow(messageId)!;
+    });
+    return this.told(chat, row);
+  }
+
   /** Changes a message's text, by whoever wrote it. A forwarded message is someone else's words, and stays. */
   edit(by: Account, messageId: string, input: { body?: unknown }): Message {
     const message = this.found(messageId);
     const chat = this.see(message.chat_id, by.id);
     this.notCall(message);
-    if (message.author_id !== by.id || message.agent_id !== null) throw new Refused(403, 'not-yours', 'You change your own messages');
+    if (message.author_id !== by.id || message.agent_id !== null || message.guest_id !== null) throw new Refused(403, 'not-yours', 'You change your own messages');
     if (message.deleted_at !== null) throw new Refused(410, 'deleted', 'This message was deleted');
     if (message.forward_of !== null) throw new Refused(409, 'forwarded', 'A forwarded message stays as it was');
     if (chat.archived_at !== null) throw new Refused(410, 'archived', 'This room is archived');
@@ -1515,8 +1540,12 @@ export class Chats {
   private told(chat: ChatRow, row: MessageRow, reacted?: { by: string; emoji: string }): Message {
     const message = this.messagesOf([row])[0]!;
     this.tell(this.listeners(chat), { type: 'message', chat: chat.id, message, ...(reacted && { reacted }) });
+    if (chat.meeting_id) this.onMeetingMessage?.(chat.id, message);
     return message;
   }
+
+  /** A meeting's guests' part (guests.ts): each message of a meeting's chat, new or changed. */
+  onMeetingMessage: ((chat: string, message: Message) => void) | null = null;
 
   /** Something about a conversation changed: everyone in it hears so. */
   /** Someone's picture or name changed: the conversations they are in are told, so that they show it. */
@@ -1557,6 +1586,8 @@ export class Chats {
       agentIds.length ? (this.db.prepare(`SELECT id, name FROM agent_identities WHERE id IN (${marks(agentIds.length)})`).all(...agentIds) as { id: string; name: string }[]).map((row) => [row.id, row.name]) : [],
     );
     const calls = callStates(this.db, rows.map((row) => row.call_id).filter((each): each is string => each !== null));
+    const guestIds = [...new Set(rows.map((row) => row.guest_id).filter((each): each is string => each !== null))];
+    const guestNames = new Map(guestIds.length ? (this.db.prepare(`SELECT id, name FROM guests WHERE id IN (${marks(guestIds.length)})`).all(...guestIds) as { id: string; name: string }[]).map((row) => [row.id, row.name]) : []);
     const quoted = [...new Set(rows.map((row) => row.reply_to).filter((each): each is string => each !== null))];
     const quotes = new Map<string, Message['replyTo']>();
     if (quoted.length) {
@@ -1583,6 +1614,7 @@ export class Chats {
       reactions: reactions.get(row.id) ?? [],
       ...(row.preview_state === 'done' && row.preview && { preview: JSON.parse(row.preview) as LinkPreview }),
       ...(row.call_id && calls.has(row.call_id) && { call: calls.get(row.call_id)! }),
+      ...(row.guest_id && { guest: { id: row.guest_id, name: guestNames.get(row.guest_id) ?? 'Guest' } }),
       at: row.created_at,
       edited: row.edited_at,
       deleted: row.deleted_at,

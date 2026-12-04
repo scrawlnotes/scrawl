@@ -2,6 +2,7 @@ import type { ChatInfo } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
 import type { ReactNode } from 'react';
 import type { ChatServer } from './chatStore';
+import { hueOf } from './hue';
 import { Icon } from './Icon';
 import { usePicture } from './pictures';
 
@@ -32,12 +33,7 @@ export function titleOf(chat: ChatInfo, me: string): string {
 
 export const others = (chat: ChatInfo, me: string) => chat.members.filter((person) => person.id !== me);
 
-/** A face's colour, the same for someone wherever they show. */
-export function hueOf(id: string): number {
-  let hash = 0;
-  for (const char of id) hash = (hash * 31 + char.charCodeAt(0)) | 0;
-  return Math.abs(hash) % 6;
-}
+export { hueOf };
 
 /** A person's round face with their initial; an agent's is a square (design/chat.md, 9). */
 export function Face({ id, name, size = 'md', online = false, agent = false }: { id: string; name: string; size?: 'sm' | 'xs' | 'md' | 'lg' | 'xl'; online?: boolean; agent?: boolean }) {

@@ -156,10 +156,14 @@ export class Meetings {
     const meeting = this.mine(by, id);
     this.db.prepare('UPDATE meetings SET deleted_at = ? WHERE id = ?').run(this.now(), id);
     this.calls.endIn(meeting.chat_id);
+    this.onDeleted?.(id);
     const invited = this.invitedTo(id);
     this.tell(by, meeting, invited, 'deleted');
     this.live.tell([by.id, ...invited], { type: 'meetings' });
   }
+
+  /** Guests' part (guests.ts): a meeting deleted, whose guests' pages say so. */
+  onDeleted: ((id: string) => void) | null = null;
 
   /** Someone on the server comes into a meeting's call, starting it when none goes on; they are in its conversation from then on. */
   join(by: Account, id: string): Joined {

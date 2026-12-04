@@ -13,5 +13,9 @@ const bootDrawn = () =>
     setTimeout(resolve, 100);
   });
 
-listenForClicks();
-void bootDrawn().then(() => import('./start'));
+// A meeting's guest page is the call alone, without the app (design/calls.md 8.9).
+if (location.pathname === '/meet') void import('./meet/start');
+else {
+  listenForClicks();
+  void bootDrawn().then(() => import('./start'));
+}

@@ -357,7 +357,7 @@ guests (id TEXT PK,                -- gu-xxxxxxxx
 ```
 
 - Arama başlayınca konuşmaya bir mesaj yazılır: `messages.call_id` yeni sütun, `body` boş. Arama değişince mesajın `rev`'i artar; değişiklik bugünkü `changes` akışıyla gider.
-- Toplantının konuşması `chats`'te space'i olmayan bir `private` konuşmadır, `meeting_id` dolu. Üyeleri açan, davetliler ve katılan herkestir. Chat listesine, iletme ve aramaya girmez; okunmamış sayılmaz, bildirim ve push göndermez; adı, üyeleri ve ayarı Chat'ten değişmez. Toplantı silinince konuşma kalır. Misafirin mesajında `messages.guest_id` dolu, `author_id` boştur.
+- Toplantının konuşması `chats`'te space'i olmayan bir `private` konuşmadır, `meeting_id` dolu. Üyeleri açan, davetliler ve katılan herkestir. Chat listesine, iletme ve aramaya girmez; okunmamış sayılmaz, bildirim ve push göndermez; adı, üyeleri ve ayarı Chat'ten değişmez. Toplantı silinince konuşma kalır. Misafirin mesajında `messages.guest_id` doludur; `author_id` onu içeri alan ekip üyesidir (sütun hesaplara bağlı, boş kalamaz), mesaj misafirin adıyla görünür ve kimse onu düzenleyemez.
 - Toplantının zamanlarını sunucu da uygulama da aynı kodla hesaplar (`packages/core/src/meeting-times.ts`): tekrar, açanın saat dilimindeki saatte kalır.
 - Şifre düz durur: ekip onu görüp paylaşır. Sunucu ekibin kendisinindir.
 - Bitmemiş arama sunucu yeniden başlayınca kapanır: açılışta `ended_at` boş olanlar, LiveKit'te room'u yoksa bitmiş sayılır.
@@ -383,11 +383,11 @@ Misafir için, anahtarsız, yalnız linkin koduyla:
 
 | İstek | Ne yapar |
 |---|---|
-| `GET /m/:code` | toplantının adı, şifre isteyip istemediği, sürüyor mu |
-| `POST /m/:code/ask` `{ name, password }` | kapıyı çalar; `{ guest, guestToken }`; şifre yanlışsa 401 |
-| `GET /m/:code/wait` (WebSocket, `guestToken`) | `admitted` gelince `{ token, url }`; `denied` ya da `timeout` |
-| `POST /m/:code/messages` `{ body }` | toplantının chat'ine yazı; yalnız kabul edilmişken ve toplantı sürerken |
-| `GET /m/:code/messages?after=` | toplantı sürerken chat |
+| `GET /m/:code` | toplantının adı, açanı, ne zaman olduğu, şifre isteyip istemediği, içeride ekipten biri var mı |
+| `POST /m/:code/ask` `{ name, password }` | kapıyı çalar; `{ guest, token }`; şifre yanlışsa 401, kapıda 10 kişi varsa 429 |
+| `GET /m/:code/wait` (WebSocket) | ilk mesaj `{ type: "hello", token }`; sonra `waiting { team }`, `admitted { token, url, startedAt }`, `denied`, `ended`, `gone` (toplantı silindi) ve chat'in yeni mesajı `message`. `{ type: "cancel" }` kapıdan ya da toplantıdan çıkar; bağlantı 20 saniye dönmezse misafir gitmiş sayılır |
+| `POST /m/:code/messages` `{ body }` (`Authorization: Bearer <token>`) | toplantının chat'ine yazı; yalnız kabul edilmişken ve toplantı sürerken |
+| `GET /m/:code/messages?after=` (aynı anahtarla) | bu oturumun chat'i |
 
 Hatalar: 401 şifre ya da misafir anahtarı yanlış, 403 konuşmanın üyesi değil, 404 yok, 410 arama ya da toplantı bitti/silindi, 422 dolu (20 kişi), 429 çok deneme, 503 arama kapalı ya da LiveKit ayakta değil.
 
@@ -398,10 +398,10 @@ Bugünkü `/api/v1/live`'a dört olay:
 - `{ type: "ring", call, chat, from, video }`: çaldırılan kişinin cihazlarına.
 - `{ type: "ring-stop", call, why }`: `answered` (başka cihazında cevapladı), `declined`, `missed` ya da `ended`.
 - `{ type: "call", call }`: aramanın hâli değişti (biri katıldı, ayrıldı, bitti); konuşmanın üyelerine.
-- `{ type: "knock", call, guest, name }`: misafir kapıda; o anda aramanın içindeki ekip üyelerine. Biri kabul edince ya da reddedince `{ type: "knock-done", guest }`.
+- Kapıdaki misafirler aramanın hâlindedir: `call` olayındaki `knocking` (`{ id, name }`), içeri alınmış olanlar `guests`. Misafir kapıyı çalınca, kabul edilince ya da reddedilince `call` olayı yeniden gider.
 - Toplantılar değişince `{ type: "meetings" }`, açana ve davetlilere; istemci `GET /meetings`'i yeniden çeker.
 
-Misafir canlı kanala bağlanmaz. Toplantının chat'i misafire LiveKit'in veri kanalından gelir: Node yeni mesajı LiveKit'in `SendData`'sıyla room'a da gönderir.
+Misafir canlı kanala bağlanmaz. Kapının cevabı da toplantının chat'i de ona kendi WebSocket'inden gelir (`/m/:code/wait`, 8.5); misafirin LiveKit'te veri göndermesi kapalıdır.
 
 ### 8.7 Bildirimler
 
@@ -427,7 +427,8 @@ Misafir canlı kanala bağlanmaz. Toplantının chat'i misafire LiveKit'in veri 
 ### 8.10 İstemci
 
 - `livekit-client` (npm, Apache 2.0). Ayrı bir parça olarak yalnız arama açılınca yüklenir; uygulamanın açılışını büyütmez.
-- `apps/web/src/calls/`: `callStore.ts` (çalıyor, bağlanıyor, aramada, bitti; cihazlar), `CallView.tsx` (arama ekranı ve chat), `CallBar.tsx` (küçük pencere), `IncomingCall.tsx`, `PhoneCall.tsx`, `Meetings.tsx` (liste ve pencere), `Schedule.tsx`, `GuestMeeting.tsx` (misafir sayfası).
+- `apps/web/src/calls/`: `room.ts` (LiveKit'teki oda: kimler var, cihazlar, düğmeler; uygulamanın sunucularını bilmez), `stage.tsx` (resimler, sahne, alttaki düğmeler), `callStore.ts` (çalıyor, bağlanıyor, bitti; uygulamanın aramaları), `CallView.tsx` (arama ekranı, chat, küçük pencere, gelen arama, kapı kartı), `Meetings.tsx` (liste ve pencere), `Schedule.tsx`.
+- `apps/web/src/meet/`: misafir sayfası (`GuestMeeting.tsx`, `guest.ts`). `main.tsx` `/meet` yolunda uygulamanın yerine yalnız bunu yükler; `room.ts` ve `stage.tsx`'i uygulamayla paylaşır.
 - Çalma sesi uygulamadadır (`public/sounds/ring.ogg` ve Safari için `.m4a`). Tarayıcı, sayfada hiç tıklanmamışsa sesi çalmaz; o zaman yalnız görüntü ve bildirim çıkar.
 - Cihaz seçimi (mikrofon, hoparlör, kamera) bu cihazda hatırlanır (`localStorage`). Hoparlör seçimi tarayıcının izin verdiği yerde görünür (`setSinkId`); iPhone'da yoktur.
 - Toplantılar Tasks'a ve Takvim'e Outlook ve Google etkinlikleri gibi sunucudan okunarak girer; dosya değildir. Tasks'ta etkinlikler gibi yalnız açılıştaki hâlde görünür (`design/tasks.md` 7.2).

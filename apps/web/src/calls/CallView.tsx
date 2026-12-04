@@ -1,176 +1,79 @@
 import { t } from '@scrawlnotes/i18n';
-import type { Track } from 'livekit-client';
-import { type CSSProperties, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import { type ChatLinks, Conversation } from '../Chat';
 import { Face, namesOf, titleOf } from '../ChatFaces';
 import { store as chats, useChat } from '../chatStore';
 import type { MenuItem } from '../dialogs';
-import { Icon, type IconName } from '../Icon';
+import { Icon } from '../Icon';
 import { writeClipboard } from '../Keys';
 import { loadMeeting, meetingOf, useMeetingsSnapshot } from './meetingStore';
-import { clockOf, isRinging, useNow } from './CallParts';
-import {
-  type CallPerson,
-  canShareScreen,
-  chooseDevice,
-  declineCall,
-  type DeviceKind,
-  type InCall,
-  joinCall,
-  leaveCall,
-  showCall,
-  showCallChat,
-  toggleCamera,
-  toggleMic,
-  toggleScreen,
-  useCalls,
-} from './callStore';
+import { isRinging } from './CallParts';
+import { canShareScreen, declineCall, type InCall, joinCall, leaveCall, showCall, showCallChat, toggleCamera, toggleMic, toggleScreen, useCalls } from './callStore';
+import { BarButton, clockOf, MediaButtons, showFacesWith, Stage, Tile, TrackVideo, useNow } from './stage';
 
 // The call on a computer (design/calls.md 2.4, 5.1; the mockup's calls): its own tab, dark in both
 // themes as Meet's and Zoom's; a small window at the foot while another tab is in front; and a call
 // coming in, a card over everything at the window's bottom right.
 
-/** A camera's or a screen's picture, as LiveKit gives it. */
-function TrackVideo({ track, mirror = false, fit = 'cover' }: { track: Track; mirror?: boolean; fit?: 'cover' | 'contain' }) {
-  const video = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    const element = video.current;
-    if (!element) return;
-    track.attach(element);
-    return () => void track.detach(element);
-  }, [track]);
-  return <video ref={video} className={`vc-video ${fit}${mirror ? ' mirror' : ''}`} autoPlay playsInline muted />;
+// The app's call shows people's pictures.
+showFacesWith(Face);
+
+type Guest = { id: string; name: string };
+
+/** Lets a guest at the door in, or not (design/calls.md 3.6); someone else may have answered first, and the call then says so. */
+function answer(url: string, guest: Guest, admit: boolean) {
+  const client = chats.server(url)?.client;
+  if (client) void (admit ? client.admitGuest(guest.id) : client.denyGuest(guest.id)).catch(() => undefined);
 }
 
-/** Someone in the call: their camera's picture, or their face while it is off; their name at the foot, the mic struck through when muted, green while they speak. */
-function Tile({ person, className = '', named = true }: { person: CallPerson; className?: string; named?: boolean }) {
+/** A guest at a meeting's door, to whoever is in its call: "Ayşe Demir (guest) wants to join", Deny and Admit. */
+function Knock({ current, onMini = false }: { current: InCall; onMini?: boolean }) {
+  const guest = current.state === 'in' ? current.call?.knocking?.[0] : undefined;
+  if (!guest) return null;
+  const more = (current.call?.knocking?.length ?? 1) - 1;
   return (
-    <div className={`vc-tile${person.speaking ? ' speak' : ''}${className ? ` ${className}` : ''}`}>
-      {person.camera ? (
-        <TrackVideo track={person.camera} mirror={person.me} />
-      ) : (
-        <span className="vc-face">
-          <Face id={person.identity} name={person.name} size="xl" />
+    <div className={`vc-knock${onMini ? ' on-mini' : ''}`} role="alertdialog" aria-label={`${t('call.guestName', { name: guest.name })} ${t('call.wantsToJoin')}`} onClick={(event) => event.stopPropagation()}>
+      <Face id={guest.id} name={guest.name} size="md" />
+      <span className="tx">
+        <span>
+          <b>{t('call.guestName', { name: guest.name })}</b> {t('call.wantsToJoin')}
         </span>
-      )}
-      {named && (
-        <span className="vc-nm">
-          {!person.mic && <Icon name="micOff" />}
-          {person.me ? t('call.you') : person.name}
-        </span>
-      )}
-    </div>
-  );
-}
-
-/** What the call's middle shows: why it ended, joining, ringing, a screen shared with the faces under it, two people, or the grid. */
-function Stage({ current, me }: { current: InCall; me: string }) {
-  if (current.state === 'ended') return <p className="vc-say">{current.why}</p>;
-  if (current.state === 'joining') return <p className="vc-say">{t('call.joining')}</p>;
-  const others = current.people.filter((person) => !person.me);
-  const mine = current.people.find((person) => person.me);
-  if (current.call && isRinging(current.call) && current.call.by === me && !others.length) {
-    const server = chats.read().servers.find((each) => each.url === current.url);
-    const nameOf = server ? namesOf(server) : () => '';
-    const rung = current.call.rung[0] ?? '';
-    return (
-      <div className="vc-ringing">
-        <Face id={rung} name={nameOf(rung)} size="xl" />
-        <b>{current.title}</b>
-        <small>{t('call.calling')}</small>
-      </div>
-    );
-  }
-  if (current.screen)
-    return (
-      <div className="vc-share">
-        <div className="vc-shot">
-          <TrackVideo track={current.screen.track} fit="contain" />
-          <span className="vc-nm">{current.screen.identity === mine?.identity ? t('call.sharing') : t('call.screenOf', { name: current.screen.name })}</span>
-        </div>
-        <div className="vc-row">
-          {current.people.map((person) => (
-            <Tile key={person.identity} person={person} />
-          ))}
-        </div>
-      </div>
-    );
-  if (others.length === 1 && mine)
-    return (
-      <div className="vc-one">
-        <Tile person={others[0]!} />
-        <Tile person={mine} className="pip" />
-      </div>
-    );
-  // Up to 20 (design/calls.md 2.8): as many columns as keep the tiles large, as many rows as fit the stage.
-  const count = current.people.length;
-  const columns = count <= 3 ? Math.max(count, 1) : count === 4 ? 2 : count <= 9 ? 3 : count <= 16 ? 4 : 5;
-  return (
-    <div className="vc-grid" style={{ '--cols': columns, '--rows': Math.max(1, Math.ceil(count / columns)) } as CSSProperties}>
-      {current.people.map((person) => (
-        <Tile key={person.identity} person={person} />
-      ))}
-    </div>
-  );
-}
-
-/** A button of the call's bar: its icon, ⌃ where it has devices to choose, its name under it. */
-function BarButton({ icon, label, onClick, className = '', count = 0, more, open = false, children }: {
-  icon: IconName;
-  label: string;
-  onClick: () => void;
-  className?: string;
-  count?: number;
-  /** The devices of a microphone or a camera. */
-  more?: () => void;
-  open?: boolean;
-  children?: ReactNode;
-}) {
-  return (
-    <span className={`vc-b${className ? ` ${className}` : ''}${open ? ' open' : ''}`}>
-      <span className="rw">
-        <button type="button" className="bx" aria-label={label} onClick={onClick}>
-          <Icon name={icon} />
-          {count > 0 && <em>{count}</em>}
-        </button>
-        {more && (
-          <button type="button" className="dd" aria-label={t('call.devices')} aria-expanded={open} onClick={more}>
-            <Icon name="chevron" />
-          </button>
-        )}
+        {more > 0 && <small>{t('call.andMoreWaiting', { count: more })}</small>}
       </span>
-      <small>{label}</small>
-      {children}
-    </span>
-  );
-}
-
-/** Mute's ⌃: the microphones and the speakers; Camera's: the cameras. The one in use ticked. */
-function Devices({ current, kinds }: { current: InCall; kinds: { kind: DeviceKind; label: string }[] }) {
-  return (
-    <div className="vc-pop" role="menu">
-      {kinds
-        .filter(({ kind }) => current.devices[kind].length > 0)
-        .map(({ kind, label }, i) => (
-          <div key={kind}>
-            {i > 0 && <div className="sep" />}
-            <div className="cap">{label}</div>
-            {current.devices[kind].map((device) => (
-              <button type="button" role="menuitemradio" aria-checked={current.chosen[kind] === device.deviceId} key={device.deviceId} className="r" onClick={() => chooseDevice(kind, device.deviceId)}>
-                <span className="tk">{current.chosen[kind] === device.deviceId && <Icon name="check" />}</span>
-                <span className="nm">{device.label || t('call.deviceDefault')}</span>
-              </button>
-            ))}
-          </div>
-        ))}
+      <button type="button" className="bt" onClick={() => answer(current.url, guest, false)}>
+        {t('call.deny')}
+      </button>
+      <button type="button" className="bt go" onClick={() => answer(current.url, guest, true)}>
+        {t('call.admit')}
+      </button>
     </div>
   );
 }
 
-/** People: who is in the call, a struck mic where it is off. */
+/** People: who waits at a meeting's door, to admit or deny, then who is in the call, a struck mic where it is off. */
 function People({ current }: { current: InCall }) {
+  const knocking = current.call?.knocking ?? [];
   return (
     <div className="vc-pop">
+      {knocking.length > 0 && (
+        <>
+          <div className="cap">{t('call.waitingToJoin', { count: knocking.length })}</div>
+          {knocking.map((guest) => (
+            <div key={guest.id} className="r knock">
+              <Face id={guest.id} name={guest.name} size="md" />
+              <span className="nm">
+                {guest.name} <small>{t('call.guestMark')}</small>
+              </span>
+              <button type="button" className="st-btn" onClick={() => answer(current.url, guest, false)}>
+                {t('call.deny')}
+              </button>
+              <button type="button" className="st-btn go" onClick={() => answer(current.url, guest, true)}>
+                {t('call.admit')}
+              </button>
+            </div>
+          ))}
+        </>
+      )}
       <div className="cap">{t('call.inTheCall', { count: current.people.length })}</div>
       {current.people.map((person) => (
         <div key={person.identity} className="r">
@@ -200,6 +103,18 @@ function CopyMeetingLink({ url, id }: { url: string; id: string }) {
       <Icon name={copied ? 'check' : 'link'} />
       {copied ? t('meet.copied') : t('meet.copyLink')}
     </button>
+  );
+}
+
+/** Calling someone, no one else in it yet: their face, and Calling…. */
+function Ringing({ url, rung, title }: { url: string; rung: string; title: string }) {
+  const server = chats.read().servers.find((each) => each.url === url);
+  return (
+    <div className="vc-ringing">
+      <Face id={rung} name={server ? namesOf(server)(rung) : ''} size="xl" />
+      <b>{title}</b>
+      <small>{t('call.calling')}</small>
+    </div>
   );
 }
 
@@ -233,9 +148,10 @@ export function CallView({ menu, links, onFollow }: { menu: (event: MouseEvent, 
   if (!current) return null;
   const server = snapshot.servers.find((each) => each.url === current.url);
   const chat = server?.chats.find((each) => each.id === current.chat);
-  const unread = !current.chatOpen && server ? (server.messages[current.chat] ?? []).filter((message) => message.seq > current.seenSeq && message.author !== server.me && !message.call).length : 0;
+  const unread = !current.chatOpen && server ? (server.messages[current.chat] ?? []).filter((message) => message.seq > current.seenSeq && (message.author !== server.me || message.guest) && !message.call).length : 0;
   const toggle = (which: 'mic' | 'camera' | 'people') => setPop(pop === which ? null : which);
   const live = current.state === 'in';
+  const ringing = live && current.call && isRinging(current.call) && current.call.by === server?.me && !current.people.some((person) => !person.me) ? <Ringing url={current.url} rung={current.call.rung[0] ?? ''} title={current.title} /> : null;
   return (
     <div className="vc-call">
       <div className="vc-stage">
@@ -244,9 +160,8 @@ export function CallView({ menu, links, onFollow }: { menu: (event: MouseEvent, 
           {since !== null && live && <span className="tm">{clockOf(now - since)}</span>}
           {current.meeting && <CopyMeetingLink url={current.url} id={current.meeting} />}
         </div>
-        <div className="vc-mid">
-          <Stage current={current} me={server?.me ?? ''} />
-        </div>
+        <div className="vc-mid">{ringing ?? <Stage current={current} />}</div>
+        {pop !== 'people' && <Knock current={current} />}
         {current.sharing && live && (
           <div className="vc-sharing">
             <Icon name="screen" />
@@ -257,23 +172,10 @@ export function CallView({ menu, links, onFollow }: { menu: (event: MouseEvent, 
           </div>
         )}
         <div className="vc-bar" ref={bar} inert={!live}>
-          <BarButton icon={current.mic ? 'mic' : 'micOff'} label={current.mic ? t('call.mute') : t('call.unmute')} className={current.mic ? '' : 'off'} onClick={toggleMic} more={() => toggle('mic')} open={pop === 'mic'}>
-            {pop === 'mic' && (
-              <Devices
-                current={current}
-                kinds={[
-                  { kind: 'audioinput', label: t('call.microphone') },
-                  { kind: 'audiooutput', label: t('call.speaker') },
-                ]}
-              />
-            )}
-          </BarButton>
-          <BarButton icon={current.camera ? 'video' : 'videoOff'} label={t('call.camera')} onClick={toggleCamera} more={() => toggle('camera')} open={pop === 'camera'}>
-            {pop === 'camera' && <Devices current={current} kinds={[{ kind: 'videoinput', label: t('call.cameras') }]} />}
-          </BarButton>
+          <MediaButtons current={current} pop={pop} toggle={toggle} onMic={toggleMic} onCamera={toggleCamera} />
           {canShareScreen() && <BarButton icon="screen" label={current.sharing ? t('call.stopShare') : t('call.share')} className={current.sharing ? 'on' : ''} onClick={toggleScreen} />}
           <BarButton icon="chat" label={t('call.chat')} className={current.chatOpen ? 'on' : ''} count={unread} onClick={() => showCallChat(!current.chatOpen)} />
-          <BarButton icon="people" label={t('call.people')} className={pop === 'people' ? 'on' : ''} onClick={() => toggle('people')}>
+          <BarButton icon="people" label={t('call.people')} className={pop === 'people' ? 'on' : ''} count={current.call?.knocking?.length ?? 0} onClick={() => toggle('people')}>
             {pop === 'people' && <People current={current} />}
           </BarButton>
           <BarButton icon="hangUp" label={t('call.leave')} className="leave" onClick={leaveCall} />
@@ -301,32 +203,35 @@ export function CallMini() {
     run();
   };
   return (
-    <div className="vc-mini" role="button" tabIndex={0} aria-label={t('call.back')} title={t('call.back')} onClick={showCall} onKeyDown={(event) => event.key === 'Enter' && showCall()}>
-      {current.screen ? (
-        <div className="vc-tile">
-          <TrackVideo track={current.screen.track} fit="contain" />
+    <>
+      <div className="vc-mini" role="button" tabIndex={0} aria-label={t('call.back')} title={t('call.back')} onClick={showCall} onKeyDown={(event) => event.key === 'Enter' && showCall()}>
+        {current.screen ? (
+          <div className="vc-tile">
+            <TrackVideo track={current.screen.track} fit="contain" />
+          </div>
+        ) : shown ? (
+          <Tile person={shown} named={false} />
+        ) : (
+          <div className="vc-tile" />
+        )}
+        <div className="ft">
+          <span className="t">
+            <b>{current.title}</b>
+            <small>{current.state === 'joining' ? t('call.joining') : since !== null ? clockOf(now - since) : ''}</small>
+          </span>
+          <button type="button" className={`vc-mb${current.mic ? '' : ' off'}`} aria-label={current.mic ? t('call.mute') : t('call.unmute')} title={current.mic ? t('call.mute') : t('call.unmute')} onClick={stop(toggleMic)}>
+            <Icon name={current.mic ? 'mic' : 'micOff'} />
+          </button>
+          <button type="button" className="vc-mb" aria-label={t('call.camera')} title={t('call.camera')} onClick={stop(toggleCamera)}>
+            <Icon name={current.camera ? 'video' : 'videoOff'} />
+          </button>
+          <button type="button" className="vc-mb end" aria-label={t('call.leave')} title={t('call.leave')} onClick={stop(leaveCall)}>
+            <Icon name="hangUp" />
+          </button>
         </div>
-      ) : shown ? (
-        <Tile person={shown} named={false} />
-      ) : (
-        <div className="vc-tile" />
-      )}
-      <div className="ft">
-        <span className="t">
-          <b>{current.title}</b>
-          <small>{current.state === 'joining' ? t('call.joining') : since !== null ? clockOf(now - since) : ''}</small>
-        </span>
-        <button type="button" className={`vc-mb${current.mic ? '' : ' off'}`} aria-label={current.mic ? t('call.mute') : t('call.unmute')} title={current.mic ? t('call.mute') : t('call.unmute')} onClick={stop(toggleMic)}>
-          <Icon name={current.mic ? 'mic' : 'micOff'} />
-        </button>
-        <button type="button" className="vc-mb" aria-label={t('call.camera')} title={t('call.camera')} onClick={stop(toggleCamera)}>
-          <Icon name={current.camera ? 'video' : 'videoOff'} />
-        </button>
-        <button type="button" className="vc-mb end" aria-label={t('call.leave')} title={t('call.leave')} onClick={stop(leaveCall)}>
-          <Icon name="hangUp" />
-        </button>
       </div>
-    </div>
+      <Knock current={current} onMini />
+    </>
   );
 }
 

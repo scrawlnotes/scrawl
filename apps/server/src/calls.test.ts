@@ -585,3 +585,131 @@ describe('meetings', () => {
     expect((await s.call(s.mert, 'GET', `/chat/${made.chat}/messages`)).status).toBe(200);
   });
 });
+
+describe('guests', () => {
+  /** A request without a device's key, from an address. */
+  const open = async (s: Awaited<ReturnType<typeof start>>, method: string, path: string, body?: unknown, options: { from?: string; key?: string } = {}) => {
+    const response = await s.server.app.request(`${URL}${path}`, {
+      method,
+      headers: { 'X-Forwarded-For': options.from ?? '203.0.113.7', ...(options.key && { Authorization: `Bearer ${options.key}` }), ...(body !== undefined && { 'Content-Type': 'application/json' }) },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+    });
+    const text = await response.text();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return { status: response.status, body: (text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text) as any };
+  };
+  /** A guest's page, as its socket hears. */
+  const page = () => {
+    const heard: { type: string; [key: string]: unknown }[] = [];
+    return { heard, socket: { send: (text: string) => heard.push(JSON.parse(text)), close: () => undefined } };
+  };
+  const runWaits = (s: { waits: { run: () => void; ms: number }[] }, ms: number) => {
+    for (const { run } of s.waits.splice(0).filter((wait) => wait.ms === ms)) run();
+  };
+
+  it('knock with a name and the password, wait, are let in by whoever is in the call, and write in its chat while it goes on', async () => {
+    const s = await start();
+    const meeting = (await s.call(s.kaan, 'POST', '/meetings', { name: 'Daily standup', startsAt: Date.UTC(2026, 11, 4, 7, 0), durationMin: 15, repeat: 'weekdays', tz: 'Europe/Istanbul', password: '482915' })).body;
+    const code = meeting.link.split('/').pop() as string;
+
+    // Its link's page: its name and when; Open in Scrawl opens its window in the web app; Join as a guest, the guest page.
+    const html = (await open(s, 'GET', `/m/${code}`)).body as string;
+    expect(html).toContain('<h1>Daily standup</h1>');
+    expect(html).toContain('Kaan Arslan’s meeting on kaan.scrawlnotes.com, every weekday at 10:00 (GMT+3).');
+    expect(html).toContain(`https://app.scrawlnotes.com/?chat=${encodeURIComponent(`scrawl:meeting/${encodeURIComponent(URL)}/${meeting.id}`)}`);
+    expect(html).toContain(`https://app.scrawlnotes.com/meet#kaan.scrawlnotes.com/${code}`);
+    expect((await open(s, 'GET', '/m/nosuchcode')).body).toContain('This link leads nowhere');
+    expect((await open(s, 'GET', `/api/v1/m/${code}`)).body).toEqual({ name: 'Daily standup', by: 'Kaan Arslan', when: 'every weekday at 10:00 (GMT+3)', password: true, team: false });
+
+    // A name, and the right password.
+    expect((await open(s, 'POST', `/api/v1/m/${code}/ask`, { name: '  ', password: '482915' })).body.error.code).toBe('no-name');
+    expect((await open(s, 'POST', `/api/v1/m/${code}/ask`, { name: 'Ayşe Demir', password: '000000' })).body.error.code).toBe('wrong-password');
+    const asked = (await open(s, 'POST', `/api/v1/m/${code}/ask`, { name: 'Ayşe Demir', password: '482915' })).body;
+    expect(asked.guest).toMatch(/^gu-[0-9a-f]{20}$/);
+    const ayse = page();
+    expect(s.server.guests.hello(code, asked.token, ayse.socket)).toBe(asked.guest);
+    expect(s.server.guests.hello(code, 'not-her-key', page().socket)).toBeNull();
+    // No one of the team is in it yet.
+    expect(ayse.heard).toEqual([{ type: 'waiting', team: false }]);
+    // Her key opens nothing of the team's.
+    expect((await open(s, 'GET', '/api/v1/chat', undefined, { key: asked.token })).status).toBe(401);
+    expect((await open(s, 'POST', `/api/v1/m/${code}/messages`, { body: 'hi' }, { key: asked.token })).body.error.code).toBe('ended');
+
+    // Kaan comes in: she hears someone can let her in; his call shows her at the door.
+    const joined = (await s.call(s.kaan, 'POST', `/meetings/${meeting.id}/join`)).body;
+    expect(joined.call.knocking).toEqual([{ id: asked.guest, name: 'Ayşe Demir' }]);
+    await s.hook({ event: 'participant_joined', room: { name: joined.call.id }, participant: { identity: KAAN } });
+    expect(ayse.heard.at(-1)).toEqual({ type: 'waiting', team: true });
+    // Mert is not in the call: he does not answer.
+    expect((await s.call(s.mert, 'POST', `/guests/${asked.guest}/admit`)).body.error.code).toBe('not-in-call');
+    expect((await s.call(s.kaan, 'POST', `/guests/${asked.guest}/admit`)).status).toBe(204);
+    expect((await s.call(s.kaan, 'POST', `/guests/${asked.guest}/deny`)).body.error.code).toBe('answered');
+    const admitted = ayse.heard.at(-1)!;
+    expect(admitted).toMatchObject({ type: 'admitted', url: 'wss://kaan.scrawlnotes.com/api/v1/calls', startedAt: joined.call.startedAt });
+    expect(claimsOf(admitted.token as string)).toMatchObject({ sub: `guest:${asked.guest}`, name: 'Ayşe Demir (guest)', video: { room: joined.call.id, roomJoin: true, canPublishData: false, canPublishSources: ['camera', 'microphone', 'screen_share', 'screen_share_audio'] } });
+    await s.hook({ event: 'participant_joined', room: { name: joined.call.id }, participant: { identity: `guest:${asked.guest}` } });
+    expect(s.livekit!.removed).toEqual([]);
+    const call = (await s.call(s.kaan, 'GET', `/calls/${joined.call.id}`)).body;
+    expect(call).toMatchObject({ in: [KAAN, `guest:${asked.guest}`], guests: [{ id: `guest:${asked.guest}`, name: 'Ayşe Demir' }], knocking: [] });
+
+    // Her words in the meeting's chat, under her name; Kaan's reach her page.
+    const said = await open(s, 'POST', `/api/v1/m/${code}/messages`, { body: 'Hello all' }, { key: asked.token });
+    expect(said.body).toMatchObject({ name: 'Ayşe Demir (guest)', mine: true, body: 'Hello all' });
+    const told = s.events(KAAN).filter((event) => event.type === 'message').at(-1) as unknown as { message: { author: string; guest: unknown; body: string } };
+    expect(told.message).toMatchObject({ author: KAAN, guest: { id: asked.guest, name: 'Ayşe Demir' }, body: 'Hello all' });
+    // Kaan cannot change her words.
+    expect((await s.call(s.kaan, 'PATCH', `/chat/messages/${said.body.id}`, { body: 'x' })).body.error.code).toBe('not-yours');
+    await s.call(s.kaan, 'POST', `/chat/${meeting.chat}/messages`, { id: 'kaan-message-1', body: 'Welcome' });
+    expect(ayse.heard.at(-1)).toMatchObject({ type: 'message', message: { name: 'Kaan Arslan', mine: false, body: 'Welcome' } });
+    expect((await open(s, 'GET', `/api/v1/m/${code}/messages?after=0`, undefined, { key: asked.token })).body.map((each: { body: string }) => each.body)).toEqual(['Hello all', 'Welcome']);
+
+    // Kaan leaves: no one of the team is in it, and it ends; she writes no more.
+    await s.hook({ event: 'participant_left', room: { name: joined.call.id }, participant: { identity: KAAN } });
+    expect(s.livekit!.deleted).toEqual([joined.call.id]);
+    expect((await open(s, 'POST', `/api/v1/m/${code}/messages`, { body: 'Still here?' }, { key: asked.token })).body.error.code).toBe('ended');
+  });
+
+  it('are told no, or wait five minutes for nothing; leave the door, and five tries a minute come from one address', async () => {
+    const s = await start();
+    const meeting = (await s.call(s.kaan, 'POST', '/meetings', {})).body;
+    const code = meeting.link.split('/').pop() as string;
+    const joined = (await s.call(s.kaan, 'POST', `/meetings/${meeting.id}/join`)).body;
+    await s.hook({ event: 'participant_joined', room: { name: joined.call.id }, participant: { identity: KAAN } });
+    const knock = async (name: string, from: string) => (await open(s, 'POST', `/api/v1/m/${code}/ask`, { name }, { from })).body as { guest: string; token: string };
+
+    const first = await knock('Ali', '198.51.100.1');
+    const ali = page();
+    s.server.guests.hello(code, first.token, ali.socket);
+    expect((await s.call(s.kaan, 'POST', `/guests/${first.guest}/deny`)).status).toBe(204);
+    expect(ali.heard.at(-1)).toEqual({ type: 'denied' });
+
+    // No answer in five minutes is a no.
+    const second = await knock('Bora', '198.51.100.2');
+    const bora = page();
+    s.server.guests.hello(code, second.token, bora.socket);
+    runWaits(s, 5 * 60_000);
+    expect(bora.heard.at(-1)).toEqual({ type: 'denied' });
+
+    // A page that goes and does not come back leaves the door; Cancel at once.
+    const third = await knock('Can', '198.51.100.3');
+    const can = page();
+    s.server.guests.hello(code, third.token, can.socket);
+    expect((await s.call(s.kaan, 'GET', `/calls/${joined.call.id}`)).body.knocking).toEqual([{ id: third.guest, name: 'Can' }]);
+    s.server.guests.bye(third.guest, can.socket);
+    runWaits(s, 20_000);
+    expect((await s.call(s.kaan, 'GET', `/calls/${joined.call.id}`)).body.knocking).toEqual([]);
+
+    // Five tries a minute from one address.
+    for (let i = 0; i < 5; i++) await open(s, 'POST', `/api/v1/m/${code}/ask`, { name: 'Deniz' }, { from: '198.51.100.9' });
+    expect((await open(s, 'POST', `/api/v1/m/${code}/ask`, { name: 'Deniz' }, { from: '198.51.100.9' })).body.error.code).toBe('too-many');
+
+    // Its meeting deleted: those waiting hear it is gone; its link's page says so.
+    const fourth = await knock('Ece', '198.51.100.4');
+    const ece = page();
+    s.server.guests.hello(code, fourth.token, ece.socket);
+    expect((await s.call(s.kaan, 'DELETE', `/meetings/${meeting.id}`)).status).toBe(204);
+    expect(ece.heard.at(-1)).toEqual({ type: 'gone' });
+    expect((await open(s, 'GET', `/m/${code}`)).body).toContain('This meeting no longer exists');
+    expect((await open(s, 'POST', `/api/v1/m/${code}/ask`, { name: 'Fikret' }, { from: '198.51.100.5' })).body.error.code).toBe('deleted');
+  });
+});

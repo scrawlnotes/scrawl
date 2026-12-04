@@ -55,6 +55,31 @@ export function joinPage(options: { host: string; version: string; link: string;
   return page(host, options.version, body);
 }
 
+/** What a meeting's link turned out to be, for its page. */
+export type MeetingFound = { kind: 'meeting'; name: string; by: string; when: string; open: string; guest: string } | { kind: 'deleted' | 'none' };
+
+/**
+ * A meeting's link opened in a browser (design/calls.md 3.3, 8.9): its name, whose it is and when;
+ * Open in Scrawl for someone of the team, and Join as a guest for whoever has no Scrawl here.
+ */
+export function meetingPage(options: { host: string; version: string; found: MeetingFound }): string {
+  const host = escape(options.host);
+  const { found } = options;
+  const body =
+    found.kind === 'meeting'
+      ? `<h1>${escape(found.name)}</h1>
+      <p>${escape(found.by)}’s meeting on ${host}${found.when ? `, ${escape(found.when)}` : ''}.</p>
+      <a class="go" href="${escape(found.open)}">Open in Scrawl</a>
+      <p class="small">No Scrawl on this device, or not on this server?</p>
+      <a class="plain" href="${escape(found.guest)}">Join as a guest</a>`
+      : found.kind === 'deleted'
+        ? `<h1>This meeting no longer exists</h1>
+      <p>Ask whoever sent the link for a new one.</p>`
+        : `<h1>This link leads nowhere</h1>
+      <p>Ask whoever sent it for a new one.</p>`;
+  return page(host, options.version, body);
+}
+
 /** What the sign-in page needs: who asks, and the request to carry through the form. */
 export interface AuthorizeView {
   host: string;
@@ -115,6 +140,8 @@ h1 { margin: 4px 0 0; font-size: 24px; font-weight: 600; line-height: 1.3; }
 p { margin: 0; color: var(--dim); }
 p.small { margin-top: 14px; color: var(--faint); font-size: 13.5px; }
 a.go { margin-top: 6px; padding: 10px 26px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
+a.plain { margin-top: 2px; padding: 6px 16px; border: 1px solid var(--line); border-radius: 8px; color: var(--dim); font-size: 14px; text-decoration: none; }
+a.plain:hover { color: var(--fg); }
 button { margin-top: 2px; padding: 6px 16px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--dim); font: inherit; font-size: 14px; cursor: pointer; }
 button:hover { color: var(--fg); }
 footer { margin-top: auto; padding-top: 40px; color: var(--faint); font-size: 12.5px; }

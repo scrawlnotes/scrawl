@@ -1,32 +1,15 @@
 import type { CallState, ChatInfo } from '@scrawlnotes/core';
 import { t } from '@scrawlnotes/i18n';
-import { useEffect, useState } from 'react';
 import { Face } from '../ChatFaces';
 import type { ChatServer } from '../chatStore';
 import { Icon } from '../Icon';
 import { joinCall, startCall, useCalls } from './callStore';
+import { clockOf, useNow } from './stage';
+
+export { clockOf, useNow };
 
 // What Chat shows of calls (design/calls.md 2.1, 2.6): the buttons over a direct message, and a
 // call's one message in its conversation, kept as the call is.
-
-/** Now, again every second while `on`: a call's clock. */
-export function useNow(on: boolean): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!on) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [on]);
-  return now;
-}
-
-/** How long a call has lasted, as its clock shows it: 3:12, 1:04:31. */
-export function clockOf(ms: number): string {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  const two = (n: number) => String(n).padStart(2, '0');
-  const hours = Math.floor(seconds / 3600);
-  return hours ? `${hours}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}` : `${two(Math.floor(seconds / 60))}:${two(seconds % 60)}`;
-}
 
 /** How long a call that ended lasted, in words: 24 min, 40 sec. */
 const lasted = (ms: number) => (ms < 60_000 ? t('call.seconds', { count: Math.max(1, Math.round(ms / 1000)) }) : t('call.minutes', { count: Math.round(ms / 60_000) }));
