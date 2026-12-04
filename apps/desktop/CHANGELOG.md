@@ -2,6 +2,19 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.40
+
+Voice and video calls, meetings, and tasks with a time.
+
+- A direct message's head has a phone and a camera to call. The one called hears it ring and sees Decline and Accept at the window's bottom right, with a notification when Scrawl is not in front; Missed call after. The call is a tab of its own, with screen sharing and its chat beside it.
+- A room's head has Start call, which rings no one; Join comes in. A group's call rings everyone. A conversation with a call going on has a green phone in Chat's list, and the call stays in the conversation as a card that says how it went.
+- Meetings, in the sidebar above Files: Start now, Get a link for later, or Schedule… with a day, time, repeat, invites and a password. Anyone with the link may come in as a guest from a browser, once someone in the meeting lets them in.
+- A task takes a time and a duration, at the foot of the date picker (`930`, `2pm`). Tasks says how full each day is, `2h 45m / 8h`, with its events and meetings.
+- A task can repeat: every day, every weekday, every week on Friday, every 15th, or a rule typed in Custom…. Ticked, it goes on to its next day.
+- A space's Invite… has an invite link, one for everyone, off until a manager turns it on, for a day, a week, 30 days or with no end.
+- A room is deleted from Info › Settings by whoever opened it and its space's managers. A space on a server is deleted for everyone by its managers.
+- After an update Scrawl's window comes to the front. On a Mac the microphone works for voice messages and recording.
+
 ## 0.1.39
 
 Every delete asks first, and Chat's list picks a space.
