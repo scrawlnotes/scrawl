@@ -54,4 +54,14 @@ test('a space is deleted for everyone by who manages it, once its name is typed'
 
   // Ben's device keeps its copy and says the space is no longer on the server; a phone in two words.
   await expect(second.getByText(phone ? 'Space gone' : /no longer on .*or you were taken out of it/).first()).toBeVisible({ timeout: 30_000 });
+  if (!phone) return;
+
+  // On a phone the space's Sync page has Remove in place of Sync now; removed, its pages go with it.
+  await second.getByRole('button', { name: /^Sync/ }).first().click();
+  await expect(second.getByText(/Its copy stays on this device\. Remove it to take it off this phone\./)).toBeVisible();
+  await expect(second.getByRole('button', { name: 'Sync now' })).toHaveCount(0);
+  await second.getByRole('button', { name: 'Remove', exact: true }).click();
+  await second.getByRole('alertdialog').getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(second.getByRole('button', { name: 'Add space' })).toBeVisible({ timeout: 15_000 });
+  await expect(second.getByText(space.name, { exact: true })).toHaveCount(0);
 });

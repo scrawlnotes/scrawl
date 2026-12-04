@@ -235,7 +235,7 @@ export interface SyncHead {
  * its Location does. `frame` puts the page in its frame, with the line under its title and what
  * its bar offers.
  */
-export function PhoneSyncPage({ space, values, frame }: { space: string | null; values: SettingsValues; frame: (head: SyncHead, body: ReactNode) => ReactNode }) {
+export function PhoneSyncPage({ space, values, frame, onRemove }: { space: string | null; values: SettingsValues; frame: (head: SyncHead, body: ReactNode) => ReactNode; onRemove: () => void }) {
   const { sync, syncService: service } = values;
   const personal = space === null;
   const unit = sync.all.find((each) => each.space === space);
@@ -345,6 +345,8 @@ export function PhoneSyncPage({ space, values, frame }: { space: string | null; 
   const provider = connection?.server ? placeName(connection) : providerName(connection?.provider ?? 'onedrive');
   const sub = owner ? `${provider} · ${t('settings.ownersFolder', { owner })}` : account ? `${provider} · ${account.email || account.name}` : provider;
   const bad = !['off', 'idle', 'syncing'].includes(phase);
+  // A space gone from where it synced: syncing again does nothing, removing it is what is left.
+  const gone = phase === 'folderGone' && !personal;
   // What mends what keeps it from going on, where something does: signing in again; for the
   // personal space, another folder.
   const mend =
@@ -365,7 +367,7 @@ export function PhoneSyncPage({ space, values, frame }: { space: string | null; 
           : null;
   const head: SyncHead = {
     sub,
-    ...(!running && !mend && { action: { label: t('sync.syncNow'), run: () => service.syncNow(space) } }),
+    ...(gone ? { action: { label: t('settings.removeAction'), run: onRemove } } : !running && !mend && { action: { label: t('sync.syncNow'), run: () => service.syncNow(space) } }),
   };
   const shown = lists[tab];
   const share = progress?.share ?? 0;
@@ -390,7 +392,9 @@ export function PhoneSyncPage({ space, values, frame }: { space: string | null; 
             ? updateLong(unit.why)
             : phase === 'moved' && unit.moved
             ? t('phone.movedText', { device: unit.moved.by || t('personal.anotherDevice'), place: placeOf(unit.moved.to), day: new Date(unit.moved.at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }) })
-            : turnLine(unit, running, doneFrom)}
+            : gone
+              ? `${turnLine(unit, running, doneFrom)} ${t('phone.goneRemove')}`
+              : turnLine(unit, running, doneFrom)}
         </div>
         {bad && (unit.notSent > 0 || unit.syncedAt !== null) && (
           <div className="sub">{unit.notSent > 0 ? t('sync.notSent', { count: unit.notSent }) : t('sync.lastSynced', { when: syncedWhen(unit.syncedAt!, Date.now()) })}</div>

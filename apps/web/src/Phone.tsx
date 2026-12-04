@@ -727,14 +727,15 @@ export function Phone(props: PhoneProps) {
     if (first.kind === 'record') props.record.leave(first.dir, first.id, () => leaveAll(rest, then));
     else leaveAll(rest, then);
   };
-  const pop = () => {
+  // `also`: pages under it that go with it, as a space's own page with its sync's.
+  const pop = (also?: (page: Page) => boolean) => {
     if (stack.length < 2) return;
     const going = top;
     leaveAll([going], () => {
       // A card's page going is the card closing.
       if (going.kind === 'card') props.card.onClosed();
       setLeaving({ place, page: going });
-      setStacks((current) => ({ ...current, [place]: current[place].filter((page) => page.key !== going.key) }));
+      setStacks((current) => ({ ...current, [place]: current[place].filter((page) => page.key !== going.key && !also?.(page)) }));
       window.setTimeout(() => setLeaving(null), SLIDE_MS);
     });
   };
@@ -1348,7 +1349,7 @@ export function Phone(props: PhoneProps) {
   const pageOf = (page: Page, of: Place, index: number, pages: Page[]) => {
     const below = pages[index - 1];
     const back = below ? titleOf(below, of) : undefined;
-    const nav = below ? { back, onBack: pop } : undefined;
+    const nav = below ? { back, onBack: () => pop() } : undefined;
     if (page.kind === 'root' && of === 'chat') {
       return (
         <PageFrame
@@ -1404,7 +1405,7 @@ export function Phone(props: PhoneProps) {
           links={props.chat.links}
           menu={props.chat.menu}
           back={back ?? t('chat.title')}
-          onBack={pop}
+          onBack={() => pop()}
           onInfo={() => push({ kind: 'chatInfo', url: page.url, chat: page.chat })}
           onFollow={followChat}
         />
@@ -1420,7 +1421,7 @@ export function Phone(props: PhoneProps) {
             say={props.chat.links.say}
             onPart={(tab) => push({ kind: 'chatPart', url: page.url, chat: page.chat, tab })}
             onLeft={() => setStacks((current) => ({ ...current, chat: [current.chat[0]!] }))}
-            onClose={pop}
+            onClose={() => pop()}
           />
         </PageFrame>
       );
@@ -1550,7 +1551,7 @@ export function Phone(props: PhoneProps) {
       );
     }
     if (page.kind === 'quickNote') {
-      return <div className="mb-holder qn-holder">{props.quick.note({ path: page.path, ...(page.found && { found: page.found }), back: back ?? t('phone.browse'), onBack: pop })}</div>;
+      return <div className="mb-holder qn-holder">{props.quick.note({ path: page.path, ...(page.found && { found: page.found }), back: back ?? t('phone.browse'), onBack: () => pop() })}</div>;
     }
     if (page.kind === 'mentions') {
       const readAll = props.onReadAllMentions;
@@ -1627,7 +1628,7 @@ export function Phone(props: PhoneProps) {
     if (page.kind === 'trashItem') {
       return (
         <PageFrame title={titleOf(page, of)} nav={nav}>
-          {props.trashItem.view(page.item, pop)}
+          {props.trashItem.view(page.item, () => pop())}
         </PageFrame>
       );
     }
@@ -1756,6 +1757,7 @@ export function Phone(props: PhoneProps) {
         <PhoneSyncPage
           space={page.space ?? null}
           values={values}
+          onRemove={() => page.space && setRemovingSpace(page.space)}
           frame={(head, body) => (
             <PageFrame title={titleOf(page, of)} sub={head.sub} nav={{ ...nav, ...(head.action && { action: head.action }), ...(head.onMenu && { onMenu: head.onMenu }) }}>
               {body}
@@ -1969,7 +1971,7 @@ export function Phone(props: PhoneProps) {
               <RemoveSpaceSheet
                 space={space}
                 onRemove={(deleteFiles) => {
-                  pop();
+                  pop((page) => page.kind === 'space' && page.id === space.id);
                   props.settings.values.onRemoveSpace(space.id, deleteFiles);
                 }}
                 onClose={() => setRemovingSpace(null)}
