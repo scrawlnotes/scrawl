@@ -405,7 +405,10 @@ Misafir canlı kanala bağlanmaz. Kapının cevabı da toplantının chat'i de o
 
 ### 8.7 Bildirimler
 
-- **Gelen arama:** o an kullanılmayan cihaza push (mesaj bildirimlerindeki gibi; kullanılan cihaz canlı kanaldan duyar): başlık arayanın adı, gövde "Incoming call" ya da "Incoming video call", `tag: call:<id>`, TTL 45 saniye, yüksek öncelik. Dokununca gelen arama sayfası; arama bitmişse DM ve "This call has ended." toast'ı. Bildirimde Answer ve Decline yoktur.
+- **Gelen arama:** o an kullanılmayan cihaza push (mesaj bildirimlerindeki gibi; kullanılan cihaz canlı kanaldan duyar): başlık "📞 <arayanın adı>", gövde "Incoming call" ya da "Incoming video call", `tag: call:<id>`, yüksek öncelik, TTL çalmanın kalan süresi. Dokununca gelen arama sayfası; arama bitmişse DM ve "This call has ended." toast'ı.
+- **Yeniden çalma:** arama çaldığı sürece push her 10 saniyede yeniden gider (45 saniyede 4 kez), henüz Accept'e basmamış ve reddetmemiş olanlara. Aynı tag'li bildirim öncekinin yerine geçer ve yeniden öter.
+- **Ekranda kalır:** bilgisayarda ve Android'de `requireInteraction`; Android'de uzun titreşim. Konuşmanın sonraki bildirimi (cevapsız arama) arama bildirimini kaldırır.
+- **Decline ve Accept bildirimde:** Decline uygulamayı açmaz; worker `POST /api/v1/push/decline`'a tarayıcının aboneliğiyle gider (endpoint ve auth anahtarı: yalnız tarayıcı ve sunucu bilir, cihaz anahtarı gerekmez). Accept uygulamayı açar; arama hâlâ çalıyorsa doğrudan girer, video aramada kamerayla. iPhone bildirimde düğme ve titreşim göstermez; orada gövdeye dokunulur.
 - **Cevapsız arama:** bugünkü mesaj bildirimi, "Missed call".
 - **Room'da başlayan arama:** mesaj bildirimi, konuşmanın seçimine uyar: "Mert Kaya started a call".
 - **Toplantıya davet, değişiklik, silinme ve 5 dakika kala:** bugünkü bildirimler yolu (`notices.ts`, `design/notifications.md`); tıklayınca toplantının penceresi. Hatırlatmaları sunucunun saatlisi atar (`due.ts`'teki sabah bildirimi gibi): her dakika sıradaki 5 dakikaya bakar.

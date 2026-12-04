@@ -73,6 +73,8 @@ interface PersonRow {
 
 /** How long a call rings (design/calls.md 2.2). */
 export const RING_MS = 45_000;
+/** How often a phone's notification of a call rings again while it rings (design/calls.md 8.7). */
+export const RING_AGAIN_MS = 10_000;
 const START_WINDOW_MS = 60_000;
 const START_MAX = 10;
 
@@ -118,6 +120,9 @@ export function callStates(db: Db, ids: string[]): Map<string, CallState> {
 
 export class Calls {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly repeats = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Who said yes to a call, before LiveKit says they came in: its ring is not pushed to them again. */
+  private readonly picked = new Map<string, Set<string>>();
   private readonly starts = new Map<string, number[]>();
 
   constructor(
@@ -181,6 +186,7 @@ export class Calls {
     if (ring.length) {
       this.live.tell(ring, { type: 'ring', call: id, chat, from: by.id, video } satisfies CallEvent);
       for (const account of ring) void this.push.ring(account, { call: id, chat, title: this.nameOf(by.id), video });
+      this.ringAgain(id, RING_MS - RING_AGAIN_MS);
     } else if (!meeting) this.push.sent(chat, message);
     const timer = this.later(() => this.timeUp(id), RING_MS);
     (timer as { unref?: () => void }).unref?.();
@@ -198,7 +204,10 @@ export class Calls {
     const ringing = this.ringing(id).includes(by.id);
     // Answered as they say yes: the ringing stops on their other devices, and no longer runs out.
     if (by.id !== call.started_by && call.answered_at === null) this.db.prepare('UPDATE calls SET answered_at = ? WHERE id = ?').run(this.now(), id);
-    if (ringing) this.live.tell([by.id], { type: 'ring-stop', call: id, why: 'answered' } satisfies CallEvent);
+    if (ringing) {
+      this.live.tell([by.id], { type: 'ring-stop', call: id, why: 'answered' } satisfies CallEvent);
+      this.picked.set(id, (this.picked.get(id) ?? new Set()).add(by.id));
+    }
     this.leaveOthers(by.id, id);
     if (by.id !== call.started_by && call.answered_at === null) this.changed(id);
     return { call: this.state(id), token: this.token(by, id), url: this.url };
@@ -263,8 +272,9 @@ export class Calls {
   }
 
   stop() {
-    for (const timer of this.timers.values()) clearTimeout(timer);
+    for (const timer of [...this.timers.values(), ...this.repeats.values()]) clearTimeout(timer);
     this.timers.clear();
+    this.repeats.clear();
   }
 
   // ---------- inside ----------
@@ -313,6 +323,24 @@ export class Calls {
     else if (ringing.length) this.live.tell(ringing, { type: 'ring-stop', call: id, why: 'missed' } satisfies CallEvent);
   }
 
+  /**
+   * Every 10 seconds while a call rings, its push again to those it still rings and who have not
+   * said yes, as long as `left` of its ringing: a phone's notification rings again, as a call does.
+   */
+  private ringAgain(id: string, left: number) {
+    const timer = this.later(() => {
+      this.repeats.delete(id);
+      const call = this.row(id);
+      if (!call || call.ended_at !== null) return;
+      const picked = this.picked.get(id);
+      const ringing = this.ringing(id).filter((each) => !picked?.has(each));
+      for (const account of ringing) void this.push.ring(account, { call: id, chat: call.chat_id, title: this.nameOf(call.started_by), video: call.video === 1 }, Math.ceil(left / 1000));
+      if (ringing.length && left > RING_AGAIN_MS) this.ringAgain(id, left - RING_AGAIN_MS);
+    }, RING_AGAIN_MS);
+    (timer as { unref?: () => void }).unref?.();
+    this.repeats.set(id, timer);
+  }
+
   /** A call ends: LiveKit's room goes, those it still rang stop ringing, and if no one answered them it is a missed call, which tells them. */
   private end(id: string) {
     const call = this.row(id);
@@ -329,6 +357,9 @@ export class Calls {
   private close(id: string) {
     clearTimeout(this.timers.get(id));
     this.timers.delete(id);
+    clearTimeout(this.repeats.get(id));
+    this.repeats.delete(id);
+    this.picked.delete(id);
     const at = this.now();
     transaction(this.db, () => {
       this.db.prepare('UPDATE calls SET ended_at = ? WHERE id = ? AND ended_at IS NULL').run(at, id);

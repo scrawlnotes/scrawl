@@ -9,13 +9,27 @@ const KEPT = 'scrawl.notificationClicked';
 let take: ((href: string) => void) | null = null;
 let opened = false;
 
-const keep = (href: string) => {
+const keep = (href: string, key = KEPT) => {
   try {
-    sessionStorage.setItem(KEPT, href);
+    sessionStorage.setItem(key, href);
   } catch {
     // No storage: the link is lost should the page leave first.
   }
 };
+
+/** The call a notification's Accept was for (push-sw.js): kept as its link is, until the call is looked at. */
+const ACCEPTED = 'scrawl.callAccepted';
+
+/** The call a notification's Accept was for, once: the app comes into it if it still rings (design/calls.md 8.7). */
+export function takeAccepted(): string | null {
+  try {
+    const call = sessionStorage.getItem(ACCEPTED);
+    sessionStorage.removeItem(ACCEPTED);
+    return call;
+  } catch {
+    return null;
+  }
+}
 
 /** As the page opens (main.tsx), before the app's code: the link in the address, and those the notifications' worker sends. */
 export function listenForClicks() {
@@ -24,7 +38,10 @@ export function listenForClicks() {
   if (href) {
     log('info', 'Notification', `${href} by the address`);
     keep(href);
+    const accept = params.get('accept');
+    if (accept) keep(accept, ACCEPTED);
     params.delete('chat');
+    params.delete('accept');
     const rest = params.toString();
     history.replaceState(history.state, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`);
   }
@@ -35,7 +52,7 @@ export function listenForClicks() {
   if (typeof BroadcastChannel === 'function') new BroadcastChannel('scrawl-clicks').onmessage = (event: MessageEvent<Click>) => heard(event.data, 'broadcast');
 }
 
-type Click = { type?: string; href?: string; id?: string; seen?: number } | null;
+type Click = { type?: string; href?: string; id?: string; seen?: number; accept?: string } | null;
 
 /** The last click opened: it comes twice where both ways reach the page. */
 let lastClick = '';
@@ -46,7 +63,8 @@ function heard(click: Click, way: string) {
     if (click.id === lastClick) return;
     lastClick = click.id;
   }
-  log('info', 'Notification', `${click.href} by ${way}${typeof click.seen === 'number' ? `, the worker saw ${click.seen} pages` : ''}`);
+  log('info', 'Notification', `${click.href} by ${way}${typeof click.seen === 'number' ? `, the worker saw ${click.seen} pages` : ''}${click.accept ? ', Accept' : ''}`);
+  if (typeof click.accept === 'string') keep(click.accept, ACCEPTED);
   if (!take) return keep(click.href);
   opened = true;
   take(click.href);

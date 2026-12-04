@@ -7,7 +7,7 @@ import { serve } from '@hono/node-server';
 import { meetingTimes, ServerAccount } from '@scrawlnotes/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
-import { type CallState, RING_MS } from './calls';
+import { type CallState, RING_AGAIN_MS, RING_MS } from './calls';
 import { callLine } from './chat';
 import { type Config, configFromEnv } from './config';
 import type { LiveSocket } from './live';
@@ -195,7 +195,7 @@ describe('ringing', () => {
     expect(s.heard(KAAN).some((event) => event.type === 'ring')).toBe(false);
     // His phone, not in use, gets a push that waits no longer than the call rings.
     expect(s.pushes).toEqual([
-      { endpoint: `https://push.example.com/${MERT}`, ttl: 45, payload: expect.objectContaining({ title: 'Kaan Arslan', body: 'Incoming video call', tag: `call:${call.id}`, call: call.id, chat: dm.id, href: `scrawl:chat/${encodeURIComponent(URL)}/${dm.id}/` }) },
+      { endpoint: `https://push.example.com/${MERT}`, ttl: 45, payload: expect.objectContaining({ title: '📞 Kaan Arslan', body: 'Incoming video call', tag: `call:${call.id}`, call: call.id, chat: dm.id, href: `scrawl:chat/${encodeURIComponent(URL)}/${dm.id}/` }) },
     ]);
 
     // He answers on his phone: his computer stops ringing; the call is answered and stays after 45 seconds.
@@ -256,6 +256,49 @@ describe('ringing', () => {
     expect(after).toMatchObject({ declined: [MERT], answeredAt: null });
     expect(after.endedAt).not.toBeNull();
     expect(s.heard(KAAN).at(-1)).toMatchObject({ type: 'call', call: { id: call.id, declined: [MERT] } });
+    expect(s.pushes).toEqual([]);
+  });
+
+  it('pushes its ring again every 10 seconds to those it still rings, for as long as it rings', async () => {
+    const s = await start();
+    const group = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [MERT, ELIF] })).body;
+    const { call } = (await s.call(s.kaan, 'POST', `/chat/${group.id}/calls`, { video: true })).body;
+    /** The next 10 seconds: whose phones its push rang again, and how long it waits for them. */
+    const again = () => {
+      const at = s.waits.findIndex((wait) => wait.ms === RING_AGAIN_MS);
+      expect(at).toBeGreaterThanOrEqual(0);
+      s.pushes.length = 0;
+      s.waits.splice(at, 1)[0]!.run();
+      return s.pushes.map((each) => `${each.endpoint.split('/').pop()} ${each.ttl}`).sort();
+    };
+    expect(again()).toEqual([`${ELIF} 35`, `${MERT} 35`]);
+    expect(s.pushes[0]!.payload).toMatchObject({ title: '📞 Kaan Arslan', body: 'Incoming video call', tag: `call:${call.id}`, call: call.id });
+    // Mert says yes: before LiveKit says he is in, his phone rings no more.
+    await s.call(s.mert, 'POST', `/calls/${call.id}/join`);
+    expect(again()).toEqual([`${ELIF} 25`]);
+    expect(again()).toEqual([`${ELIF} 15`]);
+    expect(again()).toEqual([`${ELIF} 5`]);
+    // Its 45 seconds are up before another 10.
+    expect(s.waits.some((wait) => wait.ms === RING_AGAIN_MS)).toBe(false);
+  });
+
+  it("is said no to from its notification, by the browser's push subscription", async () => {
+    const s = await start();
+    const dm = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [MERT] })).body;
+    const { call } = (await s.call(s.kaan, 'POST', `/chat/${dm.id}/calls`, {})).body;
+    const decline = async (body: object) => (await s.server.app.request(`${URL}/api/v1/push/decline`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status;
+    expect(await decline({ call: call.id, endpoint: `https://push.example.com/${MERT}`, auth: 'wrong' })).toBe(401);
+    expect(await decline({ call: call.id, endpoint: 'https://push.example.com/nobody', auth: 'auth' })).toBe(401);
+    // Elif's phone: the call is not hers.
+    expect(await decline({ call: call.id, endpoint: `https://push.example.com/${ELIF}`, auth: 'auth' })).toBe(404);
+    expect(await decline({ call: call.id, endpoint: `https://push.example.com/${MERT}`, auth: 'auth' })).toBe(204);
+    expect(s.heard(MERT).filter((event) => event.type === 'ring-stop')).toEqual([{ type: 'ring-stop', call: call.id, why: 'declined' }]);
+    const after = (await s.call(s.kaan, 'GET', `/calls/${call.id}`)).body;
+    expect(after).toMatchObject({ declined: [MERT], answeredAt: null });
+    expect(after.endedAt).not.toBeNull();
+    // Over, it rings no more.
+    s.pushes.length = 0;
+    for (const { run } of s.waits.splice(0).filter((wait) => wait.ms === RING_AGAIN_MS)) run();
     expect(s.pushes).toEqual([]);
   });
 

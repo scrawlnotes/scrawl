@@ -25,6 +25,10 @@ self.addEventListener('push', (event) => {
           // A browser that keeps no badge.
         }
       }
+      // A call's notification goes as its conversation's next comes: its missed call (design/calls.md 8.7).
+      if (!data.call && data.chat && self.registration.getNotifications) {
+        for (const shown of await self.registration.getNotifications()) if (shown.data?.call && shown.data.chat === data.chat && shown.data.server === data.server) shown.close();
+      }
       // One notification a conversation: the latest message, and how many are new under it.
       const more = data.count > 1 ? `\n${data.count} new messages` : '';
       await self.registration.showNotification(data.title, {
@@ -36,6 +40,16 @@ self.addEventListener('push', (event) => {
         timestamp: Date.now(),
         // When it was shown: a card opened after it, on any device, takes it away (design/notifications.md 19).
         data: { ...data, shown: Date.now() },
+        // A call ringing (design/calls.md 8.7): it stays on the screen and shakes the phone, with its answers;
+        // the server sends it again every 10 seconds while it rings. An iPhone shows none of these.
+        ...(data.call && {
+          requireInteraction: true,
+          vibrate: [1000, 500, 1000, 500, 1000, 500, 1000],
+          actions: [
+            { action: 'decline', title: 'Decline' },
+            { action: 'accept', title: 'Accept' },
+          ],
+        }),
       });
     })(),
   );
@@ -54,15 +68,33 @@ const hrefOf = (data) =>
         `scrawl:chat/${encodeURIComponent(data.server)}/${encodeURIComponent(data.chat)}/${encodeURIComponent(data.message || '')}`
       : null;
 
+/** A call's Decline: the server hears it by this browser's subscription, without opening the app (design/calls.md 8.7). */
+const decline = async (data) => {
+  const subscription = await self.registration.pushManager.getSubscription();
+  const auth = subscription?.toJSON().keys?.auth;
+  if (!subscription || !auth) return;
+  try {
+    await fetch(`${data.server}/api/v1/push/decline`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ call: data.call, endpoint: subscription.endpoint, auth }) });
+  } catch {
+    // Offline: it rings on until it runs out.
+  }
+};
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const data = event.notification.data || {};
+  if (event.action === 'decline' && data.call) {
+    event.waitUntil(decline(data));
+    return;
+  }
   const href = hrefOf(data);
+  // A call's Accept: the app comes into it as it opens, if it still rings.
+  const accept = event.action === 'accept' && data.call ? data.call : undefined;
   event.waitUntil(
     (async () => {
       const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       // One click however many ways it reaches the page, which opens it once; how many pages this worker saw goes to the page's log.
-      const click = { type: 'open-chat', href, id: `${Date.now()}-${Math.random()}`, seen: open.length };
+      const click = { type: 'open-chat', href, id: `${Date.now()}-${Math.random()}`, seen: open.length, ...(accept && { accept }) };
       // Every page of the app hears it too: on an iPhone the app open on Sync stayed there when tapped,
       // the page out of this worker's scope reached by neither its message nor a new window.
       if (href && typeof BroadcastChannel === 'function') {
@@ -82,7 +114,7 @@ self.addEventListener('notificationclick', (event) => {
         }
         return;
       }
-      await self.clients.openWindow(href ? `/?chat=${encodeURIComponent(href)}` : '/');
+      await self.clients.openWindow(href ? `/?chat=${encodeURIComponent(href)}${accept ? `&accept=${encodeURIComponent(accept)}` : ''}` : '/');
     })(),
   );
 });

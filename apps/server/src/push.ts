@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { type ChatOpenedEvent, chatLink } from '@scrawlnotes/core';
 import webpush from 'web-push';
@@ -134,6 +135,19 @@ export class Push {
       .run(endpoint, account, device, p256dh, auth, Date.now());
   }
 
+  /**
+   * Whose a browser's subscription is, by its endpoint and its auth secret, which only that browser
+   * and this server know: a call's notification said no to has no device key (design/calls.md 8.7).
+   */
+  subscriber(endpoint: unknown, auth: unknown): string | null {
+    if (typeof endpoint !== 'string' || typeof auth !== 'string') return null;
+    const row = this.db.prepare('SELECT s.account_id, s.auth FROM push_subscriptions s JOIN devices d ON d.id = s.device_id WHERE s.endpoint = ? AND d.revoked_at IS NULL').get(endpoint) as { account_id: string; auth: string } | undefined;
+    if (!row) return null;
+    const kept = Buffer.from(row.auth);
+    const given = Buffer.from(auth);
+    return kept.length === given.length && timingSafeEqual(kept, given) ? row.account_id : null;
+  }
+
   /** Notifications off on a device: its subscription goes. */
   unsubscribe(account: string, endpoint: unknown) {
     if (typeof endpoint !== 'string') throw new Refused(400, 'bad-subscription', 'Which subscription?');
@@ -155,12 +169,12 @@ export class Push {
 
   /**
    * An incoming call (design/calls.md 8.7): to the person's devices not in use, which hear it on the
-   * live channel, with the caller's name; it waits for a device no longer than the call rings.
+   * live channel, with the caller's name; it waits for a device no longer than the call still rings.
    */
-  async ring(account: string, ring: { call: string; chat: string; title: string; video: boolean }) {
-    const payload: PushPayload = { title: ring.title, body: ring.video ? 'Incoming video call' : 'Incoming call', badge: this.chats.alertCount(account), count: 1, server: this.server, chat: ring.chat, message: '', tag: `call:${ring.call}`, call: ring.call, href: chatLink(this.server, ring.chat, '') };
+  async ring(account: string, ring: { call: string; chat: string; title: string; video: boolean }, ttl = RING_S) {
+    const payload: PushPayload = { title: `📞 ${ring.title}`, body: ring.video ? 'Incoming video call' : 'Incoming call', badge: this.chats.alertCount(account), count: 1, server: this.server, chat: ring.chat, message: '', tag: `call:${ring.call}`, call: ring.call, href: chatLink(this.server, ring.chat, '') };
     const rows = this.subscriptionsOf(account).filter((row) => !this.live.isDeviceActive(row.device_id));
-    await Promise.all(rows.map((row) => this.deliver(row, payload, 'high', RING_S)));
+    await Promise.all(rows.map((row) => this.deliver(row, payload, 'high', ttl)));
   }
 
   /** A reaction was put on a message: whoever wrote it hears of it as of a message, unless it is taken off before. */

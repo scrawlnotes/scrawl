@@ -3,6 +3,7 @@ import { t } from '@scrawlnotes/i18n';
 import { namesOf, titleOf } from '../ChatFaces';
 import { type ChatServer, store as chats } from '../chatStore';
 import { callAlert, callAlertGone } from '../notify';
+import { takeAccepted } from '../notificationClicks';
 import { knownServers } from '../servers';
 import { begin, callSnapshot, connect, ended, isTurn, set, setCall, showCall } from './room';
 
@@ -161,6 +162,8 @@ export function joinMeeting(url: string, meeting: { id: string; chat: string; na
  * False when it no longer does: answered, declined, over.
  */
 export async function ringFromNotice(url: string, chat: string): Promise<boolean> {
+  // Taken whatever comes: a notification's Accept is for this tap only.
+  const accepted = takeAccepted();
   const one = chats.server(url);
   if (!one) return false;
   await one.turn();
@@ -168,7 +171,13 @@ export async function ringFromNotice(url: string, chat: string): Promise<boolean
   const server = serverOf(url);
   const call = server ? callIn(server, chat) : null;
   if (!server || !call || !isRinging(call) || !call.rung.includes(server.me) || call.declined.includes(server.me)) return false;
-  if (snapshot().current?.id === call.id || snapshot().ring?.call === call.id) return true;
+  if (snapshot().current?.id === call.id) return true;
+  // Its notification's Accept (design/calls.md 8.7): straight into it, with the camera for a video call.
+  if (accepted === call.id) {
+    joinCall(url, chat, call.id, call.video);
+    return true;
+  }
+  if (snapshot().ring?.call === call.id) return true;
   stopRinging();
   set({ ring: { url, call: call.id, chat, from: call.by, video: call.video } });
   ringOn();

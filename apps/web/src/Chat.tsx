@@ -42,6 +42,7 @@ import { ITEM_DRAG_TYPE } from './Sidebar';
 import { clipboardFilesOnDesktop, isDesktop, openUrlOnDesktop } from './storage';
 import { isPhone } from './device';
 import { CallButtons, CallCard, callIn } from './calls/CallParts';
+import { ringFromNotice } from './calls/callStore';
 
 // Chat (design/chat.md, 8.1; design/mockups.html, Messaging): one tab, the conversations of every
 // server on its left, each server's rooms under their spaces and then the direct messages; the
@@ -85,7 +86,7 @@ interface Props {
   onStatus: (parts: string[] | null) => void;
   links: ChatLinks;
   /** A message's link followed elsewhere, as in a task's description: Chat opens at it. */
-  goTo: { href: string; at: number } | null;
+  goTo: { href: string; at: number; notified?: boolean } | null;
 }
 
 /** How many files a message takes. */
@@ -336,6 +337,9 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
     if (!goTo || goTo.at <= followedAt || !goToReady) return;
     followedAt = goTo.at;
     follow(goTo.href);
+    // A call's notification in a browser (design/calls.md 8.7): it rings here if it still rings, its Accept comes into it; else it has ended.
+    const link = parseChatLink(goTo.href);
+    if (goTo.notified && link && !link.message) void ringFromNotice(link.server, link.chat).then((rings) => rings || links.say(t('call.hasEnded')));
   }, [goTo?.at, goToReady]);
 
   return (

@@ -12,7 +12,7 @@ Calls are there where Chat is, on a Scrawl server: see [What a server is](server
 - A call coming in fills the screen, with **Decline** and **Accept**. A video call is taken with the camera on.
 - Each call stays in its conversation as one message: who was in it and how long it lasted.
 
-When Scrawl is not open, a call coming in is a notification. Tap it while it still rings, and the call rings in Scrawl.
+When Scrawl is not open, a call coming in is a notification, which rings again every 10 seconds while the call rings. Tap it, and the call rings in Scrawl. Where the phone shows them, **Decline** and **Accept** are on the notification itself.
 
 ## In a call
 

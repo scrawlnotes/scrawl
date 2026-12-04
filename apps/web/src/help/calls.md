@@ -10,6 +10,7 @@ Calls are there where Chat is, on a Scrawl server: see [What a server is](server
 - In a **room**, **Start call** rings no one: a message with **Join** comes into the room, and anyone in the space can join.
 - While a call goes on, a green **Join** stands in the conversation's heading, with how many are in it.
 - A call coming in shows who is calling, with **Decline** and **Accept**. A video call can also be taken with audio only.
+- With Scrawl closed in a browser, a call coming in is a notification that stays on the screen while it rings, with **Decline** and **Accept**.
 - Each call stays in its conversation as one message: who was in it and how long it lasted.
 
 A call takes up to 20 people.

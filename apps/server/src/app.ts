@@ -328,6 +328,16 @@ export function createApp(parts: Parts) {
     }),
   );
 
+  // A call's notification said no to (push-sw.js): by the browser's push subscription, as it has no device key (design/calls.md 8.7).
+  app.post('/api/v1/push/decline', async (c) => {
+    const body = await json(c);
+    const account = push.subscriber(body.endpoint, body.auth);
+    if (!account) throw new Refused(401, 'not-subscribed', 'Not a subscription on this server');
+    if (typeof body.call !== 'string') throw new Refused(400, 'bad-call', 'Which call?');
+    calls.decline(accounts.get(account), body.call);
+    return c.body(null, 204);
+  });
+
   // ---------- everything else is a device's, by its key ----------
 
   app.use('/api/v1/*', async (c, next) => {

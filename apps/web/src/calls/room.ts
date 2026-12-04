@@ -167,6 +167,10 @@ export async function connect(mine: number, joined: { url: string; token: string
     again();
   });
   here.on(E.MediaDevicesChanged, () => void devices(here, lk));
+  // Come into without a touch (a notification's Accept), the browser may hold its sound back: the first touch lets it play.
+  here.on(E.AudioPlaybackStatusChanged, () => {
+    if (!here.canPlaybackAudio) for (const type of ['pointerdown', 'keydown']) document.addEventListener(type, () => void here.startAudio().catch(() => undefined), { once: true });
+  });
   here.on(E.Disconnected, (reason) => {
     // Never in: LiveKit not reached, which connect's failure says below (design/calls.md 7.6).
     if (room !== here || snapshot.current?.state === 'joining') return;

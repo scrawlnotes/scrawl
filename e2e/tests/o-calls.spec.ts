@@ -46,7 +46,7 @@ function voice(): string {
 test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', `--use-file-for-fake-audio-capture=${voice()}`] } });
 test.describe.configure({ timeout: 120_000 });
 
-/** Ada and Ben, each on a device of their own, with a direct message between them: its id. */
+/** Ada and Ben, each on a device of their own, with a direct message between them: its id; Ben's key, for what the server says to him. */
 async function twoPeople(app: Page, second: Page, phone = false) {
   const space = await spaceWithInvite('Calls');
   const ada = person('Ada');
@@ -57,7 +57,7 @@ async function twoPeople(app: Page, second: Page, phone = false) {
   const other = await spaceWithInvite('Keys');
   const adaKey = await joinByLink(await invite(other.id), ada);
   const benKey = await joinByLink(await invite(other.id), ben);
-  return directMessage(benKey.token, [adaKey.id], 'Got a minute?');
+  return { dm: await directMessage(benKey.token, [adaKey.id], 'Got a minute?'), ben: benKey.token };
 }
 
 /** Chat, at the direct message with someone: on a phone its tab, then the conversation from the list. */
@@ -135,15 +135,15 @@ test('a call that can’t reach the server’s calls tells an Admin the ports ma
 
   await app.getByRole('button', { name: 'Start a voice call' }).click();
   await expect(app.locator('.vc-say')).toContainText('Can’t connect the call. The server may need ports 7881 and 7882 open.', { timeout: 30_000 });
+  // Help, at its Calls, while it is said (10 seconds): the ports and how to open them.
+  await app.locator('.vc-say').getByRole('button', { name: 'How to open them' }).click();
+  await expect(app.locator('.tab.vc-tab')).toHaveCount(0);
+  await expect(app.getByText('The sound and pictures of every call')).toBeVisible();
+
   const ring = second.getByRole('alertdialog');
   await expect(ring).toContainText('Incoming call', { timeout: 20_000 });
   await ring.getByRole('button', { name: 'Accept' }).click();
   await expect(second.locator('.vc-say')).toHaveText('Can’t connect the call. Try again in a moment.', { timeout: 30_000 });
-
-  // Help, at its Calls: the ports and how to open them.
-  await app.locator('.vc-say').getByRole('button', { name: 'How to open them' }).click();
-  await expect(app.locator('.tab.vc-tab')).toHaveCount(0);
-  await expect(app.getByText('The sound and pictures of every call')).toBeVisible();
 });
 
 test('a call declined tells the caller, and stays as a missed call', async ({ app, second, phone }) => {
@@ -504,7 +504,7 @@ test('on a phone a call’s notification opens Scrawl at the call still ringing;
   test.skip(!phone, 'A phone’s: a computer is told by its own notification.');
   const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
   test.skip(!server.calls, 'The test server has no LiveKit.');
-  const dm = await twoPeople(app, second, true);
+  const { dm } = await twoPeople(app, second, true);
   await openDirect(app, 'Ben', true);
   await app.getByRole('button', { name: 'Start a voice call' }).click();
   await expect(second.getByRole('alertdialog')).toBeVisible({ timeout: 20_000 });
@@ -522,6 +522,32 @@ test('on a phone a call’s notification opens Scrawl at the call still ringing;
   await fromNotification(second, dm);
   await expect(second.getByText('This call has ended.')).toBeVisible({ timeout: 30_000 });
   await expect(second.getByRole('textbox', { name: 'Message Ada' })).toBeVisible();
+  await expect(second.getByRole('alertdialog')).toHaveCount(0);
+});
+
+test('a call’s notification’s Accept opens Scrawl in the call; tapped once it is over, it says so', async ({ app, second, phone }) => {
+  const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
+  test.skip(!server.calls, 'The test server has no LiveKit.');
+  const { dm, ben } = await twoPeople(app, second, phone);
+  await openDirect(app, 'Ben', phone);
+  await app.getByRole('button', { name: 'Start a voice call' }).click();
+  await expect(second.getByRole('alertdialog')).toBeVisible({ timeout: 20_000 });
+  const messages = (await (await fetch(`${SERVER}/api/v1/chat/${dm}/messages`, { headers: { authorization: `Bearer ${ben}` } })).json()) as { messages: { call?: { id: string } }[] };
+  const call = messages.messages.at(-1)!.call!.id;
+
+  // Scrawl was closed on Ben's device: its notification's Accept opens it (push-sw.js), and he is in the call.
+  await second.goto(`/?chat=${encodeURIComponent(`scrawl:chat/${encodeURIComponent(SERVER)}/${encodeURIComponent(dm)}/`)}&accept=${call}`);
+  await expect(second.locator(phone ? '.vc-pcall' : '.tab.vc-tab')).toBeVisible({ timeout: 30_000 });
+  await expect(second.getByRole('alertdialog')).toHaveCount(0);
+  const hears = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLAudioElement>('body > audio')].some((audio) => audio.srcObject !== null));
+  await expect.poll(() => hears(app), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => hears(second), { timeout: 30_000 }).toBe(true);
+  await app.locator(phone ? '.vc-pbar' : '.vc-bar').getByRole('button', { name: phone ? 'End' : 'Leave', exact: true }).click();
+  await expect(second.locator(phone ? '.vc-pcall' : '.tab.vc-tab')).toHaveCount(0, { timeout: 20_000 });
+
+  // Its notification tapped once the call is over, in a browser on a computer too: it says so.
+  await fromNotification(second, dm);
+  await expect(second.getByText('This call has ended.')).toBeVisible({ timeout: 30_000 });
   await expect(second.getByRole('alertdialog')).toHaveCount(0);
 });
 
