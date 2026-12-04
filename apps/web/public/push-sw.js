@@ -61,11 +61,20 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     (async () => {
       const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      // One click however many ways it reaches the page, which opens it once; how many pages this worker saw goes to the page's log.
+      const click = { type: 'open-chat', href, id: `${Date.now()}-${Math.random()}`, seen: open.length };
+      // Every page of the app hears it too: on an iPhone the app open on Sync stayed there when tapped,
+      // the page out of this worker's scope reached by neither its message nor a new window.
+      if (href && typeof BroadcastChannel === 'function') {
+        const channel = new BroadcastChannel('scrawl-clicks');
+        channel.postMessage(click);
+        channel.close();
+      }
       // Scrawl open: in front, and Chat at the message; closed, it opens there.
       const app = open.find((client) => client.focused) ?? open[0];
       if (app) {
         // The message first: a browser may refuse to bring the app in front (iOS), and Chat opens all the same.
-        if (href) app.postMessage({ type: 'open-chat', href });
+        if (href) app.postMessage(click);
         try {
           await app.focus();
         } catch {
