@@ -104,7 +104,7 @@ Her arama konuşmada tek bir mesajdır, arama boyunca güncellenir:
 
 - Bir aramada en çok 20 kişi; toplantı ve misafirler dahil.
 - Bir konuşmada aynı anda tek arama olur. Sürerken başlatmak var olana katılmaktır.
-- Görüntü en çok 720p. Simulcast açıktır: her kişi üç kalitede gönderir, karşı taraf penceresine yeteni alır.
+- Görüntü en çok 720p. Simulcast açıktır: her kişi üç kalitede gönderir, karşı taraf penceresine yeteni alır. iPhone H.264 gönderir: onu çipi kodlar; LiveKit'in VP8'ini işlemci kodlar ve kamera açıkken bütün telefonu yavaşlatır.
 
 ## 3. Toplantılar
 

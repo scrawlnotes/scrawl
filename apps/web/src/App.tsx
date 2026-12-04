@@ -275,7 +275,7 @@ import { type ChatLinks, type ChipState, ChatView } from './Chat';
 import { store as chatStore, useChat } from './chatStore';
 import { closeSteps, useHome } from './homeScreen';
 import { onNotificationClick, startNotifications } from './notify';
-import { callLabel, startCalls, useCalls } from './calls/callStore';
+import { callLabel, startCalls, useCallsPick } from './calls/callStore';
 import { MeetingsView, MeetingWindow } from './calls/Meetings';
 import { openMeetingLink, startMeetings } from './calls/meetingStore';
 import { CallMini, CallView, IncomingCall } from './calls/CallView';
@@ -545,12 +545,15 @@ export function App() {
   }, [session, calendarChoice]);
   // A record open as a note is named in its tab by what the record is called; its file is named by its id.
   // The onboarding note is not in the tree, which names the notes.
-  const calls = useCalls();
+  // The call's tab, whether it is asked for and whether there is one: no more, so who speaks in it does not draw the whole app again.
+  const callTab = useCallsPick(callLabel);
+  const callShown = useCallsPick((calls) => calls.shown);
+  const inCall = useCallsPick((calls) => !!calls.current);
   const tabTitles = useMemo(() => {
-    const out: Record<string, string> = { ...titles, [WELCOME_NOTE]: t('welcome.title'), [CALL]: callLabel() };
+    const out: Record<string, string> = { ...titles, [WELCOME_NOTE]: t('welcome.title'), [CALL]: callTab };
     for (const collection of Object.values(collections)) for (const record of collection.records) out[record.path] = recordTitle(record);
     return out;
-  }, [titles, collections, calls.current?.title]);
+  }, [titles, collections, callTab]);
   // What the note on screen can link to, offered as a link's address is typed.
   const noteLinks = useMemo(() => (active && isNote(active) ? linkChoices(tree, active) : []), [tree, active]);
   const noteHref = (choice: LinkChoice) => choiceHref(active ?? '', choice);
@@ -662,9 +665,8 @@ export function App() {
   // The call this device is in (design/calls.md 5.1): its tab opens as it is asked for, and closes as the call does.
   // A phone's call is the whole screen over its pages (PhoneCall).
   useEffect(() => {
-    if (!phone && calls.shown && calls.current) void session.open(CALL);
-  }, [calls.shown]);
-  const inCall = !!calls.current;
+    if (!phone && callShown && inCall) void session.open(CALL);
+  }, [callShown]);
   useEffect(() => {
     if (!inCall && session.getSnapshot().tabs.includes(CALL)) void session.close(CALL);
   }, [inCall]);

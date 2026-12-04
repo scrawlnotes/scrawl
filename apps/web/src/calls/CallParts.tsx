@@ -3,7 +3,7 @@ import { t } from '@scrawlnotes/i18n';
 import { Face } from '../ChatFaces';
 import type { ChatServer } from '../chatStore';
 import { Icon } from '../Icon';
-import { backToCall, callIn, isRinging, joinCall, startCall, useCalls } from './callStore';
+import { backToCall, callIn, isRinging, joinCall, startCall, useCallsPick } from './callStore';
 import { clockOf, useNow } from './stage';
 
 export { callIn, clockOf, isRinging, useNow };
@@ -20,7 +20,7 @@ const lasted = (ms: number) => (ms < 60_000 ? t('call.seconds', { count: Math.ma
  * On a phone's bar, icons: a room's call is its phone (design/calls.md 5.2).
  */
 export function CallButtons({ server, chat, phone = false }: { server: ChatServer; chat: ChatInfo; phone?: boolean }) {
-  useCalls();
+  useCallsPick((calls) => calls.current?.id);
   const going = callIn(server, chat.id);
   if (going)
     return (
@@ -87,8 +87,7 @@ export function CallCard({ url, call, me, nameOf }: { url: string; call: CallSta
   // Join: in a call going on one is not in; whoever started a call that still rings waits for the others.
   const join = live && !call.in.includes(me) && !(ringing && call.by === me);
   // The call this device is in: a tap goes back to it.
-  const current = useCalls().current;
-  const back = live && current?.id === call.id && current.state !== 'ended';
+  const back = useCallsPick((calls) => live && calls.current?.id === call.id && calls.current.state !== 'ended');
   return (
     <div
       className={`vc-cm ${kind}${missed && call.rung.includes(me) ? ' mine' : ''}${back ? ' back' : ''}`}

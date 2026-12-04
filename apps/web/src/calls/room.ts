@@ -2,6 +2,7 @@ import { t } from '@scrawlnotes/i18n';
 import type { CallState } from '@scrawlnotes/core';
 import type { LocalVideoTrack, Participant, Room, Track } from 'livekit-client';
 import { useSyncExternalStore } from 'react';
+import { onIos } from '../device';
 
 // The call this page is in, as LiveKit carries it (design/calls.md 2, 8.10): who is in it and what
 // each sends, the devices, the buttons. Nothing here knows the app's servers or Chat, so a meeting's
@@ -78,6 +79,8 @@ let room: Room | null = null;
 let kit: typeof import('livekit-client') | null = null;
 /** The camera a phone sends from (design/calls.md 5.2): the front one until flipped. */
 let facing: 'user' | 'environment' = 'user';
+/** The camera as last clicked while LiveKit still opens or closes it: its button shows the click at once. */
+let cameraWanted: boolean | null = null;
 /** The elements the call's sound plays from. */
 const sounds = new Set<HTMLMediaElement>();
 /** Each joining's number: a call left while it was joined is not taken up when its answer comes. */
@@ -100,6 +103,8 @@ const subscribe = (listener: () => void) => {
 };
 export const callSnapshot = () => snapshot;
 export const useCalls = () => useSyncExternalStore(subscribe, callSnapshot);
+/** One value of the calls, for what needs no more: who speaks, a clock or a camera changing does not draw it again. */
+export const useCallsPick = <T,>(pick: (calls: CallSnapshot) => T): T => useSyncExternalStore(subscribe, () => pick(snapshot));
 
 export function chosenDevices(): Partial<Record<DeviceKind, string>> {
   try {
@@ -133,13 +138,15 @@ export async function connect(mine: number, joined: { url: string; token: string
   nameOf = names;
   kit = lk;
   facing = 'user';
+  cameraWanted = null;
   const chosen = chosenDevices();
   const here = new lk.Room({
     adaptiveStream: true,
     dynacast: true,
     // 720p at most, sent in three sizes: each takes the one its window needs (design/calls.md 2.8).
     videoCaptureDefaults: { resolution: lk.VideoPresets.h720.resolution, ...(chosen.videoinput && { deviceId: chosen.videoinput }) },
-    publishDefaults: { simulcast: true, videoSimulcastLayers: [lk.VideoPresets.h180, lk.VideoPresets.h360] },
+    // An iPhone sends H.264, which its chip encodes: VP8, LiveKit's own, it encodes on the processor, which slows the whole phone while the camera is on.
+    publishDefaults: { simulcast: true, videoSimulcastLayers: [lk.VideoPresets.h180, lk.VideoPresets.h360], ...(onIos() && { videoCodec: 'h264' as const }) },
     audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, ...(chosen.audioinput && { deviceId: chosen.audioinput }) },
     ...(chosen.audiooutput && { audioOutput: { deviceId: chosen.audiooutput } }),
   });
@@ -217,7 +224,7 @@ function look(here: Room, lk: typeof import('livekit-client')) {
   const everyone: Participant[] = [local, ...here.remoteParticipants.values()];
   const sharing = everyone.find((participant) => participant.getTrackPublication(lk.Track.Source.ScreenShare)?.track);
   const screen = sharing ? { identity: sharing.identity, name: sharing.name || nameOf(sharing.identity), track: sharing.getTrackPublication(lk.Track.Source.ScreenShare)!.track! } : null;
-  setCall({ people: everyone.map(person), mic: local.isMicrophoneEnabled, camera: local.isCameraEnabled, sharing: local.isScreenShareEnabled, screen });
+  setCall({ people: everyone.map(person), mic: local.isMicrophoneEnabled, camera: cameraWanted ?? local.isCameraEnabled, sharing: local.isScreenShareEnabled, screen });
 }
 
 /** The microphones, speakers and cameras of this device, and those in use. */
@@ -240,7 +247,19 @@ export function toggleMic() {
 
 export function toggleCamera() {
   const here = room;
-  if (here) void here.localParticipant.setCameraEnabled(!here.localParticipant.isCameraEnabled, facing === 'environment' ? { facingMode: facing } : undefined).catch(() => undefined).finally(() => setCall({ camera: here.localParticipant.isCameraEnabled }));
+  if (!here) return;
+  const on = !(cameraWanted ?? here.localParticipant.isCameraEnabled);
+  cameraWanted = on;
+  setCall({ camera: on });
+  void here.localParticipant
+    .setCameraEnabled(on, facing === 'environment' ? { facingMode: facing } : undefined)
+    .catch(() => undefined)
+    .finally(() => {
+      // A later click decides what the button shows.
+      if (cameraWanted !== on) return;
+      cameraWanted = null;
+      if (room === here) setCall({ camera: here.localParticipant.isCameraEnabled });
+    });
 }
 
 /** A phone's front camera or its back one (design/calls.md 5.2); with the camera off, the one it opens with. */
