@@ -1,0 +1,719 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gün planlama</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #1e2229; --side: #181b21; --line: #2b303a; --fg: #d5d9e0; --dim: #8b93a1;
+  --faint: #5a6270; --accent: #e0a84a; --page: #101215; --sel: #34435a; --raise: #252a33;
+  --p1: #f0706a; --p2: #f0a54a; --p3: #6aa5f0;
+  --ui: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--fg); font: 13.5px var(--ui); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+svg.ic { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- the page around the mockups ---------- */
+.bar { position: sticky; top: 0; z-index: 9; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 16px; background: var(--page); border-bottom: 1px solid var(--line); }
+.bar .pick { padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim); font-size: 13px; }
+.bar .pick.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.note { margin: 12px 16px 0; max-width: 900px; line-height: 1.55; }
+.stage { padding: 0 16px 16px; }
+.cap { margin: 22px 0 10px; color: var(--dim); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.legend { max-width: 900px; margin: 0 16px 40px; color: var(--dim); font-size: 13.5px; line-height: 1.6; }
+.legend h3 { margin: 18px 0 4px; color: var(--fg); font-size: 15px; }
+.legend p { margin: 4px 0; }
+.legend b { color: var(--fg); font-weight: 600; }
+.legend ul, .legend ol { margin: 4px 0; padding-left: 20px; }
+
+/* ---------- the computer ---------- */
+.fit { overflow: hidden; }
+.fit > .window { width: 1440px; transform-origin: top left; }
+.window { position: relative; display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 520px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
+.window.crop { max-height: 800px; }
+.window.crop::after { content: ''; position: absolute; left: 220px; right: 0; bottom: 0; height: 90px; background: linear-gradient(transparent, var(--bg)); }
+.app-side { padding: 10px 8px; background: var(--side); border-right: 1px solid var(--line); }
+.app-side .find { display: flex; align-items: center; gap: 6px; margin: 0 2px 10px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--faint); }
+.app-side .it { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 28px; padding: 0 10px; border-radius: 6px; color: var(--dim); }
+.app-side .it.on { background: var(--sel); color: var(--fg); }
+.app-side .it small { margin-left: auto; color: var(--faint); font-size: 12px; }
+.app-side .it small b { color: var(--p1); font-weight: 500; }
+.app-side .it.on small { color: var(--dim); }
+.app-side .grp { padding: 14px 10px 4px; color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: .05em; }
+.app-side .space { margin-top: 10px; color: var(--fg); font-weight: 600; }
+.app-side .l1 { padding-left: 26px; }
+.app-side .chev { display: inline-flex; margin-left: -4px; color: var(--faint); }
+.chev svg { width: 12px; height: 12px; }
+.app-side .gone { margin: 2px 0; padding: 0 10px; min-height: 28px; display: flex; align-items: center; gap: 7px; border: 1px dashed var(--line); border-radius: 6px; color: var(--faint); text-decoration: line-through; }
+.dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--faint)); }
+
+.main { position: relative; min-width: 0; }
+.th { position: relative; display: flex; align-items: center; gap: 10px; padding: 16px 26px 10px; color: var(--dim); font-size: 12px; }
+.th > b { margin-right: 4px; color: var(--fg); font-size: 19px; font-weight: 700; }
+.th .star { color: var(--accent); }
+.scope { position: relative; display: inline-flex; align-items: center; gap: 4px; margin: 0 6px 0 -4px; padding: 3px 6px 3px 9px; border-radius: 6px; color: var(--accent); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.scope.open { background: var(--sel); }
+.scope > svg { width: 12px; height: 12px; }
+.scope .pop { top: 32px; left: 0; right: auto; width: 230px; font-weight: 400; }
+.vsw { display: inline-flex; gap: 1px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; font-size: 11.5px; }
+.vsw i { padding: 1px 9px; border-radius: 4px; color: var(--dim); font-style: normal; }
+.vsw i.on { background: var(--sel); color: var(--fg); }
+.up-month { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
+.up-month .tod { padding: 2px 9px; border: 1px solid var(--line); border-radius: 6px; }
+.up-month .mn { margin-left: 4px; color: var(--fg); font-size: 13px; font-weight: 600; }
+.th .search { display: flex; align-items: center; gap: 6px; margin-left: auto; width: 170px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--faint); }
+.th .btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim); white-space: nowrap; }
+.th .btn.on { border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); }
+.th .btn.open { background: var(--sel); color: var(--fg); }
+.th .add { padding: 4px 12px; border-radius: 6px; background: var(--accent); color: var(--bg); font-weight: 600; white-space: nowrap; }
+
+.fx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 26px 10px; font-size: 12px; }
+.fx-chip { display: inline-flex; align-items: center; height: 24px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.fx-chip .fx-what { display: inline-flex; align-items: center; gap: 5px; padding: 0 2px 0 10px; color: var(--dim); white-space: nowrap; }
+.fx-chip .fx-what b { color: var(--fg); font-weight: 500; }
+.fx-chip .fx-x { display: grid; place-items: center; width: 20px; height: 20px; margin-right: 2px; border-radius: 50%; color: var(--faint); font-size: 14px; line-height: 1; }
+.fx-add, .fx-clear, .fx-end { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 6px; color: var(--faint); }
+.fx-end { margin-left: auto; color: var(--accent); font-weight: 600; }
+.fx-end.dim { color: var(--faint); font-weight: 400; }
+
+.pop { position: absolute; top: 46px; right: 118px; z-index: 5; width: 250px; padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); box-shadow: 0 10px 28px rgb(0 0 0 / .45); color: var(--fg); font-size: 13px; }
+.pop .r { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 8px; border-radius: 5px; }
+.pop .r.at { background: var(--sel); }
+.pop .r small { margin-left: auto; color: var(--faint); font-size: 12px; }
+.pop .r .go { color: var(--faint); }
+.pop .r .ok { margin-left: auto; color: var(--accent); }
+.pop .r svg { color: var(--dim); }
+.pop .sep { height: 1px; margin: 5px 0; background: var(--line); }
+.pop .pc { padding: 5px 8px 2px; color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: .05em; }
+.pop .back { color: var(--dim); font-weight: 600; }
+.av { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--c, #46566e); color: #fff; font-size: 9.5px; font-weight: 600; }
+.av.bot { border-radius: 4px; }
+
+.tl { padding: 0 26px 26px; }
+.sec { display: flex; align-items: baseline; gap: 8px; padding: 14px 0 6px; border-bottom: 1px solid var(--line); color: var(--dim); font-size: 12px; font-weight: 600; }
+.sec small, .sec .when { color: var(--faint); font-weight: 400; }
+.sec .resch { margin-left: auto; color: var(--accent); }
+.sec.late { color: var(--p1); }
+.sec.person { align-items: center; padding-top: 18px; color: var(--fg); font-size: 13px; }
+.due { color: var(--dim); }
+.due.late { color: var(--p1); }
+.meta .due { min-width: 72px; text-align: right; }
+.sec.fold { margin-top: 22px; color: var(--fg); }
+.sec.fold { align-items: center; }
+.sec.fold .chev { display: inline-flex; margin: 0 -2px 0 -3px; color: var(--dim); }
+.sec.fold .hint { margin-left: auto; color: var(--faint); font-weight: 400; }
+.grp { display: flex; gap: 8px; padding: 14px 0 4px 20px; color: var(--faint); font-size: 12px; }
+.grp b { color: var(--dim); font-weight: 600; }
+.nd .task { padding-left: 20px; }
+.task { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px 10px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.cb { width: 16px; height: 16px; margin-top: 2px; border: 2px solid var(--faint); border-radius: 50%; }
+.cb.p1 { border-color: var(--p1); background: color-mix(in srgb, var(--p1) 14%, transparent); }
+.cb.p2 { border-color: var(--p2); background: color-mix(in srgb, var(--p2) 14%, transparent); }
+.cb.p3 { border-color: var(--p3); background: color-mix(in srgb, var(--p3) 14%, transparent); }
+.cb.card { border-radius: 4px; }
+.key { margin-right: 6px; color: var(--faint); font-size: 12px; }
+.lbls { margin-left: 8px; }
+.lbl { display: inline-flex; align-items: center; gap: 5px; margin-right: 4px; padding: 0 7px; border-radius: 9px; background: var(--raise); color: var(--dim); font-size: 11.5px; vertical-align: 1px; }
+.lbl .dot { width: 6px; height: 6px; }
+.meta { display: flex; align-items: center; gap: 14px; padding-top: 1px; color: var(--faint); font-size: 12px; white-space: nowrap; }
+.meta .who { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); }
+.sub { display: none; }
+.qa { display: block; padding: 8px 0; color: var(--faint); }
+.done-today { padding: 2px 0 0; color: var(--faint); font-size: 12px; }
+.up-gap { padding: 14px 0 2px; color: var(--faint); font-size: 11.5px; }
+.ev { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); color: var(--dim); }
+.ev i { flex: none; width: 3px; height: 16px; margin: 0 6px 0 7px; border-radius: 2px; background: var(--c, var(--p3)); }
+.ev small { margin-left: auto; color: var(--faint); font-size: 12px; }
+.empty { padding: 44px 0; }
+.empty b { display: block; margin-bottom: 4px; color: var(--fg); font-weight: 600; }
+.empty span { color: var(--faint); }
+
+/* the month */
+.cal { margin: 0 26px 12px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.cal .wd { display: grid; grid-template-columns: repeat(7, 1fr); border-bottom: 1px solid var(--line); color: var(--faint); font-size: 11.5px; }
+.cal .wd span { padding: 6px 10px; }
+.cal .grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+.cal .day { min-height: 104px; padding: 6px 8px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.cal .day:nth-child(7n) { border-right: 0; }
+.cal .day:nth-last-child(-n+7) { border-bottom: 0; }
+.cal .day .n { display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-bottom: 4px; color: var(--dim); font-size: 12px; }
+.cal .day.out .n { color: var(--faint); opacity: .6; }
+.cal .day.today .n { border-radius: 11px; background: var(--accent); color: var(--bg); font-weight: 700; }
+.cal-t { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; padding: 2px 6px; border-radius: 4px; background: var(--raise); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.cal-t span { overflow: hidden; text-overflow: ellipsis; }
+.cal-t.late { color: var(--p1); }
+.cal-foot { padding: 0 26px 22px; color: var(--faint); font-size: 12px; }
+.cal-foot b { color: var(--accent); font-weight: 600; }
+
+/* ---------- the phone ---------- */
+.phones { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.ph-wrap { display: flex; flex-direction: column; gap: 8px; }
+.ph-wrap > span { max-width: 340px; color: var(--dim); font-size: 12.5px; }
+.phone { position: relative; width: 340px; height: 690px; overflow: hidden; border: 7px solid #07080a; border-radius: 42px; background: var(--bg); font-size: 16px; }
+.ph-status { display: flex; justify-content: space-between; height: 40px; padding: 12px 26px 0; font-size: 14px; font-weight: 600; }
+.ph-top { display: flex; align-items: center; padding: 6px 12px 4px 16px; }
+.ph-top h1 { margin: 0; font-size: 30px; font-weight: 700; line-height: 1.15; }
+.ph-top .acts { display: flex; margin-left: auto; color: var(--accent); }
+.ph-top .acts span { position: relative; display: grid; place-items: center; width: 44px; height: 44px; font-size: 20px; }
+.ph-top .acts svg { width: 21px; height: 21px; }
+.ph-top .acts .n { position: absolute; top: 5px; right: 3px; display: grid; place-items: center; min-width: 16px; height: 16px; border-radius: 8px; background: var(--accent); color: var(--bg); font-size: 10.5px; font-weight: 700; }
+.ph-scope { height: 34px; padding: 0 16px; color: var(--accent); font-size: 16px; font-weight: 600; }
+.ph-scope span { display: inline-flex; align-items: center; gap: 4px; }
+.ph-seg { display: flex; gap: 8px; padding: 2px 16px 10px; }
+.ph-seg i { padding: 6px 13px; border-radius: 16px; background: var(--raise); color: var(--dim); font-size: 14px; font-style: normal; }
+.ph-seg i.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); font-weight: 600; }
+.fx-mchips { display: flex; gap: 8px; padding: 0 16px 10px; overflow: hidden; }
+.fx-mchip { display: inline-flex; flex: none; align-items: center; height: 32px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 15%, transparent); font-size: 14px; }
+.fx-mchip .fx-what { display: inline-flex; align-items: center; gap: 5px; padding: 0 2px 0 12px; color: var(--dim); white-space: nowrap; }
+.fx-mchip .fx-what b { color: var(--fg); font-weight: 500; }
+.fx-mchip .fx-x { display: grid; place-items: center; width: 30px; height: 30px; color: var(--faint); font-size: 18px; }
+.ph-body { position: relative; height: 434px; overflow: hidden; padding: 0 16px; }
+.ph-body.chips { height: 392px; }
+.ph-body.scrolled::before { content: ''; position: absolute; z-index: 2; left: 0; right: 0; top: 0; height: 26px; background: linear-gradient(var(--bg), transparent); }
+.phone .sec { padding: 16px 0 7px; font-size: 13.5px; }
+.phone .sec.fold { margin-top: 14px; min-height: 44px; align-items: center; padding: 0 0 0; }
+.phone .grp { padding: 12px 0 2px; font-size: 13px; }
+.phone .nd .task { padding-left: 0; }
+.phone .task { grid-template-columns: 24px minmax(0, 1fr); gap: 0 12px; padding: 11px 0; line-height: 1.35; }
+.phone .cb { width: 22px; height: 22px; margin: 0; }
+.phone .meta { display: none; }
+.phone .sub { display: block; margin-top: 2px; color: var(--faint); font-size: 13px; }
+.phone .lbls { display: block; margin: 3px 0 1px; }
+.phone .lbl { font-size: 12px; }
+.phone .key { font-size: 14px; }
+.phone .qa { display: flex; align-items: center; min-height: 44px; padding: 0; font-size: 15px; }
+.phone .up-gap { padding: 14px 0 0; font-size: 13px; }
+.phone .ev { padding: 10px 0; font-size: 15px; }
+.phone .ev small { display: none; }
+.phone .empty { padding: 60px 8px; text-align: center; }
+.phone .done-today { display: none; }
+.fab { position: absolute; right: 16px; bottom: 80px; z-index: 3; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: var(--bg); font-size: 30px; box-shadow: 0 6px 18px rgb(0 0 0 / .35); }
+.tabbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: grid; grid-template-columns: repeat(4, 1fr); height: 64px; padding-top: 8px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 92%, black); }
+.tabbar span { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--faint); font-size: 10.5px; }
+.tabbar span b { font-size: 19px; font-weight: 400; line-height: 1.1; }
+.tabbar span.on { color: var(--accent); }
+.p-dim { position: absolute; inset: 0; z-index: 6; background: rgb(0 0 0 / .5); }
+.p-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 7; padding: 8px 16px 28px; border-radius: 14px 14px 0 0; background: var(--side); }
+.p-sheet .grab { width: 36px; height: 5px; margin: 0 auto 10px; border-radius: 3px; background: var(--faint); }
+.p-sheet .sh { display: grid; grid-template-columns: 60px 1fr 60px; align-items: center; margin-bottom: 10px; }
+.p-sheet .sh h4 { margin: 0; text-align: center; font-size: 16px; }
+.p-sheet .sh span { color: var(--accent); }
+.p-sheet .sh span:last-child { text-align: right; font-weight: 600; }
+.p-sheet .sg { margin: 14px 4px 6px; color: var(--faint); font-size: 13px; font-weight: 600; }
+.p-sheet .group { border-radius: 12px; background: var(--bg); overflow: hidden; }
+.p-sheet .so { position: relative; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 14px; }
+.p-sheet .so + .so::before { content: ''; position: absolute; top: 0; left: 14px; right: 0; border-top: 1px solid var(--line); }
+.p-sheet .so small { margin-left: auto; color: var(--faint); font-size: 15px; }
+.p-sheet .so .go { margin-left: 8px; color: var(--faint); }
+.p-sheet .so .ok { margin-left: auto; color: var(--accent); }
+.p-sheet .so.clear { justify-content: center; color: var(--accent); }
+.p-sheet .av { width: 22px; height: 22px; font-size: 11px; }
+
+/* ---------- day planning ---------- */
+.note b.ok { color: #5cb87a; }
+.brief { max-width: 820px; padding: 0 26px 12px; color: var(--dim); font-size: 14px; line-height: 1.6; }
+.brief a { color: var(--fg); text-decoration: underline dotted var(--faint); text-underline-offset: 4px; cursor: pointer; }
+.brief a.late { color: var(--p1); }
+.load { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; color: var(--dim); font-weight: 400; font-variant-numeric: tabular-nums; }
+.load .lbar { width: 64px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.load .lbar i { display: block; width: var(--w); height: 100%; background: var(--accent); }
+.load.over { color: var(--p1); }
+.load.over .lbar i { background: var(--p1); }
+.load small { color: var(--faint); }
+.tm { display: inline-block; min-width: 46px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.tm.past { color: var(--p1); }
+.rep { display: inline-flex; margin-left: 6px; color: var(--faint); vertical-align: -2px; }
+.rep svg { width: 13px; height: 13px; }
+.dur { color: var(--dim); font-variant-numeric: tabular-nums; }
+.ev i { margin-left: 8px; }
+.ev .tm { min-width: 36px; }
+.ev.meet i { background: var(--accent); }
+.hint-past { color: var(--faint); font-size: 11.5px; }
+
+/* the add row */
+.cmp { margin: 6px 0 10px; padding: 10px 12px 8px; border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 8px; background: var(--raise); }
+.cmp .r1 { display: flex; gap: 10px; align-items: flex-start; }
+.cmp .tt { flex: 1; font-size: 14px; line-height: 1.5; }
+.cmp .tt mark { padding: 0 2px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--fg); }
+.cmp .tt .caret { display: inline-block; width: 1px; height: 16px; margin-left: 1px; background: var(--fg); vertical-align: -3px; }
+.cmp .ds { margin: 2px 0 8px 28px; color: var(--faint); font-size: 12.5px; }
+.cmp .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+.chp { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim); font-size: 12.5px; white-space: nowrap; }
+.chp.on { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); color: var(--fg); }
+.chp.p2 { border-color: color-mix(in srgb, var(--p2) 55%, var(--line)); color: var(--p2); }
+.chp .x { margin: 0 -3px 0 3px; color: var(--faint); font-size: 14px; }
+.chp svg { width: 13px; height: 13px; }
+.cmp .end { display: inline-flex; gap: 6px; margin-left: auto; }
+.cmp .end span { padding: 4px 12px; border-radius: 6px; }
+.cmp .end .cancel { border: 1px solid var(--line); color: var(--dim); }
+.cmp .end .go { background: var(--accent); color: var(--bg); font-weight: 600; }
+.cmp-wrap { position: relative; }
+.cmp-wrap .pop.hash { top: 32px; left: 250px; right: auto; width: 270px; }
+.pop .r .sp { color: var(--faint); }
+
+/* the status bar and its notice */
+.stbar { display: flex; align-items: center; gap: 14px; height: 30px; padding: 0 14px; border-top: 1px solid var(--line); background: var(--side); color: var(--faint); font-size: 12px; }
+.stbar .say { display: inline-flex; align-items: center; gap: 12px; padding: 3px 4px 3px 12px; border-radius: 6px; background: var(--raise); color: var(--fg); }
+.stbar .say b { color: var(--accent); font-weight: 600; padding: 0 8px; }
+.stbar .say small { color: var(--dim); font-size: 12px; }
+.stbar .right { margin-left: auto; }
+.window.with-bar { grid-template-rows: minmax(0, 1fr) auto; }
+.window.with-bar > .stbar { grid-column: 1 / -1; position: relative; z-index: 2; }
+.window.with-bar.crop::after { bottom: 30px; }
+
+/* the date picker */
+.pops { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.dp { position: relative; width: 290px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); box-shadow: 0 10px 28px rgb(0 0 0 / .45); font-size: 13px; }
+.dp-wrap { display: flex; flex-direction: column; gap: 8px; }
+.dp-wrap > span { max-width: 290px; color: var(--dim); font-size: 12.5px; }
+.dp .type { margin: 2px 2px 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--faint); }
+.dp .opt { display: flex; align-items: center; gap: 9px; min-height: 30px; padding: 0 8px; border-radius: 5px; color: var(--fg); }
+.dp .opt small { margin-left: auto; color: var(--faint); font-size: 12px; }
+.dp .opt .ok { margin-left: auto; color: var(--accent); }
+.dp .opt.at { background: var(--sel); }
+.dp .opt svg { color: var(--dim); }
+.dp .sep { height: 1px; margin: 5px 0; background: var(--line); }
+.dp .mm { padding: 4px 6px 2px; }
+.dp .mm .mh { display: flex; justify-content: space-between; padding: 2px 2px 6px; color: var(--fg); font-weight: 600; }
+.dp .mm .mh span { color: var(--faint); font-weight: 400; }
+.dp .mm .g { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; font-size: 12px; }
+.dp .mm .g i { font-style: normal; color: var(--faint); font-size: 11px; padding-bottom: 2px; }
+.dp .mm .g span { display: grid; place-items: center; height: 26px; border-radius: 13px; color: var(--dim); }
+.dp .mm .g span.past { color: var(--faint); opacity: .55; }
+.dp .mm .g span.today { color: var(--accent); font-weight: 700; }
+.dp .mm .g span.on { background: var(--accent); color: var(--bg); font-weight: 700; }
+.dp .foot { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.dp .foot span { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim); white-space: nowrap; overflow: hidden; }
+.dp .foot span.on { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); color: var(--fg); }
+.dp .foot span.open { background: var(--sel); color: var(--fg); }
+.dp .head { display: flex; align-items: center; gap: 8px; padding: 4px 6px 8px; color: var(--fg); font-weight: 600; }
+.dp .head span { color: var(--faint); font-weight: 400; }
+.dp .lab { padding: 8px 8px 4px; color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: .05em; }
+.dp .tbox { display: flex; align-items: center; gap: 8px; margin: 0 6px 4px; padding: 6px 10px; border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--line)); border-radius: 6px; color: var(--fg); font-variant-numeric: tabular-nums; }
+.dp .tbox small { margin-left: auto; color: var(--faint); }
+.dp .times { margin: 0 6px; border: 1px solid var(--line); border-radius: 6px; max-height: 150px; overflow: hidden; }
+.dp .times div { display: flex; padding: 5px 10px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.dp .times div.on { background: var(--sel); color: var(--fg); }
+.dp .times div .ok { margin-left: auto; color: var(--accent); }
+.dp .durs { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 6px; }
+.dp .durs span { padding: 4px 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.dp .durs span.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--fg); }
+.dp .btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; padding: 8px 6px 2px; border-top: 1px solid var(--line); }
+.dp .btns span { padding: 4px 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim); }
+.dp .btns span.go { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; }
+
+/* the week */
+.wk { margin: 0 26px 18px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.wk .row { display: grid; grid-template-columns: 54px repeat(7, minmax(0, 1fr)); }
+.wk .hd > div { padding: 7px 8px 6px; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.wk .hd > div:first-child { border-left: 0; }
+.wk .hd .dn { display: flex; align-items: baseline; gap: 6px; color: var(--dim); font-size: 12px; }
+.wk .hd .dn b { color: var(--fg); font-size: 15px; font-weight: 600; }
+.wk .hd .today .dn b { display: inline-grid; place-items: center; min-width: 24px; height: 24px; border-radius: 12px; background: var(--accent); color: var(--bg); font-size: 13px; }
+.wk .hd .ld { display: flex; align-items: center; gap: 6px; margin-top: 5px; color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wk .hd .ld .lbar { flex: 1; max-width: 70px; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.wk .hd .ld .lbar i { display: block; width: var(--w); height: 100%; background: var(--accent); }
+.wk .hd .ld.over { color: var(--p1); }
+.wk .hd .ld.over .lbar i { background: var(--p1); }
+.wk .hd .ld small { color: var(--faint); }
+.wk .ad > div { min-height: 30px; padding: 3px 4px; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.wk .ad > div:first-child { border-left: 0; padding: 8px 6px 0 0; color: var(--faint); font-size: 10.5px; text-align: right; }
+.wk .chipd { display: flex; align-items: center; gap: 5px; margin: 0 0 2px; padding: 2px 6px; border-radius: 4px; background: var(--raise); font-size: 11.5px; white-space: nowrap; overflow: hidden; }
+.wk .chipd span { overflow: hidden; text-overflow: ellipsis; }
+.wk .chipd.late { color: var(--p1); }
+.wk .chipd.ghost { opacity: .35; border: 1px dashed var(--faint); background: none; }
+.wk .chipd svg { flex: none; width: 11px; height: 11px; color: var(--faint); }
+.wk .body { position: relative; display: grid; grid-template-columns: 54px repeat(7, minmax(0, 1fr)); }
+.wk .gut div { height: 44px; padding-right: 6px; color: var(--faint); font-size: 10.5px; text-align: right; transform: translateY(-6px); }
+.wk .col { position: relative; border-left: 1px solid var(--line); background: repeating-linear-gradient(var(--bg) 0 43px, var(--line) 43px 44px); }
+.wk .col.today { background: repeating-linear-gradient(color-mix(in srgb, var(--accent) 4%, var(--bg)) 0 43px, var(--line) 43px 44px); }
+.wk .now { position: absolute; left: 0; right: 0; height: 2px; background: var(--p1); }
+.wk .now::before { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--p1); }
+.blk { position: absolute; left: 3px; right: 3px; overflow: hidden; padding: 2px 6px 2px 8px; border-radius: 4px; background: var(--raise); font-size: 11.5px; line-height: 1.3; }
+.blk::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c, var(--faint)); }
+.blk b { display: block; overflow: hidden; color: var(--fg); font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.blk small { color: var(--faint); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.blk small.past { color: var(--p1); }
+.blk.evb { background: color-mix(in srgb, var(--p3) 13%, var(--bg)); }
+.blk.meetb { background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
+.blk.tblk { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 0 6px; }
+.blk.tblk .c { width: 11px; height: 11px; margin-top: 2px; border: 1.5px solid var(--c, var(--faint)); border-radius: 50%; }
+.blk.done b { color: var(--faint); text-decoration: line-through; }
+.blk.done .c { background: var(--faint); border-color: var(--faint); }
+.blk.fade { opacity: .45; border: 1px dashed var(--faint); background: none; }
+.blk.drag { border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg)); box-shadow: 0 8px 20px rgb(0 0 0 / .4); }
+.blk.drag small { color: var(--accent); font-weight: 600; }
+.blk .rep { margin-left: 4px; vertical-align: -1px; }
+.blk .rep svg { width: 10px; height: 10px; }
+.blk .grip { position: absolute; left: 40%; right: 40%; bottom: 2px; height: 3px; border-radius: 2px; background: var(--accent); }
+
+/* the phone */
+.phone .brief { padding: 0 16px 10px; font-size: 15px; line-height: 1.5; }
+.phone .sec { align-items: center; flex-wrap: wrap; }
+.phone .load { flex-basis: 100%; margin: 6px 0 0; font-size: 13px; gap: 8px; }
+.phone .load .lbar { width: 56px; }
+.phone .sub .tmx { color: var(--dim); }
+.phone .sub .tmx.past { color: var(--p1); }
+.phone .ev { gap: 0; }
+.phone .ev .tm { min-width: 0; margin-right: 8px; font-size: 14px; }
+.kbd { position: absolute; left: 0; right: 0; bottom: 0; z-index: 8; height: 236px; padding: 8px 4px; background: #2a2d33; }
+.kbd .k { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px 5px; }
+.kbd .k i { height: 40px; border-radius: 5px; background: #4a4e56; }
+.qa-sh { position: absolute; left: 0; right: 0; bottom: 236px; z-index: 8; padding: 12px 14px 10px; border-radius: 14px 14px 0 0; background: var(--side); box-shadow: 0 -8px 24px rgb(0 0 0 / .4); }
+.qa-sh .tt { font-size: 17px; line-height: 1.45; }
+.qa-sh .tt mark { padding: 0 2px; border-radius: 3px; background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--fg); }
+.qa-sh .tt .caret { display: inline-block; width: 2px; height: 19px; margin-left: 1px; background: var(--accent); vertical-align: -4px; }
+.qa-sh .ds { margin: 4px 0 10px; color: var(--faint); font-size: 14px; }
+.qa-sh .cs { display: flex; gap: 7px; overflow: hidden; }
+.qa-sh .cs span { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--dim); font-size: 14px; white-space: nowrap; }
+.qa-sh .cs span.on { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); color: var(--fg); }
+.qa-sh .cs span.p2 { border-color: color-mix(in srgb, var(--p2) 55%, var(--line)); color: var(--p2); }
+.qa-sh .cs span .x { margin-left: 2px; color: var(--faint); font-size: 16px; }
+.qa-sh .ft { display: flex; align-items: center; margin-top: 10px; color: var(--accent); font-size: 14px; }
+.qa-sh .ft .add { display: grid; place-items: center; width: 36px; height: 36px; margin-left: auto; border-radius: 50%; background: var(--accent); color: var(--bg); font-size: 20px; font-weight: 700; }
+.p-sheet .so .val { margin-left: auto; color: var(--dim); font-size: 15px; }
+.p-sheet .mgrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-top: 12px; text-align: center; font-size: 14px; }
+.p-sheet .mgrid i { color: var(--faint); font-size: 12px; font-style: normal; padding-bottom: 4px; }
+.p-sheet .mgrid span { display: grid; place-items: center; height: 36px; border-radius: 18px; color: var(--dim); }
+.p-sheet .mgrid span.past { opacity: .45; }
+.p-sheet .mgrid span.today { color: var(--accent); font-weight: 700; }
+.p-sheet .mgrid span.on { background: var(--accent); color: var(--bg); font-weight: 700; }
+.p-sheet .mtitle { display: flex; justify-content: space-between; margin: 14px 4px 0; font-weight: 600; }
+.p-sheet .mtitle span { color: var(--accent); font-weight: 400; letter-spacing: 6px; }
+.p-sheet .sh small { display: block; color: var(--faint); font-size: 12px; font-weight: 400; text-align: center; }
+.wheel { position: relative; display: grid; grid-template-columns: 1fr 1fr; height: 150px; margin: 4px 0 6px; border-radius: 12px; background: var(--bg); overflow: hidden; font-size: 20px; font-variant-numeric: tabular-nums; }
+.wheel::before { content: ''; position: absolute; left: 8px; right: 8px; top: 57px; height: 36px; border-radius: 8px; background: var(--raise); }
+.wheel div { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--faint); }
+.wheel div b { color: var(--fg); font-weight: 600; }
+.mdurs { display: flex; flex-wrap: wrap; gap: 8px; }
+.mdurs span { display: grid; place-items: center; min-width: 58px; height: 38px; padding: 0 10px; border-radius: 19px; background: var(--bg); color: var(--dim); font-size: 15px; }
+.mdurs span.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button class="pick on" data-show="list">Açılış</button>
+  <button class="pick" data-show="add">Yazarak ekleme</button>
+  <button class="pick" data-show="date">Tarih seçici</button>
+  <button class="pick" data-show="week">Takvim: Week</button>
+  <button class="pick" data-show="repeat">Tekrar bitince</button>
+  <button class="pick" data-show="phone">Telefon</button></div>
+<p class="note"><b class="ok">4 Aralık: onaylı.</b> Görevde saat ve süre, günün doluluğu, tekrar eden görevler, yazınca anlama, ekleme bildirimi ve Today'in özeti (<code>design/day-planning.md</code>, kararlar 13. bölümde). Bugün 4 Aralık Cuma, saat 9:41. Görevler örnektir.</p>
+<div class="stage" id="stage"></div>
+<div class="legend" id="legend"></div>
+
+<script>
+const P = { search: '<circle cx="6" cy="6" r="4"/><path d="m9.2 9.2 3.3 3.3"/>', filter: '<path d="M2 3h10L8.2 7.6V11l-2.4 1V7.6z"/>', down: '<path d="m3.5 5.5 3.5 3.5 3.5-3.5"/>', right: '<path d="m5.5 3.5 3.5 3.5-3.5 3.5"/>', board: '<rect x="2" y="2.5" width="10" height="9" rx="1.5"/><path d="M5.5 2.5v9M8.5 2.5v9"/>', rep: '<path d="M2.5 6.2A4.5 4.5 0 0 1 10.6 4"/><path d="M10.9 1.8v2.5H8.4"/><path d="M11.5 7.8A4.5 4.5 0 0 1 3.4 10"/><path d="M3.1 12.2V9.7h2.5"/>', cal: '<rect x="2" y="2.8" width="10" height="9" rx="1.5"/><path d="M2 5.8h10M5 1.6v2.4M9 1.6v2.4"/>', flag: '<path d="M3 12.5V2h7.5l-1.6 2.6L10.5 7H3"/>', tag: '<path d="M2 2h5l5 5-5 5-5-5z"/><circle cx="4.8" cy="4.8" r=".9"/>', user: '<circle cx="7" cy="4.8" r="2.4"/><path d="M2.5 12.4a4.5 4.5 0 0 1 9 0"/>', list: '<path d="M2.5 3.5h9M2.5 7h9M2.5 10.5h9"/>', clock: '<circle cx="7" cy="7" r="5"/><path d="M7 4v3.2l2 1.3"/>', sun: '<circle cx="7" cy="7" r="2.6"/><path d="M7 1.2v1.4M7 11.4v1.4M1.2 7h1.4M11.4 7h1.4M2.9 2.9l1 1M10.1 10.1l1 1M2.9 11.1l1-1M10.1 3.9l1-1"/>', rise: '<path d="M1.5 10.5h11M3.8 10.5a3.2 3.2 0 0 1 6.4 0M7 2v3.2M5.4 3.6 7 2l1.6 1.6"/>', week: '<rect x="2" y="2.8" width="10" height="9" rx="1.5"/><path d="M2 5.8h10M4.5 8.5h5"/>', none: '<circle cx="7" cy="7" r="5"/><path d="m3.5 10.5 7-7"/>', star: '<path d="m7 1.8 1.6 3.3 3.6.5-2.6 2.5.6 3.6L7 10l-3.2 1.7.6-3.6L1.8 5.6l3.6-.5z" fill="currentColor"/>' };
+const ic = (n) => `<svg class="ic" viewBox="0 0 14 14">${P[n]}</svg>`;
+const rep = (title) => `<span class="rep" title="${title}">${ic('rep')}</span>`;
+const LC = { portal: '#e06aa8', 'tasarım': '#5cb87a', diyetisyen: '#e6c04a' };
+const lbl = (n) => `<span class="lbl"><i class="dot" style="--c:${LC[n]}"></i>${n}</span>`;
+const KY = 'Klinitra › Yapılacaklar', PI = 'Personal › Inbox', PS = 'Personal › Scrawl', OI = 'OzBI › İşler';
+const CAL_BLUE = '#6aa5f0', MEET = 'var(--accent)';
+
+// A task or an event on a day. t: start "HH:MM" or ''; m: minutes or 0.
+const T = (o) => ({ kind: 'task', tm: '', m: 0, p: 4, lbl: [], ...o });
+const E = (tm, m, t, from, meet = false) => ({ kind: 'ev', tm, m, t, from, meet });
+const DAYS = {
+  0: [
+    T({ tm: '09:00', past: true, t: 'Sunucu sertifikasını yenile', p: 2, m: 15, where: PS }),
+    E('09:30', 15, 'Daily standup', 'Meeting', true),
+    E('10:00', 45, 'Klinitra sprint review', 'Outlook'),
+    T({ tm: '11:00', t: 'Randevu ekranı tasarımı', p: 3, m: 120, where: KY, lbl: ['tasarım'] }),
+    T({ tm: '14:00', t: 'Scrawl 0.1.40 sürüm notları', p: 2, m: 60, where: PS }),
+    T({ tm: '16:00', t: 'Haftalık rapor', m: 30, where: OI, rep: 'Every Friday' }),
+    T({ t: 'Diyetisyen görüşme notlarını topla', m: 45, where: KY, lbl: ['diyetisyen'] }),
+    T({ t: 'Fatura klasörünü düzenle', where: PI }),
+    T({ t: 'Yedekleri kontrol et', p: 3, where: PS, rep: 'Every week' }),
+  ],
+  1: [T({ tm: '11:00', t: 'Dişçi randevusu', m: 60, where: PI })],
+  3: [
+    E('09:30', 15, 'Daily standup', 'Meeting', true),
+    T({ tm: '10:00', t: 'Sprint planning', p: 2, m: 120, where: KY, rep: 'Every Monday' }),
+    E('14:00', 120, 'OzBI müşteri toplantısı', 'Google'),
+    T({ t: 'Klinitra demo hazırlığı', p: 1, m: 240, where: KY }),
+    T({ t: 'OzBI kasım faturasını kes', p: 1, m: 30, where: OI }),
+  ],
+};
+const LATE = [T({ t: 'Eren’e portal erişim listesini gönder', p: 1, where: KY, lbl: ['portal'], due: 'Wed 2 Dec' })];
+const WORKDAY = 480;
+const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayOf = (o) => new Date(2026, 11, 4 + o);
+const short = (o) => { const d = dayOf(o); return `${WD[d.getDay()]} ${d.getDate()} ${MO[d.getMonth()]}`; };
+const heading = (o) => (o === 0 ? `Today <span class="when">${short(0)}</span>` : o === 1 ? `Tomorrow <span class="when">${short(1)}</span>` : short(o));
+const workday = (o) => { const w = dayOf(o).getDay(); return w >= 1 && w <= 5; };
+const hm = (min) => { const h = Math.floor(min / 60), m = min % 60; return h && m ? `${h}h ${m}m` : h ? `${h}h` : `${m}m`; };
+const toMin = (tm) => { const [h, m] = tm.split(':').map(Number); return h * 60 + m; };
+const endOf = (x) => { const e = toMin(x.tm) + x.m; return `${String(Math.floor(e / 60)).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`; };
+
+/** A day's load: its tasks' minutes and its timed events', and how many tasks have none. */
+function load(items, o, cls = 'load') {
+  const total = items.reduce((s, x) => s + x.m, 0);
+  const none = items.filter((x) => x.kind === 'task' && !x.m).length;
+  if (!total) return '';
+  const rest = none ? ` <small>· ${none} with no duration</small>` : '';
+  if (!workday(o)) return `<span class="${cls}">${hm(total)}${rest}</span>`;
+  const over = total > WORKDAY;
+  return `<span class="${cls}${over ? ' over' : ''}"><span class="lbar"><i style="--w:${Math.min(100, (total / WORKDAY) * 100)}%"></i></span>${hm(total)} / ${hm(WORKDAY)}${rest}</span>`;
+}
+/** Timed first, by time; then the untimed in their own order. */
+const ordered = (items) => [...items.filter((x) => x.tm).sort((a, b) => a.tm.localeCompare(b.tm)), ...items.filter((x) => !x.tm)];
+
+function trow(x, o = {}) {
+  if (x.kind === 'ev') return `<div class="ev${x.meet ? ' meet' : ''}"><i style="--c:${x.meet ? MEET : CAL_BLUE}"></i><span class="tm">${x.tm}</span>${x.t}<small>${x.tm}–${endOf(x)} · ${x.from}</small></div>`;
+  const due = x.due ? `<span class="due late">${x.due}</span>` : '';
+  return `<div class="task"><span class="cb${x.p < 4 ? ` p${x.p}` : ''}"></span>
+    <div>${o.noTime ? '' : `<span class="tm${x.past ? ' past' : ''}">${x.tm}</span>`}${x.t}${x.rep ? rep(x.rep) : ''}${x.lbl.length ? `<span class="lbls">${x.lbl.map(lbl).join('')}</span>` : ''}<small class="sub">${x.tm ? `<span class="tmx${x.past ? ' past' : ''}">${x.tm}${x.m ? ` · ${hm(x.m)}` : ''}</span> · ` : x.m ? `<span class="tmx">${hm(x.m)}</span> · ` : ''}${x.where}</small></div>
+    <span class="meta">${x.m ? `<span class="dur">${hm(x.m)}</span>` : ''}<span>${x.where}</span>${due}</span></div>`;
+}
+
+const BRIEF = `<a>7 tasks</a> and <a>2 meetings</a> today, <a>5h 30m of 8h</a>. Next is <a>Klinitra sprint review at 10:00</a>. <a class="late">1 task is late</a>, and <a>Eren mentioned you on KLN-44</a>.`;
+const BRIEF_DONE = BRIEF.replace('7 tasks', '6 tasks');
+
+/** The list: Overdue, Today, the days after. `skip` leaves a task out; `add` puts the add row under a day's heading. */
+function rows(o = {}) {
+  const out = [];
+  out.push(`<div class="sec late">Overdue <small>1</small><span class="resch">Reschedule</span></div>`, ...LATE.map((x) => trow(x, { noTime: true })));
+  for (const d of [0, 1, 2, 3]) {
+    const items = (DAYS[d] ?? []).filter((x) => x.t !== o.skip);
+    if (!items.length) { out.push(`<div class="up-gap">${short(d)} · nothing scheduled</div>`); continue; }
+    const tasks = items.filter((x) => x.kind === 'task');
+    out.push(`<div class="sec">${heading(d)} <small>${tasks.length}</small>${load(DAYS[d], d)}</div>`);
+    if (o.add === d) out.push(o.addRow);
+    out.push(...ordered(items).map((x) => trow(x)));
+    out.push('<div class="qa">+ Add task</div>');
+    if (d === 0) out.push(`<div class="done-today">Show ${o.skip ? 3 : 2} completed today</div>`);
+  }
+  return out.join('');
+}
+
+/* ---------- computer pieces ---------- */
+function sidebar() {
+  const it = (name, lead = '', extra = '', on = false) => `<div class="it${on ? ' on' : ''}">${lead}${name}${extra}</div>`;
+  return `<div class="app-side"><div class="find">${ic('search')} Search</div>
+    ${it('Tasks', '', '<small><b>8</b> · 6</small>', true)}${it('Quick notes')}
+    <div class="grp">FAVORITES</div>
+    ${it('Waiting on others', ic('filter'))}${it('Roadmap', ic('board'))}
+    <div class="it space"><span class="chev">${ic('down')}</span>Personal</div><div class="it l1">Inbox</div><div class="it l1">Scrawl</div>
+    <div class="it space"><span class="chev">${ic('down')}</span>Klinitra</div><div class="it l1">Yapılacaklar</div><div class="it l1">Roadmap</div>
+    <div class="it space"><span class="chev">${ic('down')}</span>OzBI</div><div class="it l1">İşler</div></div>`;
+}
+const CALBAR = (v) => `<span class="up-month"><span class="tod">Today</span><span>‹</span><span>›</span><span class="mn">December 2026</span></span><span class="vsw"><i class="${v === 'Day' ? 'on' : ''}">Day</i><i class="${v === 'Week' ? 'on' : ''}">Week</i><i class="${v === 'Month' ? 'on' : ''}">Month</i></span>`;
+function header(cal = '') {
+  return `<div class="th"><b>Tasks</b><span class="scope">Mine${ic('down')}</span>
+    <span class="vsw"><i class="${cal ? '' : 'on'}">List</i><i class="${cal ? 'on' : ''}">Calendar</i></span>${cal ? CALBAR(cal) : ''}
+    <span class="search">${ic('search')} Search</span><span class="btn">${ic('filter')} Filter</span><span class="add">Add task</span></div>`;
+}
+const stbar = (say = '') => `<div class="stbar">${say}<span class="right">Synced · 9:41</span></div>`;
+const win = (main, o = {}) => `<div class="window${o.crop ? ' crop' : ''}${o.bar ? ' with-bar' : ''}">${sidebar()}<div class="main">${main}</div>${o.bar ? stbar(o.bar === true ? '' : o.bar) : ''}</div>`;
+const listWin = (o = {}) => win(header() + `<div class="brief">${o.brief ?? BRIEF}</div><div class="tl">${rows(o)}</div>`, { crop: true, bar: o.bar });
+
+/* the add row, typed */
+const mk = (s) => `<mark>${s}</mark>`;
+function addRow(stage) {
+  const title = stage === 'hash'
+    ? `Sprint planning ${mk('every mon')} ${mk('10am')} ${mk('for 1h')} ${mk('p2')} #yap<span class="caret"></span>`
+    : `Sprint planning ${mk('every mon')} ${mk('10am')} ${mk('for 1h')} ${mk('p2')}<span class="caret"></span>`;
+  const place = stage === 'hash' ? 'Personal › Inbox' : 'Klinitra › Yapılacaklar';
+  const pop = stage === 'hash' ? `<div class="pop hash"><div class="pc">TASK LISTS</div><div class="r at">${ic('list')}Yapılacaklar<small>Klinitra</small></div></div>` : '';
+  return `<div class="cmp-wrap"><div class="cmp"><div class="r1"><span class="cb"></span><div class="tt">${title}</div></div>
+    <div class="ds">Description</div>
+    <div class="chips"><span class="chp on">${ic('cal')}Mon 7 Dec 10:00 · 1h ${ic('rep')}<span class="x">×</span></span><span class="chp p2">${ic('flag')}P2<span class="x">×</span></span><span class="chp">${ic('tag')}Labels</span><span class="chp">${ic('user')}Given to</span><span class="chp${stage === 'hash' ? '' : ' on'}">${ic('list')}${place}${ic('down')}</span>
+    <span class="end"><span class="cancel">Cancel</span><span class="go">Add task</span></span></div></div>${pop}</div>`;
+}
+
+/* the date picker */
+function mini(on) {
+  const cells = [];
+  for (let i = 0; i < 35; i++) {
+    const day = new Date(2026, 10, 30 + i);
+    const off = Math.round((day - new Date(2026, 11, 4)) / 864e5);
+    cells.push(`<span class="${off < 0 ? 'past' : ''}${off === 0 ? ' today' : ''}${off === on ? ' on' : ''}">${day.getDate()}</span>`);
+  }
+  return `<div class="mm"><div class="mh">December 2026<span>‹ ›</span></div><div class="g">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => `<i>${d}</i>`).join('')}${cells.join('')}</div></div>`;
+}
+const DP_MAIN = `<div class="dp"><div class="type">Type a date</div>
+  <div class="opt">${ic('sun')}Today<small>Fri</small></div><div class="opt">${ic('rise')}Tomorrow<small>Sat</small></div><div class="opt">${ic('week')}Next week<small>Mon 7 Dec</small></div><div class="opt">${ic('none')}No date</div>
+  <div class="sep"></div>${mini(3)}
+  <div class="foot"><span class="on">${ic('clock')}10:00 · 1h</span><span class="on">${ic('rep')}Every Monday</span></div></div>`;
+const times = ['09:30', '09:45', '10:00', '10:15', '10:30', '10:45'];
+const DP_TIME = `<div class="dp"><div class="head">${ic('clock')}Time <span>· Mon 7 Dec</span></div>
+  <div class="tbox">10:00<small>type or pick</small></div>
+  <div class="times">${times.map((t) => `<div class="${t === '10:00' ? 'on' : ''}">${t}${t === '10:00' ? '<span class="ok">✓</span>' : ''}</div>`).join('')}</div>
+  <div class="lab">DURATION</div>
+  <div class="durs">${['None', '15m', '30m', '45m', '1h', '1h 30m', '2h', '3h'].map((d) => `<span class="${d === '1h' ? 'on' : ''}">${d}</span>`).join('')}</div>
+  <div class="btns"><span>Cancel</span><span class="go">Save</span></div></div>`;
+const DP_REPEAT = `<div class="dp"><div class="head">${ic('rep')}Repeat <span>· from Mon 7 Dec</span></div>
+  <div class="opt">Every day</div><div class="opt">Every weekday<small>Mon – Fri</small></div><div class="opt at">Every week on Monday<span class="ok">✓</span></div>
+  <div class="opt">Every month on the 7th</div><div class="opt">Every month on the first Monday</div><div class="opt">Every year on Dec 7</div>
+  <div class="opt">Custom…<small>every 2 weeks, every 3 days after done</small></div><div class="sep"></div><div class="opt">${ic('none')}Never</div></div>`;
+
+/* the week */
+const WEEK = [-4, -3, -2, -1, 0, 1, 2];
+const WLOAD = { '-4': [375, 0], '-3': [240, 1], '-2': [450, 0], '-1': [510, 0] };
+const H0 = 8, H1 = 18, HH = 44;
+const blocks = {
+  '-4': [['ev', '09:30', 15, 'Daily standup', 1], ['ev', '14:00', 60, 'OzBI haftalık']],
+  '-3': [['ev', '09:30', 15, 'Daily standup', 1]],
+  '-2': [['ev', '09:30', 15, 'Daily standup', 1], ['ev', '11:00', 60, 'Hasta kartı demosu']],
+  '-1': [['ev', '09:30', 15, 'Daily standup', 1], ['ev', '13:00', 120, 'Klinitra planlama']],
+  0: [['task', '08:30', 15, 'Günlük plan', 0, 'done rep'], ['task', '09:00', 15, 'Sunucu sertifikasını yenile', 2, 'past'], ['ev', '09:30', 15, 'Daily standup', 1], ['ev', '10:00', 45, 'Klinitra sprint review'], ['task', '11:00', 120, 'Randevu ekranı tasarımı', 3], ['task', '13:00', 45, 'Diyetisyen görüşme notlarını topla', 4, 'drag'], ['task', '14:00', 60, 'Scrawl 0.1.40 sürüm notları', 2], ['task', '16:00', 30, 'Haftalık rapor', 4, 'rep']],
+  1: [['task', '08:30', 15, 'Günlük plan', 0, 'fade rep'], ['task', '11:00', 60, 'Dişçi randevusu', 4]],
+  2: [['task', '08:30', 15, 'Günlük plan', 0, 'fade rep']],
+};
+const ALLDAY = {
+  '-2': [['Eren’e portal erişim…', 'late']],
+  0: [['Diyetisyen görüşme notlarını…', 'ghost'], ['Fatura klasörünü düzenle', ''], ['Yedekleri kontrol et', 'rep']],
+};
+function week() {
+  const pc = (p) => (p && p < 4 ? `var(--p${p})` : 'var(--faint)');
+  const head = WEEK.map((o) => {
+    const d = dayOf(o);
+    let ld = '';
+    if (o === 0) ld = `<div class="ld"><span class="lbar"><i style="--w:69%"></i></span>5h 30m / 8h <small>· 2</small></div>`;
+    else if (o === 1) ld = `<div class="ld">1h 15m</div>`;
+    else if (WLOAD[o]) { const [m] = WLOAD[o]; ld = `<div class="ld${m > WORKDAY ? ' over' : ''}"><span class="lbar"><i style="--w:${Math.min(100, (m / WORKDAY) * 100)}%"></i></span>${hm(m)} / 8h</div>`; }
+    return `<div class="${o === 0 ? 'today' : ''}"><div class="dn">${WD[d.getDay()]} <b>${d.getDate()}</b></div>${ld}</div>`;
+  }).join('');
+  const allday = WEEK.map((o) => `<div>${(ALLDAY[o] ?? []).map(([t, c]) => `<div class="chipd ${c}"><span>${t}</span>${c === 'rep' ? ic('rep') : ''}</div>`).join('')}</div>`).join('');
+  const gut = Array.from({ length: H1 - H0 }, (_, i) => `<div>${String(H0 + i).padStart(2, '0')}:00</div>`).join('');
+  const cols = WEEK.map((o) => {
+    const bl = (blocks[o] ?? []).map(([k, tm, m, t, p, cls = '']) => {
+      const top = ((toMin(tm) - H0 * 60) / 60) * HH, h = Math.max(18, (m / 60) * HH - 2);
+      const e = endOf({ tm, m });
+      if (k === 'ev') return `<div class="blk ${p ? 'meetb' : 'evb'}" style="top:${top}px;height:${h}px;--c:${p ? MEET : CAL_BLUE}"><b>${t}</b>${m >= 30 ? `<small>${tm}–${e}</small>` : ''}</div>`;
+      const time = cls.includes('drag') ? `<small>${tm}–${e}</small>` : m >= 30 ? `<small class="${cls.includes('past') ? 'past' : ''}">${tm}–${e}</small>` : '';
+      return `<div class="blk tblk ${cls}" style="top:${top}px;height:${h}px;--c:${pc(p)}"><span class="c"></span><div><b>${t}${cls.includes('rep') ? rep('') : ''}</b>${time}</div>${cls.includes('drag') ? '<span class="grip"></span>' : ''}</div>`;
+    }).join('');
+    const now = o === 0 ? `<div class="now" style="top:${((9 * 60 + 41 - H0 * 60) / 60) * HH}px"></div>` : '';
+    return `<div class="col${o === 0 ? ' today' : ''}" style="height:${(H1 - H0) * HH}px">${bl}${now}</div>`;
+  }).join('');
+  return `<div class="wk"><div class="row hd"><div></div>${head}</div><div class="row ad"><div>all day</div>${allday}</div><div class="body"><div class="gut">${gut}</div>${cols}</div></div>`;
+}
+
+/* ---------- phone pieces ---------- */
+function phone(o = {}) {
+  return `<div class="phone"><div class="ph-status"><span>9:41</span><span>●●● ▮</span></div>
+    <div class="ph-top"><h1>Tasks</h1><span class="acts"><span>${ic('filter')}</span><span>···</span></span></div>
+    <div class="ph-scope"><span>Mine${ic('down')}</span></div>
+    ${o.brief === false ? '' : `<div class="brief">${BRIEF}</div>`}
+    <div class="ph-seg"><i class="on">List</i><i>Day</i><i>Month</i></div>
+    <div class="ph-body" style="height:${o.brief === false ? 434 : 300}px">${rows({})}</div>
+    <div class="fab">+</div><div class="tabbar"><span class="on"><b>◷</b>Tasks</span><span><b>▤</b>Browse</span><span><b>✉</b>Chat</span><span><b>⌕</b>Search</span></div>${o.over ?? ''}</div>`;
+}
+const pw = (label, html) => `<div class="ph-wrap">${html}<span>${label}</span></div>`;
+const KBD = `<div class="kbd"><div class="k">${'<i></i>'.repeat(30)}</div></div>`;
+const QA = `<div class="p-dim"></div><div class="qa-sh"><div class="tt">Sprint planning ${mk('every mon')} ${mk('10am')} ${mk('for 1h')} ${mk('p2')}<span class="caret"></span></div><div class="ds">Description</div>
+  <div class="cs"><span class="on">${ic('cal')}Mon 10:00 · 1h ${ic('rep')}<span class="x">×</span></span><span class="p2">${ic('flag')}P2<span class="x">×</span></span><span class="on">${ic('list')}Yapılacaklar</span><span>${ic('tag')}</span></div>
+  <div class="ft"><span>Klinitra › Yapılacaklar</span><span class="add">↑</span></div></div>${KBD}`;
+function pgrid(on) {
+  const cells = [];
+  for (let i = 0; i < 35; i++) { const day = new Date(2026, 10, 30 + i); const off = Math.round((day - new Date(2026, 11, 4)) / 864e5); cells.push(`<span class="${off < 0 ? 'past' : ''}${off === 0 ? ' today' : ''}${off === on ? ' on' : ''}">${day.getDate()}</span>`); }
+  return `<div class="mtitle">December 2026<span>‹›</span></div><div class="mgrid">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => `<i>${d}</i>`).join('')}${cells.join('')}</div>`;
+}
+const DATE_SHEET = `<div class="p-dim"></div><div class="p-sheet"><div class="grab"></div><div class="sh"><span></span><h4>Date<small>Sprint planning</small></h4><span>×</span></div>
+  <div class="group"><div class="so">${ic('sun')}Today<small>Fri</small></div><div class="so">${ic('rise')}Tomorrow<small>Sat</small></div><div class="so">${ic('week')}Next week<small>Mon 7 Dec</small><span class="ok" style="margin-left:10px">✓</span></div><div class="so">${ic('none')}No date</div></div>
+  <div class="group" style="margin-top:12px"><div class="so">${ic('clock')}Time<span class="val">10:00 · 1h</span><span class="go">›</span></div><div class="so">${ic('rep')}Repeat<span class="val">Every Monday</span><span class="go">›</span></div></div>
+  ${pgrid(3)}</div>`;
+const TIME_SHEET = `<div class="p-dim"></div><div class="p-sheet"><div class="grab"></div><div class="sh"><span>Cancel</span><h4>Time<small>Mon 7 Dec</small></h4><span>Save</span></div>
+  <div class="wheel"><div><span>08</span><span>09</span><b>10</b><span>11</span><span>12</span></div><div><span>30</span><span>45</span><b>00</b><span>15</span><span>30</span></div></div>
+  <div class="sg">Duration</div><div class="mdurs">${['None', '15m', '30m', '45m', '1h', '1h 30m', '2h', '3h'].map((d) => `<span class="${d === '1h' ? 'on' : ''}">${d}</span>`).join('')}</div>
+  <div class="group" style="margin-top:14px"><div class="so clear">No time</div></div></div>`;
+
+const ADDED = `<span class="say">Sprint planning added to <b style="padding:0;color:var(--fg)">Mon 7 Dec</b><small>Klinitra › Yapılacaklar</small><b>Show</b></span>`;
+const DONE = `<span class="say">Haftalık rapor done<small>next Fri 11 Dec</small><b>Undo</b></span>`;
+
+const VIEWS = {
+  list: () => ({
+    desk: [['Bilgisayar · ekran aşağı kırpıldı', listWin()]],
+    phones: '',
+    legend: `<h3>Today'in özeti</h3>
+      <p>Başlığın altında tek cümle: bugün kaç görev ve toplantı var ve gün ne kadar dolu, sıradaki ne, geciken var mı, okunmamış bir mention var mı. Altı çizili her parça tıklanır: görev sayısı Today'e, toplantılar ve doluluk Calendar › Day'e, sıradaki toplantıya, geciken Overdue'ya, mention yerine götürür.</p>
+      <p>Yalnız açılıştaki hâlde (Mine, süzme ve arama yok) görünür. Cihazda kurallarla yazılır, AI yok; durum değişince hemen değişir.</p>
+      <h3>Saat ve süre</h3>
+      <p>Saatli görev başlığından önce saatini gösterir; süre sağda, yerin solunda. Gün içinde önce saatliler ve takvim etkinlikleri saat sırasıyla, sonra saatsizler. <b>Sunucu sertifikasını yenile</b>'nin saati (09:00) geçti: saat kırmızı, görev Today'de kalır; gün bitince Overdue'ya geçer.</p>
+      <p>Tekrar eden görevde başlığın yanında ⟳; üstüne gelince kural yazar.</p>
+      <h3>Doluluk</h3>
+      <p>Gün başlığının sağında: o günün görevlerinin süreleri ve takvimdeki toplantılar, 8 saatlik iş gününe karşı. Bugün: görevler 4h 30m, toplantılar 1h. Süresi olmayan iki görev (<b>Fatura klasörünü düzenle</b>, <b>Yedekleri kontrol et</b>) 0 sayılır ve yanında yazar.</p>
+      <p>Cumartesi iş günü değil: yalnız toplam, sınır yok. Pazartesi 8 saati aşıyor: kırmızı.</p>`,
+  }),
+  add: () => ({
+    desk: [['Yazarken: # yazınca liste seçicisi', win(header() + `<div class="brief">${BRIEF}</div><div class="tl">${rows({ add: 0, addRow: addRow('hash') }).split('<div class="sec">Tomorrow')[0]}</div>`, { crop: true })],
+      ['Liste seçilince', win(header() + `<div class="brief">${BRIEF}</div><div class="tl">${rows({ add: 0, addRow: addRow('picked') }).split('<div class="sec">Tomorrow')[0]}</div>`, { crop: true })],
+      ['Eklenince: durum çubuğunda bildirim', listWin({ bar: ADDED })]],
+    phones: '',
+    legend: `<h3>Yazınca anlama</h3>
+      <p>Bugün yalnız gün okunuyor ve okunan kelimeler başlıkta işaretli görünüyor. Aynı düzen genişler: <b>every mon</b> (tekrar), <b>10am</b> (saat), <b>for 1h</b> (süre), <b>p2</b> (öncelik). Hepsi işaretlenir ve kendi çipine geçer: gün, saat, süre ve tekrar Date çipinde, öncelik Priority'de. Yeni bir çip satırı yok.</p>
+      <p><b>#</b> yazınca etiketteki <b>@</b> gibi liste seçicisi açılır: bütün space'lerin görev listeleri, yazılana göre süzülür. Seçilen liste başlıktan çıkar, yer çipine geçer.</p>
+      <p>Çipteki × okumayı geri alır: kelimeler başlıkta düz yazı olarak kalır ve bir daha okunmaz ("Call Fri Motors" gibi). Date çipinin × gün, saat, süre ve tekrarı birlikte kaldırır; yalnız birini kaldırmak için çipe tıklanır.</p>
+      <p>Add task'tan sonra işaretli kelimeler başlıktan çıkar: görev "Sprint planning" olarak eklenir.</p>
+      <h3>Ekleme bildirimi</h3>
+      <p>Görev bugünün satırından eklendi ama Pazartesi'ye gitti: ekranda görünmüyor. Durum çubuğu nereye gittiğini söyler; <b>Show</b> o güne kaydırır ve satırı bir an vurgular. Görev yazıldığı yerde görünüyorsa bildirim çıkmaz; Tasks'teki bugünkü "added to {place}" kalır, gün başkaysa günü de söyler.</p>`,
+  }),
+  date: () => ({
+    desk: [],
+    pops: `<div class="pops"><div class="dp-wrap">${DP_MAIN}<span>Tarih seçici. Güne tıklamak bugünkü gibi seçer ve kapatır. En altta iki yeni düğme: Time ve Repeat; değer varsa üstlerinde yazar.</span></div>
+      <div class="dp-wrap">${DP_TIME}<span>Time seçicinin içinde açılır: saat yazılır ya da listeden seçilir, süre hazır değerlerden. Save ikisini birlikte kaydeder.</span></div>
+      <div class="dp-wrap">${DP_REPEAT}<span>Repeat: seçenekler görevin gününden üretilir. Custom… kuralı yazdırır. Seçilen hemen geçerli olur.</span></div></div>`,
+    phones: '',
+    legend: `<h3>Tarih seçici</h3>
+      <p>Todoist'teki gibi: gün seçmek tek tıktır, saat ve tekrar ayrı düğmelerde. Bugünkü yazı kutusu (Type a date) ve hızlı günler aynen kalır; yazı kutusu artık <b>mon 10am</b> ya da <b>every friday</b> gibi yazılanı da okur.</p>
+      <p>Time'da süre saatten bağımsızdır: saat seçmeden yalnız süre verilebilir ("45 dk sürer, gün içinde bir ara"). Görevin günü yokken Save bugüne koyar.</p>`,
+  }),
+  week: () => ({
+    desk: [['Calendar › Week', win(header('Week') + `<div class="brief">${BRIEF}</div>` + week())]],
+    phones: '',
+    legend: `<h3>Takvimde saatli görevler</h3>
+      <p>Bugün görevler yalnız üstteki "all day" şeridinde duruyor. Saatli görev artık saat kutusunda, süresi kadar: çember ve öncelik rengindeki kenarla takvim etkinliklerinden ayrılır. Süresiz saatli görev 30 dk'lık yer kaplar ama dolulukta 0 sayılır.</p>
+      <p><b>Sürüklemek:</b> "Diyetisyen görüşme notlarını topla" şeritten 13:00'e sürükleniyor: saati 13:00 olur, süresi (45m) kadar yer alır. Alt kenarındaki tutamak çekilince süre değişir. Saat kutusundan şeride sürüklemek saati kaldırır.</p>
+      <p><b>Tekrar:</b> "Günlük plan" her gün 08:30. Bugünkü gerçek görevdir (bitmiş). Cumartesi ve Pazar soluk ve kesik çerçeveli: yalnız ileride nerede olacağını gösterir; tıklanınca görev açılır, sürüklenmez.</p>
+      <p><b>Doluluk</b> her günün başlığında. Perşembe aşmış: kırmızı. Cumartesi iş günü değil: yalnız toplam. Month görünümünde yer olmadığı için yok.</p>`,
+  }),
+  repeat: () => ({
+    desk: [['Haftalık rapor işaretlenince', listWin({ bar: DONE, skip: 'Haftalık rapor', brief: BRIEF_DONE })]],
+    phones: '',
+    legend: `<h3>Tekrar eden görevi bitirmek</h3>
+      <p>"Haftalık rapor" (every Friday) işaretlendi: aynı görev bir sonraki Cuma'ya geçer, bugünün listesinden çıkar. Durum çubuğu sonraki günü söyler, Undo eski gününe döndürür. Saati, süresi, etiketleri ve verildiği kişi kalır; alt görevleri yeniden açılır.</p>
+      <p>Bugün bitenlere o günün satırı olarak girer: "Show 3 completed today". Özet ve doluluk aynı kalır, çünkü doluluk günün planıdır: biten görev de sayılır. Özetteki görev sayısı açık olanları sayar.</p>
+      <p>Kaçanlar birikmez: üç gün gecikmiş bir "every day" görevi bitirilince yarına geçer.</p>`,
+  }),
+  phone: () => ({
+    desk: [],
+    phones: pw('Tasks: özet başlığın altında, doluluk gün başlığında. Satırın altında saat ve süre.', phone()) + pw('+ ile ekleme: okunanlar işaretli ve çiplerinde. Bugün telefon günü bile okumuyor.', phone({ over: QA })) + pw('Date sheet: hızlı günlerin altında Time ve Repeat satırları.', phone({ over: DATE_SHEET })) + pw('Time: saat çarkı ve süre; No time saati kaldırır.', phone({ over: TIME_SHEET })),
+    legend: `<h3>Telefon</h3>
+      <p>Bilgisayardakinin aynısı, telefonun düzeninde. Özet kapsamın (Mine) altında, List/Day/Month'un üstünde. Doluluk gün başlığının sağında; dar olduğu için yalnız sayı ve kısa çubuk, süresiz sayısı yok.</p>
+      <p>Hızlı eklemede okunanlar bilgisayardaki gibi işaretlenir ve çiplerine geçer; çipteki × okumayı geri alır. # ve @ seçicileri klavyenin üstünde açılır.</p>
+      <p>Date sheet'inde Time ve Repeat ayrı satırlardır; değeri sağda yazar, dokununca kendi sheet'i açılır. Repeat sheet'i bilgisayardaki listeyle aynıdır, ayrıca çizilmedi.</p>`,
+  }),
+};
+
+function fit() {
+  for (const box of stage.querySelectorAll('.fit')) {
+    const w = box.firstElementChild;
+    const k = Math.min(1, box.clientWidth / 1440);
+    w.style.transform = `scale(${k})`;
+    box.style.height = w.offsetHeight * k + 'px';
+  }
+}
+addEventListener('resize', fit);
+let kind = 'list';
+const stage = document.getElementById('stage');
+const legend = document.getElementById('legend');
+function draw() {
+  const v = VIEWS[kind]();
+  stage.innerHTML = v.desk.map(([cap, html]) => `<div class="cap">${cap} · 1440 px genişlikte çizildi, buraya sığdırıldı</div><div class="fit">${html}</div>`).join('') + (v.pops ? `<div class="cap">Bilgisayar</div>${v.pops}` : '') + (v.phones ? `<div class="cap">Telefon</div><div class="phones">${v.phones}</div>` : '');
+  legend.innerHTML = v.legend;
+  fit();
+  document.querySelectorAll('.pick').forEach((x) => x.classList.toggle('on', x.dataset.show === kind));
+}
+document.querySelectorAll('.pick').forEach((b) => b.addEventListener('click', () => { kind = b.dataset.show; draw(); }));
+draw();
+</script>
+</body>
+</html>
