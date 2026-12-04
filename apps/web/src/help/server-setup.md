@@ -32,5 +32,24 @@ The server is set in its `.env` file, or wherever it runs:
 - `SCRAWL_URL`: the server's address, such as `https://scrawl.example.com`. Required.
 - `SCRAWL_OWNER_EMAIL`: only this email can set the server up.
 - `SCRAWL_MAX_FILE_MB`: the largest file it takes, in MB; 1024 unless set.
+- `SCRAWL_CALLS`: `off` turns calls off; on unless set.
+- `SCRAWL_CALLS_IP`: the machine's public IP, for calls. Found by itself; set it if calls do not connect.
+
+## Calls
+
+Voice and video calls and meetings run inside the server. A call's sound and pictures do not go through HTTPS: they need two more ports open to the machine, in its firewall and in its provider's.
+
+| Port | For |
+|---|---|
+| 7882/udp | The sound and pictures of every call |
+| 7881/tcp | The same, for networks that block UDP |
+
+- **Caddy**: the compose file maps both. Open them in the firewall too; with `ufw`, `ufw allow 7881/tcp` and `ufw allow 7882/udp`.
+- **Coolify**: add the port mappings `7881:7881` and `7882:7882/udp` to the resource, and open them in the firewall.
+- **Cloudflare Tunnel** carries no call, and calls are off in its compose file.
+
+Where the ports cannot be opened, set `SCRAWL_CALLS` to `off`: Scrawl then shows no calls and no Meetings. When a call cannot connect, the Owner and the Admins are told the ports may be closed.
+
+A call needs little of the machine: the server passes the sound and pictures on without changing them. A video meeting of ten took about 130 MB of memory and a quarter of one core, so a 2 GB server carries it. It sends a lot, though: that meeting sent about 30 Mbps, some 14 GB an hour.
 
 Next: [Running it](server-running).

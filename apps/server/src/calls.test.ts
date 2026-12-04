@@ -7,7 +7,8 @@ import { serve } from '@hono/node-server';
 import { meetingTimes, ServerAccount } from '@scrawlnotes/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
-import { RING_MS } from './calls';
+import { type CallState, RING_MS } from './calls';
+import { callLine } from './chat';
 import { type Config, configFromEnv } from './config';
 import type { LiveSocket } from './live';
 import { type CallServer, isLiveKitNews, LiveKit, liveKitConfig, type LiveKitKeys, liveKitToken } from './livekit';
@@ -215,6 +216,8 @@ describe('ringing', () => {
     expect(s.heard(KAAN).at(-1)).toMatchObject({ type: 'call', call: { id: call.id, in: [] } });
     // No missed call: one push only, the ring.
     expect(s.pushes).toHaveLength(1);
+    // Its export says it in a line (design/calls.md 9).
+    expect(s.server.chats.exportOf(KAAN, dm.id, 'UTC').entries[0]!.text).toContain('*Call · 1 min · Kaan Arslan, Mert*');
   });
 
   it('makes a call no one answers in 45 seconds a missed call, which tells', async () => {
@@ -239,6 +242,7 @@ describe('ringing', () => {
     expect((await s.call(s.mert, 'POST', `/chat/${dm.id}/messages`, { id: 'm-reply-001', body: 'Sorry', replyTo: message.id })).body.error.code).toBe('call');
     // Ended, it takes no one in.
     expect((await s.call(s.mert, 'POST', `/calls/${call.id}/join`)).body.error.code).toBe('ended');
+    expect(s.server.chats.exportOf(MERT, dm.id, 'UTC').entries[0]!.text).toContain('*Missed call*');
   });
 
   it('ends a call the other declines, and tells no one of a missed call', async () => {
@@ -711,5 +715,22 @@ describe('guests', () => {
     expect(ece.heard.at(-1)).toEqual({ type: 'gone' });
     expect((await open(s, 'GET', `/m/${code}`)).body).toContain('This meeting no longer exists');
     expect((await open(s, 'POST', `/api/v1/m/${code}/ask`, { name: 'Fikret' }, { from: '198.51.100.5' })).body.error.code).toBe('deleted');
+  });
+});
+
+describe('a call as a line', () => {
+  it('says each call as an agent reads it and an export writes it', () => {
+    const at = Date.UTC(2026, 11, 3, 10, 0);
+    const base: CallState = { id: 'ca-1', chat: 'c-1', video: false, by: KAAN, startedAt: at, answeredAt: null, endedAt: null, in: [KAAN], joined: [KAAN], rung: [MERT], declined: [], meeting: null, guests: [], knocking: [] };
+    const names = (id: string) => ({ [KAAN]: 'Kaan Arslan', [MERT]: 'Mert Kaya' })[id] ?? 'Someone';
+    expect(callLine(base, names)).toBe('Calling…');
+    expect(callLine({ ...base, answeredAt: at + 5000, in: [KAAN, MERT], joined: [KAAN, MERT] }, names)).toBe('Call in progress · Kaan Arslan, Mert Kaya');
+    expect(callLine({ ...base, answeredAt: at + 5000, endedAt: at + 5000 + 12 * 60_000, in: [], joined: [KAAN, MERT] }, names)).toBe('Call · 12 min · Kaan Arslan, Mert Kaya');
+    expect(callLine({ ...base, answeredAt: at, endedAt: at + 40_000, in: [], joined: [KAAN, MERT] }, names)).toBe('Call · 40 sec · Kaan Arslan, Mert Kaya');
+    expect(callLine({ ...base, video: true, endedAt: at + 45_000, in: [] }, names)).toBe('Missed video call');
+    expect(callLine({ ...base, rung: [], endedAt: at + 60_000, in: [] }, names)).toBe('Call ended · nobody joined');
+    const meeting = { ...base, rung: [], meeting: 'mt-1', in: [KAAN, MERT, 'guest:gu-1'], joined: [KAAN, MERT, 'guest:gu-1'] };
+    expect(callLine(meeting, names)).toBe('Meeting in progress');
+    expect(callLine({ ...meeting, endedAt: at + 32 * 60_000, in: [] }, names)).toBe('Meeting · 32 min · 3 people');
   });
 });

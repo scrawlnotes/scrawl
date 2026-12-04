@@ -233,8 +233,29 @@
 
 .vc-say {
   margin: auto;
+  max-width: 420px;
   color: var(--s-dim);
   font-size: 15px;
+  text-align: center;
+}
+
+/* The ports' words, to the Owner: how to open them, in Help (design/calls.md 7.6). */
+.vc-help {
+  display: block;
+  margin: 12px auto 0;
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--s-btn);
+  color: var(--s-fg);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vc-help:hover {
+  background: rgb(255 255 255 / 0.16);
 }
 
 /* ringing the other: their face, their name, Calling… */
@@ -1421,6 +1442,7 @@ button.r:hover {
 .vc-ift {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   padding: 12px 20px;
   border-top: 1px solid var(--sl-line);
@@ -2134,6 +2156,6 @@ button.r:hover {
 
 .mb-sheet.vc-info .vc-ift button {
   height: 44px;
-  padding: 0 18px;
+  padding: 0 14px;
   font-size: 16px;
 }

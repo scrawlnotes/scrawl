@@ -3,6 +3,7 @@ import { t } from '@scrawlnotes/i18n';
 import { namesOf, titleOf } from '../ChatFaces';
 import { type ChatServer, store as chats } from '../chatStore';
 import { callAlert, callAlertGone } from '../notify';
+import { knownServers } from '../servers';
 import { begin, callSnapshot, connect, ended, isTurn, set, setCall, showCall } from './room';
 
 export * from './room';
@@ -207,7 +208,21 @@ async function enter(url: string, chat: string, video: boolean, ask: (client: No
   }
   if (!isTurn(mine)) return;
   setCall({ id: joined.call.id, call: joined.call });
-  await connect(mine, joined, video, lk, (id) => nameIn(url, id));
+  await connect(mine, joined, video, lk, (id) => nameIn(url, id), true, () => unreached(url));
+}
+
+/** How long the words on the ports stay: long enough to follow them to Help. */
+const PORTS_MS = 10_000;
+
+/**
+ * LiveKit not reached (design/calls.md 7.6): the server's Owner and Admins, who can open its ports,
+ * are told so, with Help; the others to try again.
+ */
+function unreached(url: string) {
+  const role = knownServers().find((each) => each.url === url)?.role;
+  if (role !== 'owner' && role !== 'admin') return ended(t('call.cantConnect'));
+  setCall({ ports: true });
+  ended(t('call.needsPorts'), PORTS_MS);
 }
 
 /** Why a call could not be come into, in words. */

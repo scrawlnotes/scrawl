@@ -44,6 +44,8 @@ export interface InCall {
   state: 'joining' | 'in' | 'ended';
   /** Why it ended, in words: "Mert Kaya declined.", "No answer". */
   why: string | null;
+  /** LiveKit not reached, said to a server's Owner or Admin: the words lead to Help's ports (design/calls.md 7.6). */
+  ports?: boolean;
   call: CallState | null;
   mic: boolean;
   camera: boolean;
@@ -122,8 +124,11 @@ export function begin(current: Omit<InCall, 'state' | 'why' | 'sharing' | 'peopl
 /** Whether the call joining as `mine` is still the one wanted. */
 export const isTurn = (mine: number) => mine === turn;
 
-/** Comes into LiveKit's room with the server's token, the microphone and the camera as asked. */
-export async function connect(mine: number, joined: { url: string; token: string }, video: boolean, lk: typeof import('livekit-client'), names: (identity: string) => string, mic = true) {
+/**
+ * Comes into LiveKit's room with the server's token, the microphone and the camera as asked;
+ * `unreached` says it when LiveKit is not reached in its 15 seconds (design/calls.md 7.6).
+ */
+export async function connect(mine: number, joined: { url: string; token: string }, video: boolean, lk: typeof import('livekit-client'), names: (identity: string) => string, mic = true, unreached = () => ended(t('call.cantConnect'))) {
   if (mine !== turn) return;
   nameOf = names;
   kit = lk;
@@ -163,7 +168,8 @@ export async function connect(mine: number, joined: { url: string; token: string
   });
   here.on(E.MediaDevicesChanged, () => void devices(here, lk));
   here.on(E.Disconnected, (reason) => {
-    if (room !== here) return;
+    // Never in: LiveKit not reached, which connect's failure says below (design/calls.md 7.6).
+    if (room !== here || snapshot.current?.state === 'joining') return;
     room = null;
     // Taken out as the same person came in on another device (design/calls.md 2.7).
     const elsewhere = reason === lk.DisconnectReason.DUPLICATE_IDENTITY || reason === lk.DisconnectReason.PARTICIPANT_REMOVED;
@@ -175,7 +181,7 @@ export async function connect(mine: number, joined: { url: string; token: string
   } catch {
     if (room === here) {
       room = null;
-      ended(t('call.notReached'));
+      unreached();
     }
     return;
   }
@@ -289,16 +295,15 @@ function quiet() {
   sounds.clear();
 }
 
-/** A call over: what ended it is said a moment, then it closes; `stay` keeps its words on screen. */
-export function ended(why: string, stay = false) {
+/** A call over: what ended it is said a moment, `ms`, then it closes. */
+export function ended(why: string, ms = ENDED_MS) {
   const here = room;
   room = null;
   if (here) void here.disconnect();
   quiet();
   setCall({ state: 'ended', why, sharing: false });
   window.clearTimeout(closing);
-  if (stay) return;
   closing = window.setTimeout(() => {
     if (snapshot.current?.state === 'ended') set({ current: null });
-  }, ENDED_MS);
+  }, ms);
 }

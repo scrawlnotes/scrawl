@@ -30,7 +30,7 @@ const iosSaid = () => {
 /** Since when the call's clock runs: a meeting's from its start, a call's from its answer. */
 const sinceOf = (current: InCall) => (current.call ? (current.call.meeting ? current.call.startedAt : (current.call.answeredAt ?? current.call.startedAt)) : null);
 
-export function PhoneCall({ menu, links, onFollow }: { menu: (event: MouseEvent, items: MenuItem[]) => void; links: ChatLinks; onFollow: (href: string) => void }) {
+export function PhoneCall({ menu, links, onFollow, onPorts }: { menu: (event: MouseEvent, items: MenuItem[]) => void; links: ChatLinks; onFollow: (href: string) => void; onPorts: () => void }) {
   const { ring, current, shown } = useCalls();
   const [down, setDown] = useState(false);
   const [said, setSaid] = useState(() => !onIos() || iosSaid());
@@ -55,7 +55,7 @@ export function PhoneCall({ menu, links, onFollow }: { menu: (event: MouseEvent,
             </>
           )
         ) : (
-          <CallPage current={current} menu={menu} links={links} onFollow={onFollow} onDown={() => setDown(true)} />
+          <CallPage current={current} menu={menu} links={links} onFollow={onFollow} onPorts={onPorts} onDown={() => setDown(true)} />
         ))}
       {ring && <IncomingPage />}
       {current && !said && (
@@ -123,7 +123,7 @@ function IncomingPage() {
 }
 
 /** The call, the whole screen: its name and clock at the top, People in a group's, the pictures, and the bar. */
-function CallPage({ current, menu, links, onFollow, onDown }: { current: InCall; menu: (event: MouseEvent, items: MenuItem[]) => void; links: ChatLinks; onFollow: (href: string) => void; onDown: () => void }) {
+function CallPage({ current, menu, links, onFollow, onPorts, onDown }: { current: InCall; menu: (event: MouseEvent, items: MenuItem[]) => void; links: ChatLinks; onFollow: (href: string) => void; onPorts: () => void; onDown: () => void }) {
   const snapshot = useChat();
   const [people, setPeople] = useState(false);
   const since = sinceOf(current);
@@ -165,7 +165,7 @@ function CallPage({ current, menu, links, onFollow, onDown }: { current: InCall;
           <span className="vc-pgap" />
         )}
       </div>
-      <div className="vc-pmid">{ringing ?? <Stage current={current} />}</div>
+      <div className="vc-pmid">{ringing ?? <Stage current={current} onPorts={onPorts} />}</div>
       {!people && <Knock current={current} />}
       <div className="vc-pbar" inert={current.state === 'ended'}>
         <button type="button" className={current.mic ? '' : 'off'} aria-label={mute} title={mute} onClick={toggleMic}>

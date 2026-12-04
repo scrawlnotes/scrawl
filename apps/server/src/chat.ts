@@ -904,7 +904,8 @@ export class Chats {
    */
   exportOf(account: string, id: string, timeZone: string): { name: string; entries: ExportEntry[] } {
     const chat = this.see(id, account);
-    const title = chat.kind === 'direct' ? this.listeners(chat).filter((each) => each !== account).map((each) => this.nameOf(each)).join(', ') : `#${chat.name}`;
+    // A meeting's chat by the meeting's name; a room's with its #.
+    const title = chat.kind === 'direct' ? this.listeners(chat).filter((each) => each !== account).map((each) => this.nameOf(each)).join(', ') : chat.meeting_id ? chat.name : `#${chat.name}`;
     const kept = new Map<string, ExportEntry>();
     const entries = transcriptOf(this.db, chat, title, timeZone, { folder: '_attachments', link: '_attachments', kept });
     return { name: safeName(chat.kind === 'direct' ? title : chat.name) || 'conversation', entries: [...entries, ...kept.values()] };
@@ -1696,9 +1697,24 @@ export class Chats {
  * month's file reaches as `attachments.link`. What Export… gives, and the server's export of a
  * space under Chat/; it only reads.
  */
+/**
+ * A call's message as a line of words (design/calls.md 2.6, 3.7, 9): what an agent reads and an
+ * export writes, `Call · 12 min · Kaan Arslan, Mert Kaya`, `Missed call`, `Meeting · 32 min · 6 people`.
+ */
+export function callLine(call: CallState, nameOf: (id: string) => string): string {
+  const span = (ms: number) => (ms < 60_000 ? `${Math.max(1, Math.round(ms / 1000))} sec` : `${Math.round(ms / 60_000)} min`);
+  if (call.meeting) return call.endedAt === null ? 'Meeting in progress' : `Meeting · ${span(call.endedAt - call.startedAt)} · ${call.joined.length === 1 ? '1 person' : `${call.joined.length} people`}`;
+  const unanswered = call.answeredAt === null && call.rung.length > 0;
+  if (call.endedAt === null) return unanswered ? 'Calling…' : `Call in progress · ${call.in.map(nameOf).join(', ')}`;
+  if (unanswered) return call.video ? 'Missed video call' : 'Missed call';
+  if (call.joined.length <= 1) return 'Call ended · nobody joined';
+  return `Call · ${span(call.endedAt - (call.answeredAt ?? call.startedAt))} · ${call.joined.map(nameOf).join(', ')}`;
+}
+
 export function transcriptOf(db: Db, chat: { id: string; topic: string }, title: string, timeZone: string, attachments: { folder: string; link: string; kept: Map<string, ExportEntry> }): ExportEntry[] {
   const zone = validZone(timeZone);
   const rows = db.prepare('SELECT * FROM messages WHERE chat_id = ? ORDER BY seq').all(chat.id) as unknown as MessageRow[];
+  const calls = callStates(db, rows.map((row) => row.call_id).filter((each): each is string => each !== null));
   const names = new Map<string, string>();
   const nameOf = (account: string) => {
     if (!names.has(account)) {
@@ -1748,6 +1764,8 @@ export function transcriptOf(db: Db, chat: { id: string; topic: string }, title:
       const from = JSON.parse(row.forward_from) as { kind: ChatKind; name: string; authorName: string };
       part.lines.push(`*Forwarded from ${from.kind === 'direct' ? 'a direct message' : `#${from.name}`} · ${from.authorName}*`);
     }
+    const call = row.call_id ? calls.get(row.call_id) : undefined;
+    if (call) part.lines.push(`*${callLine(call, nameOf)}*`);
     if (row.body.trim()) part.lines.push(textOf(row.body));
     for (const file of files.get(row.id) ?? []) {
       const stored = `${file.hash.slice(0, 8)}-${safeName(file.name || 'file')}`;

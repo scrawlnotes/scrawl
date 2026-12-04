@@ -80,7 +80,7 @@ export function buildServer(agent: Agent): McpServer {
       {
         title: 'Messages',
         description:
-          'The conversations of the Scrawl server: rooms and direct messages, as the person sees them. With nothing given, every conversation with how many messages the person has not read. With `in`, a conversation’s latest messages (`limit`, 30 when left out), or the first ones since a day (`since`). With `query`, `from` or `has`, the messages found, the newest first, everywhere or in `in` only. Each message has who wrote it, when, its Markdown, what it answers and its files’ names, types and sizes. Reading marks nothing read.',
+          'The conversations of the Scrawl server: rooms and direct messages, as the person sees them. With nothing given, every conversation with how many messages the person has not read. With `in`, a conversation’s latest messages (`limit`, 30 when left out), or the first ones since a day (`since`). With `query`, `from` or `has`, the messages found, the newest first, everywhere or in `in` only. Each message has who wrote it, when, its Markdown, what it answers and its files’ names, types and sizes; a call’s is a line, as `Call · 12 min · Kaan Arslan, Mert Kaya` or `Missed call`. Reading marks nothing read.',
         inputSchema: z.object({
           in: z.string().optional().describe('A conversation: a room by name (#dev or dev), a person for your direct message with them, "me" for yours with the person you work for, or its id.'),
           space: z.string().optional().describe('The space of the room `in` names, when more than one space has a room by that name.'),

@@ -2031,7 +2031,7 @@ export function Phone(props: PhoneProps) {
           </button>
         </div>
       )}
-      <PhoneCall menu={props.chat.menu} links={props.chat.links} onFollow={followChat} />
+      <PhoneCall menu={props.chat.menu} links={props.chat.links} onFollow={followChat} onPorts={() => push({ kind: 'helpNote', id: 'server-setup' })} />
       <nav className={places.length > 4 ? 'mb-tabbar five' : 'mb-tabbar'} aria-label={t('phone.places')}>
         {places.map((each) => (
           <button key={each} type="button" aria-current={each === place ? 'page' : undefined} onClick={() => choose(each)}>

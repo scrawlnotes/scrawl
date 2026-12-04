@@ -3,7 +3,7 @@ import { t } from '@scrawlnotes/i18n';
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { PeoplePicker, peopleOf } from '../ChatRooms';
 import { Face, namesOf } from '../ChatFaces';
-import { useChat } from '../chatStore';
+import { store as chats, useChat } from '../chatStore';
 import { isPhone } from '../device';
 import { ConfirmDialog, Dialog, type MenuItem } from '../dialogs';
 import { Icon } from '../Icon';
@@ -12,6 +12,7 @@ import { dayHeading } from '../Upcoming';
 import { dueLabel } from '../Tasks';
 import { PickRow } from '../PhoneChatNew';
 import { Sheet } from '../sheets';
+import { saveFile } from '../storage';
 import { useNow } from './CallParts';
 import { changeMeeting, closeMeeting, createMeeting, deleteMeeting, joinMeeting, loadMeeting, type Meeting, meetingCall, meetingOf, meetingServer, nextOf, openMeeting, useMeetings, useMeetingsSnapshot } from './meetingStore';
 
@@ -480,6 +481,7 @@ export function MeetingWindow({ say, onOpenChat }: { say: (text: string) => void
   const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState(false);
   const [copied, setCopied] = useState<'link' | 'password' | null>(null);
+  const [exporting, setExporting] = useState(false);
   const meeting = open ? meetingOf(open.url, open.id) : undefined;
   useEffect(() => {
     if (!open || meeting) return;
@@ -502,6 +504,19 @@ export function MeetingWindow({ say, onOpenChat }: { say: (text: string) => void
   const words = (server?.messages[meeting.chat] ?? []).filter((message) => !message.call && message.deleted === null && message.body.trim()).slice(-3);
   const copy = (what: 'link' | 'password', text: string) => void writeClipboard(text).then((done) => done && setCopied(what));
   const stop = (run: () => void) => (event: MouseEvent) => (event.stopPropagation(), run());
+  // Its chat as Markdown in a zip, as a conversation's Export gives it (design/calls.md 9).
+  const exportIt = async () => {
+    const one = chats.server(meeting.url);
+    if (!one) return;
+    setExporting(true);
+    try {
+      const name = `${meeting.name.replace(/[\\/:*?"<>|]/g, '-')}.zip`;
+      if (await saveFile(name, await one.exportZip(meeting.chat), 'zip')) say(t('import.exported', { name }));
+    } catch {
+      say(t('chat.exportFailed'));
+    }
+    setExporting(false);
+  };
   if (editing) return <ScheduleDialog meeting={meeting} say={say} onClose={() => setEditing(false)} />;
   if (asking)
     return (
@@ -601,6 +616,9 @@ export function MeetingWindow({ say, onOpenChat }: { say: (text: string) => void
             {t('meet.delete')}
           </button>
         )}
+        <button type="button" className="st-btn" disabled={exporting} onClick={() => void exportIt()}>
+          {exporting ? t('chat.exporting') : t('chat.export')}
+        </button>
         {mine && (
           <button type="button" className="st-btn" onClick={() => setEditing(true)}>
             {t('meet.edit')}

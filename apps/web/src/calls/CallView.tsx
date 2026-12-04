@@ -127,7 +127,7 @@ export function ringingOf(current: InCall, me: string | undefined) {
 }
 
 /** The call's tab: its name and clock at the top, who is in it, the bar of buttons at its foot, its chat on the right. */
-export function CallView({ menu, links, onFollow }: { menu: (event: MouseEvent, items: MenuItem[]) => void; links: ChatLinks; onFollow: (href: string) => void }) {
+export function CallView({ menu, links, onFollow, onPorts }: { menu: (event: MouseEvent, items: MenuItem[]) => void; links: ChatLinks; onFollow: (href: string) => void; onPorts: () => void }) {
   const { current } = useCalls();
   const snapshot = useChat();
   const [pop, setPop] = useState<'mic' | 'camera' | 'people' | null>(null);
@@ -168,7 +168,7 @@ export function CallView({ menu, links, onFollow }: { menu: (event: MouseEvent, 
           {since !== null && live && <span className="tm">{clockOf(now - since)}</span>}
           {current.meeting && <CopyMeetingLink url={current.url} id={current.meeting} />}
         </div>
-        <div className="vc-mid">{ringing ?? <Stage current={current} />}</div>
+        <div className="vc-mid">{ringing ?? <Stage current={current} onPorts={onPorts} />}</div>
         {pop !== 'people' && <Knock current={current} />}
         {current.sharing && live && (
           <div className="vc-sharing">

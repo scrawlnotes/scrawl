@@ -121,6 +121,31 @@ test('a video call in a direct message rings, is answered, carries both pictures
   await expect(second.locator('.vc-cm.ended')).toBeVisible({ timeout: 20_000 });
 });
 
+test('a call that can’t reach the server’s calls tells an Admin the ports may be closed, with Help; anyone else to try again', async ({ app, second, phone }) => {
+  test.skip(phone, 'A computer’s; a phone says the same.');
+  const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
+  test.skip(!server.calls, 'The test server has no LiveKit.');
+  await twoPeople(app, second);
+  // Ada an Admin, as the app last heard it from the server.
+  await app.evaluate(() => localStorage.setItem('scrawl.servers', JSON.stringify((JSON.parse(localStorage.getItem('scrawl.servers') ?? '[]') as object[]).map((each) => ({ ...each, role: 'admin' })))));
+  // A call's way to LiveKit shut, as closed ports shut it.
+  for (const page of [app, second]) await page.routeWebSocket(/\/api\/v1\/calls\/rtc/, (socket) => socket.close());
+  await openDirect(app, 'Ben');
+  await openDirect(second, 'Ada');
+
+  await app.getByRole('button', { name: 'Start a voice call' }).click();
+  await expect(app.locator('.vc-say')).toContainText('Can’t connect the call. The server may need ports 7881 and 7882 open.', { timeout: 30_000 });
+  const ring = second.getByRole('alertdialog');
+  await expect(ring).toContainText('Incoming call', { timeout: 20_000 });
+  await ring.getByRole('button', { name: 'Accept' }).click();
+  await expect(second.locator('.vc-say')).toHaveText('Can’t connect the call. Try again in a moment.', { timeout: 30_000 });
+
+  // Help, at its Calls: the ports and how to open them.
+  await app.locator('.vc-say').getByRole('button', { name: 'How to open them' }).click();
+  await expect(app.locator('.tab.vc-tab')).toHaveCount(0);
+  await expect(app.getByText('The sound and pictures of every call')).toBeVisible();
+});
+
 test('a call declined tells the caller, and stays as a missed call', async ({ app, second, phone }) => {
   test.skip(phone, 'A computer’s; a phone’s call is the tests at the end.');
   const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
@@ -301,6 +326,10 @@ test('a meeting is scheduled with an invite, shows in Meetings and Tasks, both c
   await row.getByRole('button', { name: /Daily standup/ }).click();
   const mine = app.getByRole('dialog', { name: 'Daily standup' });
   await expect(mine).toContainText('Notes are in the doc', { timeout: 20_000 });
+  // Its chat goes out as a conversation's does, from its window (design/calls.md 9).
+  const download = app.waitForEvent('download');
+  await mine.getByRole('button', { name: 'Export…' }).click();
+  expect((await download).suggestedFilename()).toBe('Daily standup.zip');
   await mine.getByRole('button', { name: /Open chat/ }).click();
   await expect(app.locator('.vc-cm.ended')).toContainText(/Meeting · \d+ (sec|min)/, { timeout: 20_000 });
   // It is not among Chat's conversations.

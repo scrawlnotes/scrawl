@@ -3380,7 +3380,7 @@ export function App() {
       />
     )}
     {!phone && active === CHAT && <ChatView snapshot={chat} menu={openMenu} onStatus={setViewStatus} links={chatLinks} goTo={chatGoTo} />}
-    {!phone && active === CALL && <CallView menu={openMenu} links={chatLinks} onFollow={(href) => openScrawl.current(href)} />}
+    {!phone && active === CALL && <CallView menu={openMenu} links={chatLinks} onFollow={(href) => openScrawl.current(href)} onPorts={() => setDialog({ kind: 'help', page: 'server-setup', heading: 'Calls' })} />}
     {tasksView && (
       <Upcoming
         key={active === UPCOMING ? todayAsked : active}

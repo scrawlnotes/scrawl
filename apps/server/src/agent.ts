@@ -6,7 +6,7 @@ import { cors } from 'hono/cors';
 import { ServerFs } from './agentfs';
 import type { Parts } from './app';
 import { type Account, Refused } from './auth';
-import type { ChatInfo, Message } from './chat';
+import { callLine, type ChatInfo, type Message } from './chat';
 import { OAuthRefused, SCOPE } from './oauth';
 import { authorizePage, oauthErrorPage } from './pages';
 import { VERSION } from './config';
@@ -171,7 +171,8 @@ export function agentRoutes(app: Hono<Env>, parts: Parts, addressOf: (c: Context
       at: row.at,
       author: names.get(row.author) ?? 'Someone',
       agent: row.agentName,
-      text: row.body,
+      // A call's message has no words of its own: it is said as a line (design/calls.md 9).
+      text: row.call ? callLine(row.call, (id) => names.get(id) ?? 'Someone') : row.body,
       replyTo: row.replyTo && { id: row.replyTo.id, author: names.get(row.replyTo.author) ?? 'Someone', text: row.replyTo.deleted ? '' : row.replyTo.text },
       forwarded: row.forwarded && `${row.forwarded.kind === 'direct' ? 'a direct message' : `#${row.forwarded.name}`} · ${row.forwarded.authorName}`,
       files: row.files.map((file) => ({ name: file.name, type: file.type, size: file.size })),

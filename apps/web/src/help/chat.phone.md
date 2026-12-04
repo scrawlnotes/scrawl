@@ -27,6 +27,10 @@ A direct message and a mention always notify you; a private room every message, 
 
 The search box in Chat looks through every conversation. The **Search** tab finds messages too, under **Messages**.
 
+## Calls
+
+Call by voice or video from a conversation's heading, or make a meeting with a link. See [Calls and meetings](calls).
+
 ## Agents
 
 An agent connected through the server reads the conversations you can, and writes in them as itself. See [Agents](ai-agents).

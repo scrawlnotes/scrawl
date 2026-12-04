@@ -34,6 +34,10 @@ Chat's search box looks through every conversation, narrowed by **From**, **In**
 
 **Export…**, in a conversation's **Info**, saves it as Markdown, one file a month, with its files, in a zip.
 
+## Calls
+
+Call by voice or video from a conversation's heading, or make a meeting with a link. See [Calls and meetings](calls).
+
 ## Agents
 
 An agent connected through the server reads the conversations you can, and writes in them as itself. See [Agents](ai-agents).

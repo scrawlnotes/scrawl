@@ -3,7 +3,7 @@ import type { Track } from 'livekit-client';
 import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react';
 import { hueOf } from '../hue';
 import { Icon, type IconName } from '../Icon';
-import { type CallPerson, chooseDevice, type DeviceKind, type InCall } from './room';
+import { type CallPerson, chooseDevice, type DeviceKind, type InCall, leaveCall } from './room';
 
 // The call's screen as both the app and a meeting's guest page show it (design/calls.md 2.4, 3.6):
 // pictures, the stage, the bar's buttons, the devices. Nothing here knows the app's servers.
@@ -77,8 +77,18 @@ export function Tile({ person, className = '', named = true }: { person: CallPer
 }
 
 /** What the call's middle shows: why it ended, joining, a screen shared with the faces under it, two people, or the grid. */
-export function Stage({ current }: { current: InCall }) {
-  if (current.state === 'ended') return <p className="vc-say">{current.why}</p>;
+export function Stage({ current, onPorts }: { current: InCall; onPorts?: () => void }) {
+  if (current.state === 'ended')
+    return (
+      <p className="vc-say">
+        {current.why}
+        {current.ports && onPorts && (
+          <button type="button" className="vc-help" onClick={() => (leaveCall(), onPorts())}>
+            {t('call.portsHelp')}
+          </button>
+        )}
+      </p>
+    );
   if (current.state === 'joining') return <p className="vc-say">{t('call.joining')}</p>;
   const others = current.people.filter((person) => !person.me);
   const mine = current.people.find((person) => person.me);
