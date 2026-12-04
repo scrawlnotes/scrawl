@@ -612,6 +612,13 @@ const shapes = {
       <path d="M8.5 20.5h7M12 17v3.5M12 13.5V8.5M9.5 11L12 8.5l2.5 2.5" />
     </>
   ),
+  /** A phone's camera turned, front and back (design/calls.md 5.2). */
+  flip: (
+    <>
+      <path d="M4 9a2 2 0 0 1 2-2h2l1.5-2h5L16 7h2a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+      <path d="M9.2 12.6a2.9 2.9 0 0 1 5-1.7M14.8 13.4a2.9 2.9 0 0 1-5 1.7M14.6 9.2v1.9h-1.9M9.4 16.8v-1.9h1.9" />
+    </>
+  ),
   hangUp: <path d="M2.8 14.6c5.1-4.8 13.3-4.8 18.4 0l-1.9 2.7-3.9-1.4v-2.8a11 11 0 0 0-6.8 0v2.8l-3.9 1.4z" fill="currentColor" stroke="none" />,
   playFill: <path d="M7.5 5v14l11-7z" fill="currentColor" stroke="none" />,
   pauseFill: <path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor" stroke="none" />,

@@ -46,23 +46,26 @@ function voice(): string {
 test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required', `--use-file-for-fake-audio-capture=${voice()}`] } });
 test.describe.configure({ timeout: 120_000 });
 
-/** Ada and Ben, each on a device of their own, with a direct message between them. */
-async function twoPeople(app: Page, second: Page) {
+/** Ada and Ben, each on a device of their own, with a direct message between them: its id. */
+async function twoPeople(app: Page, second: Page, phone = false) {
   const space = await spaceWithInvite('Calls');
   const ada = person('Ada');
   const ben = person('Ben');
-  await joinSpace(app, space.link, ada);
-  await joinSpace(second, await invite(space.id), ben);
+  await joinSpace(app, space.link, ada, phone);
+  await joinSpace(second, await invite(space.id), ben, phone);
   // Their keys, from a space of their own, to open the direct message as one of them would.
   const other = await spaceWithInvite('Keys');
   const adaKey = await joinByLink(await invite(other.id), ada);
   const benKey = await joinByLink(await invite(other.id), ben);
-  await directMessage(benKey.token, [adaKey.id], 'Got a minute?');
-  return { ada, ben };
+  return directMessage(benKey.token, [adaKey.id], 'Got a minute?');
 }
 
-/** Chat, at the direct message with someone. */
-async function openDirect(page: Page, name: string) {
+/** Chat, at the direct message with someone: on a phone its tab, then the conversation from the list. */
+async function openDirect(page: Page, name: string, phone = false) {
+  if (phone) {
+    await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Chat' }).click();
+    return page.getByRole('button', { name: new RegExp(`^${name}`) }).first().click();
+  }
   await page.getByRole('button', { name: 'Chat', exact: true }).first().click();
   await page.locator('.chat-list .chat-row', { hasText: name }).first().click();
 }
@@ -71,7 +74,7 @@ async function openDirect(page: Page, name: string) {
 const otherPlays = (page: Page) => page.locator('.vc-one > .vc-tile:not(.pip) video').evaluate((video: HTMLVideoElement) => video.videoWidth);
 
 test('a video call in a direct message rings, is answered, carries both pictures and the sound, its chat, and leaves its message', async ({ app, second, phone }) => {
-  test.skip(phone, 'A phone’s call screens come in slice 6.');
+  test.skip(phone, 'A computer’s; a phone’s call is the tests at the end.');
   const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
   test.skip(!server.calls, 'The test server has no LiveKit.');
   await twoPeople(app, second);
@@ -119,7 +122,7 @@ test('a video call in a direct message rings, is answered, carries both pictures
 });
 
 test('a call declined tells the caller, and stays as a missed call', async ({ app, second, phone }) => {
-  test.skip(phone, 'A phone’s call screens come in slice 6.');
+  test.skip(phone, 'A computer’s; a phone’s call is the tests at the end.');
   const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
   test.skip(!server.calls, 'The test server has no LiveKit.');
   await twoPeople(app, second);
@@ -148,7 +151,7 @@ async function openChat(page: Page, name: string) {
 const tiles = (page: Page) => page.locator('.vc-grid .vc-tile');
 
 test('a room’s call rings no one, shows in the list, and three come in by Join', async ({ app, second, third, phone }) => {
-  test.skip(phone, 'A phone’s call screens come in slice 6.');
+  test.skip(phone, 'A computer’s; a phone’s call is the tests at the end.');
   const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
   test.skip(!server.calls, 'The test server has no LiveKit.');
   const space = await spaceWithInvite('Room calls');
@@ -192,7 +195,7 @@ test('a room’s call rings no one, shows in the list, and three come in by Join
 });
 
 test('a group’s call rings everyone; one declines for themselves alone, and comes in later by Join', async ({ app, second, third, phone }) => {
-  test.skip(phone, 'A phone’s call screens come in slice 6.');
+  test.skip(phone, 'A computer’s; a phone’s call is the tests at the end.');
   const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
   test.skip(!server.calls, 'The test server has no LiveKit.');
   const space = await spaceWithInvite('Group calls');
@@ -234,7 +237,7 @@ async function openMeetings(page: Page) {
 }
 
 test('a meeting is scheduled with an invite, shows in Meetings and Tasks, both come into it, and its chat stays', async ({ app, second, phone }) => {
-  test.skip(phone, 'A phone’s Meetings page comes in slice 6.');
+  test.skip(phone, 'A computer’s; a phone’s Meetings is the test at the end.');
   const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
   test.skip(!server.calls, 'The test server has no LiveKit.');
   test.setTimeout(180_000);
@@ -320,7 +323,7 @@ test('a meeting is scheduled with an invite, shows in Meetings and Tasks, both c
 });
 
 test('Start now opens a meeting and copies its link; a link for later waits under No time', async ({ app, phone }) => {
-  test.skip(phone, 'A phone’s Meetings page comes in slice 6.');
+  test.skip(phone, 'A computer’s; a phone’s Meetings is the test at the end.');
   const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
   test.skip(!server.calls, 'The test server has no LiveKit.');
   const space = await spaceWithInvite('Meet');
@@ -343,7 +346,7 @@ test('Start now opens a meeting and copies its link; a link for later waits unde
 });
 
 test('a guest knocks at a meeting with its password, is let in, sees and hears it, and writes in its chat; another is told no', async ({ app, second, third, phone }) => {
-  test.skip(phone, 'A phone’s call screens come in slice 6.');
+  test.skip(phone, 'A computer’s; a phone’s call is the tests at the end.');
   const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
   test.skip(!server.calls, 'The test server has no LiveKit.');
   test.setTimeout(180_000);
@@ -413,4 +416,116 @@ test('a guest knocks at a meeting with its password, is let in, sees and hears i
   // Ada leaves, the last of the team: the meeting ends for its guest.
   await app.locator('.vc-bar').getByRole('button', { name: 'Leave' }).click();
   await expect(second.getByText('The meeting has ended.')).toBeVisible({ timeout: 30_000 });
+});
+
+/** A call's notification tapped on a phone with Scrawl closed: the app opens at its link (push-sw.js), as from a ring. */
+const fromNotification = (page: Page, chat: string) => page.goto(`/?chat=${encodeURIComponent(`scrawl:chat/${encodeURIComponent(SERVER)}/${encodeURIComponent(chat)}/`)}`);
+
+test('on a phone a video call rings the whole screen, is the whole screen, has its chat over it, and puts away to a green strip', async ({ app, second, phone }) => {
+  test.skip(!phone, 'A phone’s; a computer’s call is the first test.');
+  const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
+  test.skip(!server.calls, 'The test server has no LiveKit.');
+  await twoPeople(app, second, true);
+  await openDirect(app, 'Ben', true);
+  await second.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Chat' }).click();
+
+  // The direct message's bar has the voice and the video call.
+  await app.getByRole('button', { name: 'Start a video call' }).click();
+  await expect(app.locator('.vc-pcall .vc-ringing')).toContainText('Calling…', { timeout: 20_000 });
+  const ring = second.getByRole('alertdialog');
+  await expect(ring).toContainText('Incoming video call', { timeout: 20_000 });
+  await expect(ring).toContainText('Ada');
+  await ring.getByRole('button', { name: 'Accept' }).click();
+  await expect(ring).toHaveCount(0);
+
+  // The other the whole screen, oneself in the corner, the name over them.
+  await expect.poll(() => otherPlays(app), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect.poll(() => otherPlays(second), { timeout: 30_000 }).toBeGreaterThan(0);
+  await expect(app.locator('.vc-pcall.one .vc-ptop')).toContainText(/Ben\s*\d\d:\d\d/);
+  // Flip camera: one's own picture, from the back camera, is no mirror.
+  const mine = app.locator('.vc-one > .vc-tile.pip video');
+  await expect(mine).toHaveClass(/mirror/);
+  await app.getByRole('button', { name: 'Flip camera' }).click();
+  await expect(mine).not.toHaveClass(/mirror/);
+
+  // Ben writes in the call's chat, a page over the call; Ada's Chat counts it.
+  await second.locator('.vc-pbar').getByRole('button', { name: 'Chat', exact: true }).click();
+  const chat = second.locator('.vc-pchat');
+  await typeInto(chat.getByRole('textbox', { name: 'Message Ada' }), 'Can you hear me?');
+  await chat.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(app.locator('.vc-pbar em')).toHaveText('1', { timeout: 20_000 });
+  await chat.getByRole('button', { name: 'Back to Call' }).click();
+  await expect(chat).toHaveCount(0);
+
+  // Put away: a green strip over the conversation it was started from; a tap and the call is back.
+  await app.getByRole('button', { name: 'Hide the call' }).click();
+  const strip = app.locator('.vc-pstrip');
+  await expect(strip).toContainText(/Ben · \d\d:\d\d/);
+  await expect(app.getByRole('textbox', { name: 'Message Ben' })).toBeVisible();
+  await strip.click();
+  await expect(app.locator('.vc-pcall')).toBeVisible();
+
+  // End: over on both.
+  await app.locator('.vc-pbar').getByRole('button', { name: 'End', exact: true }).click();
+  await expect(app.locator('.vc-pcall')).toHaveCount(0);
+  await expect(second.locator('.vc-pcall')).toHaveCount(0, { timeout: 20_000 });
+});
+
+test('on a phone a call’s notification opens Scrawl at the call still ringing; once it is over, it says so', async ({ app, second, phone }) => {
+  test.skip(!phone, 'A phone’s: a computer is told by its own notification.');
+  const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
+  test.skip(!server.calls, 'The test server has no LiveKit.');
+  const dm = await twoPeople(app, second, true);
+  await openDirect(app, 'Ben', true);
+  await app.getByRole('button', { name: 'Start a voice call' }).click();
+  await expect(second.getByRole('alertdialog')).toBeVisible({ timeout: 20_000 });
+
+  // Scrawl was closed on Ben's phone: the server tells a ring only as it starts, and its notification opens it.
+  await fromNotification(second, dm);
+  const ring = second.getByRole('alertdialog');
+  await expect(ring).toContainText('Incoming call', { timeout: 30_000 });
+  await ring.getByRole('button', { name: 'Accept' }).click();
+  await expect(app.locator('.vc-ptop small')).toHaveText(/\d\d:\d\d/, { timeout: 30_000 });
+  await app.locator('.vc-pbar').getByRole('button', { name: 'End', exact: true }).click();
+  await expect(second.locator('.vc-pcall')).toHaveCount(0, { timeout: 20_000 });
+
+  // The notification tapped once the call is over: it says so, at the conversation.
+  await fromNotification(second, dm);
+  await expect(second.getByText('This call has ended.')).toBeVisible({ timeout: 30_000 });
+  await expect(second.getByRole('textbox', { name: 'Message Ada' })).toBeVisible();
+  await expect(second.getByRole('alertdialog')).toHaveCount(0);
+});
+
+test('on a phone Meetings is in Browse: Schedule… makes one with an invite in a sheet, and Start now opens its call', async ({ app, second, phone }) => {
+  test.skip(!phone, 'A phone’s; a computer’s Meetings is its own test.');
+  const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
+  test.skip(!server.calls, 'The test server has no LiveKit.');
+  await twoPeople(app, second, true);
+  await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Browse' }).click();
+  // Browse may open at the note it showed last.
+  const back = app.getByRole('button', { name: /^Back to Browse/ });
+  if (await back.count()) await back.first().click();
+  await app.getByRole('button', { name: 'Meetings' }).click();
+
+  // New meeting's three ways, as an action sheet; Schedule… a sheet of rows, its people a step of their own.
+  await app.getByRole('button', { name: 'New meeting' }).click();
+  await app.getByText('Schedule…', { exact: true }).click();
+  await app.getByRole('textbox', { name: 'Name' }).fill('Weekly sync with Acme');
+  await app.getByRole('button', { name: /^Invite/ }).click();
+  await app.getByRole('checkbox', { name: /Ben/ }).click();
+  await app.getByRole('button', { name: 'Done' }).click();
+  await expect(app.getByRole('button', { name: /^Invite/ })).toContainText('Ben');
+  await app.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await expect(app.locator('.vc-pmr', { hasText: 'Weekly sync with Acme' })).toBeVisible({ timeout: 20_000 });
+
+  // Start now: its call, the whole screen, People at its top; put away, it is Now in the list, with Join.
+  await app.getByRole('button', { name: 'New meeting' }).click();
+  await app.getByText('Start now', { exact: true }).click();
+  await expect(app.locator('.vc-ptop')).toContainText(/Meeting with Ada\s*\d\d:\d\d/, { timeout: 30_000 });
+  await expect(app.locator('.vc-ptop').getByRole('button', { name: 'People' })).toContainText('1');
+  await app.getByRole('button', { name: 'Hide the call' }).click();
+  await expect(app.locator('.vc-pmr', { hasText: 'Meeting with Ada' }).locator('.tm')).toHaveText('Now');
+  await app.locator('.vc-pstrip').click();
+  await app.locator('.vc-pbar').getByRole('button', { name: 'End', exact: true }).click();
+  await expect(app.locator('.vc-pcall')).toHaveCount(0);
 });

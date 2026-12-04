@@ -20,7 +20,7 @@ const MAX_GROUP = 9;
 const has = (name: string, words: string) => !words || fold(name).includes(words);
 
 /** A row picked with a tap: its mark, its name, and the circle that is ticked while it is picked. */
-function PickRow({ lead, name, sub, on, disabled = false, onPick }: { lead?: ReactNode; name: string; sub?: string; on: boolean; disabled?: boolean; onPick: () => void }) {
+export function PickRow({ lead, name, sub, on, disabled = false, onPick }: { lead?: ReactNode; name: string; sub?: string; on: boolean; disabled?: boolean; onPick: () => void }) {
   return (
     <button
       type="button"

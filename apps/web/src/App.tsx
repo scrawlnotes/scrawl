@@ -655,13 +655,13 @@ export function App() {
   useEffect(() => {
     chatStore.start();
     startNotifications();
-    // Calls on a computer; a phone's come with its own pages (design/calls.md 12, slice 6).
-    if (!phone) startCalls();
+    startCalls();
     startMeetings();
   }, []);
   // The call this device is in (design/calls.md 5.1): its tab opens as it is asked for, and closes as the call does.
+  // A phone's call is the whole screen over its pages (PhoneCall).
   useEffect(() => {
-    if (calls.shown && calls.current) void session.open(CALL);
+    if (!phone && calls.shown && calls.current) void session.open(CALL);
   }, [calls.shown]);
   const inCall = !!calls.current;
   useEffect(() => {
@@ -1967,7 +1967,7 @@ export function App() {
   };
   // Chat's links (design/chat.md, 3.7): a chip opens what it points at in a space here, by its id
   // wherever a task, a card or a record went; a message's link opens Chat at it.
-  const [chatGoTo, setChatGoTo] = useState<{ href: string; at: number } | null>(null);
+  const [chatGoTo, setChatGoTo] = useState<{ href: string; at: number; notified?: boolean } | null>(null);
   /** The spaces here that are on a server, which the chips of its messages can point into. */
   const spacesOn = (url: string) => spaces.filter((each) => each.source?.provider === 'server' && each.source.place.url === url).map((each) => each.id);
   /** How what a chip points at opens; or why it cannot. */
@@ -2077,8 +2077,9 @@ export function App() {
     setChipPick(null);
   };
   // A link to a message or a chip, in a note or a task's description, opens as it does in Chat.
-  const openScrawl = useRef<(href: string) => void>(() => undefined);
-  openScrawl.current = (href) => {
+  const openScrawl = useRef<(href: string, notified?: boolean) => void>(() => undefined);
+  /** `notified`: from a notification tapped, which a phone's call ringing is (design/calls.md 2.7). */
+  openScrawl.current = (href, notified = false) => {
     if (!href.startsWith('scrawl:chat/')) return chatLinks.open(href);
     // On a phone Chat comes in place of what was on screen, as a tab does: what was open over it goes,
     // a box to add a task in, a sheet, a menu, a window (a notification is tapped from anywhere).
@@ -2102,7 +2103,7 @@ export function App() {
       chipPick?.done(null);
       setChipPick(null);
     }
-    setChatGoTo({ href, at: Date.now() });
+    setChatGoTo({ href, at: Date.now(), notified });
     // On a phone Chat is a tab of its own, which opens at the message.
     if (!phone) void session.open(CHAT);
   };
@@ -2150,7 +2151,7 @@ export function App() {
             ? undefined
             : href.startsWith('scrawl:item/')
             ? setNoticeGoTo({ href, until: Date.now() + NOTICE_WAIT_MS })
-            : openScrawl.current(href),
+            : openScrawl.current(href, true),
     );
     return () => {
       session.openScrawl = null;
@@ -3625,7 +3626,7 @@ export function App() {
               ],
             }}
             filesView={filesView}
-            meetingsView={meetingsOn ? <MeetingsView phone say={toast} /> : null}
+            meetingsView={meetingsOn ? <MeetingsView phone say={toast} sheet={showSheet} /> : null}
             mentionsView={<MentionsView mentions={mentions} today={today} me={me?.name || null} onOpen={openMention} onReadAll={readAllMentions} phone />}
             onReadAllMentions={mentions.some((m) => m.fresh) ? readAllMentions : null}
             filesChoice={{

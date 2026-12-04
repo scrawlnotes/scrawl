@@ -374,7 +374,13 @@ export function callAlert(url: string, call: string, chat: string, title: string
 
 /** A call's notification goes: answered, said no to, or over. */
 export function callAlertGone(url: string, call: string) {
-  if (isDesktop) void invoke('chat_unnotify', { tag: `call:${call}`, group: groupOf(url) }).catch(() => undefined);
+  if (isDesktop) return void invoke('chat_unnotify', { tag: `call:${call}`, group: groupOf(url) }).catch(() => undefined);
+  // A phone's, from its server's push, where Scrawl hears of it.
+  void registrations()
+    .then(async (found) => {
+      for (const notification of (await found.find((each) => each.url === url)?.registration.getNotifications({ tag: `call:${call}` })) ?? []) notification.close();
+    })
+    .catch(() => undefined);
 }
 
 /** The cards' and tasks' notifications on screen on the desktop, by server and tag. */

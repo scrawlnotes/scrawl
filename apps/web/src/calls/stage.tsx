@@ -60,7 +60,7 @@ export function Tile({ person, className = '', named = true }: { person: CallPer
   return (
     <div className={`vc-tile${person.speaking ? ' speak' : ''}${className ? ` ${className}` : ''}`}>
       {person.camera ? (
-        <TrackVideo track={person.camera} mirror={person.me} />
+        <TrackVideo track={person.camera} mirror={person.mirrored} />
       ) : (
         <span className="vc-face">
           <CallFace id={person.identity} name={person.name} size="xl" />

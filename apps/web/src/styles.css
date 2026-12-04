@@ -18251,12 +18251,12 @@ div.ol-cal {
   font-weight: 400;
 }
 
-.ch-face.h0 { --fc: #6aa5f0; }
-.ch-face.h1 { --fc: #4cc3a0; }
-.ch-face.h2 { --fc: #c792ea; }
-.ch-face.h3 { --fc: #f0a54a; }
-.ch-face.h4 { --fc: #f0706a; }
-.ch-face.h5 { --fc: #5ccfc0; }
+:is(.ch-face, .vc-pring).h0 { --fc: #6aa5f0; }
+:is(.ch-face, .vc-pring).h1 { --fc: #4cc3a0; }
+:is(.ch-face, .vc-pring).h2 { --fc: #c792ea; }
+:is(.ch-face, .vc-pring).h3 { --fc: #f0a54a; }
+:is(.ch-face, .vc-pring).h4 { --fc: #f0706a; }
+:is(.ch-face, .vc-pring).h5 { --fc: #5ccfc0; }
 
 .ch-face.md {
   width: 26px;

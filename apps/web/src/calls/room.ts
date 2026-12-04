@@ -1,6 +1,6 @@
 import { t } from '@scrawlnotes/i18n';
 import type { CallState } from '@scrawlnotes/core';
-import type { Participant, Room, Track } from 'livekit-client';
+import type { LocalVideoTrack, Participant, Room, Track } from 'livekit-client';
 import { useSyncExternalStore } from 'react';
 
 // The call this page is in, as LiveKit carries it (design/calls.md 2, 8.10): who is in it and what
@@ -21,6 +21,8 @@ export interface CallPerson {
   identity: string;
   name: string;
   me: boolean;
+  /** One's own picture from the front camera, shown as a mirror is. */
+  mirrored: boolean;
   mic: boolean;
   camera: Track | null;
   speaking: boolean;
@@ -70,6 +72,10 @@ const DEVICES = 'scrawl.callDevices';
 let snapshot: CallSnapshot = { ring: null, current: null, shown: 0 };
 const listeners = new Set<() => void>();
 let room: Room | null = null;
+/** LiveKit's client, once a call loaded it. */
+let kit: typeof import('livekit-client') | null = null;
+/** The camera a phone sends from (design/calls.md 5.2): the front one until flipped. */
+let facing: 'user' | 'environment' = 'user';
 /** The elements the call's sound plays from. */
 const sounds = new Set<HTMLMediaElement>();
 /** Each joining's number: a call left while it was joined is not taken up when its answer comes. */
@@ -120,6 +126,8 @@ export const isTurn = (mine: number) => mine === turn;
 export async function connect(mine: number, joined: { url: string; token: string }, video: boolean, lk: typeof import('livekit-client'), names: (identity: string) => string, mic = true) {
   if (mine !== turn) return;
   nameOf = names;
+  kit = lk;
+  facing = 'user';
   const chosen = chosenDevices();
   const here = new lk.Room({
     adaptiveStream: true,
@@ -190,6 +198,7 @@ function look(here: Room, lk: typeof import('livekit-client')) {
       identity: participant.identity,
       name: participant.name || nameOf(participant.identity),
       me: participant === local,
+      mirrored: participant === local && facing === 'user',
       mic: participant.isMicrophoneEnabled,
       camera: camera?.track && !camera.isMuted ? camera.track : null,
       speaking: participant.isSpeaking,
@@ -221,7 +230,18 @@ export function toggleMic() {
 
 export function toggleCamera() {
   const here = room;
-  if (here) void here.localParticipant.setCameraEnabled(!here.localParticipant.isCameraEnabled).catch(() => undefined).finally(() => setCall({ camera: here.localParticipant.isCameraEnabled }));
+  if (here) void here.localParticipant.setCameraEnabled(!here.localParticipant.isCameraEnabled, facing === 'environment' ? { facingMode: facing } : undefined).catch(() => undefined).finally(() => setCall({ camera: here.localParticipant.isCameraEnabled }));
+}
+
+/** A phone's front camera or its back one (design/calls.md 5.2); with the camera off, the one it opens with. */
+export function flipCamera() {
+  const here = room;
+  if (!here || !kit) return;
+  facing = facing === 'user' ? 'environment' : 'user';
+  const track = here.localParticipant.getTrackPublication(kit.Track.Source.Camera)?.track as LocalVideoTrack | undefined;
+  const lk = kit;
+  if (!track) return look(here, lk);
+  void track.restartTrack({ facingMode: facing }).catch(() => undefined).finally(() => room === here && look(here, lk));
 }
 
 /** Shares this computer's screen, or stops; a refusal in the browser's own window leaves it as it was. */

@@ -1540,3 +1540,600 @@ button.r:hover {
   width: 13px;
   height: 13px;
 }
+
+/* ---------- on a phone (design/calls.md 5.2; the mockup's Telefon: arama and toplantı) ---------- */
+
+.vc-pcall,
+.vc-pring {
+  --s-fg: #eceef2;
+  --s-dim: #a2a9b4;
+  --s-btn: rgb(255 255 255 / 0.09);
+}
+
+/* the call, the whole screen over the pages and the tab bar; the sheets come over it */
+.vc-pcall {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #0f1115;
+  color: var(--s-fg);
+}
+
+.vc-ptop {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 56px;
+  padding: env(safe-area-inset-top) 6px 0;
+}
+
+/* two people: the top over the other's picture */
+.vc-pcall.one .vc-ptop {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  background: linear-gradient(rgb(0 0 0 / 0.45), transparent);
+}
+
+.vc-ptop .mn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #fff;
+}
+
+.mb .vc-ptop .mn .icon {
+  width: 26px;
+  height: 26px;
+  stroke-width: 2;
+  transform: rotate(90deg);
+}
+
+.vc-ptop .t {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.vc-ptop .t b {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-ptop .t small {
+  min-height: 16px;
+  color: #c3c8d0;
+  font: 13px var(--sl-font-mono);
+}
+
+.vc-ptop .vc-pgap {
+  width: 56px;
+}
+
+.vc-ptop .pp {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 56px;
+  height: 44px;
+  color: #fff;
+  font-size: 15px;
+}
+
+.mb .vc-ptop .pp .icon {
+  width: 21px;
+  height: 21px;
+}
+
+/* the pictures, over the bar's room at the foot */
+.vc-pmid {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 8px calc(100px + env(safe-area-inset-bottom));
+}
+
+.vc-pcall.one .vc-pmid {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+}
+
+.vc-pcall .vc-one {
+  margin: 0;
+}
+
+.vc-pcall .vc-one > .vc-tile:first-child {
+  border-radius: 0;
+}
+
+.vc-pcall .vc-one > .vc-tile.pip {
+  top: calc(env(safe-area-inset-top) + 64px);
+  right: 14px;
+  bottom: auto;
+  z-index: 1;
+  width: 104px;
+  height: 150px;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.5);
+}
+
+/* no names over two: only the other's struck mic, over the bar */
+.vc-pcall .vc-one > .vc-tile.pip .vc-nm,
+.vc-pcall .vc-one .vc-nm:not(:has(.icon)) {
+  display: none;
+}
+
+.vc-pcall .vc-one > .vc-tile:first-child .vc-nm {
+  bottom: calc(env(safe-area-inset-bottom) + 104px);
+  left: 14px;
+}
+
+/* the grid: two to a row, the rows sharing the height */
+.vc-pcall .vc-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  align-content: stretch;
+  gap: 6px;
+  width: auto;
+  margin: 0;
+}
+
+.vc-pcall .vc-grid:has(> .vc-tile:only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.vc-pcall .vc-grid .vc-tile {
+  aspect-ratio: auto;
+}
+
+.vc-pcall .vc-grid .vc-face .ch-face.xl {
+  width: 56px;
+  height: 56px;
+  font-size: 21px;
+}
+
+/* the buttons, round in a bar at the foot: Mute, Camera, Flip camera, Chat, End */
+.vc-pbar {
+  position: absolute;
+  right: 12px;
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  left: 12px;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-radius: 24px;
+  background: rgb(32 35 42 / 0.86);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+.vc-pbar > button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.13);
+  color: #fff;
+}
+
+.vc-pbar > button.off {
+  background: #fff;
+  color: #15181d;
+}
+
+.vc-pbar > button.end {
+  background: #d9473f;
+}
+
+.vc-pbar > button:disabled {
+  opacity: 0.4;
+}
+
+.mb .vc-pbar .icon {
+  width: 24px;
+  height: 24px;
+}
+
+.vc-pbar em {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--sl-accent);
+  color: var(--sl-bg);
+  font: 600 11px/18px var(--sl-font-ui);
+  font-style: normal;
+  text-align: center;
+}
+
+/* a guest at the door: over the bar; with the call put away, under the strip */
+.vc-pcall .vc-knock,
+.mb > .vc-knock.on-mini {
+  right: 12px;
+  left: 12px;
+  width: auto;
+  max-width: none;
+}
+
+.vc-pcall .vc-knock {
+  bottom: calc(env(safe-area-inset-bottom) + 100px);
+}
+
+.mb > .vc-knock.on-mini {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 42px);
+  bottom: auto;
+  z-index: 20;
+}
+
+/* People, as a sheet */
+.vc-psheet .vc-pop {
+  position: static;
+  width: auto;
+  max-height: none;
+  padding: 0 8px 12px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font-size: 16px;
+}
+
+.vc-psheet .vc-pop .cap {
+  font-size: 12px;
+}
+
+.vc-psheet .vc-pop .r {
+  min-height: 52px;
+}
+
+.vc-psheet .vc-pop .r .nm small {
+  font-size: 14px;
+}
+
+/* the call's chat, a page over it; back goes to the call */
+.vc-pchat {
+  --ph-bar: 0px;
+  z-index: 3;
+  padding-top: env(safe-area-inset-top);
+  box-sizing: border-box;
+  color: var(--sl-fg);
+}
+
+.chp-nav.calls .chp-mid {
+  max-width: calc(100% - 268px);
+}
+
+.chp-nav :is(.mb-ib, .vc-join) ~ .mb-ib {
+  margin-left: 0;
+}
+
+.chp-nav .mb-ib ~ .mb-ib {
+  width: 40px;
+}
+
+.chp-nav .vc-join {
+  height: 30px;
+  margin-left: auto;
+  padding: 0 12px;
+  border-radius: 15px;
+  font-size: 14px;
+}
+
+/* the call put away: who and how long, green at the top of every page; a tap goes back to it */
+.vc-pstrip {
+  position: absolute;
+  top: env(safe-area-inset-top);
+  right: 0;
+  left: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  overflow: hidden;
+  background: #2ea043;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mb .vc-pstrip .icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.mb:has(> .vc-pstrip) > .mb-stage {
+  top: calc(env(safe-area-inset-top) + 34px);
+}
+
+/* a call coming in: the whole screen over everything, in the colour of whoever calls */
+.vc-pring {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+  background: radial-gradient(120% 70% at 50% 25%, color-mix(in srgb, var(--fc, #6aa5f0) 40%, #1a1d23), #0f1115 70%);
+  color: var(--s-fg);
+  text-align: center;
+}
+
+.vc-pring > .ch-face.xl {
+  flex: none;
+  width: 104px;
+  height: 104px;
+  margin-top: 110px;
+  font-size: 38px;
+}
+
+.vc-pring > b {
+  margin-top: 18px;
+  font-size: 28px;
+  font-weight: 600;
+}
+
+.vc-pring > small {
+  margin-top: 4px;
+  color: var(--s-dim);
+  font-size: 16px;
+}
+
+.vc-pring .btns {
+  display: flex;
+  justify-content: space-between;
+  width: 250px;
+  margin: auto 0 70px;
+}
+
+.vc-pring .b {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--s-fg);
+  font-size: 14px;
+}
+
+.vc-pring .b i {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  color: #fff;
+}
+
+.vc-pring .b.no i {
+  background: #d9473f;
+}
+
+.vc-pring .b.ok i {
+  background: #2ea043;
+}
+
+.mb .vc-pring .b .icon {
+  width: 30px;
+  height: 30px;
+}
+
+/* said once on an iPhone, as its own alerts are */
+.vc-alert-back {
+  position: absolute;
+  inset: 0;
+  z-index: 72;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.45);
+}
+
+.vc-alert {
+  width: 270px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--sl-side);
+  color: var(--sl-fg);
+  text-align: center;
+}
+
+.vc-alert b {
+  display: block;
+  padding: 18px 16px 4px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.vc-alert p {
+  margin: 0;
+  padding: 0 16px 16px;
+  color: var(--sl-dim);
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+
+.vc-alert .ok {
+  display: block;
+  width: 100%;
+  padding: 11px 0;
+  border-top: 1px solid var(--sl-line);
+  color: var(--sl-accent);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+/* Meetings on a phone (the mockup's Meetings): the time and its end in a column, Now in green, Join while it goes on */
+.meetings-view.phone .tl {
+  padding-bottom: calc(var(--ph-bar) + var(--ph-strip, 0px) + 24px);
+  overflow-y: auto;
+}
+
+.meetings-view.phone .sec {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 16px 0;
+  color: var(--sl-faint);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.vc-pmr {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 0 16px;
+}
+
+.vc-pmr + .vc-pmr::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 76px;
+  border-top: 1px solid var(--sl-line);
+}
+
+.vc-pmr .tm {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 48px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.vc-pmr .tm small {
+  color: var(--sl-faint);
+  font-size: 13px;
+}
+
+.vc-pmr .tm.now {
+  color: #3fb950;
+  font-weight: 600;
+}
+
+.vc-pmr .tx {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  color: var(--sl-fg);
+  font-size: 16px;
+  text-align: left;
+}
+
+.vc-pmr .tx b {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-pmr .tx small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  color: var(--sl-faint);
+  font-size: 13.5px;
+}
+
+.mb .vc-pmr .tx small .icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+.vc-pmr .vc-join {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 17px;
+  font-size: 15px;
+}
+
+/* Schedule… on a phone: grouped rows, the values on the right as the phone's own settings have them */
+.vc-psched .vc-pform {
+  gap: 16px;
+  padding-top: 8px;
+  background: var(--sl-side);
+}
+
+.vc-psched .mb-fr .vc-pin {
+  height: 44px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sl-dim);
+  font: inherit;
+  text-align: right;
+  text-align-last: right;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.vc-psched .mb-fr .vc-pin::-webkit-date-and-time-value {
+  text-align: right;
+}
+
+.vc-psched .mb-fr .mono {
+  font-family: var(--sl-font-mono);
+  letter-spacing: 1px;
+}
+
+.vc-psched .mb-p {
+  margin-top: -8px;
+  padding: 0 4px;
+}
+
+.meetings-view.phone .sec {
+  margin: 0;
+  border: 0;
+}
+
+/* A meeting's window as a phone's sheet: its own × goes, the sheet has one; buttons a thumb's size */
+.mb-sheet.vc-info .ih .x {
+  display: none;
+}
+
+.mb-sheet.vc-info .vc-ift button {
+  height: 44px;
+  padding: 0 18px;
+  font-size: 16px;
+}

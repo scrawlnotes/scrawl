@@ -891,6 +891,10 @@ class ChatStore {
     return document.visibilityState === 'visible' && document.hasFocus() && Date.now() - this.lastTouch < IN_USE_MS;
   }
 
+  viewingNow() {
+    return this.viewing;
+  }
+
   /** The conversation on screen in Chat, or none. */
   setViewing(viewing: { url: string; chat: string } | null) {
     this.viewing = viewing;

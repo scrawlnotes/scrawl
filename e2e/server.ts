@@ -98,9 +98,10 @@ export async function joinByLink(link: string, who: { name: string; email: strin
 }
 
 /** A direct message from someone, by their key, to the people given: it is opened if need be. */
-export async function directMessage(token: string, people: string[], body: string): Promise<void> {
+export async function directMessage(token: string, people: string[], body: string): Promise<string> {
   const chat = await call<{ id: string }>('/api/v1/chat/direct', { body: { people }, token });
   await call(`/api/v1/chat/${chat.id}/messages`, { body: { id: `m-${randomBytes(6).toString('hex')}`, body }, token });
+  return chat.id;
 }
 
 /** A file of a shared space as the server has it, read as its owner; null when it has none. */

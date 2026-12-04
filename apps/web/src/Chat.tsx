@@ -619,7 +619,9 @@ function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box, menu }: 
 export interface PhoneMode {
   back: string;
   onBack: () => void;
-  onInfo: () => void;
+  onInfo?: () => void;
+  /** Over a call (design/calls.md 5.2): the bar's name, "Chat", in place of the conversation's, with no Info nor calls. */
+  title?: string;
 }
 
 /** One conversation: its head, its messages with the days between them and the line before what is new, and the box to write in. */
@@ -1051,6 +1053,8 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
   const people = others(chat, server.me);
   const otherActive = chat.kind === 'direct' && people.length === 1 && server.active.includes(people[0]!.id);
   const goneAll = chat.kind === 'direct' && people.length > 0 && people.every((person) => chat.gone.includes(person.id));
+  // A meeting's conversation: its call starts from the meeting; it has no settings of its own nor tells (design/calls.md 3.7).
+  const callable = !chat.agent && !chat.meeting && server.calls && (chat.kind === 'direct' ? chat.joined && !goneAll : chat.archived === null);
 
   // A direct message with an agent of theirs that does not answer has, for the box to write in, where to set it up (design/agent-wake.md 14).
   const answering = useWakeable(server.url);
@@ -1096,18 +1100,27 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
       }}
     >
       {phone ? (
-        <div className="mb-nav bar chp-nav">
+        <div className={`mb-nav bar chp-nav${callable && !phone.title ? ' calls' : ''}`}>
           <button type="button" className="mb-back" aria-label={t('phone.back', { page: phone.back })} onClick={phone.onBack}>
             <Icon name="back" />
             <span>{phone.back}</span>
           </button>
+          {phone.title ? (
+            <span className="chp-mid">
+              <b>{phone.title}</b>
+            </span>
+          ) : (
           <button type="button" className="chp-mid" onClick={phone.onInfo}>
             <b>{chat.kind === 'private' ? titleOf(chat, server.me) : chat.kind === 'direct' ? titleOf(chat, server.me) : `# ${chat.name}`}</b>
             <small className={otherActive ? 'act' : ''}>{chat.agent ? t('chat.yourAgent') : chat.kind === 'direct' ? (otherActive ? t('chat.active') : people.length > 1 ? t('count.people', { count: chat.members.length }) : '') : chat.kind === 'private' ? t('count.people', { count: chat.members.length }) : ''}</small>
           </button>
-          <button type="button" className="mb-ib" aria-label={t('chat.info')} title={t('chat.info')} onClick={phone.onInfo}>
-            <Icon name="info" />
-          </button>
+          )}
+          {callable && !phone.title && <CallButtons server={server} chat={chat} phone />}
+          {phone.onInfo && (
+            <button type="button" className="mb-ib" aria-label={t('chat.info')} title={t('chat.info')} onClick={phone.onInfo}>
+              <Icon name="info" />
+            </button>
+          )}
         </div>
       ) : inCall ? (
         <header className="vc-sh">
@@ -1125,8 +1138,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
         <b>{titleOf(chat, server.me)}</b>
         {chat.agent ? <span className="tp">{t('chat.yourAgent')}</span> : chat.kind === 'direct' ? otherActive && <span className="tp act">{t('chat.active')}</span> : chat.topic && <span className="tp">{chat.topic}</span>}
         <span className="acts">
-          {/* A meeting's conversation: its call starts from the meeting; it has no settings of its own nor tells (design/calls.md 3.7). */}
-          {!chat.agent && !chat.meeting && server.calls && (chat.kind === 'direct' ? chat.joined && !goneAll : chat.archived === null) && <CallButtons server={server} chat={chat} />}
+          {callable && <CallButtons server={server} chat={chat} />}
           {chat.kind === 'private' && !chat.meeting && (
             <button type="button" className="ppl" title={chat.members.map((person) => person.name).join(', ')} onClick={() => setInfo('people')}>
               <Icon name="people" />
@@ -1176,8 +1188,8 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
             chat={chat}
             phone={!!phone}
             onInvite={links.invite}
-            onTopic={() => (phone ? phone.onInfo() : setInfo('about'))}
-            onAddPeople={() => (phone ? phone.onInfo() : setInfo('people'))}
+            onTopic={() => (phone ? phone.onInfo?.() : setInfo('about'))}
+            onAddPeople={() => (phone ? phone.onInfo?.() : setInfo('people'))}
           />
         ) : null}
         {daysOf(shown).map((group) => (

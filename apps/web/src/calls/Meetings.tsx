@@ -4,11 +4,14 @@ import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef,
 import { PeoplePicker, peopleOf } from '../ChatRooms';
 import { Face, namesOf } from '../ChatFaces';
 import { useChat } from '../chatStore';
-import { ConfirmDialog, Dialog } from '../dialogs';
+import { isPhone } from '../device';
+import { ConfirmDialog, Dialog, type MenuItem } from '../dialogs';
 import { Icon } from '../Icon';
 import { writeClipboard } from '../Keys';
 import { dayHeading } from '../Upcoming';
 import { dueLabel } from '../Tasks';
+import { PickRow } from '../PhoneChatNew';
+import { Sheet } from '../sheets';
 import { useNow } from './CallParts';
 import { changeMeeting, closeMeeting, createMeeting, deleteMeeting, joinMeeting, loadMeeting, type Meeting, meetingCall, meetingOf, meetingServer, nextOf, openMeeting, useMeetings, useMeetingsSnapshot } from './meetingStore';
 
@@ -50,7 +53,7 @@ async function copyLink(meeting: Meeting, say: (text: string) => void) {
 const failedWords = (error: unknown, fallback: string) => (error instanceof ServerError && error.status === 410 ? t('meet.gone') : fallback);
 
 /** New meeting, and its three ways: Start now, Get a link for later, Schedule… (design/calls.md 3.2). */
-function NewMeeting({ phone, say, onLater, onSchedule }: { phone: boolean; say: (text: string) => void; onLater: (meeting: Meeting) => void; onSchedule: () => void }) {
+function NewMeeting({ phone, say, sheet, onLater, onSchedule }: { phone: boolean; say: (text: string) => void; sheet?: (items: MenuItem[]) => void; onLater: (meeting: Meeting) => void; onSchedule: () => void }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -81,7 +84,7 @@ function NewMeeting({ phone, say, onLater, onSchedule }: { phone: boolean; say: 
   return (
     <div className="vc-newbox" ref={box} onKeyDown={(event) => event.key === 'Escape' && open && (event.stopPropagation(), setOpen(false))}>
       {phone ? (
-        <button type="button" className="mb-ib" aria-label={t('meet.new')} title={t('meet.new')} aria-expanded={open} disabled={!url || busy} onClick={() => setOpen(!open)}>
+        <button type="button" className="mb-ib" aria-label={t('meet.new')} title={t('meet.new')} disabled={!url || busy} onClick={() => (sheet ? sheet(ways) : setOpen(!open))}>
           <Icon name="plus" />
         </button>
       ) : (
@@ -108,7 +111,7 @@ function NewMeeting({ phone, say, onLater, onSchedule }: { phone: boolean; say: 
 }
 
 /** Meetings: those going on now, those coming by day, then the links for no time (design/calls.md 3.1). */
-export function MeetingsView({ phone = false, say }: { phone?: boolean; say: (text: string) => void }) {
+export function MeetingsView({ phone = false, say, sheet }: { phone?: boolean; say: (text: string) => void; sheet?: (items: MenuItem[]) => void }) {
   const meetings = useMeetings();
   useChat();
   const now = useNow(true);
@@ -128,7 +131,26 @@ export function MeetingsView({ phone = false, say }: { phone?: boolean; say: (te
     .sort((a, b) => a.at - b.at);
   const noTime = meetings.filter((meeting) => meeting.startsAt === null && !live.some((each) => each.meeting === meeting));
   const days = [...new Set(coming.map((each) => dayIn(new Date(each.at))))];
-  const row = (meeting: Meeting, time: string, call: ReturnType<typeof meetingCall>) => (
+  const row = (meeting: Meeting, time: string, call: ReturnType<typeof meetingCall>, end = '') =>
+    phone ? (
+      // A phone's row (the mockup's Meetings): the time and its end under it, or Now in green; Join while it goes on.
+      <div key={`${meeting.url} ${meeting.id}`} className="vc-pmr" onClick={() => openMeetingWindow(meeting)}>
+        <span className={call ? 'tm now' : 'tm'}>
+          {call ? t('meet.now') : time}
+          {!call && end && <small>{end}</small>}
+        </span>
+        <button type="button" className="tx" onClick={(event) => (event.stopPropagation(), openMeetingWindow(meeting))}>
+          <b>{meeting.name}</b>
+          <small>{subOf(meeting)}</small>
+        </button>
+        {call && (
+          <button type="button" className="vc-join" onClick={(event) => (event.stopPropagation(), joinMeeting(meeting))}>
+            {t('meet.join')}
+            {call.in.length > 0 && <small>{call.in.length}</small>}
+          </button>
+        )}
+      </div>
+    ) : (
     <div key={`${meeting.url} ${meeting.id}`} className="vc-mr" onClick={() => openMeetingWindow(meeting)}>
       <span className={call ? 'tm now' : 'tm'}>{time}</span>
       <button type="button" className="nm" onClick={(event) => (event.stopPropagation(), openMeetingWindow(meeting))}>
@@ -155,13 +177,13 @@ export function MeetingsView({ phone = false, say }: { phone?: boolean; say: (te
         )}
       </span>
     </div>
-  );
+    );
   return (
     <section className={phone ? 'meetings-view phone' : 'meetings-view'}>
       {phone ? (
         <header className="mb-head split">
           <h1>{t('meet.title')}</h1>
-          <NewMeeting phone say={say} onLater={setLater} onSchedule={() => setScheduling(true)} />
+          <NewMeeting phone say={say} sheet={sheet} onLater={setLater} onSchedule={() => setScheduling(true)} />
         </header>
       ) : (
         <div className="th">
@@ -183,7 +205,7 @@ export function MeetingsView({ phone = false, say }: { phone?: boolean; say: (te
               <div key={`sec:${day}`} className="sec">
                 {dayHeading(day, today)}
               </div>,
-              ...coming.filter((each) => dayIn(new Date(each.at)) === day).map(({ meeting, at }) => row(meeting, `${clockAt(at)}–${clockAt(at + meeting.durationMin * 60_000)}`, null)),
+              ...coming.filter((each) => dayIn(new Date(each.at)) === day).map(({ meeting, at }) => (phone ? row(meeting, clockAt(at), null, clockAt(at + meeting.durationMin * 60_000)) : row(meeting, `${clockAt(at)}–${clockAt(at + meeting.durationMin * 60_000)}`, null))),
             ])}
             {noTime.length > 0 && <div className="sec">{t('meet.noTime')}</div>}
             {noTime.map((meeting) => row(meeting, '', null))}
@@ -241,6 +263,7 @@ export function ScheduleDialog({ meeting, say, onClose }: { meeting: Meeting | n
   const [password, setPassword] = useState<string | null>(meeting?.password ?? null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const [inviting, setInviting] = useState(false);
   if (!server || !url) return null;
   const names = namesOf(server);
   // Those invited before who no longer share a space stay offered, by the name the meeting knows.
@@ -264,6 +287,112 @@ export function ScheduleDialog({ meeting, say, onClose }: { meeting: Meeting | n
     }
   };
   const title = meeting ? t('meet.editTitle') : t('meet.scheduleTitle');
+  const newPassword = () => setPassword(password === null ? String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0') : null);
+  if (isPhone()) {
+    const named = meeting ? t('meet.editTitle') : t('meet.new');
+    return (
+      <Sheet label={named} className="chn vc-psched" onClose={onClose} onEscape={inviting ? () => setInviting(false) : onClose}>
+        {inviting ? (
+          <>
+            <div className="mb-sh three">
+              <span />
+              <b>{t('meet.invite')}</b>
+              <button type="button" className="ok" onClick={() => setInviting(false)}>
+                {t('meet.done')}
+              </button>
+            </div>
+            <div className="chn-body mb-scroll">
+              {people.map((person) => (
+                <PickRow
+                  key={person.id}
+                  lead={<Face id={person.id} name={person.name} size="md" online={server.active.includes(person.id)} />}
+                  name={person.name}
+                  on={invited.includes(person.id)}
+                  onPick={() => setInvited(invited.includes(person.id) ? invited.filter((id) => id !== person.id) : [...invited, person.id])}
+                />
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="mb-sh three">
+              <button type="button" className="cancel" onClick={onClose}>
+                {t('dialog.cancel')}
+              </button>
+              <b>{named}</b>
+              <button type="button" className="ok" disabled={!ready} onClick={() => void save()}>
+                {meeting ? t('meet.save') : t('meet.scheduleAction')}
+              </button>
+            </div>
+            <div className="mb-form vc-pform mb-scroll">
+              <div className="mb-group">
+                <label className="mb-fr">
+                  <span className="fl">{t('meet.name')}</span>
+                  <input className="in" maxLength={100} value={name} placeholder={t('meet.namePlaceholder', { name: names(server.me) })} onChange={(event) => setName(event.target.value)} />
+                </label>
+              </div>
+              <div className="mb-group">
+                <label className="mb-fr">
+                  <span className="fl">{t('meet.day')}</span>
+                  <input className="in vc-pin" type="date" value={day} onChange={(event) => setDay(event.target.value)} />
+                </label>
+                <label className="mb-fr">
+                  <span className="fl">{t('meet.time')}</span>
+                  <input className="in vc-pin" type="time" value={time} onChange={(event) => setTime(event.target.value)} />
+                </label>
+                <label className="mb-fr">
+                  <span className="fl">{t('meet.duration')}</span>
+                  <select className="in vc-pin" value={duration} onChange={(event) => setDuration(Number(event.target.value))}>
+                    {DURATIONS.map((each) => (
+                      <option key={each} value={each}>
+                        {durationWords(each)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="mb-fr">
+                  <span className="fl">{t('meet.repeat')}</span>
+                  <select className="in vc-pin" value={repeat ?? ''} onChange={(event) => setRepeat((event.target.value || null) as Meeting['repeat'])}>
+                    {([null, 'weekdays', 'weekly'] as const).map((each) => (
+                      <option key={each ?? 'never'} value={each ?? ''}>
+                        {repeatWords(each)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="mb-group">
+                <button type="button" className="mb-fr" onClick={() => setInviting(true)}>
+                  <span className="fl">{t('meet.invite')}</span>
+                  <span className="val">
+                    <span className="tx">{invited.length ? invited.map((id) => people.find((person) => person.id === id)?.name ?? names(id)).join(', ') : t('meet.addPeople')}</span>
+                    <Icon name="chevron" />
+                  </span>
+                </button>
+              </div>
+              <div className="mb-group">
+                <button type="button" className="mb-fr" role="switch" aria-checked={password !== null} onClick={newPassword}>
+                  <span className="fl">{t('meet.password')}</span>
+                  <span className={password !== null ? 'mb-sw on' : 'mb-sw'} />
+                </button>
+                {password !== null && (
+                  <label className="mb-fr">
+                    <span className="fl">{t('meet.code')}</span>
+                    <input className="in mono" maxLength={32} value={password} onChange={(event) => setPassword(event.target.value)} />
+                  </label>
+                )}
+              </div>
+              <p className="mb-p">
+                {t('meet.passwordHelp')}
+                {!meeting && ` ${t('meet.copiedOnSchedule')}`}
+              </p>
+              {failed && <p className="ch-fail-note">{failed}</p>}
+            </div>
+          </>
+        )}
+      </Sheet>
+    );
+  }
   const onKey = (event: KeyboardEvent) => event.key === 'Enter' && event.target instanceof HTMLInputElement && event.target.closest('.ch-ppl') === null && (event.preventDefault(), void save());
   return (
     <Dialog label={title} className="vc-dlg" onClose={onClose} onKeyDown={onKey}>
@@ -306,7 +435,7 @@ export function ScheduleDialog({ meeting, say, onClose }: { meeting: Meeting | n
       <div className="vc-fr">
         <span className="fl">{t('meet.password')}</span>
         <span className="row">
-          <button type="button" role="switch" aria-checked={password !== null} aria-label={t('meet.password')} className={password !== null ? 'srv-sw on' : 'srv-sw'} onClick={() => setPassword(password === null ? String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0') : null)} />
+          <button type="button" role="switch" aria-checked={password !== null} aria-label={t('meet.password')} className={password !== null ? 'srv-sw on' : 'srv-sw'} onClick={newPassword} />
           {password !== null && <input className="vc-in mono" maxLength={32} aria-label={t('meet.password')} value={password} onChange={(event) => setPassword(event.target.value)} />}
         </span>
       </div>

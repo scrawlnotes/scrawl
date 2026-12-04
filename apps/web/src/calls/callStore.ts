@@ -1,7 +1,7 @@
 import { type CallEvent, type CallJoined, type CallState, ServerError } from '@scrawlnotes/core';
 import { t } from '@scrawlnotes/i18n';
 import { namesOf, titleOf } from '../ChatFaces';
-import { store as chats } from '../chatStore';
+import { type ChatServer, store as chats } from '../chatStore';
 import { callAlert, callAlertGone } from '../notify';
 import { begin, callSnapshot, connect, ended, isTurn, set, setCall, showCall } from './room';
 
@@ -32,6 +32,19 @@ const titleIn = (url: string, chat: string) => {
   // A public room as Chat heads it: Call · #dev.
   return info && server ? `${info.kind === 'public' ? '#' : ''}${titleOf(info, server.me)}` : t('call.call');
 };
+
+/** The call going on in a conversation, from its messages: the last call message not ended. */
+export function callIn(server: ChatServer, chat: string): CallState | null {
+  const messages = server.messages[chat] ?? [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const call = messages[i]!.call;
+    if (call) return call.endedAt === null ? call : null;
+  }
+  return null;
+}
+
+/** Whether a call still rings, no one having answered: "Calling…". */
+export const isRinging = (call: CallState) => call.endedAt === null && call.answeredAt === null && call.rung.length > 0;
 
 // ---------- ringing ----------
 
@@ -139,6 +152,26 @@ export function joinMeeting(url: string, meeting: { id: string; chat: string; na
   const current = snapshot().current;
   if (current?.chat === meeting.chat && current.state !== 'ended') return showCall();
   void enter(url, meeting.chat, true, (client) => client.joinMeeting(meeting.id), meeting);
+}
+
+/**
+ * A call's notification tapped on a phone (design/calls.md 2.7): the server tells a ring only as it
+ * starts, so the conversation is read now, and a call still ringing for this person rings here.
+ * False when it no longer does: answered, declined, over.
+ */
+export async function ringFromNotice(url: string, chat: string): Promise<boolean> {
+  const one = chats.server(url);
+  if (!one) return false;
+  await one.turn();
+  await one.open(chat);
+  const server = serverOf(url);
+  const call = server ? callIn(server, chat) : null;
+  if (!server || !call || !isRinging(call) || !call.rung.includes(server.me) || call.declined.includes(server.me)) return false;
+  if (snapshot().current?.id === call.id || snapshot().ring?.call === call.id) return true;
+  stopRinging();
+  set({ ring: { url, call: call.id, chat, from: call.by, video: call.video } });
+  ringOn();
+  return true;
 }
 
 /** Says no to the call ringing here. */

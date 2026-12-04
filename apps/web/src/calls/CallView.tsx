@@ -2,13 +2,12 @@ import { t } from '@scrawlnotes/i18n';
 import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import { type ChatLinks, Conversation } from '../Chat';
 import { Face, namesOf, titleOf } from '../ChatFaces';
-import { store as chats, useChat } from '../chatStore';
+import { type ChatServer, store as chats, useChat } from '../chatStore';
 import type { MenuItem } from '../dialogs';
 import { Icon } from '../Icon';
 import { writeClipboard } from '../Keys';
 import { loadMeeting, meetingOf, useMeetingsSnapshot } from './meetingStore';
-import { isRinging } from './CallParts';
-import { canShareScreen, declineCall, type InCall, joinCall, leaveCall, showCall, showCallChat, toggleCamera, toggleMic, toggleScreen, useCalls } from './callStore';
+import { canShareScreen, declineCall, type InCall, isRinging, joinCall, leaveCall, showCall, showCallChat, toggleCamera, toggleMic, toggleScreen, useCalls } from './callStore';
 import { BarButton, clockOf, MediaButtons, showFacesWith, Stage, Tile, TrackVideo, useNow } from './stage';
 
 // The call on a computer (design/calls.md 2.4, 5.1; the mockup's calls): its own tab, dark in both
@@ -27,7 +26,7 @@ function answer(url: string, guest: Guest, admit: boolean) {
 }
 
 /** A guest at a meeting's door, to whoever is in its call: "Ayşe Demir (guest) wants to join", Deny and Admit. */
-function Knock({ current, onMini = false }: { current: InCall; onMini?: boolean }) {
+export function Knock({ current, onMini = false }: { current: InCall; onMini?: boolean }) {
   const guest = current.state === 'in' ? current.call?.knocking?.[0] : undefined;
   if (!guest) return null;
   const more = (current.call?.knocking?.length ?? 1) - 1;
@@ -51,7 +50,7 @@ function Knock({ current, onMini = false }: { current: InCall; onMini?: boolean 
 }
 
 /** People: who waits at a meeting's door, to admit or deny, then who is in the call, a struck mic where it is off. */
-function People({ current }: { current: InCall }) {
+export function People({ current }: { current: InCall }) {
   const knocking = current.call?.knocking ?? [];
   return (
     <div className="vc-pop">
@@ -107,7 +106,7 @@ function CopyMeetingLink({ url, id }: { url: string; id: string }) {
 }
 
 /** Calling someone, no one else in it yet: their face, and Calling…. */
-function Ringing({ url, rung, title }: { url: string; rung: string; title: string }) {
+export function Ringing({ url, rung, title }: { url: string; rung: string; title: string }) {
   const server = chats.read().servers.find((each) => each.url === url);
   return (
     <div className="vc-ringing">
@@ -116,6 +115,15 @@ function Ringing({ url, rung, title }: { url: string; rung: string; title: strin
       <small>{t('call.calling')}</small>
     </div>
   );
+}
+
+/** What came in the call's conversation while its chat was closed: the count on Chat. */
+export const unreadIn = (server: ChatServer | undefined, current: InCall) =>
+  !current.chatOpen && server ? (server.messages[current.chat] ?? []).filter((message) => message.seq > current.seenSeq && (message.author !== server.me || message.guest) && !message.call).length : 0;
+
+/** Calling someone, no one else in it yet: whom, as the call's middle shows it. */
+export function ringingOf(current: InCall, me: string | undefined) {
+  return current.state === 'in' && current.call && isRinging(current.call) && current.call.by === me && !current.people.some((person) => !person.me) ? <Ringing url={current.url} rung={current.call.rung[0] ?? ''} title={current.title} /> : null;
 }
 
 /** The call's tab: its name and clock at the top, who is in it, the bar of buttons at its foot, its chat on the right. */
@@ -148,10 +156,10 @@ export function CallView({ menu, links, onFollow }: { menu: (event: MouseEvent, 
   if (!current) return null;
   const server = snapshot.servers.find((each) => each.url === current.url);
   const chat = server?.chats.find((each) => each.id === current.chat);
-  const unread = !current.chatOpen && server ? (server.messages[current.chat] ?? []).filter((message) => message.seq > current.seenSeq && (message.author !== server.me || message.guest) && !message.call).length : 0;
+  const unread = unreadIn(server, current);
   const toggle = (which: 'mic' | 'camera' | 'people') => setPop(pop === which ? null : which);
   const live = current.state === 'in';
-  const ringing = live && current.call && isRinging(current.call) && current.call.by === server?.me && !current.people.some((person) => !person.me) ? <Ringing url={current.url} rung={current.call.rung[0] ?? ''} title={current.title} /> : null;
+  const ringing = ringingOf(current, server?.me);
   return (
     <div className="vc-call">
       <div className="vc-stage">

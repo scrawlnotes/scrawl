@@ -31,6 +31,8 @@ import { canAddPeople, conversationMenu, type InfoTab } from './ChatRooms';
 import { store as chatStore, useChat } from './chatStore';
 import { partName, PhoneChatConversation, PhoneChatInfo, PhoneChatList, PhoneChatPart } from './PhoneChat';
 import { PhoneAddPeople, PhoneBrowseRooms, PhoneNewMessage, PhoneNewRoom } from './PhoneChatNew';
+import { ringFromNotice } from './calls/callStore';
+import { PhoneCall } from './calls/PhoneCall';
 import { titleOf as chatTitle } from './ChatFaces';
 import { HELP, HELP_PAGES, helpTopic, type HelpTopic } from './help/index';
 import { HelpPhoneNote } from './Help';
@@ -264,7 +266,7 @@ export interface PhoneProps {
     leave: (dir: string, id: string, then: () => void) => void;
   };
   /** Chat, the fifth tab, with a server that has messaging: what its messages point at, the menu, and a message's link followed elsewhere. */
-  chat: { links: ChatLinks; menu: (event: MouseEvent, items: MenuItem[]) => void; sheet: (items: MenuItem[], head?: MenuHead) => void; goTo: { href: string; at: number } | null };
+  chat: { links: ChatLinks; menu: (event: MouseEvent, items: MenuItem[]) => void; sheet: (items: MenuItem[], head?: MenuHead) => void; goTo: { href: string; at: number; notified?: boolean } | null };
   /** When the morning's notification asked for Today (design/notifications.md 6); 0 when it never did. */
   todayAsked?: number;
   /** Something the app asks to be shown as a page, also when it is what was open last and left with Back: a saved filter picked in Filter's sheet. */
@@ -1836,6 +1838,8 @@ export function Phone(props: PhoneProps) {
     setRemovingSpace(null);
     setHeld(null);
     openChat(goToLink.server, goToLink.chat, goToLink.message);
+    // A call's notification (design/calls.md 2.7): the call rings here if it still rings, else it has ended; the conversation is under it.
+    if (goTo.notified && !goToLink.message) void ringFromNotice(goToLink.server, goToLink.chat).then((rings) => rings || props.chat.links.say(t('call.hasEnded')));
     // Each link once, when its server's conversations are in: a notification opens the app before they are.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.chat.goTo?.at, goToReady]);
@@ -2027,6 +2031,7 @@ export function Phone(props: PhoneProps) {
           </button>
         </div>
       )}
+      <PhoneCall menu={props.chat.menu} links={props.chat.links} onFollow={followChat} />
       <nav className={places.length > 4 ? 'mb-tabbar five' : 'mb-tabbar'} aria-label={t('phone.places')}>
         {places.map((each) => (
           <button key={each} type="button" aria-current={each === place ? 'page' : undefined} onClick={() => choose(each)}>
