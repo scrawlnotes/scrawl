@@ -8,7 +8,7 @@ import { Empty } from './sheets';
 import { dateWords } from './TaskComposer';
 import { CardRow, type Dated, type DueSubtask, placeOf, RecordRow, recordKey, recordsByDay, splitDueCards, splitDueSubtasks, SubtaskRow, subtaskRefOf, type TaskActions, TaskItem, TaskPage } from './Tasks';
 import type { SpacePeople } from './People';
-import { CompletedToday, countOf, datedByDay, dayHeading, type Entry, entryKey, EntryRow, freeWords, monthWords, NoDate, NoMatch, PeopleRows, useNoDate } from './Upcoming';
+import { CompletedToday, countOf, datedByDay, dayHeading, type Entry, entryKey, EntryRow, freeWords, LoadLine, monthWords, NoDate, NoMatch, PeopleRows, useDayLoads, useNoDate } from './Upcoming';
 import { calendarColor, openCalendarEvent, useCalendarEvents } from './calendars';
 import { EventBox, eventBoxes, openEventBox } from './OutlookEvents';
 
@@ -78,6 +78,7 @@ function PhoneDay({ lists, boards, today, actions, day, onDay, plain, still = nu
   const week = weekDays(day);
   const fetched = useCalendarEvents(week[0]!, week.at(-1)!);
   const events = plain ? fetched : [];
+  const load = useDayLoads(lists, events, plain)(day);
   // What has a time is on the hours; the rest above them.
   const timed = records.filter((due) => minutesOfDay(due.start) !== null && due.start.slice(0, 10) === day);
   const entries = (byDay.get(day) ?? []).filter((entry) => !('calendar' in entry && timed.includes(entry.calendar)) && !('task' in entry && entry.task.time));
@@ -161,6 +162,11 @@ function PhoneDay({ lists, boards, today, actions, day, onDay, plain, still = nu
           );
         })}
       </div>
+      {load && (
+        <div className="mb-dload">
+          <LoadLine load={load} />
+        </div>
+      )}
       {entries.length + allDay.length > 0 && (
         <div className="mb-allday">
           {entries.map(chip)}
@@ -190,6 +196,7 @@ function PhoneDays({ lists, boards, today, actions, plain, look, onLook, undated
   // Outlook's events, as far ahead as the records go: a day with only events is not a free one.
   const fetched = useCalendarEvents(today, addDays(today, 62));
   const events = plain ? fetched : [];
+  const loadOn = useDayLoads(lists, events, plain);
   const eventDays = events.flatMap((event) => (event.lastDay < today ? [] : [event.day < today ? today : event.day]));
   const busy = [...[...tasksOn, ...cards.later, ...subtasks.later, ...recordsOn].filter(([, on]) => on.length > 0).map(([day]) => day), ...eventDays];
   // A program's days that went by with nothing written for them stay in Overdue (design/gym.md 4.3).
@@ -245,6 +252,7 @@ function PhoneDays({ lists, boards, today, actions, plain, look, onLook, undated
           <Fragment key={run.day}>
             <div className="sec">
               {dayHeading(run.day, today)} {countOn(run.day) > 0 && <small>{countOn(run.day)}</small>}
+              {loadOn(run.day) && <LoadLine load={loadOn(run.day)!} />}
             </div>
             {plain && <EventBox day={run.day} today={today} />}
             {(tasksOn.get(run.day) ?? []).map(item)}

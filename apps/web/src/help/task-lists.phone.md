@@ -26,6 +26,7 @@ The **Tasks** tab gathers the work of every list, board and collection, in every
 - Then **Tomorrow** and each day after that has something.
 - **No date**, at the end, holds what has no day, under the list or the board it is in. It is folded until you open it.
 - **List**, **Day** and **Month** at the top show the days as a list, one day or the month. Away from today in **Day** or **Month**, **Today** at the bottom left goes back to it.
+- **How full a day is:** on your own work, a day with tasks that take time or with timed meetings says so under its header: `4h 15m / 8h`, red past your workday, and how many of its tasks have no duration. Done tasks still count. Your workday is in Settings › Calendars.
 - With Google Calendar or Outlook connected in Settings › Calendars, your meetings are there too; a tap opens one where it is.
 
 **Whose work.** Tap **Mine** for **Given to others**, **Given to nobody**, **Everyone**, or one person's or agent's work. Yours is what is given to you or to your agent, and what you made and gave to no one; in your personal space everything is yours. With other work than your own, **By person** in the **···** menu puts it under whom it is given to.

@@ -312,6 +312,26 @@ export interface CalendarChoice {
   account: string | null;
   calendar: string | null;
   goes: CalendarGoes;
+  /** How long the person's day is, against which Tasks says how full a day is (design/day-planning.md 3.2); left out as it starts. */
+  workday?: Workday;
+}
+
+/** Hours on the days of the week it is, 0 Sunday to 6 Saturday, in order. */
+export interface Workday {
+  hours: number;
+  days: number[];
+}
+
+export const WORKDAY: Workday = { hours: 8, days: [1, 2, 3, 4, 5] };
+
+/** A workday read from a file: whole hours 1 to 24, days 0 to 6; undefined when it is not one, or is as it starts. */
+export function workdayOf(value: unknown): Workday | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const { hours, days } = value as Record<string, unknown>;
+  if (typeof hours !== 'number' || !Number.isInteger(hours) || hours < 1 || hours > 24 || !Array.isArray(days)) return undefined;
+  if (!days.every((day) => typeof day === 'number' && Number.isInteger(day) && day >= 0 && day <= 6)) return undefined;
+  const sorted = [...new Set(days as number[])].sort();
+  return hours === WORKDAY.hours && sorted.join() === WORKDAY.days.join() ? undefined : { hours, days: sorted };
 }
 
 export const NO_CHOICE: CalendarChoice = { events: true, show: {}, sync: false, to: null, account: null, calendar: null, goes: { apps: {} } };
@@ -349,6 +369,7 @@ export function parseCalendarChoice(source: string): CalendarChoice {
     account: text(data.account),
     calendar: text(data.calendar),
     goes,
+    ...(workdayOf(data.workday) && { workday: workdayOf(data.workday) }),
   };
 }
 
@@ -365,6 +386,7 @@ export function serializeCalendarChoice(choice: CalendarChoice): string {
       ...(choice.account && { account: choice.account }),
       ...(choice.calendar && { calendar: choice.calendar }),
       ...(Object.keys(goes).length > 0 && { goes }),
+      ...(choice.workday && { workday: choice.workday }),
     },
     null,
     2,
@@ -387,7 +409,8 @@ export const isShown = (choice: CalendarChoice, calendar: Pick<AccountCalendar, 
 /** The choice from both sides of a sync, calendar by calendar and row by row. */
 export function mergeCalendarChoice(base: string, local: string, remote: string): string {
   const [b, l, r] = [base, local, remote].map(parseCalendarChoice) as [CalendarChoice, CalendarChoice, CalendarChoice];
-  const scalars = ({ events, sync, to, account, calendar, goes }: CalendarChoice) => ({ events, sync, to, account, calendar, tasks: goes.tasks, boards: goes.boards, collections: goes.collections });
+  // The workday is one value: its hours and days go together.
+  const scalars = ({ events, sync, to, account, calendar, goes, workday }: CalendarChoice) => ({ events, sync, to, account, calendar, tasks: goes.tasks, boards: goes.boards, collections: goes.collections, workday: workday && JSON.stringify(workday) });
   const merged = mergeFields(scalars(b), scalars(l), scalars(r));
   const goes: CalendarGoes = { apps: mergeFields(b.goes.apps, l.goes.apps, r.goes.apps) };
   for (const row of ['tasks', 'boards', 'collections'] as const) if (typeof merged[row] === 'boolean') goes[row] = merged[row];
@@ -399,5 +422,6 @@ export function mergeCalendarChoice(base: string, local: string, remote: string)
     account: merged.account ?? null,
     calendar: merged.calendar ?? null,
     goes,
+    ...(merged.workday && { workday: workdayOf(JSON.parse(merged.workday)) }),
   });
 }

@@ -30,6 +30,8 @@ With a Scrawl server: whether messages, mentions and the rest show as notificati
 
 What you pick is the same on every device, but each device connects on its own, and tasks go to the calendar from a device that is connected and open.
 
+**Workday**, with or without a calendar connected, is how many hours your day has and which days are workdays: 8 hours, Monday to Friday, as it starts. Tasks says how full each day is against it; other days show only their total.
+
 ## Spaces
 
 Your personal space, the spaces you share with others, the servers you are connected to, and this device. A space's page has its name, where it is kept on this device, where it syncs, and its people. **Add space…** adds a shared OneDrive folder or a server's space. See [Spaces and folders](spaces) and [Sync](sync).

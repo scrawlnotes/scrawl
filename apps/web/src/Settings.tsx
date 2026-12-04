@@ -1,4 +1,4 @@
-import { type CalendarChoice, type CalendarProviderId, type ComputerAgent, dayOf, isAgent, isShown, type Me, type MovedMark, newSpaceId, NOTIFY_CHOICES, type NotifyChoices, ownerName, type Person, RemoteSignedOut, rowGoes, type ServerSpace, type SpaceSource } from '@scrawlnotes/core';
+import { type CalendarChoice, type CalendarProviderId, type ComputerAgent, dayOf, WORKDAY, type Workday, workdayOf, isAgent, isShown, type Me, type MovedMark, newSpaceId, NOTIFY_CHOICES, type NotifyChoices, ownerName, type Person, RemoteSignedOut, rowGoes, type ServerSpace, type SpaceSource } from '@scrawlnotes/core';
 import { languages, locale, type MessageKey, t } from '@scrawlnotes/i18n';
 import { type ChangeEvent, type CSSProperties, Fragment, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ConfirmDialog, ContextMenu, Dialog, type MenuItem } from './dialogs';
@@ -7,7 +7,7 @@ import { chooseLanguage, isPhone, languageTag, type Mode, NUMBER_CHOICES, type N
 import { Icon, type IconName } from './Icon';
 import { useNarrow } from './narrow';
 import type { Connection, SyncService, SyncSnapshot } from './sync';
-import { dueLabel } from './Tasks';
+import { dueLabel, lengthWords } from './Tasks';
 import { ago, CloudIcon, FolderPicker, OwnApp, personalPlace, placeWords, providerName, ServerIcon, sourcePlace, SpaceSyncRow, SyncRow, ThisDevice, useTicking } from './SyncViews';
 import { paletteOf, type Shade, THEMES, type Theme, themeById } from './themes';
 import { ConnectStep, serverFailure, signInWords } from './ServerConnect';
@@ -514,6 +514,7 @@ function Calendars({ calendarChoice: choice, onChooseCalendars: onChoose }: Pick
           ))}
         </div>
         {errors}
+        <WorkdayPart choice={choice} onChoose={onChoose} />
       </>
     );
   }
@@ -663,8 +664,44 @@ function Calendars({ calendarChoice: choice, onChooseCalendars: onChoose }: Pick
         ))}
       <SyncPart choice={choice} onChoose={onChoose} accounts={connected} />
       <p className="st-note">{t('outlook.eachDevice')}</p>
+      <WorkdayPart choice={choice} onChoose={onChoose} />
       {menu && <ContextMenu at={menu.at} items={menu.items} onClose={() => setMenu(null)} />}
     </>
+  );
+}
+
+const WORK_HOURS = [4, 5, 6, 7, 8, 9, 10];
+/** The days of the week from Monday, as the calendar's weeks go. */
+const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+
+/** How long the person's day is, against which Tasks says how full a day is (design/day-planning.md 3.2); kept in the personal space, the same on every device. */
+function WorkdayPart({ choice, onChoose }: { choice: CalendarChoice; onChoose: (choice: CalendarChoice) => void }) {
+  const workday = choice.workday ?? WORKDAY;
+  const set = (next: Workday) => onChoose({ ...choice, workday: workdayOf(next) });
+  // 6 December 2026 is a Sunday: the day `day` after it is that weekday.
+  const dayName = (day: number) => new Date(2026, 11, 6 + day).toLocaleDateString(locale(), { weekday: 'short' });
+  return (
+    <div className="st-size st-workday">
+      <span className="st-label">{t('calendars.workday')}</span>
+      <div className="st-modes" role="radiogroup" aria-label={t('calendars.workdayHours')}>
+        {WORK_HOURS.map((hours) => (
+          <button key={hours} type="button" role="radio" aria-checked={hours === workday.hours} className={hours === workday.hours ? 'on' : undefined} onClick={() => set({ ...workday, hours })}>
+            {lengthWords(hours * 60)}
+          </button>
+        ))}
+      </div>
+      <div className="st-modes" role="group" aria-label={t('calendars.workdayDays')}>
+        {WEEK_ORDER.map((day) => {
+          const on = workday.days.includes(day);
+          return (
+            <button key={day} type="button" aria-pressed={on} className={on ? 'on' : undefined} onClick={() => set({ ...workday, days: on ? workday.days.filter((each) => each !== day) : [...workday.days, day] })}>
+              {dayName(day)}
+            </button>
+          );
+        })}
+      </div>
+      <p className="st-note">{t('calendars.workdayNote')}</p>
+    </div>
   );
 }
 

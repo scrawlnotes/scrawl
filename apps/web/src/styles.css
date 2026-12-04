@@ -2422,6 +2422,48 @@ input:focus {
   font-weight: 400;
 }
 
+/* How full a day is (design/day-planning.md 3.3): at its header's right, a bar and the hours, red
+   past the workday; a day off has its total alone. */
+.load {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sl-dim);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.sec .load {
+  margin-left: auto;
+}
+
+.load .lbar {
+  width: 64px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--sl-line);
+}
+
+.load .lbar i {
+  display: block;
+  height: 100%;
+  background: var(--sl-accent);
+}
+
+.load.over {
+  color: var(--sl-p1);
+}
+
+.load.over .lbar i {
+  background: var(--sl-p1);
+}
+
+.load small {
+  color: var(--sl-faint);
+  font-weight: 400;
+}
+
 /* A section of a task list: it folds, its name is edited in place, and on hover it shows its
    menu button. After the Sections view of design/mockups.html (direction A). */
 .sec.fold {
@@ -8805,6 +8847,11 @@ textarea.tt-edit {
 
 .st-size .st-modes {
   flex-wrap: wrap;
+}
+
+/* Workday in Calendars: a part of its own, under the accounts */
+.st-workday {
+  margin-top: 10px;
 }
 
 .st-size .st-modes button {
@@ -16713,6 +16760,7 @@ div.ol-cal {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
   padding: 2px 8px 8px;
   color: var(--sl-dim);
 }
@@ -16736,6 +16784,43 @@ div.ol-cal {
 
 .tg-dh.today {
   color: var(--sl-accent);
+}
+
+/* Under a day's date in Week; in Day, the head's own line */
+.tg-dh .load {
+  flex-basis: 100%;
+  gap: 6px;
+  margin-top: 3px;
+  color: var(--sl-dim);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.tg-dh .load.over {
+  color: var(--sl-p1);
+}
+
+.tg-dh .load small {
+  font-size: inherit;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.tg-dh .load .lbar {
+  flex: 1;
+  max-width: 70px;
+  height: 3px;
+}
+
+.tg.one .tg-dh .load {
+  margin-top: 0;
+  font-size: 12px;
+}
+
+.tg.one .tg-dh .load .lbar {
+  flex: none;
+  width: 70px;
 }
 
 .tg-dh.today b {

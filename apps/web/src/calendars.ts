@@ -1,4 +1,5 @@
-import { type CalendarChoice, type CalendarEvent, eventsOn } from '@scrawlnotes/core';
+import { type CalendarChoice, type CalendarEvent, eventsOn, WORKDAY, type Workday } from '@scrawlnotes/core';
+import { useSyncExternalStore } from 'react';
 import type { CalendarState } from './calendarAccount';
 import { isMeetingEvent, openMeetingLink, useMeetingEvents } from './calls/meetingStore';
 import { google } from './google';
@@ -45,7 +46,24 @@ export function openCalendarEvent(event: CalendarEvent) {
 /** The person's choice, from the personal space: which calendars show, of both accounts. */
 export function setCalendarChoice(choice: CalendarChoice) {
   for (const account of CALENDAR_ACCOUNTS) account.setChoice(choice);
+  const next = choice.workday ?? WORKDAY;
+  if (JSON.stringify(next) === JSON.stringify(workday)) return;
+  workday = next;
+  for (const redraw of workdayWatchers) redraw();
 }
+
+let workday: Workday = WORKDAY;
+const workdayWatchers = new Set<() => void>();
+
+/** The person's workday, as Settings › Calendars has it (design/day-planning.md 3.2). */
+export const useWorkday = (): Workday =>
+  useSyncExternalStore(
+    (redraw) => {
+      workdayWatchers.add(redraw);
+      return () => workdayWatchers.delete(redraw);
+    },
+    () => workday,
+  );
 
 /**
  * Before the app is drawn, in the browser: a sign-in of either that came back is finished, or

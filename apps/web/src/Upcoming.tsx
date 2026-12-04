@@ -5,6 +5,10 @@ import {
   MAX_MINUTES,
   type Board,
   byPerson,
+  type CalendarEvent,
+  type DayLoad,
+  dayLoad,
+  isOver,
   dayInToday,
   dayOf,
   type DueRecord,
@@ -46,7 +50,7 @@ import { listLabel, placeHeading } from './items';
 import { StillOpening } from './Loading';
 import { Icon } from './Icon';
 import { dateWords, DatePop, TaskComposer, useKept } from './TaskComposer';
-import { useCalendarEvents } from './calendars';
+import { useCalendarEvents, useWorkday } from './calendars';
 import { type SpacePeople, WhoOf } from './People';
 import { AllDayEvents, EventBox, eventBoxes, EventChip, openEventBox } from './OutlookEvents';
 import {
@@ -56,6 +60,7 @@ import {
   type DueSubtask,
   filteredStart,
   isSubtaskRef,
+  lengthWords,
   placeOf,
   RecordRow,
   recordKey,
@@ -138,6 +143,30 @@ export function dayHeading(day: string, today: string): ReactNode {
     <>
       {day === today ? t('tasks.today') : t('day.tomorrow')} <span className="when">· {dateWords(day, today)}</span>
     </>
+  );
+}
+
+/** How full each day is, only as the view opens, on the user's own work (design/day-planning.md 3.3). */
+export function useDayLoads(lists: Record<string, Task[]>, events: readonly CalendarEvent[], plain: boolean): (day: string) => DayLoad | null {
+  const workday = useWorkday();
+  const all = Object.values(lists).flat();
+  return (day) => (plain ? dayLoad(all, events, day, workday) : null);
+}
+
+/** A day's load: `4h 15m / 8h` and its bar, red past the workday, a day off's total alone; and how many tasks have no duration, `· 2 with no duration`, or `· 2` where it is narrow. */
+export function LoadLine({ load, short = false }: { load: DayLoad; short?: boolean }) {
+  const words = load.limit === null ? lengthWords(load.minutes) : t('tasks.load', { minutes: lengthWords(load.minutes), limit: lengthWords(load.limit) });
+  const none = t('tasks.noDuration', { count: load.none });
+  return (
+    <span className={isOver(load) ? 'load over' : 'load'} title={load.none > 0 ? `${words} · ${none}` : words}>
+      {load.limit !== null && (
+        <span className="lbar" aria-hidden="true">
+          <i style={{ width: `${Math.min(100, (load.minutes / load.limit) * 100)}%` }} />
+        </span>
+      )}
+      {words}
+      {load.none > 0 && <small> · {short ? load.none : none}</small>}
+    </span>
   );
 }
 
@@ -386,6 +415,7 @@ function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, 
   // Outlook's events, as far ahead as the records go: a day with only events is not a free one. They show only as the view opens.
   const fetched = useCalendarEvents(today, addDays(today, 62));
   const events = plain ? fetched : [];
+  const loadOn = useDayLoads(lists, events, plain);
   const eventDays = new Set(events.flatMap((event) => (event.lastDay < today ? [] : [event.day < today ? today : event.day])));
   const busy = [...[...tasksOn, ...cards.later, ...subtasks.later, ...recordsOn].filter(([, on]) => on.length > 0).map(([day]) => day), ...eventDays];
   // As it opens today is always there, with its add row and what was completed today; filtered, only the days that have something.
@@ -500,6 +530,7 @@ function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, 
     rows.push(
       <div key={`sec:${day}`} className="sec" data-day={day}>
         {dayHeading(day, today)} {count > 0 && <small>{count}</small>}
+        {loadOn(day) && <LoadLine load={loadOn(day)!} />}
       </div>,
       ...(plain ? [<EventBox key={`events:${day}`} day={day} today={today} />] : []),
       ...timed.map((each) => each.row),
@@ -969,6 +1000,7 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
   // Outlook's events: those with a time hollow on the hours, the rest in the all-day row.
   const fetched = useCalendarEvents(days[0]!, days.at(-1)!);
   const events = plain ? fetched : [];
+  const loadOn = useDayLoads(lists, events, plain);
   const one = days.length === 1;
   // A day shows all it has; a week three a day, and +N more.
   const fit = one ? Number.MAX_SAFE_INTEGER : 3;
@@ -1134,6 +1166,10 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
         onResize={stretchBox}
         onAllDay={allDayBox}
         onDropAt={draggedTask ? dropAt : undefined}
+        dayHead={(day) => {
+          const load = loadOn(day);
+          return load && <LoadLine load={load} short={!one} />;
+        }}
         gridRef={grid}
       />
       {opened && days.includes(opened.day) && (

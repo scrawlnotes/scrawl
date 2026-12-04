@@ -79,7 +79,7 @@ interface Dragging {
  * `data-day` and what it does when clicked or dropped on its own, lit while a task's box is held
  * over it; `boxes` are laid out on the hours.
  */
-export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize, onSlot, onAllDay, onDropAt, gridRef }: {
+export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize, onSlot, onAllDay, onDropAt, dayHead, gridRef }: {
   days: string[];
   today: string;
   allDay: (day: string, dropping: boolean) => ReactNode;
@@ -95,6 +95,8 @@ export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize,
   onAllDay?: (box: CalendarBox, day: string) => void;
   /** While a day's chip is dragged: where on the hours it is let go, by the quarter hour. */
   onDropAt?: (day: string, minutes: number) => void;
+  /** What a day's head says under its date, as how full it is; in Day, a head of its own. */
+  dayHead?: (day: string) => ReactNode;
   /** The grid, for a window opened beside a day. */
   gridRef?: RefObject<HTMLDivElement | null>;
 }) {
@@ -239,16 +241,24 @@ export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize,
   const dragged = drag?.moved ? boxes.find((b) => b.key === drag.key) : undefined;
   return (
     <div ref={gridRef} className={one ? 'tg one' : 'tg'}>
-      {!one && (
-        <div className="tg-row tg-heads" aria-hidden="true">
+      {!one ? (
+        <div className="tg-row tg-heads">
           <span className="g" />
           {days.map((day) => (
             <div key={day} className={['tg-dh', day === today && 'today', day < today && 'past'].filter(Boolean).join(' ')}>
-              <small>{new Date(`${day}T12:00:00`).toLocaleDateString(locale(), { weekday: 'short' })}</small>
-              <b>{Number(day.slice(8))}</b>
+              <small aria-hidden="true">{new Date(`${day}T12:00:00`).toLocaleDateString(locale(), { weekday: 'short' })}</small>
+              <b aria-hidden="true">{Number(day.slice(8))}</b>
+              {dayHead?.(day)}
             </div>
           ))}
         </div>
+      ) : (
+        dayHead?.(days[0]!) && (
+          <div className="tg-row tg-heads">
+            <span className="g" />
+            <div className="tg-dh">{dayHead(days[0]!)}</div>
+          </div>
+        )
       )}
       <div className="tg-row tg-all">
         <span className="g">{t('collection.allDay')}</span>

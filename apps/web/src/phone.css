@@ -727,6 +727,17 @@ html:has(.phone-app) {
   padding: 0 11px;
 }
 
+/* Workday: its hours and its days, seven each, in seven even columns across the screen */
+.mb-settings .st-workday .st-modes {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-self: stretch;
+}
+
+.mb-settings .st-workday .st-modes button {
+  padding: 0;
+}
+
 .mb-settings .st-themes {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px 12px;
@@ -1103,6 +1114,30 @@ html:has(.phone-app) {
 }
 
 /* The date sheet's Time row, a group of its own under the days (design/day-planning.md 2.2). */
+/* How full a day is: a second line under its header (design/day-planning.md 3.3); in Day under the week */
+.mb-tasks .sec:not(.mb-tsec, .composing) {
+  flex-wrap: wrap;
+}
+
+.mb-tasks .sec .load,
+.mb-dload .load {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.mb-tasks .sec .load .lbar,
+.mb-dload .load .lbar {
+  width: 56px;
+}
+
+.mb-dload {
+  padding: 8px 16px 0;
+}
+
 .mb-time-row {
   margin-top: 4px;
   border-top: 8px solid var(--sl-bg);

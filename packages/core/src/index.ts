@@ -11,6 +11,7 @@ export * from './calendar';
 export * from './meeting-times';
 export * from './csv';
 export * from './day';
+export * from './day-load';
 export * from './typed-day';
 export * from './favorites';
 export * from './outlook';

@@ -30,6 +30,7 @@ Click a task to change it. The bar under it has **Date**, **Priority**, **Labels
 - Then **Tomorrow** and each day after that has something.
 - **No date**, at the end, holds what has no day, under the list or the board it is in. It is folded until you open it.
 - **List** and **Calendar** at the top show the days as a list or a calendar.
+- **How full a day is:** on your own work, a day with tasks that take time or with timed meetings says so at its right, and in **Week** and **Day** under its date: `4h 15m / 8h`, red past your workday, and how many of its tasks have no duration. Done tasks still count. Your workday is in Settings › Calendars.
 - The two numbers beside it in the sidebar count what is late or due today, red when something is late, and, faint, what comes after.
 - With Google Calendar or Outlook connected in Settings › Calendars, your meetings are there too, hollow in the calendar; a click opens one where it is.
 
