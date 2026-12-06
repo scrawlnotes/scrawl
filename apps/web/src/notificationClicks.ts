@@ -3,8 +3,6 @@
 // the app for it, the worker's message then given out as the page has loaded), and the page can
 // leave before the app opens it, to go over to a new version or to finish a sign-in.
 
-import { log } from './log';
-
 const KEPT = 'scrawl.notificationClicked';
 let take: ((href: string) => void) | null = null;
 let opened = false;
@@ -36,7 +34,6 @@ export function listenForClicks() {
   const params = new URLSearchParams(location.search);
   const href = params.get('chat');
   if (href) {
-    log('info', 'Notification', `${href} by the address`);
     keep(href);
     const accept = params.get('accept');
     if (accept) keep(accept, ACCEPTED);
@@ -46,24 +43,23 @@ export function listenForClicks() {
     history.replaceState(history.state, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`);
   }
   if (!('serviceWorker' in navigator)) return;
-  navigator.serviceWorker.addEventListener('message', (event: MessageEvent<Click>) => heard(event.data, 'message'));
+  navigator.serviceWorker.addEventListener('message', (event: MessageEvent<Click>) => heard(event.data));
   navigator.serviceWorker.startMessages();
   // The same click to every page of the app (push-sw.js): what an iPhone's worker could not reach by its message.
-  if (typeof BroadcastChannel === 'function') new BroadcastChannel('scrawl-clicks').onmessage = (event: MessageEvent<Click>) => heard(event.data, 'broadcast');
+  if (typeof BroadcastChannel === 'function') new BroadcastChannel('scrawl-clicks').onmessage = (event: MessageEvent<Click>) => heard(event.data);
 }
 
-type Click = { type?: string; href?: string; id?: string; seen?: number; accept?: string } | null;
+type Click = { type?: string; href?: string; id?: string; accept?: string } | null;
 
 /** The last click opened: it comes twice where both ways reach the page. */
 let lastClick = '';
 
-function heard(click: Click, way: string) {
+function heard(click: Click) {
   if (click?.type !== 'open-chat' || typeof click.href !== 'string') return;
   if (click.id) {
     if (click.id === lastClick) return;
     lastClick = click.id;
   }
-  log('info', 'Notification', `${click.href} by ${way}${typeof click.seen === 'number' ? `, the worker saw ${click.seen} pages` : ''}${click.accept ? ', Accept' : ''}`);
   if (typeof click.accept === 'string') keep(click.accept, ACCEPTED);
   if (!take) return keep(click.href);
   opened = true;

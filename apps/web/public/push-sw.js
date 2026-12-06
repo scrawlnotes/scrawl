@@ -94,7 +94,7 @@ self.addEventListener('notificationclick', (event) => {
     (async () => {
       const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       // One click however many ways it reaches the page, which opens it once; how many pages this worker saw goes to the page's log.
-      const click = { type: 'open-chat', href, id: `${Date.now()}-${Math.random()}`, seen: open.length, ...(accept && { accept }) };
+      const click = { type: 'open-chat', href, id: `${Date.now()}-${Math.random()}`, ...(accept && { accept }) };
       // Every page of the app hears it too: on an iPhone the app open on Sync stayed there when tapped,
       // the page out of this worker's scope reached by neither its message nor a new window.
       if (href && typeof BroadcastChannel === 'function') {
