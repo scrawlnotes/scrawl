@@ -8,7 +8,7 @@ A task's name says its time, length and repeat, and Tasks sums up the day.
 
 - A new task's name is read as it is typed: a day, a time (`10am`, `14:00`), how long it takes (`for 45m`, `1h30`), a repeat (`every weekday`, `daily`) and a priority (`p1` to `p3`). The words light up, go to their chip and leave the name: `Standup every weekday 10am for 15m p2` is Standup. × on a chip keeps them in the name.
 - `#` in a task's name picks the list it goes to, of any space. Where a task added does not show where it was typed, you are told where it went, with Show.
-- Under Tasks' title a line sums up the day: `6 tasks and 2 meetings today, 5h 30m of 8h. Next is Standup at 10:00. 3 tasks are late.` Each part opens what it says: today's tasks, the day in the calendar, the next one, what is late, a mention.
+- Under Tasks' title a line sums up the day: how many tasks today and how many are done, your meetings and how many are left, and the lists the tasks are in: `14 tasks and 4 meetings today, in Work, Errands and 2 more lists. Next is Standup at 10:00. 5 tasks are late.` Five tasks or fewer it says by name: `3 tasks today: Pay rent, Call the bank at 11:00 and Send the offer (P1).` Once all is done, it says tomorrow. Each part opens what it says: the tasks, a list, the meetings in the calendar, a task or a meeting, what is late, a mention.
 
 ## 0.1.41
 
