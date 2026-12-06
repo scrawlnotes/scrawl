@@ -802,6 +802,16 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
       else if (was) box.scrollTop += was - box.clientHeight;
       const foot = Math.round(box.scrollHeight - box.scrollTop - box.clientHeight);
       if (foot > 1) log('info', 'Chat end', `resized ${was} → ${box.clientHeight}: foot ${foot}, at end ${atEnd.current}, was end ${wasEnd}`);
+      // shortcut: temporary measure, as above: a moment after a resize, still at the end, and not under the box to write in.
+      const now = box.clientHeight;
+      for (const ms of [400, 1500]) {
+        window.setTimeout(() => {
+          const later = Math.round(box.scrollHeight - box.scrollTop - box.clientHeight);
+          const under = Math.round(box.getBoundingClientRect().bottom - (box.parentElement?.querySelector('.ch-cmp')?.getBoundingClientRect().top ?? Infinity));
+          const seen = window.visualViewport;
+          log('info', 'Chat end', `${ms} ms after ${was} → ${now}: foot ${later}, height ${box.clientHeight}, under the box ${under}, top ${Math.round(box.scrollTop)} of ${box.scrollHeight}, at end ${atEnd.current}, window ${Math.round(window.scrollY)}, view ${Math.round(seen?.offsetTop ?? 0)}+${Math.round(seen?.height ?? 0)}`);
+        }, ms);
+      }
     };
     const watch = new ResizeObserver(keep);
     watch.observe(box);
