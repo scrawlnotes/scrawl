@@ -208,13 +208,13 @@ Olanlar bu sırayla:
 
 1. **Gün, kalın:** kaç görev, kaçı bitti, kaç toplantı (Outlook, Google, Scrawl toplantıları). Toplantılar geçtikçe `2 meetings left`.
    - `14 tasks and 4 meetings today` · `14 tasks today, 6 done; 2 meetings left`
-2. **Nerede:** bugünün açık görevlerinin çoğunun durduğu listeler, en çok olandan; bilgisayarda üç, telefonda iki ad, kalanı `2 more lists`. Hepsi tek listedeyse `all in İşler`; bir kısmı bittiyse `The rest are in …`. Aynı adlı başka liste, pano ya da koleksiyon varsa yanına space: `Yapılacaklar · Scrawl`.
+2. **Nerede ya da ne:** 5 ve daha az açık görev varsa adlarıyla, saati olanın saati ve P1'i yanında: `3 tasks today: Kira öde, Bankayı ara at 11:00 and Teklif gönder (P1).`; bir kısmı bittiyse `Left: …`. Daha fazlaysa çoğunun durduğu listeler, en çok olandan; üç ad, kalanı `2 more lists`. Hepsi tek listedeyse `all in İşler`; bir kısmı bittiyse `The rest are in …`. Aynı adlı başka liste, pano ya da koleksiyon varsa yanına space: `Yapılacaklar · Scrawl`.
 3. **Süre:** görevlerin süresi günü aşıyorsa `9h 30m planned, more than your 8h day.` Aşmıyorsa hiçbir şey.
-4. **Sıradaki:** bugünün sıradaki saatli görevi ya da toplantısı, adı ve saati: `Next is Standup at 10:00.` Toplantılar bittiyse `No more meetings today.`
+4. **Sıradaki:** bugünün sıradaki saatli görevi ya da toplantısı, adı ve saati: `Next is Standup at 10:00.` Görev zaten adıyla yazıldıysa tekrar söylenmez. Toplantılar bittiyse `No more meetings today.`
 5. **Tüm gün:** `All day: Ramazan Bayramı.` İki ad, kalanı sayı.
-6. **P1:** bir ya da iki tanesi adıyla (`Fix login is P1.`), daha fazlası sayıyla (`3 tasks are P1.`).
+6. **P1:** görevler adıyla yazılmadıysa; bir ya da iki tanesi adıyla (`Fix login is P1.`), daha fazlası sayıyla (`3 tasks are P1.`).
 7. **Geciken ve mention:** tek geciken adıyla ve gün sayısıyla (`Renew the passport is 3 days late`), fazlası sayıyla, kırmızı; okunmamış mention tekse kim ve nerede, fazlaysa sayısı.
-8. **Yarın:** bugünün işi bitince ya da bugün boşsa. `Tomorrow: 8 tasks in İşler and Qriva Yapılacaklar, 3 meetings from 9:30.` Yarın da boşsa `Nothing planned for tomorrow yet.`
+8. **Yarın:** bugünün işi bitince ya da bugün boşsa. `Tomorrow: 8 tasks in İşler and Qriva Yapılacaklar, 3 meetings from 9:30.` 5 ve daha az görev adıyla: `Tomorrow: Sözleşmeyi oku and Teklif gönder, 2 meetings from 9:30.` Yarın da boşsa `Nothing planned for tomorrow yet.`
 
 Toplantının yalnız adı ve saati söylenir; davetli, link gibi ayrıntı özetin işi değil.
 
@@ -224,6 +224,8 @@ Toplantının yalnız adı ve saati söylenir; davetli, link gibi ayrıntı öze
 - **Öğleden sonra:** "**14 tasks today, 6 done; 2 meetings left.** The rest are in İşler and Yapılacaklar · Scrawl. Next is Klinitra demo at 14:00. 5 tasks are late."
 - **P1 ve saat kullanan biri:** "**10 tasks and 2 meetings today**, in Roadmap and Inbox. Next is Call the bank at 11:00. Fix login is P1. 2 tasks are late."
 - **Hepsi bitti:** "**All 14 done for today.** Tomorrow: 8 tasks in İşler and Qriva Yapılacaklar, 3 meetings from 9:30."
+- **Az görev:** "**3 tasks and 2 meetings today**: Kira öde, Bankayı ara and Qriva teklifini gönder. Next is Standup at 10:00."
+- **Az görev kaldı:** "**12 tasks today, 8 done.** Left: Kira öde, Bankayı ara, MBYS raporunu yaz and Teklif gönder. No more meetings today."
 - **Bayram:** "**Nothing planned for today.** All day: Ramazan Bayramı. Tomorrow: 6 tasks in İşler, 2 meetings from 9:30."
 
 ### 7.3 Tıklanınca
@@ -233,7 +235,7 @@ Toplantının yalnız adı ve saati söylenir; davetli, link gibi ayrıntı öze
 | `14 tasks` | Listede o gün |
 | `4 meetings`, `2 meetings left`, süre | Calendar › Day, o gün |
 | Liste adı | Listenin kendisi |
-| `Standup at 10:00`, P1'in adı, tek gecikenin adı, tüm gün | Görev, kart, kayıt ya da toplantı |
+| `Standup at 10:00`, adıyla yazılan görev, P1'in adı, tek gecikenin adı, tüm gün | Görev, kart, kayıt ya da toplantı |
 | `3 tasks are P1` | Listede bugün |
 | `5 tasks are late` | Listede Overdue |
 | `Eren mentioned you on KLN-41` | Mention'ın yeri |
@@ -357,6 +359,7 @@ Görev (`*.tasks.json`):
 22. Özet Tasks başlığının altında, yalnız açılış hâlinde (Mine, süzme yok); telefonda Mine'ın altında.
 23. Sırası: bugün, sıradaki, geciken, okunmamış mention; her parça tıklanır, kurallarla hesaplanır, AI yok.
 23a. 7 Aralık, özet baştan (7.2): sekiz madde sohbette numaralı sunuldu, kullanıcı listeyi bir bütün olarak onayladı ("Evet, yap"). Kurallar ve örnekler benim önerimdi. Kullanıcıdan gelenler: liste adları şart; dış takvimleri çok kullandığı için toplantılar özette olsun, ama yalnız toplantının kendisi (davetli, link yok); P1 ve saat kullanmasa da başkaları için kalsın.
+23b. 7 Aralık: kullanıcı "az task varsa onların da ne olduklarını yazar mısın" dedi; 5 ve altı görev adıyla, liste adları o zaman yazmaz, P1 adın yanında, yarın da aynı kural, toplantılar adıyla yazılmaz (sıradaki zaten yazıyor); telefon da üç liste adı yazar ("telefonda kaç satır olduğu önemli değil, saçma sapan olmasın yeter"). Öneriler benimdi, örneklere bakıp "Evet, yap" dedi. Saatli görev adıyla yazılınca saatinin yanına gelmesi ve Next'te tekrar edilmemesi, denerken görülen tekrarın düzeltmesi.
 
 **Sıra**
 24. Dilimler 12. bölümdeki sırayla.

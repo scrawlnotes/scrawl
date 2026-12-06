@@ -23,7 +23,7 @@ Tap a task for its sheet, where everything about it is changed. **Time**, in its
 
 The **Tasks** tab gathers the work of every list, board and collection, in every space, by day. It opens on your own work, and says so under its title: **Mine**. Tasks added in Tasks go to the Inbox.
 
-Under it, a line sums up your day: how many tasks today and how many are done, the meetings from your calendars, the lists the tasks are in, what is next, the P1s, what is late and who mentioned you. Once all is done, it says tomorrow. Tap a part to go to it: the tasks in the list, a list itself, the meetings in **Day**, a task or a meeting by its name, the late ones under **Overdue**, a mention where it was written.
+Under it, a line sums up your day: how many tasks today and how many are done, the meetings from your calendars, the lists the tasks are in, or the tasks by name when there are five or fewer, what is next, the P1s, what is late and who mentioned you. Once all is done, it says tomorrow. Tap a part to go to it: the tasks in the list, a list itself, the meetings in **Day**, a task or a meeting by its name, the late ones under **Overdue**, a mention where it was written.
 
 - Late ones come first, under **Overdue**. **Reschedule** gives them all a new day at once.
 - Then **Today**, even when nothing is due, with what you finished today under it; a tap on its circle opens one again.

@@ -3092,7 +3092,7 @@ export function App() {
     };
     return {
       scope: team && <PhoneScope text={scopeText(assigneesOf(chosen), team)} onOpen={() => setScopeSheet(tab)} />,
-      brief: view.plain && <TodayBrief lists={view.lists} boards={view.boards} today={today} actions={view.actions} mentions={briefMentions} onGo={go} onPlace={openPlace} names={2} />,
+      brief: view.plain && <TodayBrief lists={view.lists} boards={view.boards} today={today} actions={view.actions} mentions={briefMentions} onGo={go} onPlace={openPlace} />,
       views: <PhoneViews view={phoneUpcoming} onView={setPhoneView} />,
       chips: target && <PhoneFilterChips place={place} choices={chosen} onChange={target.onChange} onOpen={(step) => setFilterSheet({ tab, step })} />,
       asked: askedSteps(place, chosen).length,

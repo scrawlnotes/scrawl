@@ -46,11 +46,19 @@ describe('todaySummary', () => {
   });
 
   it('as the day goes, counts what is done and the meetings left, and names the next timed task or meeting', () => {
-    const open = [task('Call the bank', 'Inbox', { time: '11:00' }), task('Earlier', 'Inbox', { time: '08:00' }), task('Untimed', 'Inbox')];
+    const open = [task('Call the bank', 'Inbox', { time: '11:00' }), task('Earlier', 'Inbox', { time: '08:00' }), ...many(4, 'Inbox')];
     const meetings = [meeting('Standup', '10:00', '10:15'), meeting('Demo', '14:00', '15:00')];
     const [day, next] = todaySummary(facts({ now: '10:30', open, done: 4, meetings }));
-    expect(day).toMatchObject({ kind: 'day', open: 3, done: 4, meetings: 2, left: 1 });
+    expect(day).toMatchObject({ kind: 'day', open: 6, done: 4, meetings: 2, left: 1 });
     expect(next).toEqual({ kind: 'next', title: 'Call the bank', time: '11:00', ref: 'Call the bank' });
+  });
+
+  it('a task said by name says its time beside it, and is not said again as next; a meeting still is', () => {
+    const open = [task('Call the bank', 'Inbox', { time: '11:00' }), task('Untimed', 'Inbox')];
+    const [day, ...rest] = todaySummary(facts({ now: '10:30', open }));
+    expect(day).toMatchObject({ named: [{ title: 'Call the bank', ref: 'Call the bank', time: '11:00' }, { title: 'Untimed', ref: 'Untimed' }] });
+    expect(rest).toEqual([]);
+    expect(todaySummary(facts({ now: '10:30', open, meetings: [meeting('Sync', '10:45', '11:00')] }))[1]).toEqual({ kind: 'next', title: 'Sync', time: '10:45', ref: 'Sync' });
   });
 
   it('says no more meetings once they are over, the tasks still open', () => {
@@ -63,10 +71,30 @@ describe('todaySummary', () => {
     expect(todaySummary(facts({ open: many(1, 'Inbox'), load: { minutes: 120, none: 3, limit: 480 } }))).toHaveLength(1);
   });
 
-  it('names one or two P1s, counts more', () => {
-    const two = [task('Fix login', 'Roadmap', { p1: true }), task('Pay rent', 'Home', { p1: true }), task('Read', 'Home')];
+  it('names five tasks or fewer, a P1 marked beside its name and said no more after', () => {
+    const open = [task('Kira öde', 'Home', { p1: true }), task('Bankayı ara', 'İşler')];
+    expect(todaySummary(facts({ open }))).toEqual([
+      {
+        kind: 'day',
+        open: 2,
+        done: 0,
+        meetings: 0,
+        left: 0,
+        where: { places: [{ key: 'Home', name: 'Home', count: 1 }, { key: 'İşler', name: 'İşler', count: 1 }], more: 0 },
+        named: [
+          { title: 'Kira öde', ref: 'Kira öde', p1: true },
+          { title: 'Bankayı ara', ref: 'Bankayı ara' },
+        ],
+      },
+    ]);
+    expect(todaySummary(facts({ open: many(5, 'İşler') }))[0]).toHaveProperty('named');
+    expect(todaySummary(facts({ open: many(6, 'İşler') }))[0]).not.toHaveProperty('named');
+  });
+
+  it('with more than five tasks, names one or two P1s, counts more', () => {
+    const two = [task('Fix login', 'Roadmap', { p1: true }), task('Pay rent', 'Home', { p1: true }), ...many(4, 'Home')];
     expect(todaySummary(facts({ open: two }))[1]).toEqual({ kind: 'p1', items: [{ title: 'Fix login', ref: 'Fix login' }, { title: 'Pay rent', ref: 'Pay rent' }], count: 2 });
-    const three = many(3, 'Roadmap').map((each) => ({ ...each, p1: true }));
+    const three = many(6, 'Roadmap').map((each, i) => ({ ...each, p1: i < 3 }));
     expect(todaySummary(facts({ open: three }))[1]).toEqual({ kind: 'p1', items: [], count: 3 });
   });
 
@@ -100,6 +128,18 @@ describe('todaySummary', () => {
         first: '09:30',
       },
     ]);
+  });
+
+  it('names tomorrow’s tasks when they are few', () => {
+    const tomorrow = { open: [task('Sözleşmeyi oku', 'İşler'), task('Teklif gönder', 'Qriva')], meetings: [] };
+    expect(todaySummary(facts({ done: 4, tomorrow }))[1]).toMatchObject({
+      kind: 'tomorrow',
+      open: 2,
+      named: [
+        { title: 'Sözleşmeyi oku', ref: 'Sözleşmeyi oku' },
+        { title: 'Teklif gönder', ref: 'Teklif gönder' },
+      ],
+    });
   });
 
   it('on a day with nothing, says so, what is late and an empty tomorrow', () => {

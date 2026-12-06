@@ -378,7 +378,7 @@ const placeName = (key: string) => (isTaskListPath(key) ? listName(key) : isBoar
  * the day and where its work is, what is next, the P1s, what is late and the mentions not read;
  * once the day's work is over, tomorrow. Each part opens what it says.
  */
-export function TodayBrief({ lists, boards, today, actions, mentions, onGo, onPlace, names = 3 }: {
+export function TodayBrief({ lists, boards, today, actions, mentions, onGo, onPlace }: {
   lists: Record<string, Task[]>;
   boards: Record<string, Board>;
   today: string;
@@ -387,8 +387,6 @@ export function TodayBrief({ lists, boards, today, actions, mentions, onGo, onPl
   onGo: (to: BriefGo, day: string) => void;
   /** Opens a list, a board or a collection. */
   onPlace: (key: string) => void;
-  /** How many lists it names; a phone names two. */
-  names?: number;
 }) {
   const tomorrow = addDays(today, 1);
   const events = useCalendarEvents(today, tomorrow);
@@ -441,7 +439,7 @@ export function TodayBrief({ lists, boards, today, actions, mentions, onGo, onPl
     },
     load,
     mentions: mentions.fresh,
-    names,
+    names: 3,
   });
   // A span, not a button: a button stays one box, and a long part would not wrap with the sentence.
   const link = (text: string, run: () => void, late = false, whole?: string) => (
@@ -452,6 +450,14 @@ export function TodayBrief({ lists, boards, today, actions, mentions, onGo, onPl
   const named = (title: string, ref: Opens, late = false) => link(shortName(title), () => open(ref), late, title);
   const open = (ref: Opens) =>
     'event' in ref ? openCalendarEvent(ref.event) : 'board' in ref ? actions.openCard(ref.board, ref.id) : 'collection' in ref ? actions.openRecord(ref.collection, ref.id) : actions.show?.(ref.list, ref.id);
+  /** A few tasks by name, with the time one has and P1 beside it. */
+  const names = (items: { title: string; ref: Opens; p1?: boolean; time?: string }[]) =>
+    joined(
+      items.map((each) => {
+        const name = each.time ? filled(t('brief.at', { time: each.time }), { title: named(each.title, each.ref) }) : named(each.title, each.ref);
+        return each.p1 ? filled(t('brief.p1Mark'), { title: name }) : name;
+      }),
+    );
   const where = ({ places, more }: Where) => joined([...places.map((each) => link(shortName(each.name), () => onPlace(each.key), false, each.name)), ...(more > 0 ? [t('brief.moreLists', { count: more })] : [])]);
   const said: ReactNode[] = [];
   const last: ReactNode[] = [];
@@ -467,8 +473,8 @@ export function TodayBrief({ lists, boards, today, actions, mentions, onGo, onPl
         if (part.done > 0) lead = filled(t('brief.dayDone', { done: part.done }), { lead });
         if (part.left > 0) lead = filled(t('brief.dayLeft'), { lead, left: meetings(t('brief.left', { count: part.left })) });
       } else lead = filled(t('brief.day'), { what: meetings(t(fresh ? 'brief.meetings' : 'brief.left', { count: part.left })) });
-      const words = part.open === 0 ? 'brief.lead' : part.where.places.length === 1 && part.where.more === 0 ? (part.done > 0 ? 'brief.restAllIn' : 'brief.allIn') : part.done > 0 ? 'brief.restIn' : 'brief.in';
-      said.push(filled(t(words, { count: part.open }), { lead: <b>{lead}</b>, places: where(part.where) }));
+      const words = part.open === 0 ? 'brief.lead' : part.named ? (part.done > 0 ? 'brief.namesLeft' : 'brief.names') : part.where.places.length === 1 && part.where.more === 0 ? (part.done > 0 ? 'brief.restAllIn' : 'brief.allIn') : part.done > 0 ? 'brief.restIn' : 'brief.in';
+      said.push(filled(t(words, { count: part.open }), { lead: <b>{lead}</b>, places: where(part.where), names: part.named && names(part.named) }));
     } else if (part.kind === 'allDone') said.push(<b>{t('brief.allDone', { count: part.count })}</b>);
     else if (part.kind === 'nothing') said.push(<b>{t('brief.nothing')}</b>);
     else if (part.kind === 'noMore') said.push(said.length === 0 ? <b>{t('brief.noMore')}</b> : t('brief.noMore'));
@@ -486,7 +492,7 @@ export function TodayBrief({ lists, boards, today, actions, mentions, onGo, onPl
       if (last.length > 0) said.push(filled(t(last.length > 1 ? 'brief.and' : 'brief.alone'), { a: last[0], b: last[1] }));
       last.length = 0;
       const what = [
-        ...(part.open > 0 ? [filled(t('brief.tasksIn'), { tasks: link(t('brief.tasks', { count: part.open }), () => onGo('list', tomorrow)), places: where(part.where) })] : []),
+        ...(part.named ? [names(part.named)] : part.open > 0 ? [filled(t('brief.tasksIn'), { tasks: link(t('brief.tasks', { count: part.open }), () => onGo('list', tomorrow)), places: where(part.where) })] : []),
         ...(part.meetings > 0 ? [filled(t('brief.from', { time: part.first! }), { meetings: link(t('brief.meetings', { count: part.meetings }), () => onGo('calendar', tomorrow)) })] : []),
       ];
       said.push(what.length === 0 ? t('brief.tomorrowNone') : filled(t('brief.tomorrowIs'), { what: what.length > 1 ? filled(t('brief.with'), { a: what[0], b: what[1] }) : what[0] }));

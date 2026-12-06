@@ -331,8 +331,8 @@ test('Today’s summary sums up the day under Tasks’ title, and its parts open
   const main = app.locator('main');
   await main.getByRole('textbox', { name: 'Task name' }).fill('Plan the week p1');
   await main.getByRole('button', { name: 'Add task', exact: true }).last().click();
-  // The day, where its task is, and its P1 by name.
-  await expect(brief).toHaveText(/^1 task today, in [^.]+\. Plan the week is P1\.$/);
+  // A few tasks by name, a P1 marked beside it.
+  await expect(brief).toHaveText(/^1 task today: Plan the week \(P1\)\.$/);
   await app.getByRole('tab', { name: 'Calendar' }).click();
   await brief.getByRole('button', { name: '1 task', exact: true }).click();
   await expect(app.getByRole('tab', { name: 'List', selected: true })).toBeVisible();
