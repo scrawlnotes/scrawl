@@ -1,6 +1,5 @@
 import {
   addDays,
-  type Ahead,
   assigneesOf,
   atMinutes,
   MAX_MINUTES,
@@ -19,6 +18,11 @@ import {
   stretchedValues,
   timeOf,
   type Card,
+  collectionName,
+  type DayThing,
+  boardName,
+  listName,
+  type Where,
   dayRuns,
   dueCards,
   dueToday,
@@ -50,7 +54,7 @@ import { type CalendarBox, choiceColor, TimeGrid } from './Calendar';
 import { type CalendarRange, loadCalendarRange, loadUpcomingView, pageBox, pageWindow, saveCalendarRange, saveUpcomingView, type UpcomingView } from './device';
 import type { TaskPlaceChoice } from './dialogs';
 import { type FilterPlace, keepingWho, personText, ScopeButton, SearchBox, useFilter, withWho } from './FilterBar';
-import { listLabel, placeHeading } from './items';
+import { isBoardPath, isTaskListPath, listLabel, placeHeading, spaceLabel } from './items';
 import { StillOpening } from './Loading';
 import { Icon } from './Icon';
 import { clockNow, dateWords, DatePop, TaskComposer, useKept } from './TaskComposer';
@@ -62,7 +66,6 @@ import {
   asAdded,
   CardRow,
   type Dated,
-  dueLabel,
   type DueSubtask,
   filteredStart,
   isSubtaskRef,
@@ -130,6 +133,8 @@ interface Props {
   still?: string | null;
   /** The mentions not read yet, for Today's summary. */
   mentions: BriefMentions;
+  /** Opens a list, a board or a collection the summary names. */
+  onPlace: (key: string) => void;
 }
 
 /** What a view of it is given besides: Add task's presses, whether it is as it opens, and what a task added starts with. */
@@ -335,10 +340,10 @@ export interface BriefMentions {
   all: () => void;
 }
 
-/** Where a part of Today's summary goes: today or Overdue in the list, today in the calendar's Day. */
-export type BriefGo = 'today' | 'late' | 'day';
+/** Where a part of Today's summary goes: a day in the list, Overdue, or a day in the calendar's Day. */
+export type BriefGo = 'list' | 'late' | 'calendar';
 
-type Next = { list: string; id: string } | { board: string; id: string } | { collection: string; id: string } | { event: CalendarEvent };
+type Opens = { list: string; id: string } | { board: string; id: string } | { collection: string; id: string } | { event: CalendarEvent };
 
 /** A name as the summary says it: a long one cut short, said whole on hover. */
 const shortName = (name: string) => (name.length > 40 ? `${name.slice(0, 39).trimEnd()}…` : name);
@@ -361,80 +366,131 @@ export function scrollToSection(day: string) {
 /** Words with nodes in their `{name}`s. */
 const filled = (text: string, nodes: Record<string, ReactNode>): ReactNode => text.split(/\{(\w+)\}/).map((part, i) => (i % 2 ? <Fragment key={i}>{nodes[part]}</Fragment> : part));
 
+/** Nodes joined as the language joins a list: `a, b and c`. */
+const joined = (nodes: ReactNode[]): ReactNode =>
+  new Intl.ListFormat(locale(), { type: 'conjunction' }).formatToParts(nodes.map((_, i) => String(i))).map((part, i) => <Fragment key={i}>{part.type === 'element' ? nodes[Number(part.value)] : part.value}</Fragment>);
+
+/** A list's, a board's or a collection's own name. */
+const placeName = (key: string) => (isTaskListPath(key) ? listName(key) : isBoardPath(key) ? boardName(key) : collectionName(key));
+
 /**
  * Today's summary, under Tasks' header as it opens, on one's own work (design/day-planning.md 7):
- * the day, what is next, what is late and the mentions not read, each part opening what it says.
+ * the day and where its work is, what is next, the P1s, what is late and the mentions not read;
+ * once the day's work is over, tomorrow. Each part opens what it says.
  */
-export function TodayBrief({ lists, boards, today, actions, mentions, onGo }: {
+export function TodayBrief({ lists, boards, today, actions, mentions, onGo, onPlace, names = 3 }: {
   lists: Record<string, Task[]>;
   boards: Record<string, Board>;
   today: string;
   actions: TaskActions;
   mentions: BriefMentions;
-  onGo: (to: BriefGo) => void;
+  onGo: (to: BriefGo, day: string) => void;
+  /** Opens a list, a board or a collection. */
+  onPlace: (key: string) => void;
+  /** How many lists it names; a phone names two. */
+  names?: number;
 }) {
-  const events = useCalendarEvents(today, addDays(today, 62)).filter((event) => !!event.start);
-  const load = useDayLoads(lists, events, true)(today);
+  const tomorrow = addDays(today, 1);
+  const events = useCalendarEvents(today, tomorrow);
+  const timed = events.filter((event) => !!event.start);
+  const load = useDayLoads(lists, timed, true)(today);
   const now = useClock();
   const due = dueToday(lists, today);
   const cards = splitDueCards(boards, today);
   const subtasks = splitDueSubtasks(actions.dueSubtasks(), today);
   const records = actions.dueRecords();
-  const ahead: Ahead<Next>[] = [
-    ...[...due.today, ...dueUpcoming(lists, today).flatMap((d) => d.tasks)].map(({ list, task }) => ({ day: task.due!, ...(task.time && { time: task.time }), title: task.title, ref: { list, id: task.id } })),
-    ...[...cards.later.values()].flat().map(({ board, card }) => ({ day: card.due!, title: card.title, ref: { board, id: card.id } })),
-    ...events.map((event) => ({ day: event.day, time: event.start!.slice(11, 16), title: event.title || t('outlook.noTitle'), ref: { event } })),
-    // A program's day, a booking: what the list shows on a day is next as much as a task.
-    ...[...recordsByDay(records, today)].flatMap(([day, on]) =>
-      on.map((due) => {
-        const at = due.start.slice(0, 10) === day ? timeOf(due.start) : null;
-        return { day, ...(at && { time: at }), title: recordLabel(due.record) || t('collection.untitled'), ref: { collection: due.collection, id: due.record.id } };
-      }),
-    ),
+  const byDay = recordsByDay(records, today);
+  // A list's name, with its space where another list, board or collection has the same.
+  const keys = [...Object.keys(lists), ...Object.keys(boards), ...records.map((d) => d.collection)];
+  const seen = new Map<string, Set<string>>();
+  for (const key of keys) seen.set(placeName(key), (seen.get(placeName(key)) ?? new Set()).add(key));
+  const place = (key: string) => ({ key, name: seen.get(placeName(key))!.size > 1 ? `${placeName(key)} · ${spaceLabel(spaceOf(key))}` : placeName(key) });
+  const subtask = (d: DueSubtask): DayThing<Opens> => ({
+    title: d.subtask.title,
+    ref: 'board' in d ? { board: d.board, id: d.card.id } : { collection: d.collection, id: d.record.id },
+    place: place(placeOf(d)),
+    p1: d.subtask.priority === 1,
+  });
+  const record = (d: DueRecord, day: string): DayThing<Opens> => {
+    const at = d.start.slice(0, 10) === day ? timeOf(d.start) : null;
+    return { title: recordLabel(d.record) || t('collection.untitled'), ref: { collection: d.collection, id: d.record.id }, place: place(d.collection), ...(at && { time: at }) };
+  };
+  const dayOf = (day: string, tasks: { list: string; task: Task }[], dayCards: { board: string; card: Card }[], daySubtasks: DueSubtask[]): DayThing<Opens>[] => [
+    ...tasks.map(({ list, task }) => ({ title: task.title, ref: { list, id: task.id }, place: place(list), ...(task.time && { time: task.time }), p1: task.priority === 1 })),
+    ...dayCards.map(({ board, card }) => ({ title: card.title, ref: { board, id: card.id }, place: place(board), p1: card.priority === 1 })),
+    ...daySubtasks.map(subtask),
+    ...(byDay.get(day) ?? []).map((d) => record(d, day)),
   ];
-  const parts = todaySummary({
+  const meeting = (event: CalendarEvent) => ({ title: event.title || t('outlook.noTitle'), ref: { event }, start: event.start!, ...(event.end && { end: event.end }) });
+  const parts = todaySummary<Opens, ShownMention>({
     today,
     now,
-    open: due.today.length + cards.today.length + subtasks.today.length + (recordsByDay(records, today).get(today)?.length ?? 0),
+    open: dayOf(today, due.today, cards.today, subtasks.today),
     done: finishedToday(lists, today).length,
-    late: due.overdue.length + cards.overdue.length + subtasks.overdue.length + records.filter((d) => d.late).length,
-    meetings: events.filter((event) => timedOn(event, today)).length,
+    late: [
+      ...due.overdue.map(({ list, task }) => ({ title: task.title, ref: { list, id: task.id }, day: task.due! })),
+      ...cards.overdue.map(({ board, card }) => ({ title: card.title, ref: { board, id: card.id }, day: card.due! })),
+      ...subtasks.overdue.map((d) => ({ ...subtask(d), day: d.subtask.due! })),
+      ...records.filter((d) => d.late).map((d) => ({ ...record(d, ''), day: d.day ?? d.start.slice(0, 10) })),
+    ],
+    meetings: timed.filter((event) => timedOn(event, today)).map(meeting),
+    allDay: events.filter((event) => !event.start && event.day <= today && today <= event.lastDay).map((event) => ({ title: event.title || t('outlook.noTitle'), ref: { event } })),
+    tomorrow: {
+      open: dayOf(tomorrow, dueUpcoming(lists, today).find((d) => d.day === tomorrow)?.tasks ?? [], cards.later.get(tomorrow) ?? [], subtasks.later.get(tomorrow) ?? []),
+      meetings: timed.filter((event) => event.start!.slice(0, 10) === tomorrow).map(meeting),
+    },
     load,
-    ahead,
     mentions: mentions.fresh,
+    names,
   });
   // A span, not a button: a button stays one box, and a long part would not wrap with the sentence.
   const link = (text: string, run: () => void, late = false, whole?: string) => (
-    <span role="button" tabIndex={0} className={late ? 'late' : undefined} title={whole} onClick={run} onKeyDown={(event) => (event.key === 'Enter' || event.key === ' ') && (event.preventDefault(), run())}>
+    <span role="button" tabIndex={0} className={late ? 'late' : undefined} title={whole === text ? undefined : whole} onClick={run} onKeyDown={(event) => (event.key === 'Enter' || event.key === ' ') && (event.preventDefault(), run())}>
       {text}
     </span>
   );
-  const loadWords = ({ minutes, limit }: DayLoad) =>
-    limit === null
-      ? t('brief.planned', { minutes: lengthWords(minutes) })
-      : minutes > limit
-        ? t('brief.over', { minutes: lengthWords(minutes), over: lengthWords(minutes - limit) })
-        : t('brief.of', { minutes: lengthWords(minutes), limit: lengthWords(limit) });
-  const open = (ref: Next) =>
+  const named = (title: string, ref: Opens, late = false) => link(shortName(title), () => open(ref), late, title);
+  const open = (ref: Opens) =>
     'event' in ref ? openCalendarEvent(ref.event) : 'board' in ref ? actions.openCard(ref.board, ref.id) : 'collection' in ref ? actions.openRecord(ref.collection, ref.id) : actions.show?.(ref.list, ref.id);
+  const where = ({ places, more }: Where) => joined([...places.map((each) => link(shortName(each.name), () => onPlace(each.key), false, each.name)), ...(more > 0 ? [t('brief.moreLists', { count: more })] : [])]);
   const said: ReactNode[] = [];
   const last: ReactNode[] = [];
   for (const part of parts) {
     if (part.kind === 'day') {
-      const tasks = part.tasks > 0 && link(t('brief.tasks', { count: part.tasks }), () => onGo('today'));
-      const meetings = part.meetings > 0 && link(t('brief.meetings', { count: part.meetings }), () => onGo('day'));
-      const what = tasks && meetings ? filled(t('brief.both'), { tasks, meetings }) : tasks || meetings;
-      said.push(part.load ? filled(t('brief.todayLoad'), { what, load: link(loadWords(part.load), () => onGo('day'), isOver(part.load)) }) : filled(t('brief.today'), { what }));
-    } else if (part.kind === 'nothing') said.push(t('brief.nothing'));
-    else if (part.kind === 'allDone') said.push(t('brief.allDone', { count: part.count }));
-    else if (part.kind === 'next') {
-      const { day, time, ref } = part.item;
-      const title = shortName(part.item.title);
-      const words = day === today ? t('brief.at', { title, time: time! }) : day === addDays(today, 1) ? t('brief.tomorrow', { title }) : t('brief.on', { title, day: dueLabel(day, today) });
-      said.push(filled(t('brief.next'), { what: link(words, () => open(ref), false, title === part.item.title ? undefined : part.item.title) }));
-    } else if (part.kind === 'late') last.push(link(t('brief.late', { count: part.count }), () => onGo('late'), true));
+      const tasks = part.open + part.done > 0 && link(t('brief.tasks', { count: part.open + part.done }), () => onGo('list', today));
+      const meetings = (text: string) => link(text, () => onGo('calendar', today));
+      const fresh = part.left === part.meetings;
+      let lead: ReactNode;
+      if (tasks && part.meetings > 0 && fresh && part.done === 0) lead = filled(t('brief.day'), { what: filled(t('brief.both'), { tasks, meetings: meetings(t('brief.meetings', { count: part.meetings })) }) });
+      else if (tasks) {
+        lead = filled(t('brief.day'), { what: tasks });
+        if (part.done > 0) lead = filled(t('brief.dayDone', { done: part.done }), { lead });
+        if (part.left > 0) lead = filled(t('brief.dayLeft'), { lead, left: meetings(t('brief.left', { count: part.left })) });
+      } else lead = filled(t('brief.day'), { what: meetings(t(fresh ? 'brief.meetings' : 'brief.left', { count: part.left })) });
+      const words = part.open === 0 ? 'brief.lead' : part.where.places.length === 1 && part.where.more === 0 ? (part.done > 0 ? 'brief.restAllIn' : 'brief.allIn') : part.done > 0 ? 'brief.restIn' : 'brief.in';
+      said.push(filled(t(words, { count: part.open }), { lead: <b>{lead}</b>, places: where(part.where) }));
+    } else if (part.kind === 'allDone') said.push(<b>{t('brief.allDone', { count: part.count })}</b>);
+    else if (part.kind === 'nothing') said.push(<b>{t('brief.nothing')}</b>);
+    else if (part.kind === 'noMore') said.push(said.length === 0 ? <b>{t('brief.noMore')}</b> : t('brief.noMore'));
+    else if (part.kind === 'over') {
+      const { minutes, limit } = part.load;
+      said.push(filled(t('brief.alone'), { a: link(t('brief.over', { minutes: lengthWords(minutes), limit: lengthWords(limit!) }), () => onGo('calendar', today), true) }));
+    } else if (part.kind === 'next') said.push(filled(t('brief.next'), { what: link(t('brief.at', { title: shortName(part.title), time: part.time }), () => open(part.ref), false, part.title) }));
+    else if (part.kind === 'allDay') said.push(filled(t('brief.allDay'), { items: joined([...part.items.map((each) => named(each.title, each.ref)), ...(part.more > 0 ? [t('brief.more', { count: part.more })] : [])]) }));
+    else if (part.kind === 'p1')
+      said.push(part.items.length > 0 ? filled(t('brief.p1', { count: part.count }), { items: joined(part.items.map((each) => named(each.title, each.ref))) }) : filled(t('brief.alone'), { a: link(t('brief.p1s', { count: part.count }), () => onGo('list', today)) }));
+    else if (part.kind === 'late') last.push(part.one ? link(t('brief.lateOne', { count: part.one.days, title: shortName(part.one.title) }), () => open(part.one!.ref), true, part.one.title) : link(t('brief.late', { count: part.count }), () => onGo('late', today), true));
     else if (part.kind === 'mention') last.push(link(t('brief.mention', { name: mentionWho(part.mention), where: part.mention.item.key ?? part.mention.item.title }), () => mentions.open(part.mention)));
-    else last.push(link(t('brief.mentions', { count: part.count }), mentions.all));
+    else if (part.kind === 'mentions') last.push(link(t('brief.mentions', { count: part.count }), mentions.all));
+    else {
+      if (last.length > 0) said.push(filled(t(last.length > 1 ? 'brief.and' : 'brief.alone'), { a: last[0], b: last[1] }));
+      last.length = 0;
+      const what = [
+        ...(part.open > 0 ? [filled(t('brief.tasksIn'), { tasks: link(t('brief.tasks', { count: part.open }), () => onGo('list', tomorrow)), places: where(part.where) })] : []),
+        ...(part.meetings > 0 ? [filled(t('brief.from', { time: part.first! }), { meetings: link(t('brief.meetings', { count: part.meetings }), () => onGo('calendar', tomorrow)) })] : []),
+      ];
+      said.push(what.length === 0 ? t('brief.tomorrowNone') : filled(t('brief.tomorrowIs'), { what: what.length > 1 ? filled(t('brief.with'), { a: what[0], b: what[1] }) : what[0] }));
+    }
   }
   if (last.length > 0) said.push(filled(t(last.length > 1 ? 'brief.and' : 'brief.alone'), { a: last[0], b: last[1] }));
   return (
@@ -562,16 +618,16 @@ export function Upcoming(props: Props) {
       {filter.button}
     </>
   );
-  // A part of the summary: today or Overdue in the list, today in the calendar's Day.
-  const go = (to: BriefGo) => {
-    if (to === 'day') {
+  // A part of the summary: a day or Overdue in the list, a day in the calendar's Day.
+  const go = (to: BriefGo, day: string) => {
+    if (to === 'calendar') {
       choose('calendar');
       chooseRange('day');
-      setFocus(today);
+      setFocus(day);
       return;
     }
     choose('list');
-    scrollToSection(to === 'late' ? 'late' : today);
+    scrollToSection(to === 'late' ? 'late' : day);
   };
   // Add task adds on today; on the calendar, where today is shown.
   const add = () => {
@@ -587,7 +643,7 @@ export function Upcoming(props: Props) {
       bar={
         <>
           {filter.chips}
-          {plain && <TodayBrief lists={props.lists} boards={props.boards} today={today} actions={props.actions} mentions={props.mentions} onGo={go} />}
+          {plain && <TodayBrief lists={props.lists} boards={props.boards} today={today} actions={props.actions} mentions={props.mentions} onGo={go} onPlace={props.onPlace} />}
         </>
       }
       onAddClick={add}

@@ -2246,6 +2246,12 @@ export function App() {
     seeMentionsIn(mention.path, mention.item.id);
   };
   // For Today's summary: the mentions not read yet; more than one opens the Mentions view.
+  /** A list, a board or a collection Today's summary names, opened. */
+  const openPlace = (key: string) => {
+    const tab = key in collections ? collectionTab(key) : tabOf(key);
+    if (phone) setItemAsked({ id: tab, at: Date.now() });
+    else void session.open(tab);
+  };
   const briefMentions: BriefMentions = { fresh: mentions.filter((m) => m.fresh), open: openMention, all: () => (phone ? setItemAsked({ id: MENTIONS, at: Date.now() }) : void session.open(MENTIONS)) };
   // Today and Upcoming show of a shared space only one's own work; the personal space is all one's own.
   const [myTasks, myBoards] = useMemo(() => {
@@ -3078,15 +3084,15 @@ export function App() {
     const place = tasksPlace(page);
     const target = sheetOf(tab);
     const view = tasksViewOf(page);
-    // A part of the summary: today or Overdue in the list, today in Day.
-    const go = (to: BriefGo) => {
-      if (to === 'day') setUpcomingDay(today);
-      setPhoneView(to === 'day' ? 'day' : 'list');
-      if (to !== 'day') scrollToSection(to === 'late' ? 'late' : today);
+    // A part of the summary: a day or Overdue in the list, a day in Day.
+    const go = (to: BriefGo, day: string) => {
+      if (to === 'calendar') setUpcomingDay(day);
+      setPhoneView(to === 'calendar' ? 'day' : 'list');
+      if (to !== 'calendar') scrollToSection(to === 'late' ? 'late' : day);
     };
     return {
       scope: team && <PhoneScope text={scopeText(assigneesOf(chosen), team)} onOpen={() => setScopeSheet(tab)} />,
-      brief: view.plain && <TodayBrief lists={view.lists} boards={view.boards} today={today} actions={view.actions} mentions={briefMentions} onGo={go} />,
+      brief: view.plain && <TodayBrief lists={view.lists} boards={view.boards} today={today} actions={view.actions} mentions={briefMentions} onGo={go} onPlace={openPlace} names={2} />,
       views: <PhoneViews view={phoneUpcoming} onView={setPhoneView} />,
       chips: target && <PhoneFilterChips place={place} choices={chosen} onChange={target.onChange} onOpen={(step) => setFilterSheet({ tab, step })} />,
       asked: askedSteps(place, chosen).length,
@@ -3440,6 +3446,7 @@ export function App() {
         onStatus={setViewStatus}
         still={still}
         mentions={briefMentions}
+        onPlace={openPlace}
       />
     )}
     {filterPageOn && active && phone && (
