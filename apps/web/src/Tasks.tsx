@@ -129,7 +129,10 @@ export function splitDueSubtasks(all: DueSubtask[], today: string) {
 
 /** What can be done to a task, in the list at the path given. */
 export interface TaskActions {
-  add: (list: string, input: NewTask) => void;
+  /** Adds a task; gives its id. */
+  add: (list: string, input: NewTask) => string;
+  /** Shows a task where it is, its row lit a moment: what a notice's Show does (design/day-planning.md 6). */
+  show?: (list: string, id: string) => void;
   update: (list: string, id: string, patch: TaskPatch) => void;
   /** Completes or reopens a task; a completion says so with Undo, unless it is `quiet`. */
   setDone: (list: string, id: string, done: boolean, quiet?: boolean) => void;
@@ -2017,7 +2020,13 @@ export function TaskList({ list, tasks, sections, today, actions, places, reveal
           recordName={actions.recordTitle}
           menu={actions.menu}
           description={actions.description}
-          onAdd={(target, task) => (target === list ? adding.add(task) : actions.add(target, task))}
+          onAdd={(target, task) => {
+            if (target === list) return adding.add(task);
+            // Sent to another list with # or its place: said, with Show (design/day-planning.md 6).
+            const id = actions.add(target, task);
+            const show = actions.show;
+            actions.notify?.(t('phone.addedTo', { name: task.title.trim(), place: listLabel(target) }), show && { label: t('tasks.show'), run: () => show(target, id) });
+          }}
           onClose={onClose}
         />
       );

@@ -3467,6 +3467,19 @@ textarea.tt-edit {
   white-space: nowrap;
 }
 
+/* # in a task's name: a list's space after its name */
+.lbl-at small {
+  flex: none;
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--sl-faint);
+  font-size: 11.5px;
+}
+
+.lbl-at.inline small {
+  font-size: 13px;
+}
+
 /* a new section's name: its buttons on the same line */
 .sec.composing .sec-edit {
   flex: 1;
@@ -4012,7 +4025,7 @@ textarea.tt-edit {
   outline: none;
 }
 
-/* A day written in the name, lit behind its words: the same text, laid under the field. */
+/* What is read in the name (a day, a time, a length, a repeat, a priority), lit behind its words: the same text, laid under the field. */
 .task-composer .tt-wrap {
   position: relative;
   flex: 1;

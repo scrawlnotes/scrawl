@@ -3169,6 +3169,60 @@ body > .mb-lifted {
   color: var(--sl-faint);
 }
 
+/* What is read in the name, lit behind its words, as on a computer (design/day-planning.md 5.3). */
+.mb-qa .tt-wrap {
+  position: relative;
+}
+
+.mb-qa .tt-wrap .tt {
+  position: relative;
+}
+
+.mb-qa .tt-mark {
+  position: absolute;
+  inset: 0;
+  padding: 6px 0;
+  color: transparent;
+  font-size: 17px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.mb-qa .tt-mark mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--sl-accent) 26%, transparent);
+  color: transparent;
+}
+
+/* A chip with its × to take it off, inside its border. */
+.mb-chip-pair {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.mb-chip-pair .mb-chip {
+  padding-right: 34px;
+}
+
+.mb-chip-pair .x {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: var(--sl-dim);
+}
+
+.mb-sheet .mb-chip-pair .x .icon {
+  width: 13px;
+  height: 13px;
+}
+
 .mb-chips {
   display: flex;
   gap: 8px;

@@ -1,12 +1,12 @@
 import {
   addDays,
   clockOfWords,
-  dayInText,
   dayOfWords,
   firstDay,
   listName,
   ordinal,
   parseRepeat,
+  readTyped,
   repeatOf,
   repeatText,
   MAX_MINUTES,
@@ -17,7 +17,10 @@ import {
   type Record as CollectionRecord,
   spaceOf,
   type TaskRecord,
-  withoutDay,
+  typedDue,
+  type TypedTask,
+  type TypedWords,
+  withoutTyped,
 } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
 import { type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactElement, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -25,7 +28,7 @@ import { createPortal } from 'react-dom';
 import { pageBox, pageWindow } from './device';
 import { listCrumb, type MenuItem, placesShown, type TaskPlaceChoice } from './dialogs';
 import { AttachButton, type DescriptionHost, DescriptionField } from './Description';
-import { LabelDot, LabelPop, useAtLabels } from './labels';
+import { AtPop, atWord, LabelDot, LabelPop, useAtLabels, withoutWord } from './labels';
 import { Icon, type IconName } from './Icon';
 import { listLabel, spaceLabel } from './items';
 import { MonthDays, monthOf, WeekInitials } from './MonthGrid';
@@ -595,6 +598,128 @@ export function PlacePop({ anchor, places, current, onPick, onClose }: {
   );
 }
 
+/** How many lists the `#` list under a name shows at most. */
+const HASH_ROWS = 8;
+
+/**
+ * `#` in a task's name (design/day-planning.md 5.2), as `@` is for labels: typing `#` at the start
+ * of a word opens the task lists of every space under the name, narrowed by what follows it. Enter,
+ * Tab or a click sends the task to the list and takes `#word` out of the name; Esc closes the list and
+ * leaves the word, as a space after it does. Give the field `onSelect={hash.track}`, call
+ * `hash.keyDown` in its keys, and show `hash.list`.
+ */
+export function useHashLists({ field, value, onValue, places, onPick, inline = false }: {
+  field: RefObject<HTMLTextAreaElement | null>;
+  value: string;
+  onValue: (value: string) => void;
+  places: TaskPlaceChoice[];
+  onPick: (place: TaskPlaceChoice) => void;
+  /** On a phone the list is under the name, in the sheet, not over everything. */
+  inline?: boolean;
+}) {
+  const [caret, setCaret] = useState<number | null>(null);
+  const [closedAt, setClosedAt] = useState<number | null>(null);
+  const [at, setAt] = useState(0);
+  const element = field.current;
+  const live = element && document.activeElement === element ? element.selectionStart : caret;
+  const word = live === null ? null : atWord(value, Math.min(live, value.length), '#');
+  const query = word?.query.toLowerCase() ?? '';
+  const named = (p: TaskPlaceChoice) => listName(p.list).toLowerCase();
+  // The ones that start with what is typed first, then as the places come: the personal space first.
+  const rows = places
+    .filter((p) => p.section === null && named(p).includes(query))
+    .sort((a, b) => Number(named(b).startsWith(query)) - Number(named(a).startsWith(query)))
+    .slice(0, HASH_ROWS);
+  const open = word !== null && closedAt !== word.start && rows.length > 0;
+  const shown = Math.min(at, rows.length - 1);
+
+  const pick = (row: TaskPlaceChoice) => {
+    if (!word || live === null) return;
+    const next = withoutWord(value, word.start, Math.min(live, value.length));
+    onValue(next.text);
+    onPick(row);
+    setAt(0);
+    setCaret(next.caret);
+    requestAnimationFrame(() => {
+      field.current?.focus();
+      field.current?.setSelectionRange(next.caret, next.caret);
+    });
+  };
+  /** The field's keys, while the list is open; true when one was the list's. */
+  const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    if (!open || event.nativeEvent.isComposing) return false;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const last = rows.length - 1;
+      setAt(event.key === 'ArrowDown' ? (shown >= last ? 0 : shown + 1) : shown <= 0 ? last : shown - 1);
+    } else if (event.key === 'Enter' || event.key === 'Tab') {
+      pick(rows[shown]!);
+    } else if (event.key === 'Escape') {
+      setClosedAt(word!.start);
+    } else return false;
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
+  };
+  const track = (event: { currentTarget: HTMLTextAreaElement }) => {
+    setCaret(event.currentTarget.selectionStart);
+    setAt(0);
+  };
+  const items = rows.map((row, index) => (
+    <button
+      key={row.list}
+      type="button"
+      role="option"
+      aria-selected={index === shown}
+      tabIndex={-1}
+      className={index === shown ? 'at' : undefined}
+      // The name keeps the keyboard.
+      onMouseDown={(event) => event.preventDefault()}
+      onMouseMove={inline ? undefined : () => setAt(index)}
+      onClick={() => pick(row)}
+    >
+      <Icon name="tasks" />
+      <span className="nm">{listName(row.list)}</span>
+      <small>{spaceLabel(spaceOf(row.list))}</small>
+    </button>
+  ));
+  const list = open ? (
+    inline ? (
+      <div className="lbl-at inline" role="listbox" aria-label={t('tasks.lists')}>
+        {items}
+      </div>
+    ) : (
+      <AtPop field={field} label={t('tasks.lists')}>
+        {items}
+      </AtPop>
+    )
+  ) : null;
+  return { keyDown, track, list, open };
+}
+
+/** A name being typed with the words read in it lit (design/day-planning.md 5.2), laid over the field. */
+export function TypedMarks({ title, read }: { title: string; read: TypedTask }) {
+  const marks: TypedWords<unknown>[] = Object.values(read).sort((a, b) => a.from - b.from);
+  if (marks.length === 0) return null;
+  return (
+    <div className="tt-mark" aria-hidden>
+      {marks.map((words, i) => (
+        <span key={words.from}>
+          {title.slice(i === 0 ? 0 : marks[i - 1]!.to, words.from)}
+          <mark>{title.slice(words.from, words.to)}</mark>
+        </span>
+      ))}
+      {title.slice(marks[marks.length - 1]!.to)}
+    </div>
+  );
+}
+
+/** The words of readings taken back, small letters, to stay words: a chip's × or a pick over them. */
+export const wordsOf = (title: string, ...found: (TypedWords<unknown> | undefined)[]): string[] =>
+  found.flatMap((words) => (words ? [title.slice(words.from, words.to).toLowerCase()] : []));
+
+/** The time of day now, `HH:MM`: a time alone in a name is today's until then. */
+export const clockNow = () => new Date().toTimeString().slice(0, 5);
+
 // An add row open, and what is typed in it, outlive the view: another tab gone to and back, it is all
 // as it was left. Cancel forgets it; a task added leaves the row empty. The page loaded again starts afresh.
 const kept = new Map<string, unknown>();
@@ -628,9 +753,10 @@ export interface ComposerStart {
  * A new task, typed where it will show: its name and description, its date, priority, labels and
  * record as chips with Attach after them, the list it goes in, Cancel and Add task. Add task, or Enter
  * in the name or the description, adds it and keeps the row open in the same list and section for the
- * next one, its date, priority and labels back to what the row opened with; Ctrl+Enter is a new line in the description. `@` in the name puts a label on it, and a day
- * written in it ("Dentist fri") is its date, lit in the name and gone from it as it is added; the
- * date picked, or the chip's ×, leaves those words as they are. A record is one of the list's space, as a
+ * next one, its date, priority and labels back to what the row opened with; Ctrl+Enter is a new line in the description. `@` in the name puts a label on it, `#` sends
+ * it to a list, and a day, a time, a length, a repeat or a priority written in it ("Standup every
+ * weekday 10am for 15m p2") goes to its chip, lit in the name and gone from it as it is added; a pick
+ * over it, or the chip's ×, leaves those words as they are. A record is one of the list's space, as a
  * task's links do not reach another space.
  */
 export function TaskComposer({ keep, start, today, places, recordChoices, recordName, menu, description: host, onAdd, onClose: close }: {
@@ -658,25 +784,34 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
   // space, whose attachments its files go to; what was written comes along.
   const [added, setAdded] = useState(0);
   const [due, setDue] = useKept(k('due'), start.due);
-  const [time, setTime] = useKept<string | null>(k('time'), null);
-  const [duration, setDuration] = useKept<number | null>(k('duration'), null);
-  const [repeat, setRepeat] = useKept<string | null>(k('repeat'), null);
-  const [priority, setPriority] = useKept<Priority>(k('priority'), start.priority ?? 4);
+  const [timeSet, setTime] = useKept<string | null>(k('time'), null);
+  const [durationSet, setDuration] = useKept<number | null>(k('duration'), null);
+  const [repeatSet, setRepeat] = useKept<string | null>(k('repeat'), null);
+  const [prioritySet, setPriority] = useKept<Priority>(k('priority'), start.priority ?? 4);
   const [record, setRecord] = useKept<TaskRecord | null>(k('record'), null);
   const [labels, setLabels] = useKept<string[]>(k('labels'), start.labels ?? []);
   const [place, setPlace] = useKept(k('place'), { list: start.list, section: start.section });
   const [assignee, setAssignee] = useKept(k('assignee'), start.assignee);
-  // The words of a day in the name that are to stay words: the date was picked or taken off.
-  const [kept, setKept] = useKept<string | null>(k('kept'), null);
-  const inName = dayInText(title, today);
-  const named = inName && title.slice(inName.from, inName.to).toLowerCase() !== kept ? inName : null;
-  const day = named ? named.day : due;
+  // Words in the name that are to stay words: what they said was picked over or taken off.
+  const [kept, setKept] = useKept<string[]>(k('kept'), []);
+  // What the name says goes over what is set, each to its chip (design/day-planning.md 5).
+  const read = readTyped(title, today, kept);
+  const day = typedDue(read, due, today, clockNow());
+  const time = read.time?.value ?? timeSet;
+  const duration = read.duration?.value ?? durationSet;
+  const repeat = read.repeat?.value ?? repeatSet;
+  const priority = read.priority?.value ?? prioritySet;
+  const keepWords = (...found: (TypedWords<unknown> | undefined)[]) => {
+    const words = wordsOf(title, ...found);
+    if (words.length > 0) setKept((was) => [...was, ...words]);
+  };
   const [open, setOpen] = useState<{ kind: 'date' | 'place' | 'record' | 'labels'; anchor: HTMLElement } | null>(null);
   const titleField = useRef<HTMLTextAreaElement>(null);
   const labelsChip = useRef<HTMLElement | null>(null);
   labelsChip.current = open?.kind === 'labels' ? open.anchor : null;
   const attacher = useRef<((files: File[]) => void) | null>(null);
   const at = useAtLabels({ path: place.list, field: titleField, value: title, onValue: setTitle, picked: labels, onPick: (name) => setLabels((now) => [...now, name]) });
+  const hash = useHashLists({ field: titleField, value: title, onValue: setTitle, places, onPick: (chosen) => choosePlace(chosen) });
 
   const toggle = (kind: 'date' | 'place' | 'record' | 'labels', anchor: HTMLElement) => setOpen((was) => (was?.kind === kind ? null : { kind, anchor }));
   // A picker closed, by a pick or not, gives the keyboard back to the name.
@@ -686,11 +821,11 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
   };
   const add = () => {
     if (!title.trim()) return;
-    // A name that is only a day ("Tomorrow") stays as it is.
-    const name = (named && withoutDay(title, named)) || title;
+    // A name that is only what it says ("Tomorrow") stays as it is.
+    const name = withoutTyped(title, read) || title;
     onAdd(place.list, { title: name, description: description.trim() || undefined, section: place.section, due: day, ...(day && time && { time }), ...(duration && { duration }), ...(day && repeat && { recurrence: repeat }), priority, record, ...(labels.length > 0 && { labels }), ...(assignee && { assignee }) });
     setTitle('');
-    setKept(null);
+    setKept([]);
     setDescription('');
     // The next one starts as this row opened (a date only where the view gives one): a date carried
     // over unseen went on tasks given none. The list and the section stay.
@@ -713,26 +848,40 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
   const priorityMenu = (event: MouseEvent<HTMLButtonElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const under = { clientX: box.left, clientY: box.bottom + 4, preventDefault: () => event.preventDefault() } as MouseEvent;
-    menu(under, priorityItems(priority, setPriority));
+    menu(under, priorityItems(priority, choosePriority));
+  };
+  const choosePriority = (chosen: Priority) => {
+    keepWords(read.priority);
+    setPriority(chosen);
   };
   // Pressing a button at the foot leaves the keyboard in the name.
   const keepTyping = (event: MouseEvent) => event.preventDefault();
   // A day picked, or none, over one written in the name: its words stay words.
   const setDay = (picked: string | null) => {
-    if (named) setKept(title.slice(named.from, named.to).toLowerCase());
-    setDue(picked);
     // A time and a repeat are of a day (design/day-planning.md 2.1, 4.2).
+    keepWords(read.day, ...(picked ? [] : [read.time, read.repeat]));
+    setDue(picked);
     if (!picked) {
       setTime(null);
       setRepeat(null);
     }
   };
+  // The date chip's × takes off the day, its time, its length and its repeat, written or set.
+  const clearDate = () => {
+    keepWords(read.day, read.time, read.duration, read.repeat);
+    setDue(null);
+    setTime(null);
+    setDuration(null);
+    setRepeat(null);
+  };
   // A rule picked puts the task on its first day from the one set, or from today.
   const chooseRepeat = (rule: string | null) => {
+    keepWords(read.repeat);
     setRepeat(rule);
-    const read = rule ? parseRepeat(rule) : null;
-    const first = read && firstDay(read, day ?? today);
-    if (first && first !== day) setDay(first);
+    const base = read.day?.value ?? due;
+    const parsed = rule ? parseRepeat(rule) : null;
+    const first = parsed && firstDay(parsed, base ?? today);
+    if (first && first !== base) setDay(first);
   };
 
   // Empty, nothing typed and nothing set but what it opened with, a press anywhere else closes it;
@@ -776,13 +925,7 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
       <div className="r1">
         <span className="cb" />
         <div className="tt-wrap">
-          {named && (
-            <div className="tt-mark" aria-hidden>
-              {title.slice(0, named.from)}
-              <mark>{title.slice(named.from, named.to)}</mark>
-              {title.slice(named.to)}
-            </div>
-          )}
+          <TypedMarks title={title} read={read} />
           <TitleField
             ref={titleField}
             className="tt-edit"
@@ -791,9 +934,12 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
             autoFocus
             value={title}
             onChange={setTitle}
-            onSelect={at.track}
+            onSelect={(event) => {
+              at.track(event);
+              hash.track(event);
+            }}
             onKeyDown={(event) => {
-              if (at.keyDown(event) || event.key !== 'Enter') return;
+              if (at.keyDown(event) || hash.keyDown(event) || event.key !== 'Enter') return;
               event.preventDefault();
               add();
             }}
@@ -801,6 +947,7 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
         </div>
       </div>
       {at.list}
+      {hash.list}
       <DescriptionField
         key={`${spaceOf(place.list) ?? ''}:${added}`}
         home={place.list}
@@ -832,19 +979,23 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
               title={t('tasks.removeDate')}
               aria-label={t('tasks.removeDate')}
               onMouseDown={keepTyping}
-              onClick={() => {
-                setDay(null);
-                setDuration(null);
-              }}
+              onClick={clearDate}
             >
               <Icon name="close" />
             </button>
           )}
         </span>
-        <button type="button" className={priority === 4 ? 'chip' : `chip on p${priority}`} aria-haspopup="menu" onClick={priorityMenu}>
-          <Icon name="flag" />
-          {priority === 4 ? t('tasks.priority') : t('tasks.priorityShort', { n: priority })}
-        </button>
+        <span className="chip-pair">
+          <button type="button" className={priority === 4 ? 'chip' : `chip on p${priority}`} aria-haspopup="menu" onClick={priorityMenu}>
+            <Icon name="flag" />
+            {priority === 4 ? t('tasks.priority') : t('tasks.priorityShort', { n: priority })}
+          </button>
+          {priority !== 4 && (
+            <button type="button" className="x" title={t('tasks.removePriority')} aria-label={t('tasks.removePriority')} onMouseDown={keepTyping} onClick={() => choosePriority(4)}>
+              <Icon name="close" />
+            </button>
+          )}
+        </span>
         <button
           type="button"
           className={labels.length > 0 ? 'chip lbc' : 'chip'}
@@ -913,6 +1064,7 @@ export function TaskComposer({ keep, start, today, places, recordChoices, record
           time={time}
           duration={duration}
           onTime={(on, at, length) => {
+            keepWords(read.time, read.duration);
             if (on !== day) setDay(on);
             setTime(at);
             setDuration(length);

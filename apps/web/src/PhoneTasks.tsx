@@ -9,6 +9,7 @@ import {
   parseRepeat,
   type Priority,
   progressOf,
+  readTyped,
   type Record as CollectionRecord,
   recordTitle,
   repeatOf,
@@ -16,6 +17,9 @@ import {
   spaceOf,
   type Task,
   type TaskRecord,
+  typedDue,
+  type TypedWords,
+  withoutTyped,
 } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
 import { type FormEvent, type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
@@ -30,7 +34,7 @@ import { hasTaskActivity, TaskEntries } from './Activity';
 import { NameOf, WhoOf } from './People';
 import { ActionSheet, Sheet, SheetClose, useAdded } from './sheets';
 import { dueClass, dueLabel, lengthWords, RepeatMark, repeatWords, type TaskActions, TitleField, whenWords } from './Tasks';
-import { dateWords, repeatChoices } from './TaskComposer';
+import { clockNow, dateWords, repeatChoices, TypedMarks, useHashLists, wordsOf } from './TaskComposer';
 
 // Tasks on a phone, after the Phone tasks views of design/mockups.html: a task opens as a sheet
 // with everything about it; its date, its record and the list a new task goes in are picked in
@@ -540,23 +544,37 @@ export function QuickAdd({ initial, places, today, recordChoices, recordName, de
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [due, setDue] = useState(initial.due);
-  const [time, setTime] = useState<string | null>(null);
-  const [duration, setDuration] = useState<number | null>(null);
-  const [repeat, setRepeat] = useState<string | null>(null);
-  const [priority, setPriority] = useState<Priority>(initial.priority ?? 4);
+  const [timeSet, setTime] = useState<string | null>(null);
+  const [durationSet, setDuration] = useState<number | null>(null);
+  const [repeatSet, setRepeat] = useState<string | null>(null);
+  const [prioritySet, setPriority] = useState<Priority>(initial.priority ?? 4);
   const [record, setRecord] = useState<TaskRecord | null>(null);
   const [labels, setLabels] = useState<string[]>(initial.labels ?? []);
   const [place, setPlace] = useState({ list: initial.list, section: initial.section });
   const [picking, setPicking] = useState<'date' | 'priority' | 'labels' | 'record' | 'place' | null>(null);
+  // What the name says goes over what is set, as on a computer (design/day-planning.md 5.3).
+  const [kept, setKept] = useState<string[]>([]);
+  const read = readTyped(title, today, kept);
+  const day = typedDue(read, due, today, clockNow());
+  const time = read.time?.value ?? timeSet;
+  const duration = read.duration?.value ?? durationSet;
+  const repeat = read.repeat?.value ?? repeatSet;
+  const priority = read.priority?.value ?? prioritySet;
+  const keep = (...found: (TypedWords<unknown> | undefined)[]) => {
+    const words = wordsOf(title, ...found);
+    if (words.length > 0) setKept((was) => [...was, ...words]);
+  };
   const added = useAdded();
   // The description's editor is made anew once a task is added, and for a list in another space.
   const [count, setCount] = useState(0);
   const titleField = useRef<HTMLTextAreaElement>(null);
   const at = useAtLabels({ path: place.list, field: titleField, value: title, onValue: setTitle, picked: labels, onPick: (name) => setLabels((now) => [...now, name]), inline: true });
+  const hash = useHashLists({ field: titleField, value: title, onValue: setTitle, places, onPick: (chosen) => setPlace({ list: chosen.list, section: chosen.section }), inline: true });
   const add = (event?: FormEvent) => {
     event?.preventDefault();
     if (!title.trim()) return;
-    onAdd(place.list, { title, description: description.trim() || undefined, section: place.section, due, time, duration, ...(due && repeat && { recurrence: repeat }), priority, record, ...(labels.length > 0 && { labels }) });
+    const name = withoutTyped(title, read) || title.trim();
+    onAdd(place.list, { title: name, description: description.trim() || undefined, section: place.section, due: day, time, duration, ...(day && repeat && { recurrence: repeat }), priority, record, ...(labels.length > 0 && { labels }) });
     // The next one starts as the sheet opened: a date carried over unseen went on tasks given none.
     setDue(initial.due);
     setTime(null);
@@ -565,39 +583,81 @@ export function QuickAdd({ initial, places, today, recordChoices, recordName, de
     setPriority(initial.priority ?? 4);
     setRecord(null);
     setLabels(initial.labels ?? []);
-    added.say(t('phone.addedTo', { name: title.trim(), place: placeLabel(places, place.list, place.section) }));
+    setKept([]);
+    // Where it went, and its day when it is not the one the sheet opened on (design/day-planning.md 6).
+    const where = placeLabel(places, place.list, place.section);
+    added.say(day && day !== initial.due ? t('tasks.addedOn', { name, day: dateWords(day, today), place: where }) : t('phone.addedTo', { name, place: where }));
     setTitle('');
     setDescription('');
     setCount((n) => n + 1);
     titleField.current?.focus();
   };
-  const chip = (icon: IconName, label: string, set: boolean, kind: typeof picking, className?: string, after?: ReactNode) => (
-    <button type="button" className={['mb-chip', set && 'set', className].filter(Boolean).join(' ')} onClick={() => setPicking(kind)}>
-      <Icon name={icon} />
-      {label}
-      {after}
-    </button>
-  );
+  // A day picked, or none, over one written in the name: its words stay words; a time and a repeat are of a day.
+  const setDay = (picked: string | null) => {
+    keep(read.day, ...(picked ? [] : [read.time, read.repeat]));
+    setDue(picked);
+    if (!picked) {
+      setTime(null);
+      setRepeat(null);
+    }
+  };
+  const choosePriority = (chosen: Priority) => {
+    keep(read.priority);
+    setPriority(chosen);
+  };
+  const clearDate = () => {
+    keep(read.day, read.time, read.duration, read.repeat);
+    setDue(null);
+    setTime(null);
+    setDuration(null);
+    setRepeat(null);
+  };
+  /** A chip that opens its sheet; set, with its × after it when it has one. */
+  const chip = (icon: IconName, label: string, set: boolean, kind: typeof picking, className?: string, after?: ReactNode, clear?: { label: string; run: () => void }) => {
+    const button = (
+      <button type="button" className={['mb-chip', set && 'set', className].filter(Boolean).join(' ')} onClick={() => setPicking(kind)}>
+        <Icon name={icon} />
+        {label}
+        {after}
+      </button>
+    );
+    if (!set || !clear) return button;
+    return (
+      <span className="mb-chip-pair">
+        {button}
+        <button type="button" className="x" aria-label={clear.label} onMouseDown={(event) => event.preventDefault()} onClick={clear.run}>
+          <Icon name="close" />
+        </button>
+      </span>
+    );
+  };
   return (
     <>
       <Sheet label={t('tasks.add')} className="mb-qa" toast={added.line} onClose={onClose}>
         <form onSubmit={add}>
-          <TitleField
-            ref={titleField}
-            className="tt"
-            aria-label={t('tasks.name')}
-            placeholder={t('tasks.name')}
-            autoFocus
-            enterKeyHint="send"
-            value={title}
-            onChange={setTitle}
-            onSelect={at.track}
-            onKeyDown={(event) => {
-              if (at.keyDown(event)) return;
-              if (event.key === 'Enter') add();
-            }}
-          />
+          <div className="tt-wrap">
+            <TypedMarks title={title} read={read} />
+            <TitleField
+              ref={titleField}
+              className="tt"
+              aria-label={t('tasks.name')}
+              placeholder={t('tasks.name')}
+              autoFocus
+              enterKeyHint="send"
+              value={title}
+              onChange={setTitle}
+              onSelect={(event) => {
+                at.track(event);
+                hash.track(event);
+              }}
+              onKeyDown={(event) => {
+                if (at.keyDown(event) || hash.keyDown(event)) return;
+                if (event.key === 'Enter') add();
+              }}
+            />
+          </div>
           {at.list}
+          {hash.list}
           <DescriptionField
             key={`${spaceOf(place.list) ?? ''}:${count}`}
             home={place.list}
@@ -607,8 +667,8 @@ export function QuickAdd({ initial, places, today, recordChoices, recordName, de
             onChange={setDescription}
           />
           <div className="mb-chips">
-            {chip('calendar', whenWords({ due, time, duration }, today) || t('tasks.date'), !!(due || duration), 'date', due ? dueClass(due, today) : undefined, due && repeat && <RepeatMark rule={repeat} />)}
-            {chip('flag', priority === 4 ? t('tasks.priority') : priorityLabel(priority), priority !== 4, 'priority', `p${priority}`)}
+            {chip('calendar', whenWords({ due: day, time, duration }, today) || t('tasks.date'), !!(day || duration), 'date', day ? dueClass(day, today) : undefined, day && repeat && <RepeatMark rule={repeat} />, { label: t('tasks.removeDate'), run: clearDate })}
+            {chip('flag', priority === 4 ? t('tasks.priority') : priorityLabel(priority), priority !== 4, 'priority', `p${priority}`, undefined, { label: t('tasks.removePriority'), run: () => choosePriority(4) })}
             {chip('tag', labels.length > 0 ? labels.join(', ') : t('tasks.labels'), labels.length > 0, 'labels')}
             {chip('collection', record ? recordName(record) : t('tasks.record'), !!record, 'record')}
           </div>
@@ -627,33 +687,31 @@ export function QuickAdd({ initial, places, today, recordChoices, recordName, de
       {picking === 'date' && (
         <DateSheet
           title={title.trim() || t('tasks.name')}
-          current={due}
+          current={day}
           today={today}
           time={time}
           duration={duration}
-          onTime={(day, at, length) => {
-            setDue(day);
+          onTime={(on, at, length) => {
+            keep(read.time, read.duration);
+            if (on !== day) setDay(on);
             setTime(at);
             setDuration(length);
           }}
-          repeat={due ? repeat : null}
+          repeat={day ? repeat : null}
           onRepeat={(rule) => {
+            keep(read.repeat);
             setRepeat(rule);
             // A rule picked puts the task on its first day from the one set, or from today.
-            const read = rule ? parseRepeat(rule) : null;
-            if (read) setDue(firstDay(read, due ?? today));
+            const base = read.day?.value ?? due;
+            const parsed = rule ? parseRepeat(rule) : null;
+            const first = parsed && firstDay(parsed, base ?? today);
+            if (first && first !== base) setDay(first);
           }}
-          onPick={(day) => {
-            setDue(day);
-            if (!day) {
-              setTime(null);
-              setRepeat(null);
-            }
-          }}
+          onPick={setDay}
           onClose={() => setPicking(null)}
         />
       )}
-      {picking === 'priority' && <ActionSheet head={{ icon: 'flag', title: t('tasks.priority') }} items={priorityItems(priority, setPriority)} onClose={() => setPicking(null)} />}
+      {picking === 'priority' && <ActionSheet head={{ icon: 'flag', title: t('tasks.priority') }} items={priorityItems(priority, choosePriority)} onClose={() => setPicking(null)} />}
       {picking === 'labels' && <LabelSheet path={place.list} about={title.trim() || undefined} labels={labels} onChange={setLabels} onClose={() => setPicking(null)} />}
       {picking === 'record' && <RecordSheet current={record} choices={recordChoices()} onPick={setRecord} onClose={() => setPicking(null)} />}
       {picking === 'place' && (

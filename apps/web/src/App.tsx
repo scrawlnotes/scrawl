@@ -972,21 +972,44 @@ export function App() {
     // A task stays in its space: its links do not reach another one.
     return allPlaces((path, section) => path === list && here === section).filter((place) => spaceOf(place.list) === spaceOf(list));
   };
-  /** Every list, at its top level and in each of its sections. */
-  // A task added from a computer's add box, where it went said.
-  const addTask = (target: string, task: NewTask) => {
-    session.addTask(target, task);
-    setNotice(t('phone.addedTo', { name: task.title.trim(), place: listLabel(target) }));
+  /**
+   * A notice's Show (design/day-planning.md 6): the task's row where it shows on screen, lit a
+   * moment; else its list, its row lit there; on a phone its sheet.
+   */
+  const showTask = (list: string, id: string) => {
+    if (phone) return setTaskSheet({ list, id, subtask: false });
+    const row = [...document.querySelectorAll<HTMLElement>(`.task[data-row="task"][data-id="${CSS.escape(id)}"]`)].find((each) => each.getClientRects().length > 0);
+    if (!row) {
+      void session.open(tasksOf(list));
+      return setRevealTask({ list, id, at: Date.now() });
+    }
+    row.scrollIntoView({ block: 'center' });
+    row.classList.remove('found');
+    void row.offsetWidth;
+    row.classList.add('found');
+    window.setTimeout(() => row.classList.remove('found'), 1850);
   };
   /** Where a task added from Tasks went is where adding from Tasks starts next, on this device (design/new-task-place.md 3.1). */
   const rememberAddTo = (list: string, section: string | null) => {
     const look = session.getSnapshot().tasksLook;
     if (look.addTo?.list !== list || look.addTo.section !== section) session.lookAtTasks({ ...look, addTo: { list, section } });
   };
-  const addFromTasks = (target: string, task: NewTask) => {
-    addTask(target, task);
+  /**
+   * A task added from Tasks on a computer, where it went said. Where it does not show where it was
+   * typed, on another day than the one it was typed on, or the filter hides it, the notice says so
+   * and has Show (design/day-planning.md 6).
+   */
+  const addFromTasks = (target: string, task: NewTask, typed: { on: string | null; hidden: boolean }) => {
+    const id = session.addTask(target, task);
     rememberAddTo(target, task.section ?? null);
+    const name = task.title.trim();
+    const place = listLabel(target);
+    const day = task.due ?? null;
+    if (!typed.hidden && day === typed.on) return setNotice(t('phone.addedTo', { name, place }));
+    const text = typed.hidden ? t('filter.hidden', { list: listName(target) }) : day ? t('tasks.addedOn', { name, day: dateWords(day, today), place }) : t('phone.addedTo', { name, place });
+    setShown({ text, action: { label: t('tasks.show'), run: () => (setShown(null), showTask(target, id)) } });
   };
+  /** Every list, at its top level and in each of its sections. */
   const allPlaces = (isHere: (list: string, section: string | null) => boolean = () => false): TaskPlaceChoice[] =>
     Object.keys(tasks).flatMap((path) => [
       {
@@ -2395,6 +2418,7 @@ export function App() {
     },
     description: descriptionHost,
     add: (target, input) => session.addTask(target, input),
+    show: showTask,
     // A button in a notice does its work and the notice goes.
     notify: (text, action) => setShown({ text, ...(action && { action: { label: action.label, run: () => (action.run(), setShown(null)) } }) }),
     update: (target, id, change) => session.updateTask(target, id, change),
@@ -3958,13 +3982,13 @@ export function App() {
               recordName={taskActions.recordTitle}
               description={descriptionHost}
               onAdd={(list, task) => {
-                session.addTask(list, task);
+                const id = session.addTask(list, task);
                 if (quickAdd.tasks) rememberAddTo(list, task.section ?? null);
-                // Added from a filtered Tasks that then hides it: said, with the way back to how it opens.
+                // Added from a filtered Tasks that then hides it: said, with Show, which opens it (design/day-planning.md 6).
                 const asked = tasksLook.choices;
                 const shows = matchesFilter(asked, list, { id: '', title: task.title, done: false, priority: task.priority, due: task.due, parent: null, order: 0, created: '', updated: '', completed: null, ...(task.labels && { labels: task.labels }) }, today, me?.id);
                 if (quickAdd.tasks && !isOpening(asked) && !shows) {
-                  taskActions.notify?.(t('filter.hidden', { list: listName(list) }), { label: t('filter.clearFilter'), run: () => session.lookAtTasks({ ...tasksLook, choices: TASKS_OPENING }) });
+                  taskActions.notify?.(t('filter.hidden', { list: listName(list) }), { label: t('tasks.show'), run: () => showTask(list, id) });
                 }
               }}
               onClose={() => setQuickAdd(null)}

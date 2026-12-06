@@ -27,7 +27,6 @@ import {
   GIVEN,
   isOpening,
   keyOf,
-  listName,
   matchesFilter,
   monthDays,
   type NewTask,
@@ -38,7 +37,6 @@ import {
   spaceOf,
   type Task,
   type TasksLook,
-  TASKS_OPENING,
   type Undated,
   weekDays,
 } from '@scrawlnotes/core';
@@ -117,7 +115,8 @@ interface Props {
   actions: TaskActions;
   /** Every list and section, for the list a new task goes in. */
   places: TaskPlaceChoice[];
-  onAdd: (list: string, task: NewTask) => void;
+  /** Adds a task: `typed.on` the day it was typed on, `typed.hidden` when the filter hides it (design/day-planning.md 6). */
+  onAdd: (list: string, task: NewTask, typed: { on: string | null; hidden: boolean }) => void;
   /** Where a task added here starts: where one was last added from Tasks (design/new-task-place.md 3.1). */
   addFrom: Place;
   /** What the status bar says about the view. */
@@ -127,7 +126,9 @@ interface Props {
 }
 
 /** What a view of it is given besides: Add task's presses, whether it is as it opens, and what a task added starts with. */
-type ViewProps = Props & { asked: number; plain: boolean; start: TaskStart & Place };
+/** In a view, a task is added with the day it was typed on. */
+type ViewProps = Omit<Props, 'onAdd'> & { onAdd: AddOn; asked: number; plain: boolean; start: TaskStart & Place };
+type AddOn = (list: string, task: NewTask, on: string | null) => void;
 
 export const countOf = (undated: Undated[]) => undated.reduce((sum, group) => sum + group.tasks.length + group.cards.length, 0);
 
@@ -355,12 +356,7 @@ export function Upcoming(props: Props) {
   // A task added while it is filtered starts with what is picked (design/filters.md 2.4); one the view then hides says so.
   const asking: FilterChoices = { ...chosen, ...props.base };
   const start = { ...(plain ? {} : filteredStart(asking, today, null)), ...props.addFrom };
-  const onAdd = (list: string, task: NewTask) => {
-    props.onAdd(list, task);
-    if (plain || matchesFilter(asking, list, asAdded(task), today, team?.me)) return;
-    // Tasks goes back to how it opens; a saved filter's or a label's view stays what it is.
-    props.actions.notify?.(t('filter.hidden', { list: listName(list) }), page ? undefined : { label: t('filter.clearFilter'), run: () => onLook({ ...look, choices: TASKS_OPENING }) });
-  };
+  const onAdd: AddOn = (list, task, on) => props.onAdd(list, task, { on, hidden: !plain && !matchesFilter(asking, list, asAdded(task), today, team?.me) });
   const [view, setView] = useState<UpcomingView>(loadUpcomingView);
   const [range, setRange] = useState<CalendarRange>(loadCalendarRange);
   // The day the calendar is on: its week, its month.
@@ -527,7 +523,7 @@ function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, 
       recordName={actions.recordTitle}
       menu={actions.menu}
       description={actions.description}
-      onAdd={onAdd}
+      onAdd={(list, task) => onAdd(list, task, adding.due)}
       onClose={() => setAdding(null)}
     />
   );
@@ -675,7 +671,7 @@ function UpcomingPeople(props: ViewProps) {
           recordName={actions.recordTitle}
           menu={actions.menu}
           description={actions.description}
-          onAdd={onAdd}
+          onAdd={(list, task) => onAdd(list, task, today)}
           onClose={() => setAdding(null)}
         />
       )}
@@ -1310,7 +1306,7 @@ function DayWindow({ grid, opened, entries, lists, boards, today, actions, place
   /** As the view opens: the calendars' events show. */
   plain: boolean;
   start: TaskStart & Place;
-  onAdd: (list: string, task: NewTask) => void;
+  onAdd: AddOn;
   onAdding: (adding: boolean) => void;
   onClose: () => void;
 }) {
@@ -1396,7 +1392,7 @@ function DayWindow({ grid, opened, entries, lists, boards, today, actions, place
           recordName={actions.recordTitle}
           menu={actions.menu}
           description={actions.description}
-          onAdd={onAdd}
+          onAdd={(list, task) => onAdd(list, task, day)}
           onClose={() => {
             onAdding(false);
             pop.current?.focus();

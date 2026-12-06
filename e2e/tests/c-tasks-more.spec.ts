@@ -287,3 +287,37 @@ test('Add task in Tasks starts in the list a task was last added to from there, 
   await openAdding();
   await expect(main.getByRole('button', { name: 'List: Inbox' })).toBeVisible();
 });
+
+test('a repeat, a time, a length and a priority typed in a name are lit, go to the task and leave its name; × keeps the words', async ({ app, phone }) => {
+  await openInbox(app, phone);
+  const composer = await openComposer(app, phone);
+  await composer.getByRole('textbox', { name: 'Task name' }).fill('Standup every weekday 10am for 15m p2');
+  await expect(composer.locator('.tt-mark mark')).toHaveText(['every weekday', '10am', 'for 15m', 'p2']);
+  await composer.getByRole('button', { name: 'Remove priority' }).click();
+  await expect(composer.locator('.tt-mark mark')).toHaveText(['every weekday', '10am', 'for 15m']);
+  await add(app, phone);
+  await expect.poll(async () => await titled(app, 'Standup p2')).toMatchObject({ time: '10:00', duration: 15, recurrence: 'every weekday', priority: 4 });
+});
+
+test('# in a name sends the task to another list, and the notice says where it went with Show', async ({ app, phone }) => {
+  test.skip(phone, 'The phone’s quick add says it in its sheet, with no button.');
+  await app.getByRole('tablist').getByRole('button', { name: '+', exact: true }).click();
+  await app.getByRole('option', { name: /Task list/ }).click();
+  const dialog = app.getByRole('dialog', { name: 'New task list' });
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('Roadmap');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await app.getByRole('button', { name: 'Tasks', exact: true }).first().click();
+  await app.getByRole('button', { name: '+ Add task', exact: true }).click();
+  const main = app.locator('main');
+  const name = main.getByRole('textbox', { name: 'Task name' });
+  await name.fill('Review fri #road');
+  await app.getByRole('listbox', { name: 'Task lists' }).getByRole('option', { name: /^Roadmap/ }).click();
+  await expect(name).toHaveValue('Review fri ');
+  await expect(main.getByRole('button', { name: 'List: Roadmap' })).toBeVisible();
+  await main.getByRole('button', { name: 'Add task', exact: true }).last().click();
+  await expect.poll(async () => (await vaultFile(app, 'Roadmap.tasks.json')) ?? '').toContain('Review');
+  // Typed on today, it went to Friday: said, with Show, which lights its row.
+  await expect(app.getByText(/Review added to .+ · Roadmap/)).toBeVisible();
+  await app.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(app.locator('.task.found')).toContainText('Review');
+});

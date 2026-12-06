@@ -4224,9 +4224,12 @@ export class Session {
     return () => this.putBack(list, trashed);
   }
 
-  addTask(list: string, input: NewTask) {
+  /** Adds a task; gives its id. */
+  addTask(list: string, input: NewTask): string {
     const author = this.authorIn(list);
-    this.changeTasks(list, (tasks) => addTask(tasks, { ...(author && { author }), ...input }, undefined, undefined, this.by));
+    const id = crypto.randomUUID();
+    this.changeTasks(list, (tasks) => addTask(tasks, { ...(author && { author }), ...input }, undefined, id, this.by));
+    return id;
   }
 
   /** Who makes a task or a card in a space with people: the user, by id and name. The personal space has only them. */

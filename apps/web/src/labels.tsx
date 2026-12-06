@@ -843,14 +843,14 @@ function LabelEditSheet({ path, use, uses, onClose }: { path: string; use: Label
   );
 }
 
-/** The `@word` before the caret in a name being typed, where a label is being asked for: where its `@` is, and the word. */
-export function atWord(text: string, caret: number): { start: number; query: string } | null {
-  const found = /(^|\s)@([^\s@]*)$/.exec(text.slice(0, caret));
+/** The `@word` before the caret in a name being typed, where a label is being asked for (`#word` a list): where its sign is, and the word. */
+export function atWord(text: string, caret: number, sign: '@' | '#' = '@'): { start: number; query: string } | null {
+  const found = (sign === '@' ? /(^|\s)@([^\s@]*)$/ : /(^|\s)#([^\s#]*)$/).exec(text.slice(0, caret));
   return found ? { start: caret - found[2]!.length - 1, query: found[2]! } : null;
 }
 
 /** A name with the `@word` at `start` taken out, and the caret where it was. */
-function withoutWord(text: string, start: number, end: number): { text: string; caret: number } {
+export function withoutWord(text: string, start: number, end: number): { text: string; caret: number } {
   const before = text.slice(0, start);
   const after = text.slice(end);
   // One space stays between the words on either side; none at the start or the end.
@@ -970,7 +970,7 @@ function AtRow({ row, on, onHover, onPick }: { row: PickRow; on: boolean; onHove
 }
 
 /** The `@` list on a computer: under the name being typed, over everything else. */
-function AtPop({ field, children }: { field: RefObject<HTMLTextAreaElement | null>; children: ReactNode }) {
+export function AtPop({ field, label = t('card.labels'), children }: { field: RefObject<HTMLTextAreaElement | null>; label?: string; children: ReactNode }) {
   const [place, setPlace] = useState<CSSProperties | null>(null);
   useLayoutEffect(() => {
     const box = field.current && pageBox(field.current);
@@ -980,7 +980,7 @@ function AtPop({ field, children }: { field: RefObject<HTMLTextAreaElement | nul
     setPlace({ top: box.bottom + 4, left: Math.max(EDGE, Math.min(box.left, page.width - width - EDGE)), width });
   }, [field]);
   return createPortal(
-    <div className="lbl-picker lbl-at" role="listbox" aria-label={t('card.labels')} style={place ?? { opacity: 0 }}>
+    <div className="lbl-picker lbl-at" role="listbox" aria-label={label} style={place ?? { opacity: 0 }}>
       <div className="lbl-rows">{children}</div>
     </div>,
     document.body,

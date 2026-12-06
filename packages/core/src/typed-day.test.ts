@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clockOfWords, dayInText, dayOfWords, minutesOfWords, withoutDay } from './typed-day';
+import { clockOfWords, dayInText, dayOfWords, minutesOfWords, readTyped, typedDue, withoutTyped } from './typed-day';
 
 // Tuesday, 17 November 2026.
 const today = '2026-11-17';
@@ -61,10 +61,6 @@ describe('a day written in words', () => {
     expect(dayOfWords('', today)).toBeNull();
   });
 
-  it('leaves a name without its words', () => {
-    const text = 'Call Ana on fri about it';
-    expect(withoutDay(text, dayInText(text, today)!)).toBe('Call Ana about it');
-  });
 });
 
 describe('a time and a length written in a box', () => {
@@ -76,5 +72,75 @@ describe('a time and a length written in a box', () => {
   it('reads how many minutes', () => {
     expect(['45', '45m', '45 min', '1h', '1h30', '1h 30m', '1.5h', '2 hours', '90 minutes'].map(minutesOfWords)).toEqual([45, 45, 45, 60, 90, 90, 90, 120, 90]);
     expect(['', 'h', 'soon', '0', '1h x'].map(minutesOfWords)).toEqual([null, null, null, null, null]);
+  });
+});
+
+describe('what a task name says, as it is typed', () => {
+  const read = (text: string, kept: string[] = []) => readTyped(text, today, kept);
+  const values = (text: string) => Object.fromEntries(Object.entries(read(text)).map(([kind, words]) => [kind, words.value]));
+
+  it('reads a day, a time, a length, a repeat and a priority, each where its words are', () => {
+    const text = 'Standup every weekday 10am for 15m #Roadmap p2';
+    expect(read(text)).toEqual({
+      repeat: { value: 'every weekday', from: 8, to: 21 },
+      time: { value: '10:00', from: 22, to: 26 },
+      duration: { value: 15, from: 27, to: 34 },
+      priority: { value: 2, from: 44, to: 46 },
+    });
+    expect(withoutTyped(text, read(text))).toBe('Standup #Roadmap');
+    expect(values('Dentist fri at 3pm for 1h30 P1')).toEqual({ day: '2026-11-20', time: '15:00', duration: 90, priority: 1 });
+  });
+
+  it('reads a time as 10am, 10:30, at 3pm, 14:00 or at 10', () => {
+    expect(['Call 10am', 'Call 10:30', 'Call at 3pm', 'Call 14:00', 'Call at 10', 'Call 7 p.m.', 'Call at 9:15 am'].map((text) => read(text).time?.value)).toEqual(['10:00', '10:30', '15:00', '14:00', '10:00', '19:00', '09:15']);
+  });
+
+  it('reads a length as for 45m, 45 min, 1h, 1h30 or for 2 hours', () => {
+    expect(['Write for 45m', 'Write 45 min', 'Write 1h', 'Write 1h30', 'Write 1h 30m', 'Write for 2 hours', 'Write 1.5h', 'Write 90 minutes'].map((text) => read(text).duration?.value)).toEqual([45, 45, 60, 90, 90, 120, 90, 90]);
+    // Longer than a working day, or shorter than five minutes, is no length.
+    expect(read('Fly 14h').duration).toBeUndefined();
+    expect(read('Wait 2 min').duration).toBeUndefined();
+  });
+
+  it('reads a repeat from every or daily, the most words that are a rule', () => {
+    expect(values('Pay rent every 1st')).toEqual({ repeat: 'every 1st' });
+    expect(values('Water every 3 days after done')).toEqual({ repeat: 'every 3 days after done' });
+    expect(values('Sync every mon, thu 9:30')).toEqual({ repeat: 'every mon, thu', time: '09:30' });
+    expect(values('Daily standup')).toEqual({ repeat: 'every day' });
+    expect(values('Read every evening')).toEqual({});
+  });
+
+  it('does not misread a name', () => {
+    for (const text of ['Room 10', 'Fix p4', 'Take 5 days off', 'Run 100m', 'Version 1.10', 'Score 3:1', 'Everyone in', 'Top10am']) expect(values(text), text).toEqual({});
+  });
+
+  it('leaves the words taken back as words, and reads no others in their place', () => {
+    expect(values('Call Fri Motors')).toEqual({ day: '2026-11-20' });
+    expect(read('Call Fri Motors', ['fri'])).toEqual({});
+    expect(values('Call Fri Motors on mon')).toEqual({ day: '2026-11-20' });
+    expect(read('Call Fri Motors on mon', ['fri']).day).toEqual({ value: '2026-11-23', from: 16, to: 22 });
+  });
+
+  it('keeps a name that is only what it says', () => {
+    expect(withoutTyped('tomorrow', read('tomorrow'))).toBe('');
+  });
+});
+
+describe('the day a typed task goes on', () => {
+  it('is the day written, else the one chosen', () => {
+    expect(typedDue(readTyped('Call fri', today), '2026-11-18', today, '09:00')).toBe('2026-11-20');
+    expect(typedDue(readTyped('Call', today), '2026-11-18', today, '09:00')).toBe('2026-11-18');
+    expect(typedDue(readTyped('Call', today), null, today, '09:00')).toBeNull();
+  });
+
+  it('is a repeat’s first day from it', () => {
+    expect(typedDue(readTyped('Report every fri', today), today, today, '09:00')).toBe('2026-11-20');
+    expect(typedDue(readTyped('Plan every mon', today), null, today, '09:00')).toBe('2026-11-23');
+  });
+
+  it('is today for a time alone, tomorrow once it went by; a chosen day stays', () => {
+    expect(typedDue(readTyped('Call 10am', today), null, today, '09:00')).toBe(today);
+    expect(typedDue(readTyped('Call 10am', today), null, today, '10:00')).toBe('2026-11-18');
+    expect(typedDue(readTyped('Call 10am', today), today, today, '11:00')).toBe(today);
   });
 });
