@@ -2,6 +2,14 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.41
+
+A lighter call, Logs to search, and a round comment box.
+
+- A call no longer slows the app around it: buttons and screens answer at once while it goes on.
+- Logs has a search box: only the lines with what is typed show, and Copy and Save… give only those. A line right-clicked has Copy from this line on.
+- A card's comment box is a round field with Comment beside it; past five lines its words scroll inside.
+
 ## 0.1.40
 
 Voice and video calls, meetings, and tasks with a time.
