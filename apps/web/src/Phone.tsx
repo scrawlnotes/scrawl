@@ -141,8 +141,8 @@ export interface PhoneProps {
   item: HTMLElement;
   /** Tasks. */
   dueView: () => ReactNode;
-  /** What Tasks' page has around its title (design/tasks.md 5): whose work under it, List, Day or Month, the chips of what it is filtered by and how many, Filter's sheet, and its ··· when that has anything. */
-  dueHead: () => { scope: ReactNode; views: ReactNode; chips: ReactNode; asked: number; filter: () => void; menu?: () => void };
+  /** What Tasks' page has around its title (design/tasks.md 5): whose work under it, Today's summary as it opens (design/day-planning.md 7), List, Day or Month, the chips of what it is filtered by and how many, Filter's sheet, and its ··· when that has anything. */
+  dueHead: () => { scope: ReactNode; brief: ReactNode; views: ReactNode; chips: ReactNode; asked: number; filter: () => void; menu?: () => void };
   /** How Scheduled shows: its days, a day, or the month. */
   upcomingView: PhoneUpcomingView;
   onUpcomingView: (view: PhoneUpcomingView) => void;
@@ -749,7 +749,9 @@ export function Phone(props: PhoneProps) {
 
   const itemAsked = props.itemAsked;
   useEffect(() => {
-    if (itemAsked && !(top.kind === 'item' && top.id === itemAsked.id)) openItem(itemAsked.id);
+    // The Mentions view is a page of its own on a phone.
+    if (itemAsked?.id === MENTIONS) push({ kind: 'mentions' });
+    else if (itemAsked && !(top.kind === 'item' && top.id === itemAsked.id)) openItem(itemAsked.id);
     // Each asking once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [itemAsked?.at]);
@@ -1513,6 +1515,7 @@ export function Phone(props: PhoneProps) {
           head={
             <>
               {head.scope}
+              {head.brief}
               {head.views}
               {head.chips}
             </>

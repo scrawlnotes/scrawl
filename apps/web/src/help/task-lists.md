@@ -27,6 +27,8 @@ Click a task to change it. The bar under it has **Date**, **Priority**, **Labels
 
 **Tasks**, at the top of the sidebar, gathers the work of every list, board and collection, in every space, by day. It opens on your own work, and says so beside its title: **Mine**. A task added in Tasks starts in the Inbox, due today; its date and list can be changed before it is added.
 
+Under its title, as it opens, a line sums up your day: `6 tasks and 2 meetings today, 5h 30m of 8h. Next is Standup at 10:00. 3 tasks are late, and Eren mentioned you on KLN-41.` Each part opens what it says: the tasks today in the list, the meetings and the hours in the calendar's **Day**, the next one itself, the late ones under **Overdue**, a mention where it was written. On a day with nothing due it says what comes next; once all is done, it says so.
+
 - Late ones come first, under **Overdue**. **Reschedule** gives them all a new day at once.
 - Then **Today**, even when nothing is due, with what you finished today under it; a tick opens one again.
 - Then **Tomorrow** and each day after that has something.

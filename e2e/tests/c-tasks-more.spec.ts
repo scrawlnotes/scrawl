@@ -321,3 +321,22 @@ test('# in a name sends the task to another list, and the notice says where it w
   await app.getByRole('button', { name: 'Show', exact: true }).click();
   await expect(app.locator('.task.found')).toContainText('Review');
 });
+
+test('Today’s summary sums up the day under Tasks’ title, and its parts open what they say', async ({ app, phone }) => {
+  test.skip(phone, 'The phone has the same line under its title, tried at phone size.');
+  await app.getByRole('button', { name: 'Tasks', exact: true }).first().click();
+  const brief = app.locator('.brief');
+  await expect(brief).toHaveText(/^Nothing due today\./);
+  await app.getByRole('button', { name: '+ Add task', exact: true }).click();
+  const main = app.locator('main');
+  await main.getByRole('textbox', { name: 'Task name' }).fill('Plan the week for 2h');
+  await main.getByRole('button', { name: 'Add task', exact: true }).last().click();
+  // A workday says its hours, a day off only the total.
+  await expect(brief).toHaveText(/^1 task today, 2h (of \d+h|planned)\./);
+  await brief.getByRole('button', { name: /^2h/ }).click();
+  await expect(app.getByRole('tab', { name: 'Day', selected: true })).toBeVisible();
+  await brief.getByRole('button', { name: '1 task', exact: true }).click();
+  await expect(app.getByRole('tab', { name: 'List', selected: true })).toBeVisible();
+  await app.getByRole('checkbox', { name: 'Complete Plan the week' }).click();
+  await expect(brief).toHaveText(/^Done for today\./);
+});

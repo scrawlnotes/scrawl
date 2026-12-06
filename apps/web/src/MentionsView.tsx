@@ -22,6 +22,9 @@ export interface ShownMention extends Mention {
 
 const refOf = (mention: ShownMention): PersonRef => ({ ...(mention.by.id && { id: mention.by.id }), ...(mention.by.name && { name: mention.by.name }) });
 
+/** Who wrote a mention, by their first name. */
+export const mentionWho = (m: ShownMention) => firstName(refOf(m), m.people) || m.by.name || t('card.someone');
+
 /** The words, the mention of the person in them marked as the app marks a mention. */
 function Said({ text, me }: { text: string; me: string | null }) {
   if (!me) return <>{text}</>;
@@ -51,7 +54,6 @@ export function MentionsView({ mentions, today, me, onOpen, onReadAll, phone = f
   const sorted = [...mentions].sort((a, b) => b.at.localeCompare(a.at));
   const now = sorted.filter((m) => dayOf(new Date(m.at)) === today);
   const before = sorted.filter((m) => dayOf(new Date(m.at)) !== today);
-  const who = (m: ShownMention) => firstName(refOf(m), m.people) || m.by.name || t('card.someone');
   const where = (m: ShownMention): ReactNode =>
     m.item.kind === 'card' ? (
       <>
@@ -67,11 +69,11 @@ export function MentionsView({ mentions, today, me, onOpen, onReadAll, phone = f
       <span className="mn-what">
         {phone ? (
           <span className="mn-l1">
-            <b>{who(m)}</b> · {where(m)}
+            <b>{mentionWho(m)}</b> · {where(m)}
           </span>
         ) : (
           <span className="mn-l1">
-            <b>{who(m)}</b> {m.in === 'description' ? (m.item.kind === 'task' ? t('mentions.inTask') : t('mentions.inDescription')) : t('mentions.inComment')} {where(m)} · {m.where}
+            <b>{mentionWho(m)}</b> {m.in === 'description' ? (m.item.kind === 'task' ? t('mentions.inTask') : t('mentions.inDescription')) : t('mentions.inComment')} {where(m)} · {m.where}
           </span>
         )}
         <span className="mn-q">

@@ -236,7 +236,7 @@ function PhoneDays({ lists, boards, today, actions, plain, look, onLook, undated
     <TaskPage title={t('side.scheduled')} bare footer={<StillOpening text={still} />}>
       {late.length + lateRecords.length > 0 && (
         <>
-          <div className="sec">
+          <div className="sec" data-day="late">
             {t('tasks.overdue')} <small>{late.length + lateRecords.length}</small>
             {late.length > 0 && (
               <button type="button" className="resch" onClick={reschedule}>
@@ -259,7 +259,7 @@ function PhoneDays({ lists, boards, today, actions, plain, look, onLook, undated
           </div>
         ) : (
           <Fragment key={run.day}>
-            <div className="sec">
+            <div className="sec" data-day={run.day}>
               {dayHeading(run.day, today)} {countOn(run.day) > 0 && <small>{countOn(run.day)}</small>}
               {loadOn(run.day) && <LoadLine load={loadOn(run.day)!} />}
             </div>

@@ -2404,6 +2404,31 @@ input:focus {
   overflow-y: auto;
 }
 
+/* Today's summary under Tasks' header (design/day-planning.md 7): its parts open what they say. */
+.brief {
+  flex: none;
+  max-width: 820px;
+  margin: 0;
+  padding: 0 26px 12px;
+  color: var(--sl-dim);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.brief button {
+  color: var(--sl-fg);
+  text-decoration: underline dotted var(--sl-faint);
+  text-underline-offset: 4px;
+}
+
+.brief button:hover {
+  text-decoration-color: currentColor;
+}
+
+.brief button.late {
+  color: var(--sl-p1);
+}
+
 .sec {
   display: flex;
   gap: 8px;

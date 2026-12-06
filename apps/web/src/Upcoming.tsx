@@ -1,5 +1,6 @@
 import {
   addDays,
+  type Ahead,
   assigneesOf,
   atMinutes,
   MAX_MINUTES,
@@ -37,6 +38,8 @@ import {
   spaceOf,
   type Task,
   type TasksLook,
+  timedOn,
+  todaySummary,
   type Undated,
   weekDays,
 } from '@scrawlnotes/core';
@@ -50,14 +53,16 @@ import { type FilterPlace, keepingWho, personText, ScopeButton, SearchBox, useFi
 import { listLabel, placeHeading } from './items';
 import { StillOpening } from './Loading';
 import { Icon } from './Icon';
-import { dateWords, DatePop, TaskComposer, useKept } from './TaskComposer';
-import { useCalendarEvents, useWorkday } from './calendars';
+import { clockNow, dateWords, DatePop, TaskComposer, useKept } from './TaskComposer';
+import { openCalendarEvent, useCalendarEvents, useWorkday } from './calendars';
+import { mentionWho, type ShownMention } from './MentionsView';
 import { type SpacePeople, WhoOf } from './People';
 import { AllDayEvents, EventBox, eventBoxes, EventChip, openEventBox } from './OutlookEvents';
 import {
   asAdded,
   CardRow,
   type Dated,
+  dueLabel,
   type DueSubtask,
   filteredStart,
   isSubtaskRef,
@@ -123,6 +128,8 @@ interface Props {
   onStatus: (parts: string[] | null) => void;
   /** The spaces still read as the app opens, said under the days read so far. */
   still?: string | null;
+  /** The mentions not read yet, for Today's summary. */
+  mentions: BriefMentions;
 }
 
 /** What a view of it is given besides: Add task's presses, whether it is as it opens, and what a task added starts with. */
@@ -293,9 +300,9 @@ export function RepeatAheadRow({ ahead, lists, today, actions }: { ahead: Repeat
 const countWords = (tasks: number, cards: number, records = 0) => [t('count.tasks', { count: tasks }), ...(cards > 0 ? [t('count.cards', { count: cards })] : []), ...(records > 0 ? [t('count.records', { count: records })] : [])];
 
 /** What was completed today, from every list, the latest first, under today: found again, and opened again with its box. */
-export function CompletedToday({ lists, today, actions }: { lists: Record<string, Task[]>; today: string; actions: TaskActions }) {
-  const [shown, setShown] = useState(false);
-  const finished = Object.entries(lists)
+/** What was completed today, the last first: a repeating one done today once, done, on the day it was for. */
+export function finishedToday(lists: Record<string, Task[]>, today: string): { list: string; task: Task }[] {
+  return Object.entries(lists)
     .flatMap(([list, tasks]) =>
       tasks.flatMap((task) => {
         if (task.done && task.completed && dayOf(new Date(task.completed)) === today) return [{ list, task }];
@@ -305,6 +312,11 @@ export function CompletedToday({ lists, today, actions }: { lists: Record<string
       }),
     )
     .sort((a, b) => (a.task.completed! < b.task.completed! ? 1 : -1));
+}
+
+export function CompletedToday({ lists, today, actions }: { lists: Record<string, Task[]>; today: string; actions: TaskActions }) {
+  const [shown, setShown] = useState(false);
+  const finished = finishedToday(lists, today);
   if (finished.length === 0) return null;
   return (
     <>
@@ -313,6 +325,114 @@ export function CompletedToday({ lists, today, actions }: { lists: Record<string
       </button>
       {shown && finished.map(({ list, task }) => <TaskItem key={`${list}/${task.id}`} list={list} task={task} tasks={lists[list] ?? []} today={today} showDone={false} actions={actions} flat />)}
     </>
+  );
+}
+
+/** The mentions not read yet: one opens where it is, `all` the Mentions view. */
+export interface BriefMentions {
+  fresh: readonly ShownMention[];
+  open: (mention: ShownMention) => void;
+  all: () => void;
+}
+
+/** Where a part of Today's summary goes: today or Overdue in the list, today in the calendar's Day. */
+export type BriefGo = 'today' | 'late' | 'day';
+
+type Next = { list: string; id: string } | { board: string; id: string } | { event: CalendarEvent };
+
+/** The time now, `HH:MM`, as the minutes go by. */
+function useClock(): string {
+  const [now, setNow] = useState(clockNow);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(clockNow()), 20_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return now;
+}
+
+/** A section of the list, `late` or a day, brought to the top once the list is there. */
+export function scrollToSection(day: string) {
+  requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`.sec[data-day="${day}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })));
+}
+
+/** Words with nodes in their `{name}`s. */
+const filled = (text: string, nodes: Record<string, ReactNode>): ReactNode => text.split(/\{(\w+)\}/).map((part, i) => (i % 2 ? <Fragment key={i}>{nodes[part]}</Fragment> : part));
+
+/**
+ * Today's summary, under Tasks' header as it opens, on one's own work (design/day-planning.md 7):
+ * the day, what is next, what is late and the mentions not read, each part opening what it says.
+ */
+export function TodayBrief({ lists, boards, today, actions, mentions, onGo }: {
+  lists: Record<string, Task[]>;
+  boards: Record<string, Board>;
+  today: string;
+  actions: TaskActions;
+  mentions: BriefMentions;
+  onGo: (to: BriefGo) => void;
+}) {
+  const events = useCalendarEvents(today, addDays(today, 62)).filter((event) => !!event.start);
+  const load = useDayLoads(lists, events, true)(today);
+  const now = useClock();
+  const due = dueToday(lists, today);
+  const cards = splitDueCards(boards, today);
+  const subtasks = splitDueSubtasks(actions.dueSubtasks(), today);
+  const records = actions.dueRecords();
+  const ahead: Ahead<Next>[] = [
+    ...[...due.today, ...dueUpcoming(lists, today).flatMap((d) => d.tasks)].map(({ list, task }) => ({ day: task.due!, ...(task.time && { time: task.time }), title: task.title, ref: { list, id: task.id } })),
+    ...[...cards.later.values()].flat().map(({ board, card }) => ({ day: card.due!, title: card.title, ref: { board, id: card.id } })),
+    ...events.map((event) => ({ day: event.day, time: event.start!.slice(11, 16), title: event.title || t('outlook.noTitle'), ref: { event } })),
+  ];
+  const parts = todaySummary({
+    today,
+    now,
+    open: due.today.length + cards.today.length + subtasks.today.length + (recordsByDay(records, today).get(today)?.length ?? 0),
+    done: finishedToday(lists, today).length,
+    late: due.overdue.length + cards.overdue.length + subtasks.overdue.length + records.filter((d) => d.late).length,
+    meetings: events.filter((event) => timedOn(event, today)).length,
+    load,
+    ahead,
+    mentions: mentions.fresh,
+  });
+  const link = (text: string, run: () => void, late = false) => (
+    <button type="button" className={late ? 'late' : undefined} onClick={run}>
+      {text}
+    </button>
+  );
+  const loadWords = ({ minutes, limit }: DayLoad) =>
+    limit === null
+      ? t('brief.planned', { minutes: lengthWords(minutes) })
+      : minutes > limit
+        ? t('brief.over', { minutes: lengthWords(minutes), over: lengthWords(minutes - limit) })
+        : t('brief.of', { minutes: lengthWords(minutes), limit: lengthWords(limit) });
+  const open = (ref: Next) => ('event' in ref ? openCalendarEvent(ref.event) : 'board' in ref ? actions.openCard(ref.board, ref.id) : actions.show?.(ref.list, ref.id));
+  const said: ReactNode[] = [];
+  const last: ReactNode[] = [];
+  for (const part of parts) {
+    if (part.kind === 'day') {
+      const tasks = part.tasks > 0 && link(t('brief.tasks', { count: part.tasks }), () => onGo('today'));
+      const meetings = part.meetings > 0 && link(t('brief.meetings', { count: part.meetings }), () => onGo('day'));
+      const what = tasks && meetings ? filled(t('brief.both'), { tasks, meetings }) : tasks || meetings;
+      said.push(part.load ? filled(t('brief.todayLoad'), { what, load: link(loadWords(part.load), () => onGo('day'), isOver(part.load)) }) : filled(t('brief.today'), { what }));
+    } else if (part.kind === 'nothing') said.push(t('brief.nothing'));
+    else if (part.kind === 'allDone') said.push(t('brief.allDone', { count: part.count }));
+    else if (part.kind === 'next') {
+      const { day, time, title, ref } = part.item;
+      const words = day === today ? t('brief.at', { title, time: time! }) : day === addDays(today, 1) ? t('brief.tomorrow', { title }) : t('brief.on', { title, day: dueLabel(day, today) });
+      said.push(filled(t('brief.next'), { what: link(words, () => open(ref)) }));
+    } else if (part.kind === 'late') last.push(link(t('brief.late', { count: part.count }), () => onGo('late'), true));
+    else if (part.kind === 'mention') last.push(link(t('brief.mention', { name: mentionWho(part.mention), where: part.mention.item.key ?? part.mention.item.title }), () => mentions.open(part.mention)));
+    else last.push(link(t('brief.mentions', { count: part.count }), mentions.all));
+  }
+  if (last.length > 0) said.push(filled(t(last.length > 1 ? 'brief.and' : 'brief.alone'), { a: last[0], b: last[1] }));
+  return (
+    <p className="brief">
+      {said.map((each, i) => (
+        <Fragment key={i}>
+          {i > 0 && ' '}
+          {each}
+        </Fragment>
+      ))}
+    </p>
   );
 }
 
@@ -429,6 +549,17 @@ export function Upcoming(props: Props) {
       {filter.button}
     </>
   );
+  // A part of the summary: today or Overdue in the list, today in the calendar's Day.
+  const go = (to: BriefGo) => {
+    if (to === 'day') {
+      choose('calendar');
+      chooseRange('day');
+      setFocus(today);
+      return;
+    }
+    choose('list');
+    scrollToSection(to === 'late' ? 'late' : today);
+  };
   // Add task adds on today; on the calendar, where today is shown.
   const add = () => {
     if (view === 'calendar') setFocus(today);
@@ -440,7 +571,12 @@ export function Upcoming(props: Props) {
       lead={page?.lead}
       {...(page?.detail && { detail: page.detail })}
       extra={header}
-      bar={filter.chips}
+      bar={
+        <>
+          {filter.chips}
+          {plain && <TodayBrief lists={props.lists} boards={props.boards} today={today} actions={props.actions} mentions={props.mentions} onGo={go} />}
+        </>
+      }
       onAddClick={add}
       footer={<StillOpening text={props.still ?? null} />}
     >
@@ -554,7 +690,7 @@ function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, 
   ];
   if (late.length + lateRecords.length > 0) {
     rows.push(
-      <div key="sec:late" className="sec">
+      <div key="sec:late" className="sec" data-day="late">
         {t('tasks.overdue')} <small>{late.length + lateRecords.length}</small>
         {late.length > 0 && (
           <button type="button" className="resch" aria-haspopup="dialog" aria-expanded={!!rescheduling} onClick={(event) => setRescheduling(rescheduling ? null : event.currentTarget)}>

@@ -11654,6 +11654,12 @@ html:has(.phone-app) .ch-view .go.next {
   transform: rotate(90deg);
 }
 
+.mb-body > .brief {
+  padding: 4px 16px 10px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
 .mb-tk-views {
   display: flex;
   flex: none;
