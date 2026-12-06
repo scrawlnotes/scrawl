@@ -7731,17 +7731,45 @@ textarea.tt-edit {
   resize: none;
 }
 
+/* the comment box as on a phone: a round field with Comment beside it; five lines, then its words scroll inside */
 .cp-new {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 7px 10px;
-  border: 1px solid var(--sl-line);
-  border-radius: 6px;
+  align-items: flex-end;
+  gap: 8px;
 }
 
-.cp-new:focus-within {
-  border-color: var(--sl-faint);
+.cp-new .desc-field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 4px 12px;
+  border: 1px solid var(--sl-line);
+  border-radius: 15px;
+}
+
+.cp-new .desc-field:focus-within {
+  border-color: var(--sl-accent);
+}
+
+.cp-new .desc-field .cm-scroller {
+  line-height: 1.5;
+}
+
+.cp-new .desc-field .desc-box {
+  max-height: calc(5 * 13px * 1.5);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.cp-new .desc-field .desc-box::-webkit-scrollbar {
+  display: none;
+}
+
+.cp-new .cp-actions .primary {
+  min-height: 29px;
+  padding: 0 14px;
+  border-radius: 15px;
+  font-size: 13px;
 }
 
 /* a comment written and edited in the editor descriptions have: as the box was, its words as a comment shows them */
