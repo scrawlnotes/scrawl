@@ -25,7 +25,6 @@ import { clock, measure, Recording } from './chatMedia';
 import { Attachments, copyImage, ForwardDialog, type Going, isImage, LinkCard, NotifyBanner, NotifyBell, RecorderBar, saveChatFile, Tray, Uploads } from './ChatParts';
 import { type ChatServer, type ChatSnapshot, draftOf, keepDraft, keepOpen, lastOpen, type Pending, store, type Woke } from './chatStore';
 import { ConfirmDialog, type MenuItem, selectionIn } from './dialogs';
-import { log } from './log';
 import { agentChoices } from './mentionChoices';
 import { MentionList, useMentions } from './Mentions';
 import { useWakeable, wakeableKnown } from './wakeable';
@@ -771,8 +770,6 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
       }
       return;
     }
-    // shortcut: temporary measure of an iPhone's end left under the box, remove once found
-    if (!atEnd.current) log('info', 'Chat end', `drawn away from the end: foot ${Math.round(box.scrollHeight - box.scrollTop - box.clientHeight)}, height ${box.clientHeight}`);
     if (atEnd.current) box.scrollTop = box.scrollHeight;
     // Any message changed, not only one more: a reaction or an edit on the last makes it longer. The
     // New line too: put in on coming back, over what came meanwhile, it pushed the last message under the box.
@@ -800,18 +797,6 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
         // Kept at the New line only as the box grows: a keyboard coming up keeps what is over the box to write in.
       } else if (line && box.clientHeight >= was) toLine(box, line);
       else if (was) box.scrollTop += was - box.clientHeight;
-      const foot = Math.round(box.scrollHeight - box.scrollTop - box.clientHeight);
-      if (foot > 1) log('info', 'Chat end', `resized ${was} → ${box.clientHeight}: foot ${foot}, at end ${atEnd.current}, was end ${wasEnd}`);
-      // shortcut: temporary measure, as above: a moment after a resize, still at the end, and not under the box to write in.
-      const now = box.clientHeight;
-      for (const ms of [400, 1500]) {
-        window.setTimeout(() => {
-          const later = Math.round(box.scrollHeight - box.scrollTop - box.clientHeight);
-          const under = Math.round(box.getBoundingClientRect().bottom - (box.parentElement?.querySelector('.ch-cmp')?.getBoundingClientRect().top ?? Infinity));
-          const seen = window.visualViewport;
-          log('info', 'Chat end', `${ms} ms after ${was} → ${now}: foot ${later}, height ${box.clientHeight}, under the box ${under}, top ${Math.round(box.scrollTop)} of ${box.scrollHeight}, at end ${atEnd.current}, window ${Math.round(window.scrollY)}, view ${Math.round(seen?.offsetTop ?? 0)}+${Math.round(seen?.height ?? 0)}`);
-        }, ms);
-      }
     };
     const watch = new ResizeObserver(keep);
     watch.observe(box);
@@ -841,30 +826,25 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
     };
   }, [lastSeq]);
 
-  // For the measure in onScroll: where the last scroll left it, and whether a finger is on the conversation.
-  const lastFoot = useRef(0);
-  const lastTop = useRef(0);
-  const touching = useRef(false);
+  // When a finger last left the conversation; while one is on it, Infinity. What scrolls it then, and the glide after, is the reader.
+  const touched = useRef(0);
   const onScroll = () => {
     const box = scroller.current;
     if (!box) return;
     // A scroll that comes while it is being made smaller is not the reader's: the resize above keeps it.
     const foot = box.scrollHeight - box.scrollTop - box.clientHeight;
     if (box.clientHeight === height.current) {
-      const was = atEnd.current;
-      atEnd.current = winNow.current?.to === null && foot < 40;
-      if (was && !atEnd.current) log('info', 'Chat end', `scrolled from the end: foot ${Math.round(foot)}, height ${box.clientHeight}, top ${Math.round(box.scrollTop)}`);
-      // shortcut: temporary measure, as above: still taken as at the end, but a little short of it, and nothing brings it back.
-      else if (atEnd.current && foot > 1 && lastFoot.current <= 1) {
-        const seen = window.visualViewport;
-        log('info', 'Chat end', `short of the end: foot ${Math.round(foot)}, top ${Math.round(lastTop.current)} → ${Math.round(box.scrollTop)}, height ${box.clientHeight}, touch ${touching.current}, window ${Math.round(window.scrollY)}, view ${Math.round(seen?.offsetTop ?? 0)}+${Math.round(seen?.height ?? 0)}`);
+      // An iPhone scrolls the conversation up a little on its own, seconds after the box to write in got
+      // smaller: kept at the end, it goes back there, unless a finger has just been on it.
+      if (phone && atEnd.current && foot > 1 && Date.now() - touched.current > 1500) {
+        box.scrollTop = box.scrollHeight;
+        return;
       }
+      atEnd.current = winNow.current?.to === null && foot < 40;
       // Scrolled by the reader: the New line moved. A page drawn above keeps it where it is.
       const line = atLine.current !== null && box.querySelector<HTMLElement>('.ch-new');
       if (!line || Math.abs(line.getBoundingClientRect().top - box.getBoundingClientRect().top - atLine.current!) > 1) atLine.current = null;
     }
-    lastFoot.current = foot;
-    lastTop.current = box.scrollTop;
     readNow();
     if (box.scrollTop < box.clientHeight) page(-1);
     else if (foot < box.clientHeight) page(1);
@@ -1185,9 +1165,9 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
         className="ch-msgs"
         ref={scroller}
         onScroll={onScroll}
-        onTouchStart={() => (touching.current = true)}
-        onTouchEnd={() => (touching.current = false)}
-        onTouchCancel={() => (touching.current = false)}
+        onTouchStart={() => (touched.current = Infinity)}
+        onTouchEnd={() => (touched.current = Date.now())}
+        onTouchCancel={() => (touched.current = Date.now())}
         // Copied as words alone: the page's HTML around the messages would paste as empty lines.
         onCopy={(event) => {
           const words = getSelection()?.toString().trim();
