@@ -2415,17 +2415,23 @@ input:focus {
   line-height: 1.6;
 }
 
-.brief button {
+.brief [role='button'] {
   color: var(--sl-fg);
+  cursor: pointer;
   text-decoration: underline dotted var(--sl-faint);
   text-underline-offset: 4px;
 }
 
-.brief button:hover {
+.brief [role='button']:hover {
   text-decoration-color: currentColor;
 }
 
-.brief button.late {
+.brief [role='button']:focus-visible {
+  outline: 2px solid var(--sl-accent);
+  outline-offset: 2px;
+}
+
+.brief [role='button'].late {
   color: var(--sl-p1);
 }
 

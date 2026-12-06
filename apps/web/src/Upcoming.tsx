@@ -338,7 +338,10 @@ export interface BriefMentions {
 /** Where a part of Today's summary goes: today or Overdue in the list, today in the calendar's Day. */
 export type BriefGo = 'today' | 'late' | 'day';
 
-type Next = { list: string; id: string } | { board: string; id: string } | { event: CalendarEvent };
+type Next = { list: string; id: string } | { board: string; id: string } | { collection: string; id: string } | { event: CalendarEvent };
+
+/** A name as the summary says it: a long one cut short, said whole on hover. */
+const shortName = (name: string) => (name.length > 40 ? `${name.slice(0, 39).trimEnd()}…` : name);
 
 /** The time now, `HH:MM`, as the minutes go by. */
 function useClock(): string {
@@ -381,6 +384,13 @@ export function TodayBrief({ lists, boards, today, actions, mentions, onGo }: {
     ...[...due.today, ...dueUpcoming(lists, today).flatMap((d) => d.tasks)].map(({ list, task }) => ({ day: task.due!, ...(task.time && { time: task.time }), title: task.title, ref: { list, id: task.id } })),
     ...[...cards.later.values()].flat().map(({ board, card }) => ({ day: card.due!, title: card.title, ref: { board, id: card.id } })),
     ...events.map((event) => ({ day: event.day, time: event.start!.slice(11, 16), title: event.title || t('outlook.noTitle'), ref: { event } })),
+    // A program's day, a booking: what the list shows on a day is next as much as a task.
+    ...[...recordsByDay(records, today)].flatMap(([day, on]) =>
+      on.map((due) => {
+        const at = due.start.slice(0, 10) === day ? timeOf(due.start) : null;
+        return { day, ...(at && { time: at }), title: recordLabel(due.record) || t('collection.untitled'), ref: { collection: due.collection, id: due.record.id } };
+      }),
+    ),
   ];
   const parts = todaySummary({
     today,
@@ -393,10 +403,11 @@ export function TodayBrief({ lists, boards, today, actions, mentions, onGo }: {
     ahead,
     mentions: mentions.fresh,
   });
-  const link = (text: string, run: () => void, late = false) => (
-    <button type="button" className={late ? 'late' : undefined} onClick={run}>
+  // A span, not a button: a button stays one box, and a long part would not wrap with the sentence.
+  const link = (text: string, run: () => void, late = false, whole?: string) => (
+    <span role="button" tabIndex={0} className={late ? 'late' : undefined} title={whole} onClick={run} onKeyDown={(event) => (event.key === 'Enter' || event.key === ' ') && (event.preventDefault(), run())}>
       {text}
-    </button>
+    </span>
   );
   const loadWords = ({ minutes, limit }: DayLoad) =>
     limit === null
@@ -404,7 +415,8 @@ export function TodayBrief({ lists, boards, today, actions, mentions, onGo }: {
       : minutes > limit
         ? t('brief.over', { minutes: lengthWords(minutes), over: lengthWords(minutes - limit) })
         : t('brief.of', { minutes: lengthWords(minutes), limit: lengthWords(limit) });
-  const open = (ref: Next) => ('event' in ref ? openCalendarEvent(ref.event) : 'board' in ref ? actions.openCard(ref.board, ref.id) : actions.show?.(ref.list, ref.id));
+  const open = (ref: Next) =>
+    'event' in ref ? openCalendarEvent(ref.event) : 'board' in ref ? actions.openCard(ref.board, ref.id) : 'collection' in ref ? actions.openRecord(ref.collection, ref.id) : actions.show?.(ref.list, ref.id);
   const said: ReactNode[] = [];
   const last: ReactNode[] = [];
   for (const part of parts) {
@@ -416,9 +428,10 @@ export function TodayBrief({ lists, boards, today, actions, mentions, onGo }: {
     } else if (part.kind === 'nothing') said.push(t('brief.nothing'));
     else if (part.kind === 'allDone') said.push(t('brief.allDone', { count: part.count }));
     else if (part.kind === 'next') {
-      const { day, time, title, ref } = part.item;
+      const { day, time, ref } = part.item;
+      const title = shortName(part.item.title);
       const words = day === today ? t('brief.at', { title, time: time! }) : day === addDays(today, 1) ? t('brief.tomorrow', { title }) : t('brief.on', { title, day: dueLabel(day, today) });
-      said.push(filled(t('brief.next'), { what: link(words, () => open(ref)) }));
+      said.push(filled(t('brief.next'), { what: link(words, () => open(ref), false, title === part.item.title ? undefined : part.item.title) }));
     } else if (part.kind === 'late') last.push(link(t('brief.late', { count: part.count }), () => onGo('late'), true));
     else if (part.kind === 'mention') last.push(link(t('brief.mention', { name: mentionWho(part.mention), where: part.mention.item.key ?? part.mention.item.title }), () => mentions.open(part.mention)));
     else last.push(link(t('brief.mentions', { count: part.count }), mentions.all));

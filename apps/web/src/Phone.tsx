@@ -141,7 +141,7 @@ export interface PhoneProps {
   item: HTMLElement;
   /** Tasks. */
   dueView: () => ReactNode;
-  /** What Tasks' page has around its title (design/tasks.md 5): whose work under it, Today's summary as it opens (design/day-planning.md 7), List, Day or Month, the chips of what it is filtered by and how many, Filter's sheet, and its ··· when that has anything. */
+  /** What Tasks' page has around its title (design/tasks.md 5): whose work under it, List, Day or Month, the chips of what it is filtered by and how many, Today's summary as it opens (design/day-planning.md 7), Filter's sheet, and its ··· when that has anything. */
   dueHead: () => { scope: ReactNode; brief: ReactNode; views: ReactNode; chips: ReactNode; asked: number; filter: () => void; menu?: () => void };
   /** How Scheduled shows: its days, a day, or the month. */
   upcomingView: PhoneUpcomingView;
@@ -1515,9 +1515,9 @@ export function Phone(props: PhoneProps) {
           head={
             <>
               {head.scope}
-              {head.brief}
               {head.views}
               {head.chips}
+              {head.brief}
             </>
           }
         >
