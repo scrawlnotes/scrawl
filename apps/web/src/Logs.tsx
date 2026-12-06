@@ -1,13 +1,16 @@
 import { addDays, dayOf } from '@scrawlnotes/core';
 import { locale, type MessageKey, t } from '@scrawlnotes/i18n';
 import { Fragment, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { ContextMenu } from './dialogs';
+import { Icon } from './Icon';
 import { writeClipboard } from './Keys';
 import { LOG_KEEP, type LogLine, logLines, logText, subscribeLog, timeOf } from './log';
+import { useHold } from './Phone';
 import { saveTextFile } from './storage';
 
 // Settings › Logs: the device's log lines, the oldest first and scrolled to the newest, each day
-// under its heading; All, Warnings or Errors; Copy and Save… give the lines shown as a log file
-// has them. On a phone a page of Settings, with Copy in its bar. After the Settings › Logs and
+// under its heading; All, Warnings or Errors, and what is searched for; Copy and Save… give the
+// lines shown as a log file has them, and a line held or right-clicked copies from it on. On a phone a page of Settings, with Copy in its bar. After the Settings › Logs and
 // Phone, Logs views of design/mockups.html ("Açılış").
 
 export type LogShow = 'all' | 'warn' | 'error';
@@ -54,15 +57,20 @@ export function useLogView() {
   const [copied, setCopied] = useState(false);
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  const shown = useMemo(() => lines.filter((line) => showsLine(show, line)), [lines, show]);
-  const copy = async () => {
-    if (!(await writeClipboard(logText(shown)))) return;
+  const [query, setQuery] = useState('');
+  const shown = useMemo(() => {
+    const find = query.trim().toLocaleLowerCase();
+    return lines.filter((line) => showsLine(show, line) && (!find || `${line.source} ${line.text}`.toLocaleLowerCase().includes(find)));
+  }, [lines, show, query]);
+  /** The lines shown, or from one of them on. */
+  const copy = async (from?: LogLine) => {
+    if (!(await writeClipboard(logText(from ? shown.slice(shown.indexOf(from)) : shown)))) return;
     setCopied(true);
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setCopied(false), COPIED_MS);
   };
   const save = () => void saveTextFile(`scrawl-${dayOf(new Date())}.log`, logText(shown), 'text/plain', 'log').catch(() => undefined);
-  return { shown, show, setShow, copied, copy, save };
+  return { shown, show, setShow, query, setQuery, copied, copy, save };
 }
 
 export type LogView = ReturnType<typeof useLogView>;
@@ -101,12 +109,14 @@ export function LogsSection() {
   const view = useLogView();
   const { shown, show } = view;
   const box = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<{ at: { x: number; y: number }; line: LogLine } | null>(null);
   useAtEnd(box, (holder) => holder, show, shown.length);
   const today = dayOf(new Date());
   return (
     <>
       <div className="lg-head">
         <span className="st-label">{t('settings.logs')}</span>
+        <input type="search" className="lg-find" placeholder={t('logs.search')} aria-label={t('logs.search')} spellCheck={false} value={view.query} onChange={(event) => view.setQuery(event.target.value)} />
         <div className="st-modes" role="radiogroup" aria-label={t('logs.show')}>
           {SHOWS.map((choice) => (
             <button
@@ -130,13 +140,20 @@ export function LogsSection() {
       </div>
       <div ref={box} className="lg-box" tabIndex={0} role="log" aria-label={t('settings.logs')}>
         {shown.length === 0 ? (
-          <p className="lg-none">{t(NONE[show])}</p>
+          <p className="lg-none">{t(view.query.trim() ? 'logs.noMatch' : NONE[show])}</p>
         ) : (
           byDay(shown).map((group) => (
             <Fragment key={group.day}>
               <div className="lg-day">{dayLabel(group.day, today)}</div>
               {group.lines.map((line, index) => (
-                <div key={`${line.at}-${index}`} className={line.level === 'info' ? 'lg-line' : `lg-line ${line.level}`}>
+                <div
+                  key={`${line.at}-${index}`}
+                  className={line.level === 'info' ? 'lg-line' : `lg-line ${line.level}`}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setMenu({ at: { x: event.clientX, y: event.clientY }, line });
+                  }}
+                >
                   <span className="t">{timeOf(line.at)}</span>
                   <span className={`lv ${line.level}`}>{line.level.toUpperCase()}</span>
                   <span className="src">{line.source}</span>
@@ -148,6 +165,7 @@ export function LogsSection() {
         )}
       </div>
       <p className="st-note">{t('logs.note', { count: LOG_KEEP })}</p>
+      {menu && <ContextMenu at={menu.at} items={[{ label: t('logs.copyFrom'), run: () => void view.copy(menu.line) }]} onClose={() => setMenu(null)} />}
     </>
   );
 }
@@ -158,8 +176,20 @@ export function PhoneLogs({ view }: { view: LogView }) {
   const holder = useRef<HTMLDivElement>(null);
   useAtEnd(holder, (each) => each.closest<HTMLElement>('.mb-body'), show, shown.length);
   const today = dayOf(new Date());
+  const [menu, setMenu] = useState<LogLine | null>(null);
   return (
     <div ref={holder} className="mb-logs">
+      <div className="mb-sxbar">
+        <label className="mb-searchbar">
+          <Icon name="search" />
+          <input type="search" enterKeyHint="search" spellCheck={false} autoCorrect="off" autoCapitalize="off" placeholder={t('logs.search')} aria-label={t('logs.search')} value={view.query} onChange={(event) => view.setQuery(event.target.value)} />
+          {view.query && (
+            <button type="button" className="clr" aria-label={t('search.clear')} onMouseDown={(event) => event.preventDefault()} onClick={() => view.setQuery('')}>
+              <Icon name="close" />
+            </button>
+          )}
+        </label>
+      </div>
       <div className="mb-seg three" role="tablist" aria-label={t('logs.show')}>
         {SHOWS.map((choice) => (
           <button key={choice.id} type="button" role="tab" aria-selected={choice.id === show} onClick={() => view.setShow(choice.id)}>
@@ -168,25 +198,34 @@ export function PhoneLogs({ view }: { view: LogView }) {
         ))}
       </div>
       {shown.length === 0 ? (
-        <p className="mb-none">{t(NONE[show])}</p>
+        <p className="mb-none">{t(view.query.trim() ? 'logs.noMatch' : NONE[show])}</p>
       ) : (
         byDay(shown).map((group) => (
           <Fragment key={group.day}>
             <div className="mb-sec">{dayLabel(group.day, today)}</div>
             {group.lines.map((line, index) => (
-              <div key={`${line.at}-${index}`} className="mb-log">
-                <div className="h">
-                  <span>{timeOf(line.at)}</span>
-                  <span className={line.level}>{line.level.toUpperCase()}</span>
-                  <span>{line.source}</span>
-                </div>
-                <p>{line.text}</p>
-              </div>
+              <PhoneLogLine key={`${line.at}-${index}`} line={line} onHold={() => setMenu(line)} />
             ))}
           </Fragment>
         ))
       )}
       <p className="mb-p">{t('logs.note', { count: LOG_KEEP })}</p>
+      {menu && <ContextMenu at={{ x: 0, y: 0 }} head={{ icon: 'logs', title: `${timeOf(menu.at)} ${menu.source}` }} items={[{ label: t('logs.copyFrom'), run: () => void view.copy(menu) }]} onClose={() => setMenu(null)} />}
+    </div>
+  );
+}
+
+/** A line on a phone: its time, level and source over what it says; held, its menu opens. */
+function PhoneLogLine({ line, onHold }: { line: LogLine; onHold: () => void }) {
+  const hold = useHold(onHold);
+  return (
+    <div className="mb-log" {...hold}>
+      <div className="h">
+        <span>{timeOf(line.at)}</span>
+        <span className={line.level}>{line.level.toUpperCase()}</span>
+        <span>{line.source}</span>
+      </div>
+      <p>{line.text}</p>
     </div>
   );
 }

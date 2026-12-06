@@ -15004,6 +15004,18 @@ div.ol-cal {
   flex: 1 1 auto;
 }
 
+.lg-find {
+  width: 160px;
+  min-width: 0;
+  padding: 3px 8px;
+  border: 1px solid var(--sl-line);
+  border-radius: 5px;
+  background: var(--sl-bg);
+  color: var(--sl-fg);
+  font: inherit;
+  font-size: 12px;
+}
+
 .lg-head .st-modes button {
   padding: 2px 10px;
   font-size: 12px;
