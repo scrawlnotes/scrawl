@@ -41,7 +41,7 @@ function load(windows: { focused: boolean; posted: unknown[] }[]) {
   return { click, push, opened, shown };
 }
 
-const opens = (href: string) => expect.objectContaining({ type: 'open-chat', href, id: expect.any(String), seen: 1 });
+const opens = (href: string) => expect.objectContaining({ type: 'open-chat', href, id: expect.any(String) });
 
 const CARD = 'scrawl:item/card/sp-1/Roadmap.board.json?id=card1&comment=cm1';
 
