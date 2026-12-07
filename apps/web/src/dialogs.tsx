@@ -1206,13 +1206,14 @@ export function RenameDialog({ name, ext, folder = '', folders, onSave, onClose 
   const [value, setValue] = useState(name);
   const [choice, setChoice] = useState<FolderChoice>({ folder, create: false });
   const [error, setError] = useState<string | null>(null);
-  const busy = useRef(false);
+  const [busy, setBusy] = useState(false);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (busy.current) return;
-    busy.current = true;
-    const failed = await onSave(value, choice);
-    busy.current = false;
+    if (busy) return;
+    setBusy(true);
+    // A failure that throws is said as one returned, and Save comes back rather than stays pressed.
+    const failed = await onSave(value, choice).catch((error: unknown) => (error instanceof Error ? error.message : t('error.rename')));
+    setBusy(false);
     if (failed) setError(failed);
     else onClose();
   };
@@ -1263,8 +1264,8 @@ export function RenameDialog({ name, ext, folder = '', folders, onSave, onClose 
           <button type="button" onClick={onClose}>
             {t('dialog.cancel')}
           </button>
-          <button type="submit" className="primary">
-            {t('card.save')}
+          <button type="submit" className="primary" disabled={busy}>
+            {busy ? t('status.saving') : t('card.save')}
           </button>
         </div>
       </form>
