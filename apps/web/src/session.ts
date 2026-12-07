@@ -3277,9 +3277,9 @@ export class Session {
       tabs: tabs.map((each) => (each === tab ? target : each)),
       active: active === tab ? target : active,
     });
-    await this.relinkNotes(from, to);
     await this.refreshTree(spaceOf(to));
     this.saveWorkspace();
+    this.relinkLater(from, to);
   }
 
   /** The collection or the board at `from` went to `to`: links, linked-record blocks and rollups in every collection point there now. */
@@ -5398,10 +5398,18 @@ export class Session {
     this.moveRecent(from, to);
     const { tabs, active } = this.snapshot;
     this.set({ tabs: tabs.map((tab) => (tab === from ? to : tab)), active: active === from ? to : active });
-    await this.relinkNotes(path, target);
     // It stays in its space: that one is read again, not every space.
     await this.refreshTree(spaceOf(target));
     this.saveWorkspace();
+    this.relinkLater(path, target);
+  }
+
+  /** Changes made one after another, so that a second rename's links are looked for after the first's are written. */
+  private relinking: Promise<void> = Promise.resolve();
+
+  /** The links to what went from `path` to `target` are changed after the Rename window closed: that reads every note of the space. */
+  private relinkLater(path: string, target: string) {
+    this.relinking = this.relinking.then(() => this.relinkNotes(path, target)).catch(() => undefined);
   }
 
   /**
@@ -5414,17 +5422,24 @@ export class Session {
     if (was.space !== now.space || was.local === now.local) return;
     const moves = [{ from: was.local, to: now.local }];
     const notes = await relinkPlan(now.fs, moves).catch(() => []);
-    const view = this.editor?.view;
     const collections = new Set<string>();
     for (const note of notes) {
       const id = inSpace(now.space, note.path);
+      const from = movedBy(moves.map((m) => ({ from: m.to, to: m.from })))(note.path) ?? note.path;
+      const relink = (text: string) => relinkText(text, dirname(from), dirname(note.path), movedBy(moves));
+      // This runs after the window closed: what was typed since the plan was read is written first, and the
+      // changes are made on the text as it is now, so that nothing typed is lost.
+      await this.flush();
+      const view = this.editor?.view;
       if (id === this.snapshot.active && view) {
-        const from = movedBy(moves.map((m) => ({ from: m.to, to: m.from })))(note.path) ?? note.path;
-        const changes = relinkText(view.state.doc.toString(), dirname(from), dirname(note.path), movedBy(moves));
+        const changes = relink(view.state.doc.toString());
         if (changes.length > 0) view.dispatch({ changes });
         continue;
       }
-      const text = applyChanges(note.text, note.changes);
+      const read = await now.fs.readText(note.path).catch(() => null);
+      const changes = read === null ? [] : relink(read);
+      if (changes.length === 0) continue;
+      const text = applyChanges(read!, changes);
       try {
         await now.fs.writeText(note.path, text);
       } catch {
@@ -5617,9 +5632,9 @@ export class Session {
       // What was deleted from a list or a board goes back to it where it is now.
       if (node.kind === 'tasks' || node.kind === 'board') await relinkTrash(fs, localPath(was), localPath(now)).catch(() => undefined);
     }
-    await this.relinkNotes(from, to);
     await this.refreshTree(spaceOf(to));
     this.saveWorkspace();
+    this.relinkLater(from, to);
   }
 
   /** Moves a note, a task list or a board into a folder that is created for it, at the top of its space. Returns a message when the name cannot be used. */
