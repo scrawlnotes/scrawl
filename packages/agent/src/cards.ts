@@ -9,9 +9,12 @@ import {
   cardValue,
   type Column,
   COLUMN_KINDS,
+  COLUMN_ROLES,
   type ColumnKind,
+  type ColumnRole,
   columnCards,
   columnOf,
+  columnOfRole,
   loadCollection,
   updateRecord,
   followChanges,
@@ -60,18 +63,20 @@ export function dayArg(value: string | null | undefined, what: string): string |
 
 const same = (a: string, b: string) => fold(a.trim()) === fold(b.trim());
 
-/** The column `ref` names: by id, by name, or by kind (the first column of that kind). */
+/** The column `ref` names: by id, by name, by role on an Agents board, or by kind (the first column of that kind). */
 export function pickColumn(board: Board, ref: string): Column {
   const wanted = ref.trim();
   const byId = board.columns.find((c) => c.id === wanted);
   if (byId) return byId;
   const byName = board.columns.filter((c) => same(c.name, wanted));
   if (byName.length === 1) return byName[0]!;
+  const byRole = COLUMN_ROLES.includes(fold(wanted) as ColumnRole) ? columnOfRole(board, fold(wanted) as ColumnRole) : undefined;
+  if (byRole) return byRole;
   if (COLUMN_KINDS.includes(fold(wanted) as ColumnKind)) {
     const column = firstColumn(board, fold(wanted) as ColumnKind);
     if (column) return column;
   }
-  throw new Refusal(`No column called ${ref}; give a column's name or kind`, { columns: board.columns });
+  throw new Refusal(`No column called ${ref}; give a column's name, role or kind`, { columns: board.columns });
 }
 
 /** The phase `ref` names: by id or name; "none" for no phase. */
@@ -218,6 +223,10 @@ async function briefOf(fs: VaultFs, board: Board, path: string, card: Card, toda
     const text = await fs.readText(card.note).catch(() => '');
     if (text.trim()) lines.push('', `## Note: ${card.note}`, '', text.trim());
   }
+  if (board.rules) {
+    const text = await fs.readText(board.rules).catch(() => '');
+    if (text.trim()) lines.push('', `## The board's rules: ${board.rules}`, '', text.trim());
+  }
   const comments = card.timeline.filter((entry) => entry.kind === 'comment');
   if (comments.length > 0) {
     lines.push('', '## Comments');
@@ -226,7 +235,7 @@ async function briefOf(fs: VaultFs, board: Board, path: string, card: Card, toda
   return `${lines.join('\n')}\n`;
 }
 
-/** A board's head as the tools give it: its columns by name and kind, its open phases, how many are done. */
+/** A board's head as the tools give it: its columns by name, kind and role, its rules, its open phases, how many are done. */
 function boardOut(path: string, board: Board) {
   const current = currentPhase(board);
   const open = board.phases.filter((p) => p.state !== 'done');
@@ -236,7 +245,8 @@ function boardOut(path: string, board: Board) {
     prefix: board.prefix,
     phasesOn: board.phasesOn,
     currentPhase: current ? { name: current.name, ...(current.goal && { goal: current.goal }), ...(current.doneWhen && { doneWhen: current.doneWhen }) } : null,
-    columns: board.columns.map(({ name, kind }) => ({ name, kind })),
+    columns: board.columns.map(({ name, kind, role }) => ({ name, kind, ...(role && { role }) })),
+    ...(board.rules && { rules: board.rules }),
     ...(board.phases.length > 0 && { phases: open.map(({ name, state }) => ({ name, state })), donePhases: board.phases.length - open.length }),
     ...(board.fields?.length && { fields: board.fields.map(({ key, label, type, options, collection, many }) => ({ key, label, type, ...(options && { options }), ...(collection && { collection }), ...(many && { many }) })) }),
   };

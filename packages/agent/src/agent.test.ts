@@ -1568,6 +1568,42 @@ describe('a part at a time', () => {
     expect((await refusal(writeTool(agent, { path: board, part: 'columns', text: JSON.stringify(undone) }))).details.problems).toContain('A board keeps at least one done column');
   });
 
+  it('makes an Agents board with its rules, gives its roles and rules, takes a column by its role, and keeps the roles (design/agent-board.md)', async () => {
+    const { agent, fs } = await sample();
+    const made = await createTool(agent, { folder: 'Plans', kind: 'board', name: 'Website', template: 'agents' });
+    expect(made.data).toMatchObject({ path: 'Plans/Website.board.json', rules: 'Plans/Website rules.md', created: true });
+    await fs.writeText('Plans/Website rules.md', '# Rules\n\n- How to test: pnpm test\n');
+    await saveCardTool(agent, CLIENT, { board: 'Website', title: 'Pricing page' });
+    const head = await cardsTool(agent, { board: 'Website' });
+    expect(head.data.columns).toEqual([
+      { name: 'Inbox', kind: 'backlog', role: 'plan' },
+      { name: 'Ready', kind: 'active', role: 'build' },
+      { name: 'Working', kind: 'active', role: 'working' },
+      { name: 'Checking', kind: 'active', role: 'check' },
+      { name: 'Needs you', kind: 'review' },
+      { name: 'Done', kind: 'done' },
+    ]);
+    expect(head.data.rules).toBe('Plans/Website rules.md');
+    expect(head.data.fields).toEqual([{ key: 'ask_first', label: 'Ask me first', type: 'checkbox' }]);
+    // A column by its role, whatever it is called; a card's brief carries the rules.
+    const moved = await saveCardTool(agent, CLIENT, { board: 'Website', id: 'WEB-1', column: 'check', values: { ask_first: true } });
+    expect(moved.data.card.column).toMatchObject({ name: 'Checking', kind: 'active' });
+    expect((await cardsTool(agent, { board: 'Website', column: 'check' })).data.cards.map((c: { title: string }) => c.title)).toEqual(['Pricing page']);
+    const brief = (await cardsTool(agent, { board: 'Website', card: 'WEB-1', brief: true })).data.brief;
+    expect(brief).toContain('Ask me first: yes');
+    expect(brief).toContain("## The board's rules: Plans/Website rules.md\n\n# Rules\n\n- How to test: pnpm test");
+    // Columns written without their roles keep them, renamed too; a role on two columns is refused.
+    const read = await readTool(agent, { path: made.data.path, part: 'columns' });
+    const columns = JSON.parse(read.text) as { id: string; name: string; kind: string; role?: string }[];
+    const bare = columns.map(({ id, name, kind }) => ({ id, name: name === 'Inbox' ? 'Ideas' : name, kind }));
+    await writeTool(agent, { path: made.data.path, part: 'columns', text: JSON.stringify(bare), ifMatch: read.data.hash }, CLIENT);
+    expect((await loadBoard(fs, made.data.path)).columns.map((c) => `${c.name}:${c.role ?? ''}`)).toEqual(['Ideas:plan', 'Ready:build', 'Working:working', 'Checking:check', 'Needs you:', 'Done:']);
+    const twice = columns.map((c) => (c.name === 'Needs you' ? { ...c, role: 'check' } : c));
+    expect((await refusal(writeTool(agent, { path: made.data.path, part: 'columns', text: JSON.stringify(twice) }))).details.problems).toContain('The role check is on two columns; one column has each role');
+    const unknown = columns.map((c) => (c.name === 'Done' ? { ...c, role: 'merge' } : c));
+    expect((await refusal(writeTool(agent, { path: made.data.path, part: 'columns', text: JSON.stringify(unknown) }))).details.problems[0]).toContain('has the role "merge"');
+  });
+
   it('writes a list’s sections alone, and leaves a section with tasks to the trash', async () => {
     const { agent, fs } = await sample();
     const list = (await createTool(agent, { folder: 'Plans', kind: 'tasks', name: 'Launch' })).data.path;

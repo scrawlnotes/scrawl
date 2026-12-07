@@ -25,12 +25,23 @@ export type ColumnKind = 'backlog' | 'active' | 'review' | 'done' | 'dropped';
 
 export const COLUMN_KINDS: readonly ColumnKind[] = ['backlog', 'active', 'review', 'done', 'dropped'];
 
+/**
+ * What agents do in a column of an Agents board (design/agent-board.md 3): the planner takes from
+ * `plan`, the builder from `build` and works in `working`, the checker takes from `check`. A role
+ * stays with its column when the column is renamed; no two columns share one.
+ */
+export type ColumnRole = 'plan' | 'build' | 'working' | 'check';
+
+export const COLUMN_ROLES: readonly ColumnRole[] = ['plan', 'build', 'working', 'check'];
+
 export interface Column {
   id: string;
   name: string;
   kind: ColumnKind;
   /** Who is told when a card comes to it, moved here or made here (design/notifications.md 20); left out when no one. */
   notify?: PersonRef[];
+  /** What agents do in it, on an Agents board; left out elsewhere. */
+  role?: ColumnRole;
 }
 
 /** A phase is an ordered unit of scope without dates; exactly one is current while any is open. */
@@ -134,6 +145,8 @@ export interface Board {
   fields?: Field[];
   /** Which piece of an app it is (`deals`, `roadmap`…), as an app template set it up. */
   role?: string;
+  /** Path of the note of rules its agents read with its cards: an Agents board's (design/agent-board.md 7). */
+  rules?: string;
   /**
    * Each open card says its next step, and one with none is marked: a deal as Pipedrive shows it
    * (design/scrawl-apps.md 3.1). Its next step is the earliest of the records of `collection`
@@ -201,7 +214,7 @@ const readBack = (raw: unknown): BoardBack | undefined =>
     ? { collection: raw.collection, link: raw.link, field: raw.field, from: raw.from.filter((v): v is string => typeof v === 'string'), value: raw.value }
     : undefined;
 
-export type Template = 'software' | 'simple' | 'issues' | 'crm';
+export type Template = 'software' | 'simple' | 'issues' | 'crm' | 'agents';
 
 type Clock = () => Date;
 const iso = (now: Clock) => now().toISOString();
@@ -237,7 +250,19 @@ const CRM: [string, ColumnKind][] = [
   ['Won', 'done'],
   ['Lost', 'dropped'],
 ];
-const TEMPLATE_COLUMNS: Record<Template, [string, ColumnKind][]> = { software: SOFTWARE, simple: SIMPLE, issues: ISSUES, crm: CRM };
+/** Agents do the work and a person answers what they ask (design/agent-board.md 3): Needs you is the one column that calls the person. */
+const AGENTS: [string, ColumnKind, ColumnRole?][] = [
+  ['Inbox', 'backlog', 'plan'],
+  ['Ready', 'active', 'build'],
+  ['Working', 'active', 'working'],
+  ['Checking', 'active', 'check'],
+  ['Needs you', 'review'],
+  ['Done', 'done'],
+];
+const TEMPLATE_COLUMNS: Record<Template, [string, ColumnKind, ColumnRole?][]> = { software: SOFTWARE, simple: SIMPLE, issues: ISSUES, crm: CRM, agents: AGENTS };
+
+/** An Agents board's field: a card ticked stops at Needs you when its check passes, instead of Done. */
+export const ASK_FIRST = 'ask_first';
 
 /** The collections a CRM board's links point at: its companies and its people. */
 export interface BoardLinks {
@@ -278,9 +303,10 @@ export function newBoard(name: string, template: Template, ids: () => string = n
     nextKey: 1,
     phasesOn: template === 'software',
     ...(template === 'issues' && { view: 'list' as const }),
-    columns: TEMPLATE_COLUMNS[template].map(([name, kind]) => ({ id: ids(), name, kind })),
+    columns: TEMPLATE_COLUMNS[template].map(([name, kind, role]) => ({ id: ids(), name, kind, ...(role && { role }) })),
     phases: [],
     ...(template === 'crm' && { fields: crmFields(links) }),
+    ...(template === 'agents' && { fields: [{ key: ASK_FIRST, label: 'Ask me first', type: 'checkbox' as const }], face: [ASK_FIRST] }),
     cards: [],
   };
 }
@@ -309,6 +335,7 @@ export function parseBoard(text: string): Board {
     phases: withOneCurrent(phases),
     ...(fields.length > 0 && { fields }),
     ...(typeof data?.role === 'string' && data.role.trim() && { role: data.role.trim() }),
+    ...(typeof data?.rules === 'string' && data.rules.trim() && { rules: data.rules.trim() }),
     ...(readNext(data?.next) && { next: readNext(data?.next)! }),
     ...(typeof data?.dropAsks === 'string' && fields.some((f) => f.key === data.dropAsks) && { dropAsks: data.dropAsks }),
     ...(Array.isArray(data?.face) && { face: data.face.filter((k): k is string => typeof k === 'string' && fields.some((f) => f.key === k)) }),
@@ -386,13 +413,17 @@ function emptyBoard(): Board {
 function parseColumns(list: unknown): Column[] {
   if (!Array.isArray(list)) return [];
   const seen = new Set<string>();
+  const roles = new Set<ColumnRole>();
   const out: Column[] = [];
   for (const raw of list as Partial<Column>[]) {
     if (!raw || typeof raw.id !== 'string' || typeof raw.name !== 'string' || seen.has(raw.id)) continue;
     seen.add(raw.id);
-    const { notify: rawNotify, ...rest } = raw;
+    const { notify: rawNotify, role: rawRole, ...rest } = raw;
     const notify = Array.isArray(rawNotify) ? rawNotify.map(readPersonRef).filter((person): person is PersonRef => !!person?.id) : [];
-    out.push({ ...rest, id: raw.id, name: raw.name, kind: COLUMN_KINDS.includes(raw.kind as ColumnKind) ? (raw.kind as ColumnKind) : 'active', ...(notify.length && { notify }) });
+    // A role not known, or a second column with one, is left out: the first column keeps it.
+    const role = COLUMN_ROLES.includes(rawRole as ColumnRole) && !roles.has(rawRole as ColumnRole) ? (rawRole as ColumnRole) : undefined;
+    if (role) roles.add(role);
+    out.push({ ...rest, id: raw.id, name: raw.name, kind: COLUMN_KINDS.includes(raw.kind as ColumnKind) ? (raw.kind as ColumnKind) : 'active', ...(notify.length && { notify }), ...(role && { role }) });
   }
   return out;
 }
@@ -561,6 +592,9 @@ export function saveBoard(fs: VaultFs, path: string, board: Board): Promise<void
 export const keyOf = (board: Board, card: Card): string => `${board.prefix}-${card.key}`;
 
 export const columnOf = (board: Board, card: Card): Column | undefined => board.columns.find((c) => c.id === card.column);
+
+/** The column agents do `role` in, on an Agents board. */
+export const columnOfRole = (board: Board, role: ColumnRole): Column | undefined => board.columns.find((c) => c.role === role);
 
 /** Cards in a done or dropped column are finished. */
 export const isFinished = (board: Board, card: Card): boolean => {
@@ -1032,11 +1066,12 @@ export function removeCard(board: Board, id: string): Board {
   return board.cards.some((c) => c.id === id) ? { ...board, cards: board.cards.filter((c) => c.id !== id) } : board;
 }
 
-/** Points the cards made from the note at `from`, and the phases whose note it is, to the note's new path. */
+/** Points the cards made from the note at `from`, the phases whose note it is and the board whose rules it holds, to the note's new path. */
 export function relinkBoardNote(board: Board, from: string, to: string): Board {
-  if (!board.cards.some((c) => c.note === from) && !board.phases.some((p) => p.note === from)) return board;
+  if (!board.cards.some((c) => c.note === from) && !board.phases.some((p) => p.note === from) && board.rules !== from) return board;
   return {
     ...board,
+    ...(board.rules === from && { rules: to }),
     cards: board.cards.map((c) => (c.note === from ? { ...c, note: to } : c)),
     phases: board.phases.map((p) => (p.note === from ? { ...p, note: to } : p)),
   };
@@ -1225,7 +1260,7 @@ export type NoteTexts = Record<string, string>;
 
 /**
  * A card as a markdown brief for a person or an agent: key, title, fields, description,
- * comments, and the text of the note it came from when given.
+ * comments, and the texts of the note it came from and of the board's rules when given.
  */
 export function cardBrief(board: Board, card: Card, notes: NoteTexts = {}): string {
   const lines = [`# ${keyOf(board, card)} ${card.title}`, ''];
@@ -1254,6 +1289,7 @@ export function cardBrief(board: Board, card: Card, notes: NoteTexts = {}): stri
     for (const c of comments) lines.push(`**${c.by ?? '?'}**, ${c.at.slice(0, 16).replace('T', ' ')}:`, '', c.text.trim(), '');
   }
   if (card.note && notes[card.note] !== undefined) lines.push(`## From the note ${card.note}`, '', notes[card.note]!.trim(), '');
+  if (board.rules && notes[board.rules] !== undefined) lines.push(`## The board's rules, ${board.rules}`, '', notes[board.rules]!.trim(), '');
   return `${lines.join('\n').trimEnd()}\n`;
 }
 

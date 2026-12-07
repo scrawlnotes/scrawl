@@ -2,6 +2,8 @@ import {
   BOARD_EXT,
   type ColumnKind,
   COLUMN_KINDS,
+  COLUMN_ROLES,
+  type ColumnRole,
   CONDITION_OPS,
   type ConditionOp,
   cleanFieldKey,
@@ -228,11 +230,16 @@ function checkBoard(data: Json): string[] {
   const problems: string[] = [];
   const columns = data.columns as unknown[];
   const columnIds = new Set<string>();
+  const roles = new Set<unknown>();
   columns.forEach((column, i) => {
     if (!isObject(column) || !filled(column.id) || !filled(column.name)) return void problems.push(`Column ${i + 1} needs an id and a name`);
     if (columnIds.has(column.id)) problems.push(`The column id ${column.id} is there twice (${column.name})`);
     columnIds.add(column.id);
     if (!COLUMN_KINDS.includes(column.kind as ColumnKind)) problems.push(`The column ${column.name} has the kind ${JSON.stringify(column.kind)}, which is none of ${COLUMN_KINDS.join(', ')}`);
+    if (column.role === undefined || column.role === null) return;
+    if (!COLUMN_ROLES.includes(column.role as ColumnRole)) problems.push(`The column ${column.name} has the role ${JSON.stringify(column.role)}, which is none of ${COLUMN_ROLES.join(', ')}`);
+    else if (roles.has(column.role)) problems.push(`The role ${column.role} is on two columns; one column has each role`);
+    roles.add(column.role);
   });
   if (!columns.some((column) => isObject(column) && column.kind === 'done')) problems.push('A board keeps at least one done column');
   const phases = data.phases ?? [];

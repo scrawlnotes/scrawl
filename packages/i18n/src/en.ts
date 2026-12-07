@@ -1509,6 +1509,9 @@ export const en = {
   'tasks.dropOnDay': 'Drop on a day to move it there',
   'tasks.defaultList': 'Task list',
   'boards.defaultName': 'Board',
+  'boards.rulesName': '{board} rules',
+  'boards.rulesNote':
+    '# Rules for agents on {board}\n\nAgents do the work on this board; a person answers what they ask in Needs you. Change anything below to fit this project.\n\n## This project\n\n- Repository: (the repository or folder agents work in)\n- How to test: (the command that must pass)\n- When a check passes: merge the pull request. (Write "leave the pull request open" to merge yourself.)\n- Ask me first for: (work a person must approve before Done, such as payments or the database)\n- Leave alone: (files, folders or services agents must not touch)\n\n## How the board runs\n\n- Inbox: write What, Where and Done when; split work bigger than a day; move it to Ready, given to no one.\n- Ready → Working → Checking: one card at a time; when done, comment what changed, the link and how you tested it.\n- Checking: never your own work; quote the evidence. Pass: do what this note says, then Done; with Ask me first ticked, Needs you instead. Fail: what to fix, back to Ready, to whoever built it. Failed twice: Needs you.\n- Needs you: one question, the options and what you would do. Never give a card to a person.\n- A card in Working with no change for 2 hours goes back to Ready.\n',
   'keys.defaultName': 'Keys',
 
   // keys files

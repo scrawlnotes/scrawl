@@ -240,6 +240,16 @@ describe('vault', () => {
     await expect(createBoard(fs, 'Work', '.hidden', 'simple')).rejects.toThrow();
   });
 
+  it('creates an Agents board with the note of its rules beside it (design/agent-board.md 7)', async () => {
+    const fs = new MemoryFs();
+    const board = await loadBoard(fs, await createBoard(fs, 'Web', 'Website', 'agents'));
+    expect(board.rules).toBe('Web/Website rules.md');
+    expect(await fs.readText('Web/Website rules.md')).toMatch(/^# Rules for agents on Website\n\nAgents do the work on this board/);
+    // A second one has its own; other boards have none.
+    expect((await loadBoard(fs, await createBoard(fs, 'Web', 'Website', 'agents'))).rules).toBe('Web/Website 2 rules.md');
+    expect((await loadBoard(fs, await createBoard(fs, 'Web', 'Plan', 'software'))).rules).toBeUndefined();
+  });
+
   it('creates keys files, called Keys without a name, listed after boards and trashed with their count', async () => {
     const fs = new MemoryFs();
     expect(await createKeys(fs, 'Work', '')).toBe('Work/Keys.env');
