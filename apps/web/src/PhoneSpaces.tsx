@@ -312,7 +312,15 @@ function SyncField({ provider, word, onSync }: { provider: string | undefined; w
  * renames it, and for a space beside the personal one Remove from this phone; Delete space under it
  * for whoever can delete it for everyone (design/spaces.md 10).
  */
-export function PhoneSpaceMenu({ space, values, onRemove, onDeleted, onClose }: { space: SpaceView | null; values: SettingsValues; onRemove: () => void; onDeleted: () => void; onClose: () => void }) {
+export function PhoneSpaceMenu({ space, values, onRemove, onLeave, onDeleted, onClose }: {
+  space: SpaceView | null;
+  values: SettingsValues;
+  onRemove: () => void;
+  /** Leave space, for a space on a server. */
+  onLeave: () => void;
+  onDeleted: () => void;
+  onClose: () => void;
+}) {
   const manage = useSpaceManage(space);
   const [showing, setShowing] = useState(true);
   const [naming, setNaming] = useState(false);
@@ -325,6 +333,7 @@ export function PhoneSpaceMenu({ space, values, onRemove, onDeleted, onClose }: 
   const items: MenuItem[] = [
     ...(manage.canRename ? [{ label: t('menu.rename'), icon: 'pen' as const, run: () => setNaming(true) }] : []),
     ...(space ? [{ label: t('phone.removeFromPhone'), danger: true, run: onRemove }] : []),
+    ...(space && manage.canLeave ? [{ label: t('phone.leaveSpace'), danger: true, run: onLeave }] : []),
     ...(space && manage.canDelete ? [{ label: t('settings.deleteAction'), danger: true, run: () => setDeleting(true) }] : []),
   ];
   return (
@@ -629,16 +638,19 @@ export function PhoneSpacePage({ space, values, onSync }: { space: SpaceView; va
 /**
  * The question before a space leaves this phone, as an action sheet: it stays in its cloud and on
  * the other devices; with the switch on, its copy here is deleted too, which cannot be undone.
+ * With `leave`, Leave space: out of it on its server first, which may say no (its last manager).
  */
-export function RemoveSpaceSheet({ space, onRemove, onClose }: { space: SpaceView; onRemove: (deleteFiles: boolean) => void; onClose: () => void }) {
+export function RemoveSpaceSheet({ space, leave, onRemove, onClose }: { space: SpaceView; leave?: () => Promise<void>; onRemove: (deleteFiles: boolean) => void; onClose: () => void }) {
   const [deleteFiles, setDeleteFiles] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const place = useActsPlace();
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => event.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
-  const title = t('phone.removeTitle', { name: space.name });
+  const title = t(leave ? 'settings.leaveTitle' : 'phone.removeTitle', { name: space.name });
   return (
     <>
       <div className="mb-acts-back" onClick={onClose} />
@@ -646,7 +658,7 @@ export function RemoveSpaceSheet({ space, onRemove, onClose }: { space: SpaceVie
         <div className="mb-card">
           <div className="ask">
             <b>{title}</b>
-            <small>{t('phone.removeMessage', { place: sourcePlace(space.source) })}</small>
+            <small>{leave ? t('settings.leaveMessage', { name: space.name }) : t('phone.removeMessage', { place: sourcePlace(space.source) })}</small>
           </div>
           <button type="button" className="a tog" role="switch" aria-checked={deleteFiles} onClick={() => setDeleteFiles(!deleteFiles)}>
             <span className="lb">{t('phone.removeFiles')}</span>
@@ -657,15 +669,32 @@ export function RemoveSpaceSheet({ space, onRemove, onClose }: { space: SpaceVie
               {t('phone.removeGone')}
             </div>
           )}
+          {error && (
+            <div className="gone" role="alert">
+              {error}
+            </div>
+          )}
           <button
             type="button"
             className="a red center"
-            onClick={() => {
+            disabled={busy}
+            onClick={async () => {
+              if (leave) {
+                setBusy(true);
+                setError(null);
+                try {
+                  await leave();
+                } catch (failure) {
+                  setError(failure instanceof Error ? failure.message : String(failure));
+                  setBusy(false);
+                  return;
+                }
+              }
               onClose();
               onRemove(deleteFiles);
             }}
           >
-            {t('settings.removeAction')}
+            {t(leave ? 'settings.leaveAction' : 'settings.removeAction')}
           </button>
         </div>
         <div className="mb-card">
@@ -791,7 +820,7 @@ export function PhoneAddSpaceSheet({ values, onClose }: { values: SettingsValues
     onDone: () => onClose(),
     onDevice: values.spaces.map((space) => space.id),
   });
-  const { name, setName, naming, spaceName, account, folder, picking, setPicking, signing, error, setError, ready, connect, choose, add } = added;
+  const { name, setName, join, setJoin, naming, spaceName, account, folder, picking, setPicking, signing, error, setError, ready, connect, choose, add } = added;
   const { servers, where, setWhere, server, serverSpaces, choice, setChoice, chosenSpace, serverSignedOut, connecting, setConnecting, connected, asking, you, setYou } = added;
   const [locating, setLocating] = useState(false);
   const [spacing, setSpacing] = useState(false);
@@ -868,8 +897,15 @@ export function PhoneAddSpaceSheet({ values, onClose }: { values: SettingsValues
               />
             </label>
           )}
+          {naming && server && (
+            <button type="button" className="mb-fr" role="switch" aria-checked={join} onClick={() => setJoin(!join)}>
+              <span className="in">{t('space.addMe')}</span>
+              <span className={join ? 'mb-sw on' : 'mb-sw'} />
+            </button>
+          )}
         </div>
       </div>
+      {naming && server && !join && <p className="mb-hint">{t('space.addMeOff')}</p>}
       {server && serverSignedOut && (
         <p className="mb-hint">
           {signInWords(serverSignedOut, hostOf(server.url))}{' '}

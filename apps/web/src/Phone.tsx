@@ -17,7 +17,7 @@ import { PhoneSyncList, PhoneSyncPage, PhoneSyncStrip } from './PhoneSync';
 import { askHome, closeStrip, useHome } from './homeScreen';
 import type { SpaceSyncView } from './sync';
 import { percent, placeName, signInAsk, signInFresh, stripOf } from './SyncViews';
-import { PhoneServerPage, YouAre } from './ServerPeople';
+import { leaveServerSpace, PhoneServerPage, YouAre } from './ServerPeople';
 import { hostOf, knownServers, pendingJoin } from './servers';
 import { PhoneSearch, type SearchAction, type Thing } from './Search';
 import { PhoneChatSearch } from './ChatSearch';
@@ -644,6 +644,8 @@ export function Phone(props: PhoneProps) {
   const [spaceMenu, setSpaceMenu] = useState<string | null | undefined>(undefined);
   const closeSpaceMenu = useCallback(() => setSpaceMenu(undefined), []);
   const [removingSpace, setRemovingSpace] = useState<string | null>(null);
+  // Leave space, asked from a space's menu: the same question, out of it on its server first.
+  const [leavingSpace, setLeavingSpace] = useState(false);
   const view = useViewport();
   const keyboard = view.keyboard;
   useAwakeWhileWriting();
@@ -1954,6 +1956,11 @@ export function Phone(props: PhoneProps) {
           space={spaceMenu === null ? null : props.spaces.find((space) => space.id === spaceMenu)!}
           values={props.settings.values}
           onRemove={() => spaceMenu && setRemovingSpace(spaceMenu)}
+          onLeave={() => {
+            if (!spaceMenu) return;
+            setLeavingSpace(true);
+            setRemovingSpace(spaceMenu);
+          }}
           onDeleted={() => {
             pop();
             if (spaceMenu) props.settings.values.onRemoveSpace(spaceMenu, true);
@@ -1977,11 +1984,15 @@ export function Phone(props: PhoneProps) {
             space && (
               <RemoveSpaceSheet
                 space={space}
+                {...(leavingSpace && { leave: () => leaveServerSpace(space.source) })}
                 onRemove={(deleteFiles) => {
                   pop((page) => page.kind === 'space' && page.id === space.id);
                   props.settings.values.onRemoveSpace(space.id, deleteFiles);
                 }}
-                onClose={() => setRemovingSpace(null)}
+                onClose={() => {
+                  setRemovingSpace(null);
+                  setLeavingSpace(false);
+                }}
               />
             )
           );

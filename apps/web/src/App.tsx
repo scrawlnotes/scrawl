@@ -247,6 +247,7 @@ import { PhoneCreate } from './PhoneCreate';
 import { PeopleSheet } from './PhoneSpaces';
 import { type ButtonRun, type FileRow, type RuleEvent, Session, type SpaceView } from './session';
 import { RemoveSpaceDialog, type Section as SettingsSection, Settings, type SettingsValues } from './Settings';
+import { leaveServerSpace } from './ServerPeople';
 import { setCalendarChoice } from './calendars';
 import { writeBack } from './calendarBack';
 import { calendarTargetName, forceScrawl, setCalendarBack, setCalendarWork, setSyncChoice } from './calendarSync';
@@ -315,7 +316,7 @@ type OpenDialog =
   | { kind: 'closePhase'; board: string; phase: Phase; left: number }
   | { kind: 'button'; run: ButtonRun; record: string }
   | { kind: 'askButton'; dir: string; id: string; name: string; given?: CollectionRecord['values'] }
-  | { kind: 'removeSpace'; id: string }
+  | { kind: 'removeSpace'; id: string; leave?: boolean }
   | { kind: 'history'; path: string }
   | { kind: 'moveTask'; list: string; id: string }
   | { kind: 'toTask'; note: string; title: string; description: string }
@@ -1313,6 +1314,7 @@ export function App() {
         { label: t('side.moveDown'), run: () => void session.moveSpace(id, 1), ...(at === spaces.length - 1 && { disabled: t('side.last') }) },
         { label: t('side.removeSpace'), apart: true, run: () => askRemoveSpace(id) },
       );
+      if (spaces[at]?.source?.provider === 'server') items.push({ label: t('side.leaveSpace'), danger: true, run: () => setDialog({ kind: 'removeSpace', id, leave: true }) });
     }
     openMenu(event, addFolder ? withAddNew(inSpace(id, ''), addFolder, items) : items, id ? `@${id}` : '@personal');
   };
@@ -4457,7 +4459,7 @@ export function App() {
       {dialog?.kind === 'removeSpace' &&
         (() => {
           const space = spaces.find((each) => each.id === dialog.id);
-          return space && <RemoveSpaceDialog space={space} onRemove={(deleteFiles) => void removeSpace(space.id, deleteFiles)} onClose={closeDialog} />;
+          return space && <RemoveSpaceDialog space={space} {...(dialog.leave && { leave: () => leaveServerSpace(space.source) })} onRemove={(deleteFiles) => void removeSpace(space.id, deleteFiles)} onClose={closeDialog} />;
         })()}
       {dialog?.kind === 'phase' && (
         <PhaseDialog

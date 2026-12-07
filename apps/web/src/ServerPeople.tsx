@@ -20,6 +20,15 @@ import { dueLabel } from './Tasks';
 // there, make admins (the owner), give a link for a new password and take people off. On a
 // computer in Settings, on a phone as pages and sheets. No mail is sent: links go by hand.
 
+/** A space on a server as its people and its invite link need it: its name and where it is. */
+type ServerSpaceRef = Pick<SpaceView, 'name' | 'source'>;
+
+/** A space of the server's page, for its people: one the owner or an admin is not in is on no device. */
+const refOf = (server: KnownServer, space: { id: string; name: string }): ServerSpaceRef => ({
+  name: space.name || t('settings.unnamed'),
+  source: { provider: 'server', account: server.email, place: { url: server.url, space: space.id } },
+});
+
 /** When a link runs out, as its window says it: `Oct 22`. */
 const dayText = (at: number) => new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
 
@@ -92,11 +101,23 @@ export function useSpaceManage(space: SpaceView | null) {
       throw new Error(url ? serverFailure(failure, hostOf(url)) : failure instanceof Error ? failure.message : String(failure));
     }
   };
-  return { canRename: manages, onServer, canDelete, deleteThere };
+  return { canRename: manages, onServer, canDelete, deleteThere, canLeave: !!url, leaveThere: () => leaveServerSpace(source) };
+}
+
+/** Leaves a space on its server; the server's words when it says no, as its last manager. */
+export async function leaveServerSpace(source: SpaceView['source'] | undefined) {
+  const url = source?.provider === 'server' ? source.place.url : undefined;
+  const space = source?.place.space;
+  if (!url || !space) return;
+  try {
+    await serverAccount(url).leaveSpace(space);
+  } catch (failure) {
+    throw new Error(serverFailure(failure, hostOf(url)));
+  }
 }
 
 /** A space on a server, for its page: who is in it, whether this person manages it, and what managing it does. */
-export function useServerSpace(space: SpaceView, me: Me | null) {
+export function useServerSpace(space: ServerSpaceRef, me: Me | null) {
   const url = space.source?.place.url ?? '';
   const id = space.source?.place.space ?? '';
   const host = hostOf(url);
@@ -126,8 +147,8 @@ export function useServerSpace(space: SpaceView, me: Me | null) {
   useEffect(() => {
     void load();
   }, [load]);
-  const mine = members?.find((member) => member.id === meId);
-  const manages = !!mine && (mine.role === 'manager' || role !== 'member');
+  // The owner and admins manage every shared space, also one they are not in.
+  const manages = role !== 'member' || members?.find((member) => member.id === meId)?.role === 'manager';
   const act = async (run: () => Promise<unknown>) => {
     try {
       await run();
@@ -157,7 +178,7 @@ const daysWord = (days: number | null) => t(days === 1 ? 'server.days1' : days =
  * A space's invite link, for Invite…: off until a manager turns it on, then for a week; Works for
  * sets how long from now, Reset puts a new link in its place. Undefined while the server is asked.
  */
-function useSpaceLink(space: SpaceView) {
+function useSpaceLink(space: ServerSpaceRef) {
   const url = space.source?.place.url ?? '';
   const id = space.source?.place.space ?? '';
   const [link, setLink] = useState<ServerSpaceLink | null | undefined>(undefined);
@@ -189,7 +210,7 @@ function useSpaceLink(space: SpaceView) {
 }
 
 /** Invite… on a computer: Invite link's switch; on, the link with Copy, Works for, and Reset link. */
-function InviteDialog({ space, onClose }: { space: SpaceView; onClose: () => void }) {
+function InviteDialog({ space, onClose }: { space: ServerSpaceRef; onClose: () => void }) {
   const l = useSpaceLink(space);
   const title = t('server.inviteTitle', { space: space.name });
   const on = !!l.link;
@@ -248,7 +269,7 @@ function InviteDialog({ space, onClose }: { space: SpaceView; onClose: () => voi
 }
 
 /** Invite… on a phone: a sheet with Invite link's switch; on, the link, Works for, Share link, Copy link and Reset link. */
-function PhoneInviteSheet({ space, onClose }: { space: SpaceView; onClose: () => void }) {
+function PhoneInviteSheet({ space, onClose }: { space: ServerSpaceRef; onClose: () => void }) {
   const l = useSpaceLink(space);
   const [picking, setPicking] = useState(false);
   const title = t('server.inviteTitle', { space: space.name });
@@ -445,7 +466,7 @@ function memberItems(s: ReturnType<typeof useServerSpace>, member: ServerMember,
 }
 
 /** A space on a server, People on its page on a computer: who can open it, managers marked, Invite… and each row's menu for its managers. */
-export function ServerMembers({ space, me }: { space: SpaceView; me: Me | null }) {
+export function ServerMembers({ space, me, title }: { space: ServerSpaceRef; me: Me | null; title?: string }) {
   const s = useServerSpace(space, me);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; member: ServerMember } | null>(null);
   const [removing, setRemoving] = useState<ServerMember | null>(null);
@@ -457,7 +478,7 @@ export function ServerMembers({ space, me }: { space: SpaceView; me: Me | null }
   return (
     <>
       <div className="st-acts srv-people">
-        <span className="st-label">{t('settings.people')}</span>
+        <span className="st-label">{title ?? t('settings.people')}</span>
         {s.manages && (
           <button type="button" className="primary right" onClick={() => setInviting(true)}>
             <Icon name="plus" />
@@ -516,7 +537,7 @@ export function ServerMembers({ space, me }: { space: SpaceView; me: Me | null }
 }
 
 /** A space on a server, People on its page on a phone: rows, a tap on one for its manager's sheet, Invite… for the invite link's sheet. */
-export function PhoneServerMembers({ space, me }: { space: SpaceView; me: Me | null }) {
+export function PhoneServerMembers({ space, me, title }: { space: ServerSpaceRef; me: Me | null; title?: string }) {
   const s = useServerSpace(space, me);
   const [held, setHeld] = useState<ServerMember | null>(null);
   const [removing, setRemoving] = useState<ServerMember | null>(null);
@@ -524,7 +545,7 @@ export function PhoneServerMembers({ space, me }: { space: SpaceView; me: Me | n
   return (
     <>
       <div className="mb-sec">
-        <span>{t('settings.people')}</span>
+        <span>{title ?? t('settings.people')}</span>
       </div>
       {s.error && <p className="mb-p err">{s.error}</p>}
       <div className="mb-list">
@@ -651,6 +672,10 @@ function useServerPage(server: KnownServer) {
     setRole: (person: ServerPerson, to: 'admin' | 'member') => act(() => serverAccount(server.url).setRole(person.id, to)),
     remove: (person: ServerPerson) => act(() => serverAccount(server.url).removePerson(person.id)),
     passwordLink: (person: ServerPerson) => () => serverAccount(server.url).passwordLink(person.id),
+    /** The owner or an admin comes into a shared space they are not in. */
+    join: (space: string) => act(() => serverAccount(server.url).joinSpace(space)),
+    /** A space of the page, for its people and its invite link. */
+    refOf: (space: { id: string; name: string }) => refOf(server, space),
   };
 }
 
@@ -679,10 +704,13 @@ const agentNames = (agents: ServerAgent[] | null) => (agents === null ? '' : age
 /**
  * The spaces of a server on its page: each with how many people are in it and whether it is on this
  * device, with Add for one that is not and that the account is in. For the owner and admins every
- * shared space, those they are not in said so; personal spaces are only their owners'.
+ * shared space, those they are not in said so, with People, which shows who is in it under the
+ * list to manage from outside, and Join; personal spaces are only their owners'.
  */
-function ServerSpaces({ p, onDevice, onAdd }: { p: ReturnType<typeof useServerPage>; onDevice: string[]; onAdd?: (space: string) => void }) {
+function ServerSpaces({ p, onDevice, onAdd, opened: first }: { p: ReturnType<typeof useServerPage>; onDevice: string[]; onAdd?: (space: string) => void; opened?: string | null }) {
+  const [opened, setOpened] = useState(first ?? null);
   if (!p.listed || p.listed.length === 0) return null;
+  const shown = p.listed.find((space) => space.id === opened && !space.mine);
   return (
     <>
       <span className="st-label">{t('server.spacesOn')}</span>
@@ -708,6 +736,16 @@ function ServerSpaces({ p, onDevice, onAdd }: { p: ReturnType<typeof useServerPa
                 <button type="button" className="srv-add" onClick={() => onAdd(space.id)}>
                   {t('settings.add')}
                 </button>
+              ) : !space.mine && p.role !== 'member' ? (
+                <span className="r srv-outside">
+                  <button type="button" className="srv-count" aria-expanded={shown?.id === space.id} onClick={() => setOpened(shown?.id === space.id ? null : space.id)}>
+                    {t('settings.people')}
+                    <Icon name="chevron" />
+                  </button>
+                  <button type="button" className="srv-add" onClick={() => void p.join(space.id).then(() => setOpened(null))}>
+                    {t('server.join')}
+                  </button>
+                </span>
               ) : (
                 <span className="r" />
               )}
@@ -715,6 +753,7 @@ function ServerSpaces({ p, onDevice, onAdd }: { p: ReturnType<typeof useServerPa
           );
         })}
       </div>
+      {shown && <ServerMembers key={shown.id} space={p.refOf(shown)} me={null} title={t('server.peopleIn', { space: shown.name || t('settings.unnamed') })} />}
     </>
   );
 }
@@ -730,8 +769,10 @@ export function ServerOut({ url }: { url: string }) {
   ) : null;
 }
 
-export function ServerPage({ server, onDevice, onAdd, onBack, onSignOut, onAgents, onHelp }: {
+export function ServerPage({ server, openAt, onDevice, onAdd, onBack, onSignOut, onAgents, onHelp }: {
   server: KnownServer;
+  /** A space it opens at with its people shown: one just opened there for others. */
+  openAt?: string | null;
   /** The ids of the spaces on this device. */
   onDevice: string[];
   /** Adds a space of the server that the account is in to this device. */
@@ -803,7 +844,7 @@ export function ServerPage({ server, onDevice, onAdd, onBack, onSignOut, onAgent
           <span>{p.error}</span>
         </p>
       )}
-      <ServerSpaces p={p} onDevice={onDevice} onAdd={onAdd} />
+      <ServerSpaces p={p} onDevice={onDevice} onAdd={onAdd} opened={openAt} />
       {p.role !== 'member' && p.people && p.people.length > 0 && (
         <>
           <span className="st-label">{t('server.peopleOn')}</span>
@@ -892,6 +933,9 @@ export function PhoneServerPage({ server, onDevice, onSignOut, onAgents, onHelp 
   const [held, setHeld] = useState<ServerPerson | null>(null);
   const [removing, setRemoving] = useState<ServerPerson | null>(null);
   const [linking, setLinking] = useState<ServerPerson | null>(null);
+  // A space the owner or an admin is not in, tapped: who is in it under the list, and Join.
+  const [opened, setOpened] = useState<string | null>(null);
+  const shown = p.listed?.find((space) => space.id === opened && !space.mine);
   return (
     <>
       <div className="mb-form">
@@ -929,20 +973,45 @@ export function PhoneServerPage({ server, onDevice, onSignOut, onAgents, onHelp 
             <span>{t('server.spacesOn')}</span>
           </div>
           <div className="mb-list">
-            {p.listed.map((space) => (
-              <div key={space.id} className="mb-row person">
-                <span className="tx">
-                  <b>{space.name || t('settings.unnamed')}</b>
-                  <small>
-                    {t('count.people', { count: space.people })}
-                    {!space.mine && ` · ${t('server.notInIt')}`}
-                  </small>
-                </span>
-                <span className="ct">{onDevice.includes(space.id) ? t('server.onThisDevice') : ''}</span>
-              </div>
-            ))}
+            {p.listed.map((space) => {
+              const row = (
+                <>
+                  <span className="tx">
+                    <b>{space.name || t('settings.unnamed')}</b>
+                    <small>
+                      {t('count.people', { count: space.people })}
+                      {!space.mine && ` · ${t('server.notInIt')}`}
+                    </small>
+                  </span>
+                  <span className="ct">{onDevice.includes(space.id) ? t('server.onThisDevice') : ''}</span>
+                </>
+              );
+              return !space.mine && p.role !== 'member' ? (
+                <button key={space.id} type="button" className="mb-row person" aria-expanded={shown?.id === space.id} onClick={() => setOpened(shown?.id === space.id ? null : space.id)}>
+                  {row}
+                  <Icon name="chevron" />
+                </button>
+              ) : (
+                <div key={space.id} className="mb-row person">
+                  {row}
+                </div>
+              );
+            })}
           </div>
           <p className="mb-p">{t(p.everySpace ? 'server.spacesAboutAll' : 'server.spacesAboutMine')}</p>
+        </>
+      )}
+      {shown && (
+        <>
+          <PhoneServerMembers key={shown.id} space={p.refOf(shown)} me={null} title={t('server.peopleIn', { space: shown.name || t('settings.unnamed') })} />
+          <div className="mb-list">
+            <button type="button" className="mb-row srv-new" onClick={() => void p.join(shown.id).then(() => setOpened(null))}>
+              <Icon name="plus" />
+              <span className="tx">
+                <b>{t('server.join')}</b>
+              </span>
+            </button>
+          </div>
         </>
       )}
       {p.role !== 'member' && p.people && p.people.length > 0 && (

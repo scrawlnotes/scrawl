@@ -419,7 +419,9 @@ export function createApp(parts: Parts) {
   // ---------- a space's files, for those in it ----------
 
   app.use('/api/v1/spaces/:id/*', async (c, next) => {
-    spaces.check(c.req.param('id'), c.get('account').id);
+    // Its people, its invite link and Join the owner and admins reach from the server's page, in it or not.
+    if (/^\/api\/v1\/spaces\/[^/]+\/(members|invites|link|join)(\/|$)/.test(c.req.path)) spaces.checkPeople(c.req.param('id'), c.get('account'));
+    else spaces.check(c.req.param('id'), c.get('account').id);
     await next();
   });
   const actor = (c: Context<Env>) => ({ account: c.get('account').id, device: c.get('device') });
@@ -439,13 +441,22 @@ export function createApp(parts: Parts) {
   });
   app.delete('/api/v1/spaces/:id/members/:account', (c) => {
     const space = c.req.param('id');
-    const account = c.req.param('account');
-    spaces.remove(space, account, c.get('account'));
+    // `me`: the account leaves the space itself.
+    const account = c.req.param('account') === 'me' ? c.get('account').id : c.req.param('account');
+    if (account === c.get('account').id) spaces.leave(space, c.get('account'));
+    else spaces.remove(space, account, c.get('account'));
     live.nudge(account, space);
     chats.leftSpaces(account);
     chats.spaceChanged(space);
     calls.recheck();
     return c.body(null, 204);
+  });
+  // The owner or an admin comes into a space they opened for others, or any shared one.
+  app.post('/api/v1/spaces/:id/join', (c) => {
+    const space = c.req.param('id');
+    spaces.join(space, c.get('account'));
+    chats.spaceChanged(space);
+    return c.json(spaces.info(space, c.get('account').id));
   });
   app.post('/api/v1/spaces/:id/invites', (c) => c.json(invites.invite(c.req.param('id'), c.get('account'))));
   // Its invite link: null while off; on, or how long it works; Reset; off.

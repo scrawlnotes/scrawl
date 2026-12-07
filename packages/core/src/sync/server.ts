@@ -393,9 +393,17 @@ export class ServerAccount {
     return this.client.json('/spaces');
   }
 
-  /** A new space on the server, with the id the app made for it; `personal` for the account's own, which anyone opens once. */
-  openSpace(id: string, name: string, personal = false): Promise<ServerSpace> {
-    return this.client.json('/spaces', jsonBody(personal ? { id, name, personal } : { id, name }));
+  /**
+   * A new space on the server, with the id the app made for it; `personal` for the account's own,
+   * which anyone opens once. `join` false opens a shared one for others, without the account in it.
+   */
+  openSpace(id: string, name: string, personal = false, join = true): Promise<ServerSpace> {
+    return this.client.json('/spaces', jsonBody(personal ? { id, name, personal } : join ? { id, name } : { id, name, join }));
+  }
+
+  /** The owner or an admin comes into a shared space they are not in, as its manager. */
+  joinSpace(space: string): Promise<ServerSpace> {
+    return this.client.json(`/spaces/${encodeURIComponent(space)}/join`, { method: 'POST' });
   }
 
   /** Names a space anew on the server, for everyone in it; its managers do. */
@@ -455,6 +463,11 @@ export class ServerAccount {
   }
 
   /** Takes someone out of a space. */
+  /** Leaves a shared space; its last manager stays, unless the server's owner or an admin. */
+  leaveSpace(space: string): Promise<void> {
+    return this.removeMember(space, 'me');
+  }
+
   async removeMember(space: string, account: string): Promise<void> {
     const response = await this.client.request(`/spaces/${encodeURIComponent(space)}/members/${encodeURIComponent(account)}`, { method: 'DELETE' });
     if (!response.ok) throw await errorOf(response);

@@ -168,7 +168,6 @@ describe('roles in a space', () => {
     expect((await s.as(mert.token).invite(ACME)).link).toContain('/join/');
     await s.as(mert.token).removeMember(ACME, deniz.account.id);
     expect(await refusal(s.remote(deniz.token, ACME).changes(null))).toEqual(new RemoteFolderGone(true));
-    expect(await refusal(s.as(mert.token).removeMember(ACME, mert.account.id))).toMatchObject({ code: 'yourself' });
 
     // Kaan the only manager left once Mert is a member again: he stays one.
     await s.as(s.owner).setMemberRole(ACME, mert.account.id, 'member');
@@ -187,13 +186,15 @@ describe('roles in a space', () => {
     expect((await s.as(mert.token).renameSpace(ACME, 'Acme')).name).toBe('Acme');
   });
 
-  it('lets the owner and admins manage every space they are in', async () => {
+  it('lets the owner and admins manage the people of every shared space, in it or not; only its files are for those in it', async () => {
     const s = await start();
     const lena = await s.invited(OTHER, 'Lena', 'lena@example.com');
-    await s.as(s.owner).setRole(lena.account.id, 'admin');
-    // Lena is a member of Other, and an admin: she invites into it.
-    expect((await s.as(lena.token).invite(OTHER)).link).toContain('/join/');
     expect(await refusal(s.as(lena.token).invite(ACME))).toMatchObject({ status: 403, code: 'not-member' });
+    await s.as(s.owner).setRole(lena.account.id, 'admin');
+    // Lena is a member of Other, and an admin: she invites into it, and into Acme from outside.
+    expect((await s.as(lena.token).invite(OTHER)).link).toContain('/join/');
+    expect((await s.as(lena.token).invite(ACME)).link).toContain('/join/');
+    expect(await refusal(s.as(lena.token).renameSpace(ACME, 'Mine'))).toMatchObject({ status: 403, code: 'not-member' });
   });
 
   it('keeps the owner and admins in a space unless the owner or an admin takes them out', async () => {
@@ -316,5 +317,56 @@ describe('a personal space', () => {
     const back = await s.invited(OTHER, 'Mert Kaya', 'mert@example.com');
     expect((await s.as(back.token).spaces()).map((each) => [each.id, each.personal])).toEqual([[OTHER, false], [MINE, true]]);
     expect((await s.remote(back.token, MINE).changes(null)).changed.map((each) => each.path)).toContain('Inbox/Groceries.md');
+  });
+});
+
+describe('a space opened for others', () => {
+  const FOR = 'sp-forthem1';
+
+  it('has its opener out of it: not in their list, its files closed to them, its people and link theirs to manage, and Join brings them in', async () => {
+    const s = await start();
+    const opened = await s.as(s.owner).openSpace(FOR, 'For them', false, false);
+    expect(opened).toMatchObject({ id: FOR, people: 0 });
+    // Not among the spaces the apps and the agents list.
+    expect((await s.as(s.owner).spaces()).map((each) => each.id)).not.toContain(FOR);
+    expect((await s.as(s.owner).sharedSpaces()).find((each) => each.id === FOR)).toMatchObject({ people: 0, members: [] });
+    expect(await refusal(s.as(s.owner).renameSpace(FOR, 'Mine'))).toMatchObject({ status: 403, code: 'not-member' });
+
+    // Its people, from outside: the link, someone in with it, made its manager.
+    const on = await s.as(s.owner).setSpaceLink(FOR, 7);
+    const deniz = await s.as(null).accept(codeOf(on.link), { name: 'Deniz', email: 'deniz@example.com', password: PASSWORD, person: 'person-deniz', device: 'Phone' });
+    expect((await s.as(s.owner).members(FOR)).map((each) => [each.name, each.role])).toEqual([['Deniz', 'member']]);
+    await s.as(s.owner).setMemberRole(FOR, deniz.account.id, 'manager');
+    expect((await s.as(deniz.token).spaces()).find((each) => each.id === FOR)).toMatchObject({ role: 'manager', people: 1 });
+
+    // A member of the server neither opens one so nor joins one.
+    expect(await refusal(s.as(deniz.token).openSpace('sp-denizzzz', 'Hers', false, false))).toMatchObject({ status: 403, code: 'not-allowed' });
+    expect(await refusal(s.as(deniz.token).joinSpace(ACME))).toMatchObject({ status: 403, code: 'not-member' });
+    expect(await refusal(s.as(deniz.token).members(ACME))).toMatchObject({ status: 403 });
+
+    expect(await s.as(s.owner).joinSpace(FOR)).toMatchObject({ id: FOR, role: 'manager', people: 2 });
+    expect((await s.as(s.owner).spaces()).map((each) => each.id)).toContain(FOR);
+  });
+});
+
+describe('leaving a space', () => {
+  it('takes the person out by their own hand; its last manager stays, unless the owner or an admin', async () => {
+    const s = await start();
+    const mert = await s.invited(ACME, 'Mert', 'mert@example.com');
+    await s.as(mert.token).leaveSpace(ACME);
+    expect((await s.as(mert.token).spaces()).map((each) => each.id)).not.toContain(ACME);
+    expect(await refusal(s.as(mert.token).leaveSpace(ACME))).toMatchObject({ status: 403, code: 'not-member' });
+
+    // Deniz, a member of the server, is Other's only manager once Kaan has left it: she stays.
+    const deniz = await s.invited(OTHER, 'Deniz', 'deniz@example.com');
+    await s.as(s.owner).setMemberRole(OTHER, deniz.account.id, 'manager');
+    await s.as(s.owner).setMemberRole(OTHER, (await s.as(s.owner).me()).id, 'member');
+    expect(await refusal(s.as(deniz.token).leaveSpace(OTHER))).toMatchObject({ status: 409, code: 'last-manager' });
+
+    // The owner leaves Acme as its last manager and manages it still from outside.
+    await s.as(s.owner).leaveSpace(ACME);
+    expect((await s.as(s.owner).spaces()).map((each) => each.id)).toEqual([OTHER]);
+    expect(await s.as(s.owner).members(ACME)).toEqual([]);
+    expect((await s.as(s.owner).invite(ACME)).link).toContain('/join/');
   });
 });

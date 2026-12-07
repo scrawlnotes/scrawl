@@ -13053,6 +13053,15 @@ button.st-li:hover,
   font-size: 13px;
 }
 
+/* Add me to it, under a new server space's name: ticked, the space is yours too. */
+.fp.space-add .check {
+  margin-top: 10px;
+}
+
+.fp.space-add .check input {
+  accent-color: var(--sl-accent);
+}
+
 /* One row a place: it never shrinks into a box that scrolls, in a short window. */
 .fp.space-add .list {
   flex: none;
@@ -14072,6 +14081,13 @@ button.st-li:hover,
 
 .st-li .srv-count:hover {
   color: var(--sl-fg);
+}
+
+/* A space the owner or an admin is not in: People, which shows who is in it under the list, and Join. */
+.st-li .srv-outside {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .srv-theirs {

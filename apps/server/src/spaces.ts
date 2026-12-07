@@ -85,10 +85,12 @@ export class Spaces {
 
   /**
    * A new space, with the one who opened it as its manager. Its id is the one the app made for it.
-   * A shared one is opened by the owner or an admin; a personal one by anyone, once.
+   * A shared one is opened by the owner or an admin; a personal one by anyone, once. `join: false`
+   * opens a shared one for others, without its opener in it: they manage it from the server's page.
    */
-  open(by: Account, input: { id?: unknown; name?: unknown; personal?: unknown }): SpaceInfo {
+  open(by: Account, input: { id?: unknown; name?: unknown; personal?: unknown; join?: unknown }): SpaceInfo {
     const personal = input.personal === true;
+    const join = personal || input.join !== false;
     if (!personal && by.role === 'member') throw new Refused(403, 'not-allowed', 'Only the owner and admins of this server open spaces');
     const id = typeof input.id === 'string' ? input.id : '';
     if (!ID.test(id)) throw new Refused(400, 'bad-space', 'Not a space id');
@@ -97,9 +99,29 @@ export class Spaces {
       if (this.db.prepare('SELECT 1 FROM spaces WHERE id = ?').get(id)) throw new Refused(409, 'space-exists', 'A space with this id is on the server already');
       if (personal && this.db.prepare('SELECT 1 FROM spaces WHERE personal_of = ?').get(by.id)) throw new Refused(409, 'personal-exists', 'Your personal space is on this server already');
       this.db.prepare('INSERT INTO spaces (id, name, created_by, created_at, personal_of) VALUES (?, ?, ?, ?, ?)').run(id, name, by.id, this.now(), personal ? by.id : null);
-      this.db.prepare('INSERT INTO members (space_id, account_id, role, added_by, added_at) VALUES (?, ?, ?, ?, ?)').run(id, by.id, 'manager', by.id, this.now());
-      return { id, name, role: 'manager' as const, people: 1, personal };
+      if (join) this.db.prepare('INSERT INTO members (space_id, account_id, role, added_by, added_at) VALUES (?, ?, ?, ?, ?)').run(id, by.id, 'manager', by.id, this.now());
+      return { id, name, role: 'manager' as const, people: join ? 1 : 0, personal };
     });
+  }
+
+  /** The owner or an admin comes into a shared space they are not in, as its manager. */
+  join(space: string, by: Account) {
+    this.checkOutside(space, by);
+    this.db.prepare("INSERT INTO members (space_id, account_id, role, added_by, added_at) VALUES (?, ?, 'manager', ?, ?) ON CONFLICT DO NOTHING").run(space, by.id, by.id, this.now());
+  }
+
+  /**
+   * Lets in who manages a space's people from the server's page: those in it, and the owner and
+   * admins for a shared space they are not in. Its files, rooms and listing stay for those in it.
+   */
+  checkPeople(space: string, by: Account) {
+    if (this.roleOf(space, by.id)) return;
+    this.checkOutside(space, by);
+  }
+
+  private checkOutside(space: string, by: Account) {
+    if (!this.db.prepare('SELECT 1 FROM spaces WHERE id = ? AND personal_of IS NULL').get(space)) throw new Refused(404, 'no-space', 'No such space on this server');
+    if (by.role === 'member') throw new Refused(403, 'not-member', 'You are not in this space');
   }
 
   /** Whether the space is there and this account is in it: the files of a space are only for those in it. */
@@ -120,10 +142,12 @@ export class Spaces {
       .all(space) as unknown as Member[];
   }
 
-  /** Whether this account manages the space: its manager, or the server's owner or an admin who is in it. */
+  /**
+   * Whether this account manages the space: its manager, or the server's owner or an admin, in it or
+   * not (one they are not in they reach only through checkPeople's ways).
+   */
   manages(space: string, by: Account): boolean {
-    const role = this.roleOf(space, by.id);
-    return role === 'manager' || (role !== undefined && by.role !== 'member');
+    return by.role !== 'member' || this.roleOf(space, by.id) === 'manager';
   }
 
   /** Lets a space's managers through; refuses everyone else, and everyone in a personal space, where no one else comes in. */
@@ -171,6 +195,17 @@ export class Spaces {
     if (by.role === 'member' && them && them.role !== 'member') throw new Refused(403, 'not-allowed', 'Only the owner and admins take the owner or an admin out of a space');
     if (role === 'manager' && this.managerCount(space) === 1) throw new Refused(409, 'last-manager', 'A space keeps one manager at least');
     this.db.prepare('DELETE FROM members WHERE space_id = ? AND account_id = ?').run(space, account);
+  }
+
+  /**
+   * Someone leaves a shared space they are in: they no longer reach it; what they did stays. Its
+   * last manager stays, unless they are the server's owner or an admin, who manage it from outside.
+   */
+  leave(space: string, by: Account) {
+    this.check(space, by.id);
+    if (this.db.prepare('SELECT 1 FROM spaces WHERE id = ? AND personal_of IS NOT NULL').get(space)) throw new Refused(403, 'personal', 'A personal space is not left');
+    if (by.role === 'member' && this.roleOf(space, by.id) === 'manager' && this.managerCount(space) === 1) throw new Refused(409, 'last-manager', 'You are its last manager: make someone else a manager first');
+    this.db.prepare('DELETE FROM members WHERE space_id = ? AND account_id = ?').run(space, by.id);
   }
 
   /**

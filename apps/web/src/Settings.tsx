@@ -1240,6 +1240,8 @@ function Spaces(values: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'spaceName
   const [adding, setAdding] = useState(() => !!addingAs || !!pendingJoin() || !!values.initialAdding);
   // A server's page, by its address.
   const [serverPage, setServerPage] = useState<string | null>(null);
+  // A space the server's page opens at, its people shown: one just opened there for others.
+  const [serverSpace, setServerSpace] = useState<string | null>(null);
   // A server's space being added from its page, chosen in the window already.
   const [addingFrom, setAddingFrom] = useState<{ server: string; space: string } | null>(null);
   const servers = useKnownServers();
@@ -1266,12 +1268,16 @@ function Spaces(values: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'spaceName
       preset={addingFrom}
       onSaveProfile={values.onSaveProfile}
       onAdd={values.onAddSpace}
-      onDone={(id) => {
+      onDone={(id, outside) => {
         setAdding(false);
         setAddingFrom(null);
         if (id) {
           setServerPage(null);
           setPage(id);
+        } else if (outside) {
+          // Opened for others: its server's page, at its people, to invite them.
+          setServerSpace(outside.space);
+          setServerPage(outside.server);
         }
       }}
     />;
@@ -1289,13 +1295,18 @@ function Spaces(values: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'spaceName
     return (
       <>
         <ServerPage
+          key={`${onServer.url} ${serverSpace ?? ''}`}
           server={onServer}
+          openAt={serverSpace}
           onDevice={values.spaces.map((space) => space.id)}
           onAdd={(space) => {
             setAddingFrom({ server: onServer.url, space });
             setAdding(true);
           }}
-          onBack={() => setServerPage(null)}
+          onBack={() => {
+            setServerPage(null);
+            setServerSpace(null);
+          }}
           {...(values.onSection && { onAgents: () => values.onSection!('agents') })}
           {...(values.onHelp && { onHelp: () => values.onHelp!('server-running', 'Updating', 'spaces') })}
           onSignOut={() => {
@@ -1602,17 +1613,39 @@ export function DeleteSpaceDialog({ space, onDelete, onClose }: { space: Pick<Sp
  * The question before a space leaves this device: it stays in its cloud and on the other
  * devices; ticked, its copy here is deleted too, which cannot be undone, and Remove turns red.
  */
-export function RemoveSpaceDialog({ space, onRemove, onClose }: { space: Pick<SpaceView, 'name' | 'source'>; onRemove: (deleteFiles: boolean) => void; onClose: () => void }) {
+/**
+ * Remove from this device; with `leave`, Leave space: out of it on its server first, which may say
+ * no (its last manager), then off this device the same way.
+ */
+export function RemoveSpaceDialog({ space, leave, onRemove, onClose }: {
+  space: Pick<SpaceView, 'name' | 'source'>;
+  leave?: () => Promise<void>;
+  onRemove: (deleteFiles: boolean) => void;
+  onClose: () => void;
+}) {
   const [deleteFiles, setDeleteFiles] = useState(false);
-  const title = t('settings.removeTitle', { name: space.name });
-  const remove = () => {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const title = t(leave ? 'settings.leaveTitle' : 'settings.removeTitle', { name: space.name });
+  const remove = async () => {
+    if (leave) {
+      setBusy(true);
+      setError(null);
+      try {
+        await leave();
+      } catch (failure) {
+        setError(failure instanceof Error ? failure.message : String(failure));
+        setBusy(false);
+        return;
+      }
+    }
     onClose();
     onRemove(deleteFiles);
   };
   return (
     <Dialog label={title} className="space-remove" onClose={onClose}>
       <h2>{title}</h2>
-      <p className="confirm">{t('settings.removeMessage', { name: space.name, place: sourcePlace(space.source) })}</p>
+      <p className="confirm">{leave ? t('settings.leaveMessage', { name: space.name }) : t('settings.removeMessage', { name: space.name, place: sourcePlace(space.source) })}</p>
       <label className="check">
         <input type="checkbox" checked={deleteFiles} onChange={(event) => setDeleteFiles(event.target.checked)} />
         <span>{t('settings.removeFiles')}</span>
@@ -1623,12 +1656,18 @@ export function RemoveSpaceDialog({ space, onRemove, onClose }: { space: Pick<Sp
           {t('settings.removeGone')}
         </p>
       )}
+      {error && (
+        <p className="gone" role="alert">
+          <Icon name="warn" />
+          {error}
+        </p>
+      )}
       <div className="dialog-actions">
         <button type="button" onClick={onClose}>
           {t('dialog.cancel')}
         </button>
-        <button type="button" className={deleteFiles ? 'danger' : 'primary'} onClick={remove}>
-          {t('settings.removeAction')}
+        <button type="button" className={deleteFiles || leave ? 'danger' : 'primary'} disabled={busy} onClick={() => void remove()}>
+          {t(leave ? 'settings.leaveAction' : 'settings.removeAction')}
         </button>
       </div>
     </Dialog>
@@ -1700,13 +1739,16 @@ export function useAddSpace({ service, account: given, me, onSaveProfile, onAdd,
   me: Me | null;
   onSaveProfile: SettingsValues['onSaveProfile'];
   onAdd: SettingsValues['onAddSpace'];
-  onDone: (id: string | null) => void;
+  /** The space added, or null; `outside` for one opened on a server without the account in it. */
+  onDone: (id: string | null, outside?: { server: string; space: string }) => void;
   /** The ids of the spaces on this device, which a server's list leaves out. */
   onDevice: string[];
   /** A space of a server to add, chosen already: from the server's page. */
   preset?: { server: string; space: string } | null;
 }) {
   const [name, setName] = useState('');
+  // A new space on a server with the one opening it in it, or for others only: Add me to it.
+  const [join, setJoin] = useState(true);
   // Your name and email for the others of a space in OneDrive, what Profile has to start with.
   const [you, setYou] = useState({ name: me?.name ?? '', email: me?.email ?? '' });
   // Asked once in a window, they stay until it closes, also once adding saved them to Profile.
@@ -1872,8 +1914,9 @@ export function useAddSpace({ service, account: given, me, onSaveProfile, onAdd,
       if (chosen) onDone(await onAdd(chosen.name || t('settings.unnamed'), source(chosen.id), chosen.id, true));
       else {
         const id = newSpaceId();
-        await serverAccount(on.url).openSpace(id, name.trim());
-        onDone(await onAdd(name, source(id), id));
+        await serverAccount(on.url).openSpace(id, name.trim(), false, join);
+        if (join) onDone(await onAdd(name, source(id), id));
+        else onDone(null, { server: on.url, space: id });
       }
     } catch (failure) {
       if (failure instanceof RemoteSignedOut) setServerSignedOut(signInWhy(failure, on.url));
@@ -1917,6 +1960,8 @@ export function useAddSpace({ service, account: given, me, onSaveProfile, onAdd,
   return {
     name,
     setName,
+    join,
+    setJoin,
     naming,
     spaceName,
     account,
@@ -1960,12 +2005,12 @@ function AddSpaceDialog({ sync, service, account: given, me, onDevice, preset, o
   account: Connection['account'] | null;
   onSaveProfile: SettingsValues['onSaveProfile'];
   onAdd: SettingsValues['onAddSpace'];
-  onDone: (id: string | null) => void;
+  onDone: (id: string | null, outside?: { server: string; space: string }) => void;
   /** A space of a server to add, chosen already: from the server's page. */
   preset?: { server: string; space: string } | null;
 }) {
   const added = useAddSpace({ service, account: given, me, onSaveProfile, onAdd, onDone, onDevice, preset });
-  const { name, setName, naming, spaceName, account, folder, picking, setPicking, signing, error, setError, busy, ready, connect, choose, add } = added;
+  const { name, setName, join, setJoin, naming, spaceName, account, folder, picking, setPicking, signing, error, setError, busy, ready, connect, choose, add } = added;
   const { servers, where, setWhere, server, serverSpaces, choice, setChoice, serverSignedOut, connecting, setConnecting, connected, start, asking, you, setYou } = added;
   // The name of a new space, under what it is made in: the server's New space, or a folder that is not a space yet.
   const nameField = naming && (
@@ -1989,6 +2034,15 @@ function AddSpaceDialog({ sync, service, account: given, me, onDevice, preset, o
           void add();
         }}
       />
+      {server && (
+        <>
+          <label className="check">
+            <input type="checkbox" checked={join} onChange={(event) => setJoin(event.target.checked)} />
+            <span>{t('space.addMe')}</span>
+          </label>
+          {!join && <p className="note">{t('space.addMeOff')}</p>}
+        </>
+      )}
     </>
   );
   const addOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -2152,7 +2206,7 @@ function AddSpaceDialog({ sync, service, account: given, me, onDevice, preset, o
             {t('dialog.cancel')}
           </button>
           <button type="button" className="st-btn go" disabled={!ready} onClick={() => void add()}>
-            {spaceName ? t('space.add', { name: spaceName }) : t('settings.add')}
+            {spaceName ? t(naming && server && !join ? 'space.open' : 'space.add', { name: spaceName }) : t('settings.add')}
           </button>
         </div>
           </>
@@ -2761,6 +2815,7 @@ function SpacePage({ space, me, onPersonActive, sync, service, onRename, onChang
 }) {
   const manage = useSpaceManage(space);
   const [deleting, setDeleting] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   return (
     <>
       <BackRow onBack={onBack} />
@@ -2799,6 +2854,11 @@ function SpacePage({ space, me, onPersonActive, sync, service, onRename, onChang
         <button type="button" onClick={onRemove}>
           {t('settings.removeSpace')}
         </button>
+        {manage.canLeave && (
+          <button type="button" onClick={() => setLeaving(true)}>
+            {t('settings.leaveSpace')}
+          </button>
+        )}
       </div>
       {manage.canDelete && (
         <div className="st-acts sp-delete">
@@ -2809,6 +2869,7 @@ function SpacePage({ space, me, onPersonActive, sync, service, onRename, onChang
         </div>
       )}
       {removing && <RemoveSpaceDialog space={removing} onRemove={(deleteFiles) => onRemoveSpace(removing.id, deleteFiles)} onClose={onRemoved} />}
+      {leaving && <RemoveSpaceDialog space={space} leave={manage.leaveThere} onRemove={(deleteFiles) => onRemoveSpace(space.id, deleteFiles)} onClose={() => setLeaving(false)} />}
       {deleting && (
         <DeleteSpaceDialog
           space={space}
