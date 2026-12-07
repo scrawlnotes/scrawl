@@ -2,6 +2,15 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.44
+
+A board for agents: they do the work, you answer what they ask.
+
+- New › Board has Agents: Inbox, Ready, Working, Checking, Needs you and Done. Agents plan what comes into Inbox, build it, check it and merge it. Needs you is the only column that calls you, and the board's header counts it: `2 need you`.
+- The board comes with a note of rules beside it, open in front when you make it: the repository, how to test, whether a passing check is merged, what to ask you first, what to leave alone. Board… › Rules opens it again.
+- Board… › Run agents… gives the Claude Code commands that run the board, for one agent or for a team of three where the one that checks never builds, with Copy.
+- Ask me first on a card stops it at Needs you instead of Done. A ticked box shows on a card's face by its name; an unticked one no longer says "no".
+
 ## 0.1.43
 
 What waits on you, spaces opened for others, and a quicker Rename.
