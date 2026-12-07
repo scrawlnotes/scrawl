@@ -7,7 +7,6 @@ import {
   type Board,
   boardsLinkingTo,
   cardBrief,
-  columnOfRole,
   cardSum,
   cardValue,
   closePhase,
@@ -87,6 +86,13 @@ describe('templates', () => {
     const board = newBoard('Customers', 'simple', ids('c'));
     expect(board.columns.map((c) => c.name)).toEqual(['Todo', 'Doing', 'Done']);
     expect(board.phasesOn).toBe(false);
+  });
+
+  it('agents starts with its six columns, Needs you the one that waits on a person', () => {
+    const board = newBoard('Website', 'agents', ids('c'));
+    expect(board.columns.map((c) => `${c.name}:${c.kind}`)).toEqual(['Inbox:backlog', 'Ready:active', 'Working:active', 'Checking:active', 'Needs you:review', 'Done:done']);
+    expect(board.phasesOn).toBe(false);
+    expect(board.fields).toBeUndefined();
   });
 
   it('issue tracking starts with the statuses Linear has, phases off, opening as a list, a new issue in Backlog', () => {
@@ -487,42 +493,6 @@ describe('briefs', () => {
     expect(phaseBrief(board, board.phases[0]!)).toBe(
       ['# Phase 3', '', 'A board.', '', 'Done when: It runs Scrawl.', '', '## Cards (1/2 done)', '', '### Backlog', '', '- ROA-1 One (p2)', '', '### Done', '', '- ROA-2 Two', ''].join('\n'),
     );
-  });
-});
-
-describe('the Agents template (design/agent-board.md)', () => {
-  const agents = () => newBoard('Website', 'agents', ids('c'));
-
-  it('has its columns with their roles, Ask me first on the face, and keeps both through the file', () => {
-    const board = agents();
-    expect(board.columns.map((c) => `${c.name}:${c.kind}:${c.role ?? ''}`)).toEqual(['Inbox:backlog:plan', 'Ready:active:build', 'Working:active:working', 'Checking:active:check', 'Needs you:review:', 'Done:done:']);
-    expect(board.phasesOn).toBe(false);
-    expect(board.fields).toEqual([{ key: 'ask_first', label: 'Ask me first', type: 'checkbox' }]);
-    expect(faceFields(board).map((f) => f.key)).toEqual(['ask_first']);
-    expect(columnOfRole(board, 'check')?.name).toBe('Checking');
-    expect(columnOfRole(newBoard('Plan', 'software', ids('s')), 'check')).toBeUndefined();
-    const read = parseBoard(serializeBoard({ ...board, rules: 'Web/Website rules.md' }));
-    expect(read.columns).toEqual(board.columns);
-    expect(read.rules).toBe('Web/Website rules.md');
-    // Renamed, a column keeps its role.
-    expect(columnOfRole(renameColumn(board, board.columns[0]!.id, 'Ideas'), 'plan')?.name).toBe('Ideas');
-  });
-
-  it('leaves out a role not known, and a second column with one: the first keeps it', () => {
-    const raw = JSON.parse(serializeBoard(agents()));
-    raw.columns[4].role = 'check';
-    raw.columns[5].role = 'review';
-    expect(parseBoard(JSON.stringify(raw)).columns.map((c) => c.role ?? null)).toEqual(['plan', 'build', 'working', 'check', null, null]);
-  });
-
-  it('follows its rules note when it moves, and gives the rules in a card’s brief', () => {
-    const board = addCard({ ...agents(), rules: 'Web/Website rules.md' }, { title: 'Pricing page' }, now, undefined, 'k1');
-    const moved = relinkBoardNote(board, 'Web/Website rules.md', 'Web/Agents/Website rules.md');
-    expect(moved.rules).toBe('Web/Agents/Website rules.md');
-    expect(relinkBoardNote(moved, 'Web/Website rules.md', 'x.md')).toBe(moved);
-    const brief = cardBrief(moved, moved.cards[0]!, { 'Web/Agents/Website rules.md': '# Rules\n\n- How to test: pnpm test\n' });
-    expect(brief).toContain("## The board's rules, Web/Agents/Website rules.md\n\n# Rules\n\n- How to test: pnpm test");
-    expect(cardBrief(moved, moved.cards[0]!)).not.toContain('rules');
   });
 });
 

@@ -227,7 +227,6 @@ import {
   renameFolder,
   type NewTask,
   parseBoard,
-  loadBoard,
   parseList,
   pruneHistory,
   readTrash,
@@ -4664,8 +4663,6 @@ export class Session {
     then?: (path: string) => Promise<void>,
   ): Promise<string | null> {
     let path: string;
-    // An Agents board's rules note, made beside it (design/agent-board.md 9).
-    let rules: string | undefined;
     try {
       // Made in the files of the folder's space, with its own paths: a board's links, a
       // collection's linked blocks are written as the space has them.
@@ -4686,9 +4683,7 @@ export class Session {
                 ? await createCollection(fs, target, name, collectionTemplate)
                 : await createBoard(fs, target, name, template, company && contact ? { company, contact } : undefined);
       path = inSpace(space, made);
-      const note = kind === 'board' && template === 'agents' ? (await loadBoard(fs, made)).rules : undefined;
-      rules = note && inSpace(space, note);
-      await this.madeNow(rules ? [path, rules] : [path]);
+      await this.madeNow([path]);
     } catch (error) {
       return error instanceof Error ? error.message : t('error.create');
     }
@@ -4696,8 +4691,6 @@ export class Session {
     await this.refreshTree();
     if (then) await then(path);
     else await this.open(kind === 'collection' ? collectionTab(path) : tabOf(path));
-    // On a computer its rules open beside it, in front, to be filled in first; a phone stays on the board.
-    if (rules && !then && !this.touch) await this.open(tabOf(rules));
     this.placed?.(dirname(path), path);
     return null;
   }

@@ -92,11 +92,10 @@ describe('spaces', () => {
     expect(rebaseTasks(tasks, withinSpace(null))).toBe(tasks);
   });
 
-  it('does the same for a board: its cards, phases, fields and rules', () => {
+  it('does the same for a board: its cards, phases and fields', () => {
     const board = parseBoard('');
     const own = {
       ...board,
-      rules: 'Website rules.md',
       cards: [{ ...board.cards[0], id: 'c', note: 'x.md' }, { ...board.cards[0], id: 'd' }],
       phases: [{ id: 'p', name: 'P', state: 'current', note: 'p.md' }],
       fields: [
@@ -108,12 +107,10 @@ describe('spaces', () => {
     expect(shown.cards[0]?.note).toBe(`@${ACME}/x.md`);
     expect(shown.cards[1]).toBe(own.cards[1]);
     expect(shown.phases[0]?.note).toBe(`@${ACME}/p.md`);
-    expect(shown.rules).toBe(`@${ACME}/Website rules.md`);
     expect(shown.fields?.map((f) => f.collection ?? f.rollup?.from)).toEqual([`@${ACME}/Companies`, `@${ACME}/Deals.board.json`]);
     expect(rebaseBoard(shown, toSpace(ACME))).toEqual(own);
     const crossed = rebaseBoard(shown, toSpace(OTHER));
     expect(crossed.cards[0]).not.toHaveProperty('note');
-    expect(crossed).not.toHaveProperty('rules');
     expect(crossed.fields?.map((f) => f.collection ?? f.rollup?.from)).toEqual([undefined, undefined]);
     expect(rebaseBoard(own, withinSpace(null))).toBe(own);
     expect(rebaseFields([{ key: 'k' } as { key: string; collection?: string }], fromSpace(ACME))).toEqual([{ key: 'k' }]);

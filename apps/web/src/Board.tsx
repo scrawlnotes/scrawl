@@ -102,8 +102,6 @@ export interface BoardActions extends CardPanelActions {
   /** Asks first, then deletes the phase; its cards stay. */
   removePhase: (board: string, phase: Phase) => void;
   setPhasesOn: (board: string, on: boolean) => void;
-  /** Run agents… on a board whose columns have roles (design/agent-board.md 8). */
-  runAgents: (board: string) => void;
   /** Asks before something is lost; `action` is what the confirming button says. */
   ask: (title: string, message: string, run: () => void, action: string) => void;
   /** Writes the board's own fields, its cards' choices renamed with them. */
@@ -319,8 +317,7 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
     : null;
   const filled = faceFields(board)
     .map((field) => ({ field, value: computer ? computer.cardValue(path, card, field) : cardValue(board, card, field, today) }))
-    // A checkbox shows only ticked, as its label (design/agent-board.md 6): "no" on a card says nothing.
-    .filter(({ value }) => !isEmpty(value) && value !== false);
+    .filter(({ value }) => !isEmpty(value));
   // Its links in one line, "Acme Lojistik · Ayşe Kaya", then its value.
   const linked = filled.filter(({ value }) => typeof value !== 'number');
   const face = board.face ? filled : [...(linked.length > 0 ? [{ field: linked[0]!.field, value: linked.map(({ value }) => faceText(value)).join(' · ') as FieldValue }] : []), ...filled.filter(({ value }) => typeof value === 'number')];
@@ -401,11 +398,6 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
               {face.map(({ field, value }) =>
                 field.type === 'select' && typeof value === 'string' ? (
                   <Chip key={field.key} text={value} color={optionColor(field, value)} />
-                ) : value === true ? (
-                  <span key={field.key} className="yes">
-                    <Icon name="check" />
-                    {field.label}
-                  </span>
                 ) : field.type === 'formula' ? (
                   <span key={field.key} className="ask">
                     {valueText(value)}
@@ -465,11 +457,6 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
             {face.map(({ field, value }) =>
               field.type === 'select' && typeof value === 'string' ? (
                 <Chip key={field.key} text={value} color={optionColor(field, value)} />
-              ) : value === true ? (
-                <span key={field.key} className="yes">
-                  <Icon name="check" />
-                  {field.label}
-                </span>
               ) : field.type === 'formula' ? (
                 <span key={field.key} className="ask" title={field.label}>
                   {valueText(value)}
@@ -1720,8 +1707,6 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
   /** Where a dragged column would land: the gap before the column at this index. */
   const [columnDrop, setColumnDrop] = useState<number | null>(null);
   const waiting = reviewCount(board);
-  // A board run by agents, whose review column is where they ask the person (design/agent-board.md 3).
-  const agents = board.columns.some((column) => column.role);
   // Deals with nothing planned, said over the columns as Pipedrive does.
   const stepless = board.next ? board.cards.filter((c) => !isFinished(board, c) && !nextStep(board, path, c, actions.recordActions.collections())).length : 0;
   const shownPhase = 'phase' in shown ? board.phases.find((p) => p.id === shown.phase) : undefined;
@@ -1922,11 +1907,8 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
     actions.moveColumn(path, d.column.id, columnDrop === 0 ? null : (rest[columnDrop - 1]?.id ?? null));
     release();
   };
-  const rules = board.rules;
   const boardMenu = (event: MouseEvent) =>
     actions.menu(event, [
-      ...(rules && actions.noteTitle(rules) !== null ? [{ label: t('board.rules'), run: () => actions.openNote(rules) }] : []),
-      ...(agents ? [{ label: t('board.runAgents'), run: () => actions.runAgents(path) }] : []),
       { label: board.phasesOn ? t('board.phasesOff') : t('board.phasesOn'), run: () => actions.setPhasesOn(path, !board.phasesOn) },
       { label: t('board.addColumn'), run: () => setAddingColumn(true) },
     ]);
@@ -1939,7 +1921,7 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
         <header className="mb-head split">
           <div>
             <h1>{name}</h1>
-            {waiting > 0 && <small className="wait">{t(agents ? 'board.needYou' : 'board.toReview', { count: waiting })}</small>}
+            {waiting > 0 && <small className="wait">{t('board.toReview', { count: waiting })}</small>}
           </div>
           <div className="mb-seg" role="tablist">
             <button type="button" role="tab" aria-selected={view === 'board'} onClick={() => chooseView('board')}>
@@ -1965,7 +1947,7 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
           </button>
         </span>
         {view === 'calendar' && <MonthNav month={month} today={today} onMonth={setMonth} />}
-        {waiting > 0 && <span className="wait">{t(agents ? 'board.needYou' : 'board.toReview', { count: waiting })}</span>}
+        {waiting > 0 && <span className="wait">{t('board.toReview', { count: waiting })}</span>}
         {stepless > 0 && <span className="wait">{board.next?.none ? t('board.steplessSaid', { none: board.next.none, count: stepless }) : t('board.stepless', { count: stepless })}</span>}
         <SearchBox value={asked.text} onChange={(text) => chooseFilter({ ...asked, text })} />
         {filter.button}

@@ -82,9 +82,7 @@ export function boardWithPart(board: Board, part: string, value: unknown, rename
   const stamp = now.toISOString();
   switch (part) {
     case 'columns': {
-      // A column written without its role keeps the one it had: renaming Inbox leaves the planner there (design/agent-board.md 3).
-      const roles = new Map(board.columns.filter((c) => c.role).map((c) => [c.id, c.role]));
-      const columns = itemsOf<Column>(value, part).map((c) => (!('role' in c) && roles.has(c.id) ? { ...c, role: roles.get(c.id) } : c));
+      const columns = itemsOf<Column>(value, part);
       const was = new Map(board.columns.map((c) => [c.id, c.kind]));
       // A column that means something else: its cards are finished, or not, as of now (setColumnKind).
       const kinds = new Map(columns.filter((c) => was.has(c.id) && was.get(c.id) !== c.kind).map((c) => [c.id, c.kind]));

@@ -11,7 +11,6 @@ import {
   createCollection,
   createFolder,
   createNote,
-  loadBoard,
   createTaskList,
   dirname,
   fold,
@@ -378,8 +377,6 @@ export async function createTool(agent: Agent, args: { space?: string; folder?: 
     };
   }
   let path: string;
-  // An Agents board comes with the note of its rules beside it.
-  let rules: string | undefined;
   switch (args.kind) {
     case 'note':
       path = await createNote(space.fs, folder, name, clockOf(agent));
@@ -392,7 +389,6 @@ export async function createTool(agent: Agent, args: { space?: string; folder?: 
       const template = (args.template ?? 'simple') as Template;
       if (!BOARD_TEMPLATES.includes(template)) throw new Refusal(`No board template called ${args.template}`, { templates: BOARD_TEMPLATES });
       path = await createBoard(space.fs, folder, name, template);
-      if (template === 'agents') rules = (await loadBoard(space.fs, path)).rules;
       break;
     }
     case 'collection': {
@@ -407,12 +403,12 @@ export async function createTool(agent: Agent, args: { space?: string; folder?: 
   }
   // When it was made, kept as the app keeps it, for the order by Date created: when its file was written.
   const written = (await space.fs.stat?.(path).catch(() => null))?.modified;
-  await markCreated(space.fs, AGENT_DEVICE, { [path]: written ?? nowOf(agent), ...(rules && { [rules]: written ?? nowOf(agent) }) }).catch(() => undefined);
+  await markCreated(space.fs, AGENT_DEVICE, { [path]: written ?? nowOf(agent) }).catch(() => undefined);
   if (into) {
     const kind = args.kind as 'collection' | 'board' | 'note';
     into.module.screens.push({ kind, path, name: basename(path), hidden: false });
     await writeAppMenu(space.fs, into.folder, menuFileOf(into.edit, into.folder));
     return { data: { space: space.id, path, kind: args.kind, created: true, module: into.module.name } };
   }
-  return { data: { space: space.id, path, kind: args.kind, created: true, ...(rules && { rules }) } };
+  return { data: { space: space.id, path, kind: args.kind, created: true } };
 }

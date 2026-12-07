@@ -64,7 +64,7 @@ const agentName = (agent: ServerAgent) => agent.name || clientName(agent);
 const initialOf = (client: string) => faceText(client);
 
 /** Copies on click, and says Copied for a moment where it was clicked. */
-export function useCopy(): [copied: string | null, copy: (key: string, text: string) => void] {
+function useCopy(): [copied: string | null, copy: (key: string, text: string) => void] {
   const [copied, setCopied] = useState<string | null>(null);
   useEffect(() => {
     if (!copied) return;
@@ -454,7 +454,7 @@ function Step({ title, how, children }: { title: string; how?: string; children?
 }
 
 /** Words to copy, in a box with Copy beside them. */
-export function CopyBox({ text, copied, onCopy }: { text: string; copied: boolean; onCopy: () => void }) {
+function CopyBox({ text, copied, onCopy }: { text: string; copied: boolean; onCopy: () => void }) {
   return (
     <div className="ag-copy">
       <span className="q">{text}</span>

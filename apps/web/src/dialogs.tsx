@@ -792,15 +792,7 @@ function NewItemForm({ kind, template: chosenTemplate, folders, folder, collecti
                 </button>
               ))}
             </div>
-            <p className="dialog-hint">
-              {template === 'agents' ? (
-                <>
-                  {t('create.agentsHint')} <b>{t('boards.rulesName', { board: name.trim() || t('boards.defaultName') })}</b>.
-                </>
-              ) : (
-                t('create.templateHint')
-              )}
-            </p>
+            <p className="dialog-hint">{t('create.templateHint')}</p>
           </div>
         )}
         {kind === 'board' && template === 'crm' && (

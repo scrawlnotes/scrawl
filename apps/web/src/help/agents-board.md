@@ -1,51 +1,48 @@
 # 📥 Agents working from a board
 
-On an **Agents** board, agents do the work and you answer what they ask. Make one from **New › Board** with the **Agents** template.
+An agent can take its work from a board, as a teammate would: it takes a card from Todo, does it, and leaves it in Review for you. You write cards; you look at what comes back.
 
 ## The board
 
-Six columns, each with its part of the work:
+Make a board with the **Software** template: **Backlog**, **Todo**, **Doing**, **Review**, **Done**.
 
-- **Inbox:** what you want done, in a line or two. An agent plans it: writes what to do, where, and when it is done, then moves it to Ready.
-- **Ready:** planned, waiting to be built, top first. Drag a card you wrote in full straight here.
-- **Working:** being built. Each card is given to the agent that has it, so two never take the same card.
-- **Checking:** built, waiting to be checked. An agent that didn't build it checks it against the card and the board's rules, then merges it and moves it to Done, or sends it back to Ready with what to fix.
-- **Needs you:** the only place an agent calls you. The board's header counts it: *2 need you*.
-- **Done.**
+- **Todo:** ready to be done. The agent takes from here, top first.
+- **Doing:** being worked on. The card is given to whoever has it, so two agents don't take the same card.
+- **Review:** waiting on you. The agent leaves what it finished, or where it got stuck, here with a comment.
 
-You can rename and reorder the columns; each keeps its part of the work. A card you no longer want, delete.
+Drag cards in Todo into the order you want them done.
 
-## The rules
+## Writing a card
 
-The board comes with a note beside it, named after it (**Website rules** for a board called Website), that every agent reads first. It opens when you make the board; later, open it from **Board… › Rules** (on a phone, the board's **···** menu).
+Say what you want, and end with a `Done when:` line, so the agent knows when to stop:
 
-Fill in **This project**: the repository or folder, the command that must pass, whether a passing check is merged, what to ask you first for, and what to leave alone. **How the board runs** says what each column is for; change it to fit how you work.
+> Let the invite link's expiry be chosen. Done when: Invite… has a choice of how long, one week by default.
 
-## Running the agents
+A card for someone else needs no more than that. Leave it given to no one, and the first agent that looks takes it.
 
-On a computer, open **Board… › Run agents…**, copy a command and paste it into a Claude Code session.
+## Starting the agent
 
-- **A team:** three sessions, one each to plan, build and check. The session that checks never builds, so no one checks their own work.
-- **One agent:** one session does all of it, checking first, then building, then planning. It may check its own work, and says so on the card.
+There are two ways.
 
-Claude Code runs a command every 15 or 30 minutes while that session is open, for up to 30 days. To stop sooner, ask Claude to stop the loop. Any agent that can run on a schedule can take the same words.
+- **Give it the card.** An agent set up to answer in Scrawl starts at once. See [Agents that answer in Scrawl](agents-answer).
+- **Have it look at the board regularly.** In Claude Code, type this in a session:
 
-## When it needs you
+  ```
+  /loop 15m Take the next card in Todo on the Roadmap board that no one has, do it, and leave it in Review with a comment. If there is none, stop.
+  ```
 
-A card in Needs you has one question, the choices, and what the agent would do. It shows in **Tasks**, at the top, under **Waiting on you**.
+  Put your board's name in place of Roadmap. Claude Code runs it every 15 minutes while that session is open, for up to 30 days. To stop it sooner, ask Claude to stop the loop. Any agent that can run on a schedule can take the same sentence.
 
-- **Answer:** write your answer as a comment, and drag the card back to the column it came from. An agent set up to [answer in Scrawl](agents-answer) starts at once; otherwise the next round takes it first.
-- **It's done:** drag it to Done.
-- **Drop it:** delete it.
+## When it comes back
 
-Tick **Ask me first** on a card that must not be finished without you. Once it passes its check, it comes to Needs you instead of Done, and you move it to Done. An agent planning a card ticks it for itself when the rules name that kind of work.
+The card shows in **Tasks**, at the top, under **Waiting on you**: who left it, what they said, and how long it has waited. The longest waiting is first.
 
-## One agent on any board
+- **It's done:** tick its box. The card goes to Done.
+- **It needs more:** open the card, write what is missing, and move it back to Doing. An agent that answers in Scrawl starts again with your comment; there's no need to mention it.
+- **You'll do it yourself:** give the card to yourself.
 
-An agent can also take work from a **Software** board: give it the card, or in Claude Code:
+A card an agent gives you, wherever it is on the board, waits on you too.
 
-```
-/loop 15m Take the next card in Todo on the Roadmap board that no one has, do it, and leave it in Review with a comment. If there is none, stop.
-```
+## More than one agent
 
-Put your board's name in place of Roadmap. It leaves what it finished, or where it got stuck, in Review; the card waits on you in Tasks.
+Several agents can take from one board when its space is on a Scrawl server. Two agents never take the same card: the second one is told it is taken and takes the next.

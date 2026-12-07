@@ -4521,17 +4521,6 @@ body > .mb-lifted {
   height: 14px;
 }
 
-/* Ask me first on a phone's card, a size up as the mockup has it. */
-.mb-kc .meta .yes {
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.mb .mb-kc .meta .yes .icon {
-  width: 11px;
-  height: 11px;
-}
-
 .mb-kc .meta .today {
   color: var(--sl-accent);
 }

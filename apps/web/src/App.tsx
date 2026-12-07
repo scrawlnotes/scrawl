@@ -253,7 +253,6 @@ import { writeBack } from './calendarBack';
 import { calendarTargetName, forceScrawl, setCalendarBack, setCalendarWork, setSyncChoice } from './calendarSync';
 import { calendarWork } from './calendarWork';
 import { Help } from './Help';
-import { RunAgents } from './RunAgents';
 import { StartPage } from './StartPage';
 import { type SpaceSyncView, SyncService } from './sync';
 import { reloadIntoUpdate, subscribeUpdate, updateReady } from './pwa';
@@ -307,7 +306,6 @@ type OpenDialog =
   | { kind: 'editApp'; folder: string; app: AppFile }
   | { kind: 'editMenu'; folder: string }
   | { kind: 'phase'; board: string; phase: Phase }
-  | { kind: 'runAgents'; board: string }
   | { kind: 'move'; path: string }
   | { kind: 'rename'; path: string }
   // An attached file, from Files or from its bar in a note; `view` is the editor that bar is in.
@@ -1499,9 +1497,6 @@ export function App() {
       items = items.filter((item) => !csv.includes(item));
     }
     if (board && path !== null) {
-      // An Agents board's rules first: read before the board is run (design/agent-board.md 7).
-      const rules = board.rules;
-      if (rules && rules in titles) markdown.push({ label: t('board.rules'), icon: 'note', run: () => void session.open(rules) });
       markdown.push(
         { label: t('phone.fieldsMenu'), icon: 'settings', run: () => setBoardFields((n) => n + 1) },
         { label: t('phone.phases'), icon: 'phase', value: board.phasesOn ? t('phone.on') : t('phone.off'), run: () => session.setPhasesOn(path, !board.phasesOn) },
@@ -2701,7 +2696,6 @@ export function App() {
     reopenPhase: (board, id) => session.reopenPhase(board, id),
     removePhase: deletePhase,
     setPhasesOn: (board, on) => session.setPhasesOn(board, on),
-    runAgents: (board) => setDialog({ kind: 'runAgents', board }),
     noteTitle: (path) => titles[path] ?? null,
     openNote: (path) => void session.open(path),
     recordActions: collectionActions,
@@ -4467,9 +4461,6 @@ export function App() {
           const space = spaces.find((each) => each.id === dialog.id);
           return space && <RemoveSpaceDialog space={space} {...(dialog.leave && { leave: () => leaveServerSpace(space.source) })} onRemove={(deleteFiles) => void removeSpace(space.id, deleteFiles)} onClose={closeDialog} />;
         })()}
-      {dialog?.kind === 'runAgents' && boards[dialog.board] && (
-        <RunAgents name={boardName(dialog.board)} board={boards[dialog.board]!} onHelp={() => setDialog({ kind: 'help', page: 'agents-board' })} onClose={closeDialog} />
-      )}
       {dialog?.kind === 'phase' && (
         <PhaseDialog
           phase={dialog.phase}

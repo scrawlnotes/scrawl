@@ -135,11 +135,7 @@ export function rebaseBoard(board: Board, rebase: Rebase): Board {
   });
   const fields = board.fields && rebaseFields(board.fields, rebase);
   if (fields !== board.fields) changed = true;
-  const rules = moved(board.rules, rebase);
-  if (rules !== board.rules) changed = true;
-  if (!changed) return board;
-  const { rules: _r, ...rest } = board;
-  return { ...rest, cards, phases, ...(fields && { fields }), ...(rules && { rules }) };
+  return changed ? { ...board, cards, phases, ...(fields && { fields }) } : board;
 }
 
 /** A schema with its links, rollups and linked-record blocks put through `rebase`; a block with no place is left out. The same schema when none changes. */

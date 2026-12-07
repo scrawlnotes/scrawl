@@ -407,11 +407,7 @@ export function PhoneCreate({ start = null, folders, folder, collections, module
             </div>
           </>
         )}
-        {kind === 'board' && (
-          <p className="mb-hint">
-            {template === 'agents' ? `${t('create.agentsHint')} ${t('boards.rulesName', { board: name.trim() || t('boards.defaultName') })}.` : t('create.templateHint')}
-          </p>
-        )}
+        {kind === 'board' && <p className="mb-hint">{t('create.templateHint')}</p>}
         {kind === 'collection' && <p className="mb-hint">{t('create.collectionTemplateHint')}</p>}
         {error && (
           <p className="mb-hint err" role="alert">

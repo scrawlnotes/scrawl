@@ -281,17 +281,9 @@ export async function createTaskList(fs: VaultFs, folder: string, name: string):
  */
 export async function createBoard(fs: VaultFs, folder: string, name: string, template: Template, links?: BoardLinks): Promise<string> {
   const base = name.trim() ? fileName(name, BOARD_EXT) : t('boards.defaultName');
-  const taken = await names(fs, folder);
-  const path = freePath(folder, base, BOARD_EXT, taken);
+  const path = freePath(folder, base, BOARD_EXT, await names(fs, folder));
   const to = links ?? { company: join(folder, 'Companies'), contact: join(folder, 'People') };
-  const board = newBoard(boardName(path), template, undefined, to);
-  // An Agents board's rules go in a note beside it, its name in the board (design/agent-board.md 7).
-  if (template === 'agents') {
-    const rules = freePath(folder, cleanName(t('boards.rulesName', { board: boardName(path) })), '.md', taken);
-    await fs.writeText(rules, t('boards.rulesNote', { board: boardName(path) }));
-    board.rules = rules;
-  }
-  await fs.writeText(path, serializeBoard(board));
+  await fs.writeText(path, serializeBoard(newBoard(boardName(path), template, undefined, to)));
   return path;
 }
 
