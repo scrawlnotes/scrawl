@@ -2685,6 +2685,37 @@ body > .mb-lifted {
   white-space: nowrap;
 }
 
+/* A waiting card's words (design/agent-tickets.md 3.3): two lines at most, its column, where and how long under them. */
+.mb-task .said {
+  align-items: flex-start;
+  margin-top: 3px;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+
+.mb-task .said .who {
+  width: 18px;
+  height: 18px;
+  margin-top: 0.5px;
+  font-size: 10px;
+  line-height: 18px;
+}
+
+.mb-task .said .w {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.mb-task .said b {
+  margin-right: 5px;
+}
+
+.mb-task .said .t {
+  white-space: normal;
+}
+
 .mb-task .meta {
   display: flex;
   flex-wrap: wrap;
@@ -2923,6 +2954,10 @@ body > .mb-lifted {
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+.mb-tasks .sec.wait {
+  color: var(--sl-accent);
 }
 
 /* Reschedule, beside Overdue: a word that does it, not a heading's */

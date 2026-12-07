@@ -4,6 +4,10 @@ import {
   atMinutes,
   basename,
   type Board,
+  dayOf,
+  daysApart,
+  plainText,
+  type Waiting,
   type CalendarRecord,
   collectionName,
   dayInToday,
@@ -2292,7 +2296,7 @@ export function TaskList({ list, tasks, sections, today, actions, places, reveal
  * moves it to its board's done column, or asks which one when the board has more than one. The
  * board is named unless the rows are grouped by it.
  */
-export function CardRow({ board, whole, card, today, actions, grouped, byDay }: {
+export function CardRow({ board, whole, card, today, actions, grouped, byDay, waiting, now = Date.now() }: {
   board: string;
   whole: Board;
   card: Card;
@@ -2301,9 +2305,15 @@ export function CardRow({ board, whole, card, today, actions, grouped, byDay }: 
   grouped?: boolean;
   /** Among the cards of a day: its day is not said again, unless it is past. */
   byDay?: boolean;
+  /** In Waiting on you (design/agent-tickets.md 3.3): who left it and what they said under its title; its column, where it is and how long it waited at its side. */
+  waiting?: Waiting;
+  now?: number;
 }) {
   const due = card.due && !(byDay && card.due >= today) ? card.due : null;
   const column = whole.columns.find((c) => c.id === card.column);
+  const people = actions.people?.(board)?.people;
+  const said = waiting && <Said waiting={waiting} column={column?.name ?? ''} people={people} />;
+  const waited = waiting && waitedWords(waiting.since, now, today);
   const phase = card.phase ? whole.phases.find((p) => p.id === card.phase) : undefined;
   const doneColumns = whole.columns.filter((c) => c.kind === 'done');
   if (isPhone()) {
@@ -2324,6 +2334,14 @@ export function CardRow({ board, whole, card, today, actions, grouped, byDay }: 
               <span className="key">{keyOf(whole, card)}</span>
               {card.title}
             </b>
+            {said}
+            {waiting ? (
+              <span className="meta">
+                {column && <span>{column.name}</span>}
+                <span>{boardWhere(board)}</span>
+                <span>{waited}</span>
+              </span>
+            ) : (
             <span className="meta">
               {due && (
                 <span className={dueClass(due, today)}>
@@ -2342,10 +2360,11 @@ export function CardRow({ board, whole, card, today, actions, grouped, byDay }: 
               {card.assignee && (
                 <span className="given">
                   <Icon name="person" />
-                  <NameOf who={card.assignee} people={actions.people?.(board)?.people} first />
+                  <NameOf who={card.assignee} people={people} first />
                 </span>
               )}
             </span>
+            )}
           </button>
         </div>
       </div>
@@ -2362,7 +2381,7 @@ export function CardRow({ board, whole, card, today, actions, grouped, byDay }: 
     );
   };
   return (
-    <div className="task card-row" data-row="card">
+    <div className={`task card-row${waiting ? ' waiting' : ''}`} data-row="card">
       <button
         type="button"
         className={`cb sq p${card.priority}`}
@@ -2377,16 +2396,51 @@ export function CardRow({ board, whole, card, today, actions, grouped, byDay }: 
           <span className="key">{keyOf(whole, card)}</span>
           {card.title}
         </button>
-        <div className="meta">
-          {due && <span className={dueClass(due, today)}>{dueLabel(due, today)}</span>}
-          {!grouped && <span>{boardWhere(board)}</span>}
-          {column && <span>{column.name}</span>}
-          {phase && <span>{phase.name}</span>}
-          {card.assignee && <AssigneeChip assignee={card.assignee} people={actions.people?.(board)?.people} />}
-        </div>
+        {said ?? (
+          <div className="meta">
+            {due && <span className={dueClass(due, today)}>{dueLabel(due, today)}</span>}
+            {!grouped && <span>{boardWhere(board)}</span>}
+            {column && <span>{column.name}</span>}
+            {phase && <span>{phase.name}</span>}
+            {card.assignee && <AssigneeChip assignee={card.assignee} people={people} />}
+          </div>
+        )}
       </div>
+      {waiting && (
+        <div className="meta waited">
+          {column && <span>{column.name}</span>}
+          <span>{boardWhere(board)}</span>
+          <span className="for">{waited}</span>
+        </div>
+      )}
     </div>
   );
+}
+
+/** Under a waiting card's title: the face and name of who left it, and their last comment, or what they did. */
+function Said({ waiting, column, people }: { waiting: Waiting; column: string; people: SpacePeople['people'] | undefined }) {
+  const words = waiting.said ? plainText(waiting.said) : '';
+  const did = waiting.gave ? (words ? t('tasks.gaveYouSaid', { said: words }) : t('tasks.gaveYou')) : words || t('tasks.movedTo', { column });
+  return (
+    <span className="said">
+      <WhoOf who={waiting.by} people={people} small />
+      <span className="w">
+        <b>
+          <NameOf who={waiting.by} people={people} first />
+        </b>
+        <span className="t">{did}</span>
+      </span>
+    </span>
+  );
+}
+
+/** How long a card has waited: `12 min`, `5h`, then by days, `yesterday`, `3 days`. */
+export function waitedWords(since: string, now: number, today: string): string {
+  const minutes = Math.max(0, Math.floor((now - Date.parse(since)) / 60_000));
+  if (minutes < 60) return t('tasks.waitedMinutes', { count: Math.max(1, minutes) });
+  if (minutes < 24 * 60) return t('tasks.waitedHours', { count: Math.floor(minutes / 60) });
+  const days = Math.max(1, daysApart(dayOf(new Date(since)), today));
+  return days === 1 ? t('tasks.waitedYesterday') : t('tasks.waitedDays', { count: days });
 }
 
 /**

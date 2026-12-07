@@ -40,6 +40,8 @@ export interface TodayFacts<T, M> {
   load: DayLoad | null;
   /** The mentions not read yet. */
   mentions: readonly M[];
+  /** How many cards wait on the person (design/agent-tickets.md 3.4). */
+  waiting?: number;
   /** How many lists it names; the rest are counted. */
   names: number;
 }
@@ -76,6 +78,8 @@ export type SummaryPart<T, M> =
   | { kind: 'late'; count: number; one?: Named<T> & { days: number } }
   | { kind: 'mention'; mention: M }
   | { kind: 'mentions'; count: number }
+  /** The cards that wait on the person, in Waiting on you. */
+  | { kind: 'waiting'; count: number }
   | { kind: 'tomorrow'; open: number; where: Where; named?: Item<T>[]; meetings: number; first?: string };
 
 /** The lists the things are in, most first, `names` of them by name. */
@@ -93,7 +97,7 @@ export function whereOf(things: readonly Pick<DayThing<unknown>, 'place'>[], nam
 
 /**
  * Today's summary, in the order it is said: the day and where its work is, or its few tasks by name, how long it is, what is
- * next, what is on all day, the P1s, what is late and the mentions not read; once the day's work is
+ * next, what is on all day, the P1s, what is late, the mentions not read and the cards that wait; once the day's work is
  * over, tomorrow. Worked out by rules on the device; its words are the app's.
  */
 export function todaySummary<T, M>(facts: TodayFacts<T, M>): SummaryPart<T, M>[] {
@@ -123,6 +127,7 @@ export function todaySummary<T, M>(facts: TodayFacts<T, M>): SummaryPart<T, M>[]
   else if (facts.late.length > 1) parts.push({ kind: 'late', count: facts.late.length });
   if (mentions.length === 1) parts.push({ kind: 'mention', mention: mentions[0]! });
   else if (mentions.length > 1) parts.push({ kind: 'mentions', count: mentions.length });
+  if (facts.waiting) parts.push({ kind: 'waiting', count: facts.waiting });
   if (over) {
     const { open: next, meetings: theirs } = facts.tomorrow;
     const first = theirs.map((each) => each.start).sort()[0];

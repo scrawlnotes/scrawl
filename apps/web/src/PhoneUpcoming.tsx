@@ -1,4 +1,4 @@
-import { addDays, type Board, type Card, dayOf, dayRuns, dueToday, dueUpcoming, eventsOn, keyOf, minutesOfDay, monthDays, movedValues, recordLabel, type Task, type TasksLook, timedOn, type Undated, weekDays } from '@scrawlnotes/core';
+import { addDays, type Board, type Card, dayOf, dayRuns, dueToday, dueUpcoming, eventsOn, keyOf, minutesOfDay, monthDays, movedValues, recordLabel, type Task, type TasksLook, timedOn, type Undated, type Waiting, weekDays, withoutWaiting } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
 import { type CSSProperties, Fragment, useState } from 'react';
 import { type CalendarBox, choiceColor, PhoneHours } from './Calendar';
@@ -8,7 +8,7 @@ import { Empty } from './sheets';
 import { dateWords } from './TaskComposer';
 import { CardRow, type Dated, type DueSubtask, placeOf, RecordRow, recordKey, recordsByDay, splitDueCards, splitDueSubtasks, SubtaskRow, subtaskRefOf, type TaskActions, TaskItem, TaskPage } from './Tasks';
 import type { SpacePeople } from './People';
-import { aheadBox, CompletedToday, countOf, datedByDay, RepeatAheadRow, RepeatChip, repeatsAhead, dayHeading, type Entry, entryKey, EntryRow, freeWords, LoadLine, monthWords, NoDate, NoMatch, PeopleRows, useDayLoads, useNoDate } from './Upcoming';
+import { aheadBox, CompletedToday, countOf, datedByDay, RepeatAheadRow, RepeatChip, repeatsAhead, dayHeading, type Entry, entryKey, EntryRow, freeWords, LoadLine, monthWords, NoDate, NoMatch, PeopleRows, useDayLoads, useNoDate, WaitingOnYou } from './Upcoming';
 import { calendarColor, openCalendarEvent, useCalendarEvents } from './calendars';
 import { EventBox, eventBoxes, openEventBox } from './OutlookEvents';
 
@@ -37,6 +37,8 @@ interface Props {
   onLook: (look: TasksLook) => void;
   /** What is shown that has no day, by its list or board. */
   undated: Undated[];
+  /** The cards that wait on the person, first in the list as it opens (design/agent-tickets.md 3). */
+  waiting?: readonly Waiting[];
   /** The list goes under whom the work is given to. */
   people: boolean;
   /** Everyone of every space, for whom work is given to. */
@@ -193,9 +195,10 @@ function PhoneDay({ lists, boards, today, actions, day, onDay, plain, still = nu
   );
 }
 
-function PhoneDays({ lists, boards, today, actions, plain, look, onLook, undated, still = null }: Props) {
+function PhoneDays({ lists, boards, today, actions, plain, look, onLook, undated, waiting = [], still = null }: Props) {
   const due = dueToday(lists, today);
-  const cards = splitDueCards(boards, today);
+  // What waits on the person comes first, and not again on its day.
+  const cards = splitDueCards(withoutWaiting(boards, waiting), today);
   const subtasks = splitDueSubtasks(actions.dueSubtasks(), today);
   const tasksOn = new Map(dueUpcoming(lists, today).map((d) => [d.day, d.tasks]));
   tasksOn.set(today, due.today);
@@ -218,7 +221,7 @@ function PhoneDays({ lists, boards, today, actions, plain, look, onLook, undated
   ];
   const noDate = countOf(undated);
   const { unfolded, fold } = useNoDate(plain, look, onLook);
-  const nothing = busy.length + late.length + lateRecords.length === 0 && !finishedToday && noDate === 0;
+  const nothing = busy.length + late.length + lateRecords.length + waiting.length === 0 && !finishedToday && noDate === 0;
   // As it opens today is always there once anything is: what is due today, or that nothing is, and what was completed today. Filtered, only the days that have something.
   const runs = plain ? dayRuns(nothing ? [] : [today, ...busy], today) : dayRuns(busy, today).filter((run) => 'day' in run);
   const countOn = (day: string) => (tasksOn.get(day)?.length ?? 0) + (cards.later.get(day)?.length ?? 0) + (subtasks.later.get(day)?.length ?? 0) + (recordsOn.get(day)?.length ?? 0);
@@ -234,6 +237,7 @@ function PhoneDays({ lists, boards, today, actions, plain, look, onLook, undated
 
   return (
     <TaskPage title={t('side.scheduled')} bare footer={<StillOpening text={still} />}>
+      {plain && <WaitingOnYou waiting={waiting} boards={boards} today={today} actions={actions} />}
       {late.length + lateRecords.length > 0 && (
         <>
           <div className="sec" data-day="late">

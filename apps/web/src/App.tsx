@@ -80,6 +80,8 @@ import {
   TASKS_OPENING,
   type TasksLook,
   undatedByPlace,
+  waitingOnYou,
+  withoutWaiting,
   inSpace,
   spaceOf,
   isMyWork,
@@ -3016,10 +3018,13 @@ export function App() {
     // Whose work: of a label's space its people, else everyone's.
     const team = page?.label ? peopleOf(page.label) : everyone;
     const who = assigneesOf(chosen);
+    // As it opens, what waits on the person comes first in the list, and not again in No date (design/agent-tickets.md 3).
+    const waiting = plain ? waitingOnYou(shown, me?.id) : [];
     return {
       lists,
       boards: shown,
-      undated: undatedByPlace(lists, shown, order),
+      waiting,
+      undated: undatedByPlace(lists, withoutWaiting(shown, waiting), order),
       place: tasksPlace(page),
       actions,
       end,
@@ -3088,11 +3093,11 @@ export function App() {
     const go = (to: BriefGo, day: string) => {
       if (to === 'calendar') setUpcomingDay(day);
       setPhoneView(to === 'calendar' ? 'day' : 'list');
-      if (to !== 'calendar') scrollToSection(to === 'late' ? 'late' : day);
+      if (to !== 'calendar') scrollToSection(to === 'list' ? day : to);
     };
     return {
       scope: team && <PhoneScope text={scopeText(assigneesOf(chosen), team)} onOpen={() => setScopeSheet(tab)} />,
-      brief: view.plain && <TodayBrief lists={view.lists} boards={view.boards} today={today} actions={view.actions} mentions={briefMentions} onGo={go} onPlace={openPlace} />,
+      brief: view.plain && <TodayBrief lists={view.lists} boards={view.boards} waiting={view.waiting} today={today} actions={view.actions} mentions={briefMentions} onGo={go} onPlace={openPlace} />,
       views: <PhoneViews view={phoneUpcoming} onView={setPhoneView} />,
       chips: target && <PhoneFilterChips place={place} choices={chosen} onChange={target.onChange} onOpen={(step) => setFilterSheet({ tab, step })} />,
       asked: askedSteps(place, chosen).length,
@@ -3109,6 +3114,7 @@ export function App() {
         look={view.look}
         onLook={view.onLook}
         undated={view.undated}
+        waiting={view.waiting}
         people={view.people}
         team={view.team}
         today={today}
@@ -3435,6 +3441,7 @@ export function App() {
         place={tasksView.place}
         team={tasksView.team}
         undated={tasksView.undated}
+        waiting={tasksView.waiting}
         {...(tasksView.page && { page: tasksView.page })}
         {...(tasksView.base && { base: tasksView.base })}
         end={tasksView.end}

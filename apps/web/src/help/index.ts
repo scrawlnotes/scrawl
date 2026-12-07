@@ -95,6 +95,7 @@ export const HELP: HelpTopic[] = [
   { id: 'calls', label: 'help.calls' },
   { id: 'ai-agents', label: 'help.agents' },
   { id: 'agents-answer', label: 'help.agentsAnswer' },
+  { id: 'agents-board', label: 'help.agentsBoard' },
   {
     id: 'server',
     label: 'help.server',

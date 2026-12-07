@@ -45,7 +45,9 @@ import {
   timedOn,
   todaySummary,
   type Undated,
+  type Waiting,
   weekDays,
+  withoutWaiting,
 } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
 import { type CSSProperties, Fragment, type ReactElement, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -113,6 +115,8 @@ interface Props {
   team: SpacePeople | null;
   /** What is shown that has no day, by its list or board. */
   undated: Undated[];
+  /** The cards that wait on the person, as Tasks opens: first in the list, and not again by their day (design/agent-tickets.md 3). */
+  waiting?: readonly Waiting[];
   /** A saved filter's or a label's view, which is this view kept (design/tasks.md 3 and 4): its name, a label's dot and space. It is never as Tasks opens. */
   page?: { title: string; lead?: ReactNode; detail?: string };
   /** What it asks besides what is picked here: a label's view its label, in its space. */
@@ -341,7 +345,7 @@ export interface BriefMentions {
 }
 
 /** Where a part of Today's summary goes: a day in the list, Overdue, or a day in the calendar's Day. */
-export type BriefGo = 'list' | 'late' | 'calendar';
+export type BriefGo = 'list' | 'late' | 'calendar' | 'waiting';
 
 type Opens = { list: string; id: string } | { board: string; id: string } | { collection: string; id: string } | { event: CalendarEvent };
 
@@ -378,9 +382,11 @@ const placeName = (key: string) => (isTaskListPath(key) ? listName(key) : isBoar
  * the day and where its work is, what is next, the P1s, what is late and the mentions not read;
  * once the day's work is over, tomorrow. Each part opens what it says.
  */
-export function TodayBrief({ lists, boards, today, actions, mentions, onGo, onPlace }: {
+export function TodayBrief({ lists, boards: all, today, actions, mentions, onGo, onPlace, waiting = [] }: {
   lists: Record<string, Task[]>;
   boards: Record<string, Board>;
+  /** The cards that wait on the person: said apart, and not among the day's. */
+  waiting?: readonly Waiting[];
   today: string;
   actions: TaskActions;
   mentions: BriefMentions;
@@ -388,6 +394,7 @@ export function TodayBrief({ lists, boards, today, actions, mentions, onGo, onPl
   /** Opens a list, a board or a collection. */
   onPlace: (key: string) => void;
 }) {
+  const boards = withoutWaiting(all, waiting);
   const tomorrow = addDays(today, 1);
   const events = useCalendarEvents(today, tomorrow);
   const timed = events.filter((event) => !!event.start);
@@ -439,6 +446,7 @@ export function TodayBrief({ lists, boards, today, actions, mentions, onGo, onPl
     },
     load,
     mentions: mentions.fresh,
+    waiting: waiting.length,
     names: 3,
   });
   // A span, not a button: a button stays one box, and a long part would not wrap with the sentence.
@@ -461,6 +469,11 @@ export function TodayBrief({ lists, boards, today, actions, mentions, onGo, onPl
   const where = ({ places, more }: Where) => joined([...places.map((each) => link(shortName(each.name), () => onPlace(each.key), false, each.name)), ...(more > 0 ? [t('brief.moreLists', { count: more })] : [])]);
   const said: ReactNode[] = [];
   const last: ReactNode[] = [];
+  /** What is late and the mentions, said together in one sentence. */
+  const sayLast = () => {
+    if (last.length > 0) said.push(filled(t(last.length > 1 ? 'brief.and' : 'brief.alone'), { a: last[0], b: last[1] }));
+    last.length = 0;
+  };
   for (const part of parts) {
     if (part.kind === 'day') {
       const tasks = part.open + part.done > 0 && link(t('brief.tasks', { count: part.open + part.done }), () => onGo('list', today));
@@ -488,9 +501,11 @@ export function TodayBrief({ lists, boards, today, actions, mentions, onGo, onPl
     else if (part.kind === 'late') last.push(part.one ? link(t('brief.lateOne', { count: part.one.days, title: shortName(part.one.title) }), () => open(part.one!.ref), true, part.one.title) : link(t('brief.late', { count: part.count }), () => onGo('late', today), true));
     else if (part.kind === 'mention') last.push(link(t('brief.mention', { name: mentionWho(part.mention), where: part.mention.item.key ?? part.mention.item.title }), () => mentions.open(part.mention)));
     else if (part.kind === 'mentions') last.push(link(t('brief.mentions', { count: part.count }), mentions.all));
-    else {
-      if (last.length > 0) said.push(filled(t(last.length > 1 ? 'brief.and' : 'brief.alone'), { a: last[0], b: last[1] }));
-      last.length = 0;
+    else if (part.kind === 'waiting') {
+      sayLast();
+      said.push(filled(t('brief.alone'), { a: link(t('brief.waiting', { count: part.count }), () => onGo('waiting', today)) }));
+    } else {
+      sayLast();
       const what = [
         ...(part.named ? [names(part.named)] : part.open > 0 ? [filled(t('brief.tasksIn'), { tasks: link(t('brief.tasks', { count: part.open }), () => onGo('list', tomorrow)), places: where(part.where) })] : []),
         ...(part.meetings > 0 ? [filled(t('brief.from', { time: part.first! }), { meetings: link(t('brief.meetings', { count: part.meetings }), () => onGo('calendar', tomorrow)) })] : []),
@@ -498,7 +513,7 @@ export function TodayBrief({ lists, boards, today, actions, mentions, onGo, onPl
       said.push(what.length === 0 ? t('brief.tomorrowNone') : filled(t('brief.tomorrowIs'), { what: what.length > 1 ? filled(t('brief.with'), { a: what[0], b: what[1] }) : what[0] }));
     }
   }
-  if (last.length > 0) said.push(filled(t(last.length > 1 ? 'brief.and' : 'brief.alone'), { a: last[0], b: last[1] }));
+  sayLast();
   return (
     <p className="brief">
       {said.map((each, i) => (
@@ -633,7 +648,7 @@ export function Upcoming(props: Props) {
       return;
     }
     choose('list');
-    scrollToSection(to === 'late' ? 'late' : day);
+    scrollToSection(to === 'list' ? day : to);
   };
   // Add task adds on today; on the calendar, where today is shown.
   const add = () => {
@@ -649,7 +664,7 @@ export function Upcoming(props: Props) {
       bar={
         <>
           {filter.chips}
-          {plain && <TodayBrief lists={props.lists} boards={props.boards} today={today} actions={props.actions} mentions={props.mentions} onGo={go} onPlace={props.onPlace} />}
+          {plain && <TodayBrief lists={props.lists} boards={props.boards} today={today} actions={props.actions} mentions={props.mentions} onGo={go} onPlace={props.onPlace} {...(props.waiting && { waiting: props.waiting })} />}
         </>
       }
       onAddClick={add}
@@ -677,6 +692,26 @@ export function Upcoming(props: Props) {
   );
 }
 
+/**
+ * Waiting on you (design/agent-tickets.md 3): the cards that wait on the person, first in Tasks'
+ * list as it opens, the longest waiting first; nothing when none do. Its box finishes a card, its
+ * row opens it.
+ */
+export function WaitingOnYou({ waiting, boards, today, actions }: { waiting: readonly Waiting[]; boards: Record<string, Board>; today: string; actions: TaskActions }) {
+  if (waiting.length === 0) return null;
+  const now = Date.now();
+  return (
+    <>
+      <div className="sec wait" data-day="waiting">
+        {t('tasks.waitingOnYou')} <small>{waiting.length}</small>
+      </div>
+      {waiting.map((each) => (
+        <CardRow key={`wait:${each.board}#${each.card.id}`} board={each.board} whole={boards[each.board]!} card={each.card} today={today} actions={actions} waiting={each} now={now} />
+      ))}
+    </>
+  );
+}
+
 /** Adding, open where it was started: under the day `at`, or the free days it is one of; `n` tells one opening from the next. */
 interface Adding {
   at: string;
@@ -684,11 +719,12 @@ interface Adding {
   n: number;
 }
 
-function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, asked, plain, start, look, onLook, undated }: ViewProps) {
+function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, asked, plain, start, look, onLook, undated, waiting = [] }: ViewProps) {
   const [adding, setAdding] = useKept<Adding | null>('open\u0000upcoming', null);
   const [rescheduling, setRescheduling] = useState<HTMLElement | null>(null);
   const due = dueToday(lists, today);
-  const cards = splitDueCards(boards, today);
+  // What waits on the person comes first, and not again on its day.
+  const cards = splitDueCards(withoutWaiting(boards, waiting), today);
   const subtasks = splitDueSubtasks(actions.dueSubtasks(), today);
   const tasksOn = new Map(dueUpcoming(lists, today).map((d) => [d.day, d.tasks]));
   tasksOn.set(today, due.today);
@@ -719,7 +755,7 @@ function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, 
     subtasks.overdue.length +
     [...subtasks.later.values()].reduce((sum, on) => sum + on.length, 0) +
     shownUndated.reduce((sum, group) => sum + group.tasks.length, 0);
-  const cardCount = cards.overdue.length + [...cards.later.values()].reduce((sum, on) => sum + on.length, 0) + shownUndated.reduce((sum, group) => sum + group.cards.length, 0);
+  const cardCount = waiting.length + cards.overdue.length + [...cards.later.values()].reduce((sum, on) => sum + on.length, 0) + shownUndated.reduce((sum, group) => sum + group.cards.length, 0);
   const recordCount = [...recordsOn.values()].reduce((sum, on) => sum + on.length, 0) + lateRecords.length;
   useEffect(() => onStatus(countWords(taskCount, cardCount, recordCount)), [taskCount, cardCount, recordCount]);
 
@@ -757,6 +793,7 @@ function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, 
   const rows: ReactElement[] = [];
   // Filtered, the days have no row to add on: Add task opens it above them.
   if (!plain) rows.push(...place(true));
+  else rows.push(<WaitingOnYou key="sec:waiting" waiting={waiting} boards={boards} today={today} actions={actions} />);
 
   const late: Dated[] = [
     ...due.overdue.map(({ list, task }) => ({ list, id: task.id })),

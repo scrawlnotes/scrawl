@@ -13,6 +13,7 @@ export * from './csv';
 export * from './day';
 export * from './day-load';
 export * from './today-summary';
+export * from './waiting';
 export * from './typed-day';
 export * from './favorites';
 export * from './outlook';

@@ -1,5 +1,5 @@
 import { type Page } from '@playwright/test';
-import { browse, expect, test, vaultFile } from '../fixtures';
+import { browse, expect, test, undoInNotice, vaultFile } from '../fixtures';
 
 interface Saved {
   title: string;
@@ -339,4 +339,64 @@ test('Today’s summary sums up the day under Tasks’ title, and its parts open
   await app.getByRole('checkbox', { name: 'Complete Plan the week' }).click();
   // Once it is done, tomorrow.
   await expect(brief).toHaveText(/^Done for today\. (Tomorrow: .+|Nothing planned for tomorrow yet)\.$/);
+});
+
+// A board whose card an agent left in Review with a question, due today; and one for today in Todo (design/agent-tickets.md 3).
+async function withReview(page: Page) {
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const me = JSON.parse(await (await (await (await root.getDirectoryHandle('.scrawl')).getFileHandle('me.json')).getFile()).text()).id as string;
+    const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const agent = { by: 'Claude Code (TEST-PC)', byId: `${me}:pc` };
+    const card = (id: string, key: number, title: string, column: string, timeline: object[]) => ({
+      id, key, title, column, order: 0, priority: 4, due: today, assignee: { id: agent.byId, name: agent.by }, created: ago(30), updated: ago(5), completed: null, timeline,
+    });
+    const board = {
+      version: 1,
+      prefix: 'ROA',
+      nextKey: 3,
+      columns: [
+        { id: 'todo', name: 'Todo', kind: 'active' },
+        { id: 'review', name: 'Review', kind: 'review' },
+        { id: 'done', name: 'Done', kind: 'done' },
+      ],
+      cards: [
+        card('a', 1, 'Invite link expiry', 'review', [
+          { id: 't1', at: ago(6), ...agent, kind: 'comment', text: 'One week or 30 days?' },
+          { id: 't2', at: ago(5), ...agent, kind: 'move', from: 'todo', to: 'review' },
+        ]),
+        card('b', 2, 'Pricing page', 'todo', []),
+      ],
+    };
+    const out = await (await root.getFileHandle('Roadmap.board.json', { create: true })).createWritable();
+    await out.write(JSON.stringify(board));
+    await out.close();
+  });
+  await page.reload();
+}
+
+test('a card left in Review waits on you, first in Tasks and not again on its day; its box finishes it', async ({ app, phone }) => {
+  await withReview(app);
+  if (phone) await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Tasks' }).click();
+  else await app.getByRole('button', { name: 'Tasks', exact: true }).first().click();
+  const waiting = app.getByText(/^Waiting on you/);
+  await expect(waiting).toBeVisible({ timeout: 15_000 });
+  await expect(app.getByRole('button', { name: '1 card waits on you' })).toBeVisible();
+  const box = app.getByRole('checkbox', { name: 'Move Invite link expiry to done' });
+  // Once, with who left it and what they said; the other card of today stays on its day.
+  await expect(box).toHaveCount(1);
+  await expect(app.getByText('One week or 30 days?')).toBeVisible();
+  await expect(app.getByText('Claude Code (TEST-PC)').first()).toBeVisible();
+  await expect(app.getByRole('checkbox', { name: 'Move Pricing page to done' })).toBeVisible();
+
+  const columnOf = async () => JSON.parse((await vaultFile(app, 'Roadmap.board.json')) ?? '{"cards":[]}').cards.find((card: { id: string }) => card.id === 'a')?.column;
+  await box.click();
+  await expect(waiting).toBeHidden();
+  await expect.poll(columnOf).toBe('done');
+  // Undo puts it back as it was: still the agent's, still its words.
+  await undoInNotice(app).click();
+  await expect(app.getByText('One week or 30 days?')).toBeVisible();
+  await expect.poll(columnOf).toBe('review');
 });

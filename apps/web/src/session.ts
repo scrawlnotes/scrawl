@@ -4503,7 +4503,14 @@ export class Session {
         ? moveCard(current, id, { column, after: columnCards(current, column).filter((c) => c.id !== id).pop()?.id ?? null }, undefined, this.by)
         : moveCardToKind(current, id, 'done', undefined, this.by),
     );
-    return () => back && this.moveCard(board, id, back);
+    // Undo leaves no moves behind: who left it in review, and since when, stay as they were (design/agent-tickets.md 3).
+    const before = new Set(card?.timeline.map((entry) => entry.id));
+    return () =>
+      back &&
+      this.changeBoard(board, (current) => {
+        const moved = moveCard(current, id, back, undefined, this.by);
+        return { ...moved, cards: moved.cards.map((c) => (c.id === id ? { ...c, timeline: c.timeline.filter((entry) => entry.kind !== 'move' || before.has(entry.id)) } : c)) };
+      });
   }
 
   addComment(board: string, id: string, text: string) {

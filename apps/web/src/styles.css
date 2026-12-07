@@ -2514,6 +2514,71 @@ input:focus {
   color: var(--sl-faint);
 }
 
+/* Waiting on you (design/agent-tickets.md 3): first in Tasks as it opens, in the accent. */
+.sec.wait,
+.sec.wait small {
+  color: var(--sl-accent);
+}
+
+.sec.wait small {
+  opacity: 0.75;
+}
+
+/* Under a waiting card's title: who left it, their face and name, and their last words, cut. */
+.said {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--sl-faint);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.said .who {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--sl-sel);
+  color: var(--sl-fg);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
+.said .w {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.said b {
+  flex: none;
+  color: var(--sl-dim);
+  font-weight: 500;
+}
+
+.said .t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* At its right: its column, where it is and how long it has waited. */
+.task.waiting > .meta.waited {
+  flex-wrap: nowrap;
+  padding-top: 2px;
+  white-space: nowrap;
+}
+
+.task.waiting > .meta.waited .for {
+  min-width: 64px;
+  text-align: right;
+}
+
 .sec .chev {
   position: relative;
   width: 10px;
@@ -17658,7 +17723,7 @@ div.ol-cal {
   font-weight: 400;
 }
 
-:is(.kc, .lrow, .meta, .rpick, .st-field, .tl-ev, .tl-cm, .worked, .mb-kc, .mb-row, .up-person) .who.bot {
+:is(.kc, .lrow, .meta, .rpick, .st-field, .tl-ev, .tl-cm, .worked, .mb-kc, .mb-row, .up-person, .said) .who.bot {
   border-radius: 4px;
   background: color-mix(in srgb, var(--sl-accent) 22%, transparent);
   color: var(--sl-accent);

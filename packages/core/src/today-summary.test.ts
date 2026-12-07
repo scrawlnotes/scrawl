@@ -150,6 +150,15 @@ describe('todaySummary', () => {
     ]);
   });
 
+  it('says how many cards wait on you after the mentions, before tomorrow, and nothing when none do', () => {
+    expect(todaySummary(facts({ open: many(1, 'Inbox'), mentions: ['a', 'b'], waiting: 3 })).slice(-2)).toEqual([
+      { kind: 'mentions', count: 2 },
+      { kind: 'waiting', count: 3 },
+    ]);
+    expect(todaySummary(facts({ now: '18:00', waiting: 1 })).map((part) => part.kind)).toEqual(['nothing', 'waiting', 'tomorrow']);
+    expect(todaySummary(facts({ open: many(1, 'Inbox'), waiting: 0 })).map((part) => part.kind)).not.toContain('waiting');
+  });
+
   it('with only meetings today and all over, says no more meetings, then tomorrow', () => {
     expect(todaySummary(facts({ now: '18:00', meetings: [meeting('Demo', '14:00', '15:00')] })).map((part) => part.kind)).toEqual(['noMore', 'tomorrow']);
   });

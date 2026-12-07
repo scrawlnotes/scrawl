@@ -86,6 +86,10 @@ Scrawl sends the address a POST with JSON:
   - On a company's ChatGPT, its admin's settings for plugins and for work that events start apply. Ask them to allow these for Scrawl.
   - Checking every hour isn't the same: an answer can come an hour late, and ChatGPT's row stays **Off**.
 
+## Work from a board
+
+An agent can also take cards from a board by itself and leave them in Review for you. See [Agents working from a board](agents-board).
+
 ## Turning it off
 
 Choose **Change…** beside the agent, then **Turn off**, or **Stop watching** for ChatGPT. **Disconnect**, under **Connected to your account**, turns it off too.
