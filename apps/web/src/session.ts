@@ -3278,7 +3278,7 @@ export class Session {
       active: active === tab ? target : active,
     });
     await this.relinkNotes(from, to);
-    await this.refreshTree();
+    await this.refreshTree(spaceOf(to));
     this.saveWorkspace();
   }
 
@@ -5399,7 +5399,8 @@ export class Session {
     const { tabs, active } = this.snapshot;
     this.set({ tabs: tabs.map((tab) => (tab === from ? to : tab)), active: active === from ? to : active });
     await this.relinkNotes(path, target);
-    await this.refreshTree();
+    // It stays in its space: that one is read again, not every space.
+    await this.refreshTree(spaceOf(target));
     this.saveWorkspace();
   }
 
@@ -5596,7 +5597,7 @@ export class Session {
     await this.moveHistory(from, to);
     this.followMove(from, to, false);
     // Read again where it is now, so that what points at what is in it is changed there.
-    await this.refreshTree();
+    await this.refreshTree(spaceOf(to));
     const { fs } = this.at(to);
     const lists = Object.keys(this.snapshot.tasks);
     const boards = Object.keys(this.snapshot.boards);
@@ -5617,7 +5618,7 @@ export class Session {
       if (node.kind === 'tasks' || node.kind === 'board') await relinkTrash(fs, localPath(was), localPath(now)).catch(() => undefined);
     }
     await this.relinkNotes(from, to);
-    await this.refreshTree();
+    await this.refreshTree(spaceOf(to));
     this.saveWorkspace();
   }
 
