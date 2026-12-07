@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { serializePeople, ServerAccount, SYNC_LEVEL } from '@scrawlnotes/core';
+import { addCard, newBoard, parseBoard, serializeBoard, serializePeople, ServerAccount, SYNC_LEVEL } from '@scrawlnotes/core';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ServerFs } from './agentfs';
 import { type Config } from './config';
 import type { LiveSocket } from './live';
 import type { PushPayload, Sender } from './push';
@@ -391,6 +392,37 @@ describe('working through /mcp', () => {
     expect(board.cards.find((c) => c.title === 'Write the server door')!.assignee!.name).toBe(winner);
     await one.close();
     await two.close();
+  });
+
+  it('keeps what the app wrote between an agent’s read and its write: a board both cards, a note both lines (ROA-427)', async () => {
+    const s = start();
+    await owner(s);
+    const app = { account: PERSON, device: 'laptop' };
+    const appWrites = async (path: string, text: string) => {
+      const taken = await s.server.blobs.take(new Blob([text]).stream(), 1024 * 1024);
+      try {
+        s.server.files.write(SPACE, path, taken, s.server.files.file(SPACE, path)?.hash ?? null, app);
+      } finally {
+        rmSync(taken.temp, { force: true });
+      }
+    };
+    const board = newBoard('Roadmap', 'software');
+    await appWrites('Roadmap.board.json', serializeBoard(board));
+    await appWrites('Plan.md', 'One\nTwo\nThree\n');
+    const agent = new ServerFs(s.server.files, s.server.blobs, SPACE, { account: PERSON, device: 'agent' }, 1024 * 1024);
+    // The agent reads; the app adds a card and changes the note's last line; the agent writes its own.
+    const read = parseBoard(await agent.readText('Roadmap.board.json'));
+    const note = await agent.readText('Plan.md');
+    await appWrites('Roadmap.board.json', serializeBoard(addCard(board, { title: 'From the app' })));
+    await appWrites('Plan.md', 'One\nTwo\nThree, from the app\n');
+    await agent.writeText('Roadmap.board.json', serializeBoard(addCard(read, { title: 'From the agent' })));
+    await agent.writeText('Plan.md', note.replace('One', 'One, from the agent'));
+    const titles = parseBoard(readOf(s, s.server.files.file(SPACE, 'Roadmap.board.json')!.hash)).cards.map((card) => card.title);
+    expect(titles.sort()).toEqual(['From the agent', 'From the app']);
+    expect(readOf(s, s.server.files.file(SPACE, 'Plan.md')!.hash)).toBe('One, from the agent\nTwo\nThree, from the app\n');
+    // Its next write is over its own: nothing to merge.
+    await agent.writeText('Plan.md', 'Only the agent\n');
+    expect(readOf(s, s.server.files.file(SPACE, 'Plan.md')!.hash)).toBe('Only the agent\n');
   });
 
   it('keeps an agent’s identity when the same client signs in again', async () => {

@@ -163,7 +163,7 @@ Bitince, Review'dan çıkınca ya da başkasına verilince çıkar.
 ### 6.4 Bilinen sınırlar
 
 - **Bilgisayarda:** `scrawl-mcp` her istemcide ayrı bir işlemdir. Aynı klasördeki iki ajan aynı anda aynı kartı alabilir; sync sonra sonuncuyu tutar. Help, bir panodan birden çok ajan çalıştırmak için sunucuyu söyler.
-- **Uygulamayla aynı anda:** ajan panoyu okuduktan sonra ve yazmadan önce uygulamadan gelen bir değişiklik (milisaniyelik pencere) ajanın yazışıyla kaybolur. Bugün de böyle; bu iş düzeltmiyor (13. bölüm, B).
+- **Uygulamayla aynı anda:** ajan panoyu okuduktan sonra ve yazmadan önce uygulamadan gelen bir değişiklik (milisaniyelik pencere) ajanın yazışıyla kayboluyordu. Ayrı düzeltmede (ROA-427, 13. bölüm, B) sunucu ajanın okuduğu sürümü tutuyor; arada yazılmışsa ikisini sync gibi birleştiriyor (`mergeFile`): pano ve listede iki değişiklik de kalır, notta farklı satırlar.
 
 ## 7. Ajanın rehberi
 

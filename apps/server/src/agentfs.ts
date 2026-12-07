@@ -1,5 +1,5 @@
 import { readFileSync, rmSync } from 'node:fs';
-import { basename, type Entry, type PartsOptions, type VaultFs } from '@scrawlnotes/core';
+import { basename, type Entry, mergeFile, mergeKindOf, type PartsOptions, pathKey, type VaultFs } from '@scrawlnotes/core';
 import type { Blobs } from './blobs';
 import { type Actor, Conflict, type SpaceFiles } from './files';
 
@@ -8,6 +8,9 @@ import { type Actor, Conflict, type SpaceFiles } from './files';
 // store, with the actor, so it is versioned, numbered and told to the live channel like any
 // other. See design/agent.md, 7.1.
 
+/** The version of each file a request's tools read, by space and path: what their write changed. */
+export type Reads = Map<string, string>;
+
 export class ServerFs implements VaultFs {
   constructor(
     private readonly files: SpaceFiles,
@@ -15,6 +18,8 @@ export class ServerFs implements VaultFs {
     private readonly space: string,
     private readonly by: Actor,
     private readonly maxBytes: number,
+    // Shared by the request's ServerFs: a tool may read through one and write through another.
+    private readonly reads: Reads = new Map(),
   ) {}
 
   async list(dir: string): Promise<Entry[]> {
@@ -73,25 +78,54 @@ export class ServerFs implements VaultFs {
   private bytesOf(path: string): Buffer {
     const file = this.files.file(this.space, path);
     if (!file) throw new Error(`No file at ${path}`);
+    this.reads.set(this.keyOf(path), file.hash);
     return readFileSync(this.blobs.pathOf(file.hash));
   }
 
+  private keyOf(path: string): string {
+    return `${this.space}\u0000${pathKey(path)}`;
+  }
+
   /**
-   * Writes a file while it is as it was just read. Someone writing it in between makes the
-   * store refuse; then it is read again and written once more, as the design says: the tools
-   * have read, changed and now write a whole file, and the later of two whole writes stands.
+   * Writes a file the tools read, changed and now write whole, over the version they read. When
+   * the app wrote it in between, the two are merged as sync merges a file changed on two devices
+   * (design/agent-tickets.md 6.4): a board or a list keeps both changes, a note both where they
+   * are on different lines. What cannot be merged, an attachment or the same words of a note
+   * changed on both, is the tools' write, the later of two whole writes.
    */
   private async put(path: string, data: Blob): Promise<void> {
+    const key = this.keyOf(path);
+    const read = this.reads.get(key) ?? this.files.file(this.space, path)?.hash ?? null;
+    let ifMatch = read;
+    let out = data;
     for (let attempt = 0; ; attempt++) {
-      const taken = await this.blobs.take(data.stream(), this.maxBytes);
+      const taken = await this.blobs.take(out.stream(), this.maxBytes);
       try {
-        this.files.write(this.space, path, taken, this.files.file(this.space, path)?.hash ?? null, this.by);
+        this.files.write(this.space, path, taken, ifMatch, this.by);
+        this.reads.set(key, taken.hash);
         return;
       } catch (error) {
-        if (!(error instanceof Conflict) || attempt > 0) throw error;
+        if (!(error instanceof Conflict) || attempt > 2) throw error;
       } finally {
         rmSync(taken.temp, { force: true });
       }
+      const now = this.files.file(this.space, path) ?? null;
+      ifMatch = now?.hash ?? null;
+      out = await this.merged(path, read, data, now?.hash ?? null);
     }
+  }
+
+  /** The tools' write merged with what is there now, from the version they read. */
+  private async merged(path: string, read: string | null, mine: Blob, now: string | null): Promise<Blob> {
+    const kind = mergeKindOf(path);
+    if (!kind || !read || !now) return mine;
+    let base: string;
+    try {
+      base = readFileSync(this.blobs.pathOf(read), 'utf8');
+    } catch {
+      return mine;
+    }
+    const merged = mergeFile(kind, base, await mine.text(), readFileSync(this.blobs.pathOf(now), 'utf8'));
+    return merged.clean ? new Blob([merged.text]) : mine;
   }
 }

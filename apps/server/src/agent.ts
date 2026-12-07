@@ -3,7 +3,7 @@ import { type AuthInfo, createMcpHandler, OAuthError, OAuthErrorCode, requireBea
 import { type Agent, type AgentChat, type AgentConversation, type AgentMessage, buildServer } from '@scrawlnotes/agent';
 import { type Context, type Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { ServerFs } from './agentfs';
+import { type Reads, ServerFs } from './agentfs';
 import type { Parts } from './app';
 import { type Account, Refused } from './auth';
 import { callLine, type ChatInfo, type Message } from './chat';
@@ -197,6 +197,8 @@ export function agentRoutes(app: Hono<Env>, parts: Parts, addressOf: (c: Context
   /** The spaces and the person an agent works on, for one request: those of the account the token is for. */
   const agentOf = (account: Account, device: string, clientId: string, clientName: string): Agent => {
     const timeZone = accounts.timeZoneOf(account.id);
+    // What this request's tools read, so that their writes keep what the app wrote in between.
+    const reads: Reads = new Map();
     return {
       spaces: async () =>
         spaces.of(account.id).map((space) => ({
@@ -205,7 +207,7 @@ export function agentRoutes(app: Hono<Env>, parts: Parts, addressOf: (c: Context
           where: host,
           // The account's personal space here, where a task without a list goes.
           personal: space.personal,
-          fs: new ServerFs(files, blobs, space.id, { account: account.id, device }, config.maxFileBytes),
+          fs: new ServerFs(files, blobs, space.id, { account: account.id, device }, config.maxFileBytes, reads),
           // The store keeps every version: nothing goes to a history folder, which the server does not take.
           versioned: true,
         })),
