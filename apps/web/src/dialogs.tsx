@@ -634,6 +634,7 @@ export const TEMPLATES: { template: Template; label: MessageKey; text: MessageKe
   { template: 'simple', label: 'create.simple', text: 'create.simpleText', columns: ['active', 'active', 'done'] },
   { template: 'issues', label: 'create.issues', text: 'create.issuesText', columns: ['backlog', 'active', 'active', 'done', 'dropped', 'dropped'] },
   { template: 'crm', label: 'create.crm', text: 'create.crmText', columns: ['backlog', 'active', 'active', 'active', 'done', 'dropped'] },
+  { template: 'agents', label: 'create.agents', text: 'create.agentsText', columns: ['backlog', 'active', 'active', 'active', 'review', 'done'] },
 ];
 
 /** Asks what to create: press its number, or choose with the arrow keys or the mouse. */
@@ -778,6 +779,7 @@ function NewItemForm({ kind, template: chosenTemplate, folders, folder, collecti
                   type="button"
                   role="radio"
                   aria-checked={template === item.template}
+                  className={item.template === 'agents' ? 'wide' : undefined}
                   onClick={() => setTemplate(item.template)}
                 >
                   <b>{t(item.label)}</b>
@@ -790,7 +792,15 @@ function NewItemForm({ kind, template: chosenTemplate, folders, folder, collecti
                 </button>
               ))}
             </div>
-            <p className="dialog-hint">{t('create.templateHint')}</p>
+            <p className="dialog-hint">
+              {template === 'agents' ? (
+                <>
+                  {t('create.agentsHint')} <b>{t('boards.rulesName', { board: name.trim() || t('boards.defaultName') })}</b>.
+                </>
+              ) : (
+                t('create.templateHint')
+              )}
+            </p>
           </div>
         )}
         {kind === 'board' && template === 'crm' && (

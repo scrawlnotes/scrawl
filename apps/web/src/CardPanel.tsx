@@ -999,8 +999,6 @@ export function PhoneCardPage({ board, path, card, today, actions }: {
     const links = (Array.isArray(value) ? value : [value]).filter(isLink);
     const shown = isEmpty(value) ? (
       none
-    ) : field.type === 'checkbox' ? (
-      <Icon name="check" />
     ) : (
       <span className={field.type === 'link' ? 'tx lnk' : 'tx'}>
         {typeof value === 'number'
@@ -1018,6 +1016,16 @@ export function PhoneCardPage({ board, path, card, today, actions }: {
         {field.required && <i className="req">*</i>}
       </>
     );
+    // A tick is a switch, as on a record's form: on or off, never "None".
+    if (field.type === 'checkbox') {
+      return (
+        <button key={field.key} type="button" className="mb-fr tick" role="switch" aria-checked={value === true} onClick={() => setValue(field, value !== true)}>
+          <Icon name={FIELD_ICONS.checkbox} />
+          <span className="fl">{label}</span>
+          <span className={value === true ? 'mb-sw on' : 'mb-sw'} />
+        </button>
+      );
+    }
     if (isComputed(field.type)) {
       return (
         <div key={field.key} className="mb-fr">
@@ -1028,7 +1036,6 @@ export function PhoneCardPage({ board, path, card, today, actions }: {
       );
     }
     const open = () => {
-      if (field.type === 'checkbox') return setValue(field, value !== true);
       if (field.type === 'link' && field.collection) return setLinking(field);
       if (field.type === 'select') {
         return actions.menu(

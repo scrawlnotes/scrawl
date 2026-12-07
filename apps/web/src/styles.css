@@ -2168,6 +2168,16 @@ input:focus {
   background: color-mix(in srgb, var(--sl-accent) 8%, transparent);
 }
 
+/* The Agents template, a way of working rather than a set of columns, takes the whole row. */
+.templates button.wide {
+  grid-column: 1 / -1;
+}
+
+.templates-field .dialog-hint b {
+  color: var(--sl-dim);
+  font-weight: 500;
+}
+
 .templates b {
   color: var(--sl-fg);
   font-size: 12.5px;
@@ -11212,6 +11222,24 @@ textarea.tt-edit {
   font-weight: 600;
 }
 
+/* A ticked checkbox on the face, by its label: Ask me first (design/agent-board.md 6). */
+.kc .meta .yes,
+.mb-kc .meta .yes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sl-accent) 16%, transparent);
+  color: var(--sl-accent);
+  white-space: nowrap;
+}
+
+.kc .meta .yes .icon {
+  width: 10px;
+  height: 10px;
+}
+
 .kc .meta .val {
   margin-left: auto;
   color: var(--sl-fg);
@@ -11462,6 +11490,80 @@ textarea.tt-edit {
 
 .dialog.board-create .templates:not(.ctemplates) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* ---------- Run agents… (design/agent-board.md 8, the Run agents… view of agent-board.html) ---------- */
+
+.dialog.run-agents {
+  width: min(620px, calc(100vw - 32px));
+}
+
+.run-agents .ra-head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.run-agents .ra-head h2 {
+  margin: 0;
+}
+
+.run-agents .ra-head .x {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border-radius: 5px;
+  color: var(--sl-faint);
+}
+
+.run-agents .ra-head .x:hover {
+  background: var(--sl-sel);
+  color: var(--sl-fg);
+}
+
+.run-agents .ra-lead {
+  margin: 12px 0 0;
+  color: var(--sl-dim);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.run-agents .ra-role {
+  margin-top: 12px;
+}
+
+.run-agents .ra-role > b {
+  display: block;
+  font-size: 12.5px;
+}
+
+.run-agents .ra-role small {
+  margin-left: 4px;
+  color: var(--sl-faint);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.run-agents .ag-copy .q {
+  font-family: var(--sl-font-mono);
+  font-size: 12px;
+}
+
+.run-agents .ra-hint {
+  margin: 12px 0 0;
+  color: var(--sl-faint);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.run-agents .ra-hint .link {
+  padding: 0;
+  color: var(--sl-dim);
+  font-size: inherit;
+  text-decoration: underline dotted var(--sl-faint);
+  text-underline-offset: 3px;
 }
 
 /* ---------- tasks and cards with records ---------- */
