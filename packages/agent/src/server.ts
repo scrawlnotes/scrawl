@@ -61,14 +61,25 @@ const another = z.boolean().optional().describe('true to add it even though one 
 const by = z.string().optional().describe('Who worked on it, as its workedOn has them: "self" for you, "me" for the person, or a person’s or an agent’s name. With by or since, what is done comes too.');
 const since = z.string().optional().describe('A day as YYYY-MM-DD: worked on since that day, by `by` when given, else by anyone.');
 
+// On a Scrawl server every agent's tools run in this one process: their writes to files go one at a
+// time, so the card one agent takes the next reads as taken (design/agent-tickets.md 6.3). One
+// queue for all files: a write takes milliseconds, and which file a tool writes is known only inside it.
+let queue: Promise<unknown> = Promise.resolve();
+function oneAtATime<T>(run: () => Promise<T>): Promise<T> {
+  const turn = queue.then(run);
+  queue = turn.catch(() => undefined);
+  return turn;
+}
+
 /** The MCP server over the spaces `agent` gives, with every tool and the guide. */
 export function buildServer(agent: Agent): McpServer {
   const server = new McpServer({ name: 'scrawl', version: VERSION }, { capabilities: { tools: {}, resources: {} }, instructions: BRIEF });
   const client = (ctx: ServerContext) => clientOf(server, agent, ctx);
-  // What changes a space writes the agent into its people, once a day (design/activity.md 2.3).
-  const writing = (ctx: ServerContext, run: () => Promise<{ data: { [key: string]: unknown }; text?: string }>) =>
+  // What changes a space writes the agent into its people, once a day (design/activity.md 2.3). A
+  // message is no file: it waits for no write.
+  const writing = (ctx: ServerContext, run: () => Promise<{ data: { [key: string]: unknown }; text?: string }>, file = true) =>
     answer(async () => {
-      const done = await run();
+      const done = await (file ? oneAtATime(run) : run());
       await meet(agent, client(ctx), done.data.space);
       return done;
     });
@@ -109,7 +120,7 @@ export function buildServer(agent: Agent): McpServer {
         }),
         annotations: { readOnlyHint: false, destructiveHint: false },
       },
-      (args, ctx) => writing(ctx, () => sendMessageTool(agent, args, client(ctx))),
+      (args, ctx) => writing(ctx, () => sendMessageTool(agent, args, client(ctx)), false),
     );
   }
 
@@ -316,14 +327,14 @@ export function buildServer(agent: Agent): McpServer {
     'cards',
     {
       title: 'Cards',
-      description: 'Lists the cards of a board, short: key, title, column, phase, priority, due, labels, assignee, values, how many subtasks are ticked and how many comments. The open cards of the current phase unless told otherwise. `column` picks a column by name or by kind (backlog, active, review, done, dropped); `phase` picks a phase by name, or "all"; open: false includes done and dropped cards. For one card give `card` (its key like SCR-12, its number or id): it comes in full, and with brief: true as one text with its description, linked note and phase: what you need to take it on. full: true gives every card in full. Without `board`, `due`, `assignee`, `label`, `by` or `since` looks across every board (of `space`, or of every space), each card with its board and space: "what is due today" is due: "today". assignee: "me" is the person, "self" what is given to you. `by` and `since` find who worked on what: by: "self" with since yesterday is what you did since. A short card says who worked on it, by name; a card in full gives `workedOn` with when, and `activity`: what mattered on it, made, moved, given and ticked, with who did each.',
+      description: 'Lists the cards of a board, short: key, title, column, phase, priority, due, labels, assignee, values, how many subtasks are ticked and how many comments. The open cards of the current phase unless told otherwise. `column` picks a column by name or by kind (backlog, active, review, done, dropped); `phase` picks a phase by name, or "all"; open: false includes done and dropped cards. For one card give `card` (its key like SCR-12, its number or id): it comes in full, and with brief: true as one text with its description, linked note and phase: what you need to take it on. full: true gives every card in full. Without `board`, `due`, `assignee`, `label`, `by` or `since` looks across every board (of `space`, or of every space), each card with its board and space: "what is due today" is due: "today". assignee: "me" is the person, "self" what is given to you, "none" what is given to no one. `by` and `since` find who worked on what: by: "self" with since yesterday is what you did since. A short card says who worked on it, by name; a card in full gives `workedOn` with when, and `activity`: what mattered on it, made, moved, given and ticked, with who did each.',
       inputSchema: z.object({
         space,
         board: z.string().optional().describe('The board, by name or path. Left out with due, assignee, label, by or since: every board.'),
         card: z.string().optional().describe('One card, by key (SCR-12), number or id.'),
         column: z.string().optional(),
         phase: z.string().optional().describe('A phase by name, or "all".'),
-        assignee: z.string().optional().describe('A person’s or an agent’s name; "me" for the person, "self" for you.'),
+        assignee: z.string().optional().describe('A person’s or an agent’s name; "me" for the person, "self" for you, "none" for given to no one.'),
         label: z.string().optional(),
         due: z.enum(['overdue', 'today', 'upcoming']).optional(),
         by,
@@ -346,7 +357,7 @@ export function buildServer(agent: Agent): McpServer {
     priority: z.number().int().min(1).max(4).optional().describe('1 highest, 4 none.'),
     due: day,
     labels: z.array(z.string()).optional(),
-    assignee: z.string().nullable().optional().describe('A person or an agent of the space by name (a first or a last name is enough when only one person has it; an agent by its name, or with whose it is: "Claude Code · Mert"); "me" for the person, "self" for you; null for nobody.'),
+    assignee: z.string().nullable().optional().describe('A person or an agent of the space by name (a first or a last name is enough when only one person has it; an agent by its name, or with whose it is: "Claude Code · Mert"); "me" for the person, "self" for you; null for nobody. "self" takes it for you: one given to someone else is refused, nothing written, and you take another.'),
     values,
     note: z.string().nullable().optional().describe('The note it is about, by path or name; null unlinks it.'),
     subtasks,
@@ -386,12 +397,12 @@ export function buildServer(agent: Agent): McpServer {
     'tasks',
     {
       title: 'Tasks',
-      description: 'Lists tasks: of one list (`list` by name or path), or of every list filtered by `due` (overdue, today, upcoming), `assignee` or `label`; with neither `list` nor `space`, those of every space, each task with its space. Open tasks unless `done` says otherwise: true for finished ones, "all" for both. assignee: "me" is the person, "self" what is given to you. `by` and `since` find who worked on what, in every list and space too: by: "self" with since yesterday is what you did since. Each task says who worked on it, by name; full: true gives `workedOn` with when, and `activity`: what mattered on it, made, given, done and opened again, with who did each. Use it before save_task to see what is there.',
+      description: 'Lists tasks: of one list (`list` by name or path), or of every list filtered by `due` (overdue, today, upcoming), `assignee` or `label`; with neither `list` nor `space`, those of every space, each task with its space. Open tasks unless `done` says otherwise: true for finished ones, "all" for both. assignee: "me" is the person, "self" what is given to you, "none" what is given to no one. `by` and `since` find who worked on what, in every list and space too: by: "self" with since yesterday is what you did since. Each task says who worked on it, by name; full: true gives `workedOn` with when, and `activity`: what mattered on it, made, given, done and opened again, with who did each. Use it before save_task to see what is there.',
       inputSchema: z.object({
         space,
         list: z.string().optional().describe('A task list by name or path; every list when left out.'),
         due: z.enum(['overdue', 'today', 'upcoming']).optional(),
-        assignee: z.string().optional().describe('A person’s or an agent’s name; "me" for the person, "self" for you.'),
+        assignee: z.string().optional().describe('A person’s or an agent’s name; "me" for the person, "self" for you, "none" for given to no one.'),
         label: z.string().optional().describe('Only the tasks with this label, in any case.'),
         by,
         since,
@@ -413,7 +424,7 @@ export function buildServer(agent: Agent): McpServer {
     repeat: z.string().nullable().optional().describe("How it repeats, a rule: every day, every weekday, every week, every mon, thu, every 2 weeks, every month, every 15th, every last day, every 2nd tue, every year, every 3 days after done. null stops it. It is of a day: given none, the task goes on the rule's first day from today. Done, it stays open and goes on to the rule's next day after today; missed ones do not pile up. Moving its day keeps the rule."),
     priority: z.number().int().min(1).max(4).optional(),
     labels: z.array(z.string()).optional().describe('All its labels: they replace what it has; [] takes them off. A space’s tasks and cards share their labels: use the ones there before making new ones.'),
-    assignee: z.string().nullable().optional().describe('A person or an agent of the space by name (a first or a last name is enough when only one person has it; an agent by its name, or with whose it is: "Claude Code · Mert"); "me" for the person, "self" for you; null for nobody.'),
+    assignee: z.string().nullable().optional().describe('A person or an agent of the space by name (a first or a last name is enough when only one person has it; an agent by its name, or with whose it is: "Claude Code · Mert"); "me" for the person, "self" for you; null for nobody. "self" takes it for you: one given to someone else is refused, nothing written, and you take another.'),
     record: z.union([z.string(), z.object({ collection: z.string(), record: z.string() })]).nullable().optional(),
     note: z.string().nullable().optional().describe('The note it is about, by path or name; null unlinks it.'),
     section: z.string().nullable().optional().describe('The section it goes in, by name; null for none.'),

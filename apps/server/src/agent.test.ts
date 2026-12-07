@@ -373,6 +373,26 @@ describe('working through /mcp', () => {
     await other.close();
   });
 
+  it('gives a card two agents take at once to one of them; the other is told it is taken', async () => {
+    const s = start();
+    await owner(s);
+    const one = await mcp(s, (await connect(s)).access);
+    const two = await mcp(s, (await connect(s)).access);
+    await one.callTool({ name: 'create', arguments: { kind: 'board', name: 'Scrawl', template: 'software' } });
+    await one.callTool({ name: 'save_card', arguments: { board: 'Scrawl', title: 'Write the server door', column: 'Todo' } });
+    // The second makes its identity with a card of its own.
+    await two.callTool({ name: 'save_card', arguments: { board: 'Scrawl', title: 'Its own', column: 'Backlog' } });
+    const take = { name: 'save_card', arguments: { board: 'Scrawl', id: 'SCR-1', assignee: 'self', column: 'Doing' } };
+    const answers = await Promise.all([one.callTool(take), two.callTool(take)]);
+    expect(answers.map((each) => !!each.isError).sort()).toEqual([false, true]);
+    expect(answers.find((each) => each.isError)!.structuredContent).toMatchObject({ error: expect.stringContaining('SCR-1 is already given to Test agent'), taken: expect.any(String) });
+    const board = JSON.parse(readOf(s, s.server.files.file(SPACE, 'Scrawl.board.json')!.hash)) as { cards: { title: string; assignee?: { name: string } }[] };
+    const winner = answers.findIndex((each) => !each.isError) === 0 ? 'Test agent' : 'Test agent (2)';
+    expect(board.cards.find((c) => c.title === 'Write the server door')!.assignee!.name).toBe(winner);
+    await one.close();
+    await two.close();
+  });
+
   it('keeps an agent’s identity when the same client signs in again', async () => {
     const s = start();
     const key = await owner(s);

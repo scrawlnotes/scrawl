@@ -8,14 +8,14 @@ import { z } from 'zod';
 /** The one event: what wakes the agent, and what it is sent, the same as a webhook's body. */
 export const WAKE_EVENT = {
   name: 'wake',
-  description: 'When the person you work for mentions you in Scrawl, answers one of your messages, or gives you a card or a task. `text` says who wrote what and where, and how to read it and answer.',
+  description: 'When the person you work for mentions you in Scrawl, answers one of your messages, gives you a card or a task, or sends back a card you left in review. `text` says who wrote what and where, and how to read it and answer.',
   delivery: ['webhook'],
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   payloadSchema: {
     type: 'object',
     properties: {
       text: { type: 'string', description: 'Who wrote what to you and where, and the tools to read it and answer in the same place.' },
-      event: { type: 'object', description: 'The same as fields: kind (mention, reply, assign, or message: written in your direct message with them), server, agent, from, at, space, and chat, card or task.' },
+      event: { type: 'object', description: 'The same as fields: kind (mention, reply, assign, back: a card sent back to you from review, or message: written in your direct message with them), server, agent, from, at, space, and chat, card or task.' },
     },
     required: ['text', 'event'],
   },

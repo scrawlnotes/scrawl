@@ -83,6 +83,15 @@ describe('what the agent reads', () => {
     );
   });
 
+  it('a card sent back from review, with its owner’s comment or without', () => {
+    const card = { id: 'card1', key: 'ROA-443', title: 'Davet linkinin süresi', board: 'Roadmap', comment: 'cm4', column: { from: 'Review', to: 'Doing' } };
+    expect(wakeText({ ...base, kind: 'back', card }, 'One week, not one day.')).toBe(
+      'Kaan Arslan moved ROA-443 "Davet linkinin süresi" on the board Roadmap (space Scrawl) on the Scrawl server scrawl.example.com back to Doing from Review:\n\n> One week, not one day.\n\n' +
+        'Read the card with `cards` (board: "Roadmap", card: "ROA-443", space: "Scrawl"), do what Kaan asks, and say what you did and what is left with `comment` (board: "Roadmap", card: "ROA-443", space: "Scrawl"), writing @Kaan in it.',
+    );
+    expect(wakeText({ ...base, kind: 'back', card })).toMatch(/back to Doing from Review\.\n\nRead the card/);
+  });
+
   it('a task given: finish it, and tell in its description', () => {
     expect(wakeText({ ...base, kind: 'assign', task: { id: 't1', title: 'Collect the feedback', list: 'Tasks' } })).toBe(
       'Kaan Arslan gave you the task "Collect the feedback" in the list Tasks (space Scrawl) on the Scrawl server scrawl.example.com.\n\n' +

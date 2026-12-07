@@ -1,6 +1,6 @@
 # Ajana kartla iş
 
-Durum: 7 Aralık 2026'da onaylandı; kararlar 13. bölümde. Mockup: `design/agent-tickets.html`, aynı gün onaylandı. PLAN 4.3, 4.8 ve 4.12; Roadmap'te fazsız ROA-426 (iki dilim alt görev), 13 B için ROA-427. Kod yazılmadı; her dilim için ayrı onay alınır.
+Durum: 7 Aralık 2026'da onaylandı; kararlar 13. bölümde. Mockup: `design/agent-tickets.html`, aynı gün onaylandı. PLAN 4.3, 4.8 ve 4.12; Roadmap'te fazsız ROA-426 (iki dilim alt görev), 13 B için ROA-427. 1. dilim kodda (7 Aralık); 2. dilim onay bekliyor.
 
 Kaynak: Harrison Chase'in "The unreasonable effectiveness of ticketing systems for agents" yazısı ve altındaki bir yorum (GitHub issue'ları bilet, etiketler durum, iki dakikada bir sıradaki işi alan işçiler). Sohbette Fable'a da danışıldı. Önerilen on maddeden kullanıcı 1–8'i tasarıma aldı; 9 (koleksiyon kaydını ajana vermek) ve 10 (ajanın yazdığı hiçbir şey ajan uyandırmaz kuralının kalması, bugünkü hâl) bu belgede yok.
 
@@ -149,15 +149,15 @@ Bitince, Review'dan çıkınca ya da başkasına verilince çıkar.
 
 ### 6.2 Kendine alma
 
-- `save_card` ya da `save_task` `assignee: "self"` ile çağrılır ve iş başka bir kişiye ya da ajana verilmişse hiçbir şey yazılmaz. Cevap: `ROA-443 is already given to Claude Code (MAC-MINI) · Kaan; nothing was written. Take another one.` ve `taken`'da kimin olduğu.
+- `save_card` ya da `save_task` `assignee: "self"` ile (ya da ajanın kendi adıyla) çağrılır ve iş başka bir kişiye ya da ajana verilmişse hiçbir şey yazılmaz. Cevap: `ROA-443 is already given to Claude Code (MAC-MINI) · Kaan: take another one; nothing was written` ve `taken`'da kimin olduğu.
 - İş zaten bu ajanınsa ya da kimseye verilmemişse yazılır.
 - Ajan bir işi başka birine (kendisi dışında) vermeye devam edebilir. Kişi "ROA-443'ü Mert'ten al" derse ajan önce `assignee: null`, sonra `"self"` yazar.
 - `items` ile toplu yazışta biri reddedilirse hiçbiri yazılmaz (bugünkü kural).
 
 ### 6.3 Sunucuda sıra
 
-- Sunucuda ajanların bir panoya ya da görev listesine yazışları sırayla gider: araç panoyu okuyup yazana kadar aynı dosyayı yazmak isteyen öbür araç bekler. Böylece ikinci ajan, birincinin aldığını okur ve reddedilir.
-- Sırayla giden araçlar: `save_card`, `save_task`, `comment`, panoda ve listede `part` ile `write`, kart ve görev için `trash`.
+- Sunucuda ajanların dosya yazışları sırayla gider: bir araç okuyup yazana kadar öbür ajanların yazan araçları bekler. Böylece ikinci ajan, birincinin aldığını okur ve reddedilir.
+- Sıra bütün dosyalar için tektir: hangi dosyanın yazılacağı ancak aracın içinde bulunuyor, bir yazış milisaniyeler sürüyor. Dosya yazan bütün araçlar sıradadır; `send_message` değil (dosya yazmaz).
 - Bekleyiş yalnız bir araç çağrısı kadardır (milisaniyeler). Araç hata verse de sıra açılır.
 
 ### 6.4 Bilinen sınırlar
@@ -208,7 +208,7 @@ Claude Code'un `/loop` ve zamanlanmış görev adımları yazılırken o günkü
 
 - `space.ts` `isAssignee`: `"none"` boş atamaya uyar.
 - `cards.ts` ve `tasks.ts`: `assignee: "self"` iken iş başkasındaysa `Refusal` ile `taken`.
-- `oneAtATime(key, fn)` (`space.ts`): süreç içinde anahtar başına bir söz zinciri; `finally` ile açılır. Anahtar `space.id + path`. 6.3'teki araçlar okuma-yazma bölümlerini bununla sarar.
+- `oneAtATime(fn)` (`server.ts`): süreç içinde tek söz zinciri; araç hata verse de açılır. `writing`'den geçen, dosya yazan her araç bununla sarılır (6.3).
 - `guide.ts` ve araç açıklamaları (7. bölüm); `events.ts`'te kind listesine `back`.
 
 ### 9.3 Sunucu

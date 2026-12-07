@@ -421,24 +421,28 @@ export class Wakes {
    * one wake for an agent and a card or a task, the giving first. A reminder wakes nothing.
    */
   noticed(where: { space: string; spaceName: string; name: string }, notices: Notice[]) {
-    const first = new Map<string, Notice>();
+    // What wakes, the first of it in a write: a giving, a sending back, a mention (design/agent-tickets.md 4).
+    const rank = { assign: 0, back: 1, mention: 2 } as const;
+    const first = new Map<string, Notice & { kind: keyof typeof rank }>();
     for (const notice of notices) {
-      if (!isAgentId(notice.to) || notice.kind === 'remind' || notice.kind === 'column' || notice.by.id !== ownerOf(notice.to)) continue;
+      if (!isAgentId(notice.to) || !(notice.kind in rank) || notice.by.id !== ownerOf(notice.to)) continue;
+      const wakes = notice as Notice & { kind: keyof typeof rank };
       const key = `${notice.to}\n${notice.item.id}`;
       const had = first.get(key);
-      if (!had || (notice.kind === 'assign' && had.kind !== 'assign')) first.set(key, notice);
+      if (!had || rank[wakes.kind] < rank[had.kind]) first.set(key, wakes);
     }
     for (const notice of first.values()) {
       const item = notice.item;
       const comment = typeof notice.in === 'object' ? notice.in.comment : undefined;
+      const column = notice.kind === 'back' && notice.column ? { from: notice.column.from ?? '', to: notice.column.name } : undefined;
       this.wake(
         notice.to,
         {
-          kind: notice.kind === 'assign' ? 'assign' : 'mention',
+          kind: notice.kind,
           from: ownerOf(notice.to),
           space: { id: where.space, name: where.spaceName },
           ...(item.kind === 'card'
-            ? { card: { id: item.id, key: item.key ?? item.title, title: item.title, board: where.name, ...(comment && { comment }) } }
+            ? { card: { id: item.id, key: item.key ?? item.title, title: item.title, board: where.name, ...(comment && { comment }), ...(column && { column }) } }
             : { task: { id: item.id, title: item.title, list: where.name } }),
         },
         notice.kind === 'assign' ? '' : (notice.said ?? ''),

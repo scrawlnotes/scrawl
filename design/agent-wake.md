@@ -35,9 +35,10 @@ Kaynaklar: claude.com/docs/claude-tag, platform.claude.com/docs/en/api/claude-co
 | **Anma** | Sahibi bir mesajda ajanı anar (room, DM, grup DM); ya da bir kartın açıklamasında veya yorumunda, bir görevin açıklamasında (bildirimlerdeki yerler, `design/notifications.md` 2) |
 | **Cevap** | Sahibi Chat'te ajanın bir mesajına alıntılı cevap yazar |
 | **Atama** | Sahibi bir kartı ya da görevi ajana verir; açılırken verilen de sayılır |
+| **Geri gönderme** | Sahibi ajanın kartını review türündeki sütundan backlog ya da active türündeki sütuna taşır (`design/agent-tickets.md` 4) |
 
 - Yalnız sahibinin kendi yazdığı uyandırır. Başka bir kişinin yazdığı, herhangi bir ajanın yazdığı (sahibininki de) uyandırmaz.
-- Bir yazışta aynı ajan ve aynı iş için birden çok olay (atama ve açıklamada anma) tek uyandırmadır; atama öne geçer.
+- Bir yazışta aynı ajan ve aynı iş için birden çok olay (atama ve açıklamada anma) tek uyandırmadır; atama öne geçer, sonra geri gönderme, sonra anma.
 
 ### 1.2 Nerede çalışır
 
@@ -171,8 +172,8 @@ n8n, Zapier ya da kendi kodu: Address'e onun adresi, Headers'a istediği başlı
 }
 ```
 
-- `kind`: `mention`, `reply` ya da `assign`.
-- `chat` yerine kartta `card: { id, key, title, board, comment? }`, görevde `task: { id, title, list }`.
+- `kind`: `mention`, `reply`, `assign`, `back` ya da `message`.
+- `chat` yerine kartta `card: { id, key, title, board, comment?, column? }` (`column` geri göndermede `{ from, to }`), görevde `task: { id, title, list }`.
 - `text`, yalnız metin okuyan alıcı için (Claude) her şeyi tek başına söyler. Chat'te:
 
   > Kaan Arslan wrote to you in #dev (space Scrawl) on the Scrawl server scrawl.example.com:

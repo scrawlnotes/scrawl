@@ -1333,6 +1333,47 @@ describe('the agent’s own identity', () => {
     expect((await refusal(saveCardTool(nobody, CLIENT, { ...acme, title: 'Third', assignee: 'self' }))).message).toContain('Who you are is not known here');
   });
 
+  it('takes from a board what is given to no one, in the board’s order, and not what another agent has', async () => {
+    const shared = new MemoryFs();
+    const seen = '2026-10-15T08:00:00.000Z';
+    const self = { id: 'me:4f2a9c1e', name: 'Claude Code (KAAN-PC)', client: 'Claude Code', place: 'KAAN-PC' };
+    const mini = { id: 'me:9b8a7c6d', name: 'Claude Code (MAC-MINI)' };
+    await savePeople(shared, [
+      { id: 'me', name: 'Kaan Arslan', seen, active: true },
+      { id: self.id, name: self.name, agent: { client: 'Claude Code', place: 'KAAN-PC', owner: 'Kaan Arslan' }, seen, active: true },
+      { id: mini.id, name: mini.name, agent: { client: 'Claude Code', place: 'MAC-MINI', owner: 'Kaan Arslan' }, seen, active: true },
+    ]);
+    await createTaskList(shared, '', 'Tasks');
+    const board = await createBoard(shared, '', 'Scrawl', 'software');
+    const as: Agent = { spaces: async () => [spaceOf(shared, false, 'Acme')], person: async () => ({ id: 'me', name: 'Kaan Arslan' }), now: () => NOW, self: async () => self };
+    const acme = { space: 'Acme', board: 'Scrawl' };
+    await saveCardTool(as, CLIENT, { ...acme, items: [{ title: 'Export a board', column: 'Todo' }, { title: 'Import rows', column: 'Todo', assignee: 'Claude Code (MAC-MINI)' }, { title: 'Undo a move', column: 'Todo', after: 'top' }, { title: 'Later', column: 'Backlog' }] });
+    // The ones no one has, as the person put them: Undo at the top of Todo.
+    const free = await cardsTool(as, { ...acme, column: 'Todo', assignee: 'none' }, CLIENT);
+    expect(free.data.cards.map((c) => c.key)).toEqual(['SCR-3', 'SCR-1']);
+    // Another agent's is refused, nothing written; one no one has, and one its own already, are taken.
+    const taken = await refusal(saveCardTool(as, CLIENT, { ...acme, id: 'SCR-2', assignee: 'self', column: 'Doing' }));
+    expect(taken.message).toBe('SCR-2 is already given to Claude Code (MAC-MINI) · Kaan: take another one; nothing was written');
+    expect(taken.details).toEqual({ taken: 'Claude Code (MAC-MINI) · Kaan' });
+    await saveCardTool(as, CLIENT, { ...acme, id: 'SCR-3', assignee: 'self', column: 'Doing' });
+    await saveCardTool(as, CLIENT, { ...acme, id: 'SCR-3', assignee: 'self', description: 'Started.' });
+    expect((await cardsTool(as, { ...acme, column: 'Todo', assignee: 'none' }, CLIENT)).data.cards.map((c) => c.key)).toEqual(['SCR-1']);
+    // Among many, one refused writes none.
+    const many = await refusal(saveCardTool(as, CLIENT, { ...acme, items: [{ id: 'SCR-1', assignee: 'self' }, { id: 'SCR-2', assignee: 'self' }] }));
+    expect(many.message).toMatch(/^Item 2: SCR-2 is already given/);
+    const cards = (await loadBoard(shared, board)).cards;
+    expect(cards.map((c) => c.assignee?.id ?? null)).toEqual([null, mini.id, self.id, null]);
+    // Giving it to someone else is still the agent's to do, and taking it back after.
+    await saveCardTool(as, CLIENT, { ...acme, id: 'SCR-2', assignee: null });
+    await saveCardTool(as, CLIENT, { ...acme, id: 'SCR-2', assignee: 'self' });
+    // Tasks the same.
+    await saveTaskTool(as, CLIENT, { space: 'Acme', list: 'Tasks', items: [{ title: 'Send the estimate' }, { title: 'Sign the offer', assignee: 'Claude Code (MAC-MINI)' }] });
+    expect((await tasksTool(as, { space: 'Acme', list: 'Tasks', assignee: 'none' }, CLIENT)).data.tasks.map((t) => t.title)).toEqual(['Send the estimate']);
+    expect((await refusal(saveTaskTool(as, CLIENT, { space: 'Acme', list: 'Tasks', id: 'Sign the offer', assignee: 'self' }))).details).toEqual({ taken: 'Claude Code (MAC-MINI) · Kaan' });
+    await saveTaskTool(as, CLIENT, { space: 'Acme', list: 'Tasks', id: 'Send the estimate', assignee: 'self' });
+    expect((await loadList(shared, 'Tasks.tasks.json')).tasks.map((t) => t.assignee?.id)).toEqual([self.id, mini.id]);
+  });
+
   it('is made as the client’s name when the door knows no identity', async () => {
     const { agent, fs, board } = await sample();
     await saveCardTool({ ...agent, self: async () => null }, CLIENT, { board: 'Scrawl', title: 'No identity' });

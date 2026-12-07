@@ -42,7 +42,7 @@ import {
 import { cardActivity, type People, peopleIn, workedOnNames, workedOnOut, writerOf } from './activity';
 import { checkOpen, cleanPath, Refusal } from './paths';
 import { parseValues, ruleSpaceNow } from './records';
-import { actorOf, type Agent, authorOf, type AgentSpace, checkRemind, type Client, type Due, dueIs, elementsOf, exists, isAssignee, mentionsMade, nameIn, noteRefOf, nowOf, personRefOf, pickAcross, pickSpace, selfOf, todayOf, type Who, workedOnBy } from './space';
+import { actorOf, type Agent, authorOf, type AgentSpace, checkRemind, checkTake, type Client, type Due, dueIs, elementsOf, exists, isAssignee, mentionsMade, nameIn, noteRefOf, nowOf, personRefOf, pickAcross, pickSpace, selfOf, todayOf, type Who, workedOnBy } from './space';
 import { applySubtasks, type SubtaskArg, subtaskOut } from './subtasks';
 
 // Boards: the cards of a board, short, and of every board by a day or a person; a card in full or
@@ -538,6 +538,7 @@ async function applyCard(space: AgentSpace, board: Board, args: CardItem, now: D
   let created = false;
   if (args.id) {
     card = pickCard(board, args.id);
+    await checkTake(space.fs, card.assignee, assignee, who, keyOf(board, card));
     if (args.title !== undefined && !args.title.trim()) throw new Refusal('A card’s title cannot be empty; leave title out to keep it', { card: keyOf(board, card) });
     const subtasks = args.subtasks ? await applySubtasks(space, card.subtasks ?? [], args.subtasks, now, who) : undefined;
     board = updateCard(

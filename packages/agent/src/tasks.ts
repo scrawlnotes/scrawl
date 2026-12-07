@@ -32,7 +32,7 @@ import {
 import { type People, peopleIn, taskActivity, workedOnNames, workedOnOut } from './activity';
 import { checkItems, dayArg } from './cards';
 import { Refusal } from './paths';
-import { actorOf, type Agent, authorOf, type AgentSpace, checkRemind, type Client, type Due, dueIs, type Element, elementsOf, exists, isAssignee, mentionsMade, nameIn, noteRefOf, nowOf, personRefOf, pickAcross, pickElement, pickRecord, pickSpace, selfOf, todayOf, type Who, workedOnBy } from './space';
+import { actorOf, type Agent, authorOf, type AgentSpace, checkRemind, checkTake, type Client, type Due, dueIs, type Element, elementsOf, exists, isAssignee, mentionsMade, nameIn, noteRefOf, nowOf, personRefOf, pickAcross, pickElement, pickRecord, pickSpace, selfOf, todayOf, type Who, workedOnBy } from './space';
 
 // Tasks: what is due, the tasks of a list, adding, moving and closing one. A task without a list
 // goes to the personal space's Inbox, as Todoist's.
@@ -365,6 +365,7 @@ async function applyTask(space: AgentSpace, list: TaskList, path: string, args: 
       throw new Refusal(`No task ${args.id} in ${listName(path)}`, { list: path });
     }
     if (args.title !== undefined && !args.title.trim()) throw new Refusal('A task’s title cannot be empty; leave title out to keep it', { id: task.id });
+    await checkTake(space.fs, task.assignee, assignee, who, `"${task.title}"`);
     if (args.time && !(due === undefined ? task.due : due)) throw new Refusal('A time is of a day: give due as well', { id: task.id });
     id = task.id;
     tasks = updateTask(

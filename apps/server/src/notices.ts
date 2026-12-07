@@ -14,7 +14,8 @@ import type { Wakes } from './wake';
 
 /** A short tag for a notice, as a toast takes it: one a thing, so the next of the same replaces it. */
 function tagOf(notice: Notice): string {
-  const key = `${notice.kind}\n${notice.item.id}\n${typeof notice.in === 'object' ? notice.in.comment : ''}`;
+  // An agent of theirs given it is told apart from it given to them (design/agent-tickets.md 5).
+  const key = `${notice.kind}\n${notice.item.id}\n${typeof notice.in === 'object' ? notice.in.comment : ''}${notice.agent ? `\n${notice.agent.id}` : ''}`;
   let hash = 0x811c9dc5;
   for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 0x01000193);
   return `n${(hash >>> 0).toString(16)}`;

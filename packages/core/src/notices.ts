@@ -19,7 +19,8 @@ export interface NoticeBy {
 
 /** One thing that tells one person. */
 export interface Notice {
-  kind: 'mention' | 'assign' | 'remind' | 'column';
+  /** `back`: a card of an agent's sent back to it from review (design/agent-tickets.md 4). */
+  kind: 'mention' | 'assign' | 'remind' | 'column' | 'back';
   /** The person told, by the id of their `me.json`; on a server, their account. */
   to: string;
   by: NoticeBy;
@@ -30,8 +31,10 @@ export interface Notice {
   text?: string;
   /** Where someone was mentioned, as written: the comment or the description; what an agent woken by it is shown (design/agent-wake.md 6.4). */
   said?: string;
-  /** The column a card came to, and whether it was made there rather than moved there. */
-  column?: { name: string; added: boolean };
+  /** The column a card came to, and whether it was made there rather than moved there; sent back, the one it left. */
+  column?: { name: string; added: boolean; from?: string };
+  /** Given to an agent by someone else: the agent, its owner told (design/agent-tickets.md 5). */
+  agent?: { id: string; name: string };
   /** What a click opens: the card or the task, at the comment. */
   href: string;
 }
@@ -50,7 +53,7 @@ export interface NotifyChoices {
 export const NOTIFY_CHOICES = ['mentions', 'assignments', 'reminders', 'due', 'columns'] as const satisfies readonly (keyof NotifyChoices)[];
 
 /** The choice each kind of notice follows. */
-export const CHOICE_OF: Record<Notice['kind'], keyof NotifyChoices> = { mention: 'mentions', assign: 'assignments', remind: 'reminders', column: 'columns' };
+export const CHOICE_OF: Record<Notice['kind'], keyof NotifyChoices> = { mention: 'mentions', assign: 'assignments', remind: 'reminders', column: 'columns', back: 'assignments' };
 
 /** Whether a path's file is one whose changes can tell someone: a board or a task list. */
 export const tellsPeople = (path: string) => path.endsWith(BOARD_EXT) || path.endsWith(TASK_LIST_EXT);
@@ -66,6 +69,13 @@ const stampBy = (stamp: { by?: string; byId?: string }): NoticeBy | null => (sta
 /** Who a card or a task was given to now and not before; null when that did not change or is no one. */
 function newlyGiven(before: PersonRef | null | undefined, after: PersonRef | null | undefined): string | null {
   return after?.id && after.id !== before?.id ? after.id : null;
+}
+
+/** A giving: the one given it told, and, given to an agent by someone not of its owner's, its owner too. */
+function givings(to: string, by: NoticeBy, item: Notice['item'], href: string, name: string | undefined): Notice[] {
+  const told: Notice = { kind: 'assign', to, by, item, href };
+  if (!isAgentId(to) || !by.id || ownerOf(by.id) === ownerOf(to)) return [told];
+  return [told, { ...told, to: ownerOf(to), agent: { id: to, name: name ?? '' } }];
 }
 
 /**
@@ -143,7 +153,7 @@ function boardNotices(input: { space: string; path: string; before: string | nul
     const given = newlyGiven(old?.assignee, card.assignee);
     if (given) {
       const entry = [...card.timeline].reverse().find((each) => each.kind === 'assign' && each.given?.id === given);
-      out.push({ kind: 'assign', to: given, by: (entry && stampBy(entry)) ?? worker, item, href: href() });
+      out.push(...givings(given, (entry && stampBy(entry)) ?? worker, item, href(), card.assignee?.name));
     }
     const oldComments = new Map((old?.timeline ?? []).flatMap((each) => (each.kind === 'comment' ? [[each.id, each.text] as const] : [])));
     for (const entry of card.timeline) {
@@ -154,8 +164,27 @@ function boardNotices(input: { space: string; path: string; before: string | nul
     }
     for (const to of newMentions(old?.description, card.description)) out.push({ kind: 'mention', to, by: worker, item, in: 'description', said: card.description, href: href() });
     for (const { to, by } of newReminders(old?.timeline, card.timeline)) out.push({ kind: 'remind', to, by: by ?? worker, item, href: href() });
-    // Come to a column that tells people: moved there, or made there (design/notifications.md 20).
     const column = now.columns.find((each) => each.id === card.column);
+    // An agent's card sent back to it from review: what its owner asked since it came there goes with it (design/agent-tickets.md 4).
+    const left = old && was.columns.find((each) => each.id === old.column);
+    const agent = card.assignee?.id;
+    if (agent && isAgentId(agent) && left?.kind === 'review' && (column?.kind === 'backlog' || column?.kind === 'active')) {
+      const latest = [...card.timeline].reverse();
+      const moved = latest.find((each) => each.kind === 'move' && each.to === card.column);
+      const came = latest.findIndex((each) => each.kind === 'move' && each.to === left.id);
+      const asked = latest.slice(0, came < 0 ? undefined : came).find((each) => each.kind === 'comment' && each.byId === ownerOf(agent));
+      const words = asked?.kind === 'comment' ? asked : undefined;
+      out.push({
+        kind: 'back',
+        to: agent,
+        by: (moved && stampBy(moved)) ?? worker,
+        item,
+        column: { name: column.name, added: false, from: left.name },
+        ...(words && { in: { comment: words.id }, text: short(words.text), said: words.text }),
+        href: href(words?.id),
+      });
+    }
+    // Come to a column that tells people: moved there, or made there (design/notifications.md 20).
     if (column?.notify?.length && old?.column !== card.column) {
       const moved = old ? [...card.timeline].reverse().find((each) => each.kind === 'move' && each.to === card.column) : undefined;
       const by = (moved && stampBy(moved)) ?? worker;
@@ -180,7 +209,7 @@ function taskNotices(input: { space: string; path: string; before: string | null
     const given = newlyGiven(old?.assignee, task.assignee);
     if (given) {
       const entry = [...(task.timeline ?? [])].reverse().find((each) => each.kind === 'assign' && each.given?.id === given);
-      out.push({ kind: 'assign', to: given, by: (entry && stampBy(entry)) ?? worker, item, href });
+      out.push(...givings(given, (entry && stampBy(entry)) ?? worker, item, href, task.assignee?.name));
     }
     for (const to of newMentions(old?.description, task.description)) out.push({ kind: 'mention', to, by: worker, item, in: 'description', said: task.description, href });
     for (const { to, by } of newReminders(old?.timeline, task.timeline)) out.push({ kind: 'remind', to, by: by ?? worker, item, href });
@@ -203,7 +232,9 @@ export function noticeWords(notice: Notice, where: string, nameOf: (id: string) 
     ? [notice.by.name?.split(' · ')[0]?.trim() || 'An agent', first(nameOf(ownerOf(by)))].filter(Boolean).join(' · ')
     : first((by && nameOf(by)) || notice.by.name) || 'Someone';
   const title = notice.item.kind === 'card' ? `📋 ${[notice.item.key, notice.item.title].filter(Boolean).join(' ')}` : `✅ ${notice.item.title}`;
-  if (notice.kind === 'assign') return { title, body: `${who} gave it to you · ${where}` };
+  // An agent goes by its own name, without whose: it is the one told's.
+  if (notice.kind === 'assign') return { title, body: `${who} gave it to ${notice.agent ? notice.agent.name.split(' · ')[0]?.trim() || 'your agent' : 'you'} · ${where}` };
+  if (notice.kind === 'back') return { title, body: `${who} moved it back to ${notice.column?.name ?? 'a column'}` };
   if (notice.kind === 'column') return { title, body: `${who} ${notice.column?.added ? 'added' : 'moved'} it to ${notice.column?.name ?? 'a column'}` };
   if (notice.kind === 'remind') {
     const due = notice.item.due && new Date(`${notice.item.due}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });

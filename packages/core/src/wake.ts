@@ -70,8 +70,8 @@ export function wakeHeaderWords(problem: WakeHeaderProblem): string {
 
 /** What an agent is woken by, and where: what the server sends its address, as fields. */
 export interface WakeEvent {
-  /** `message`: written in the person's direct message with the agent (design/agent-wake.md 14). */
-  kind: 'mention' | 'reply' | 'assign' | 'message';
+  /** `message`: written in the person's direct message with the agent (design/agent-wake.md 14); `back`: a card sent back to it from review (design/agent-tickets.md 4). */
+  kind: 'mention' | 'reply' | 'assign' | 'message' | 'back';
   /** The Scrawl server's address. */
   server: string;
   agent: { id: string; name: string };
@@ -81,8 +81,8 @@ export interface WakeEvent {
   space: { id: string; name: string } | null;
   /** In a conversation: its id, its name (`#dev`, `founders`, the others in a direct message) and the message. */
   chat?: { id: string; kind: 'public' | 'private' | 'direct'; name: string; message: string };
-  /** On a card: on which board, and the comment it was mentioned in. */
-  card?: { id: string; key: string; title: string; board: string; comment?: string };
+  /** On a card: on which board, the comment it was mentioned in or sent back with, and sent back, the columns it left and came to. */
+  card?: { id: string; key: string; title: string; board: string; comment?: string; column?: { from: string; to: string } };
   task?: { id: string; title: string; list: string };
 }
 
@@ -138,6 +138,10 @@ export function wakeText(event: WakeEvent, words = ''): string {
     const args = `(board: "${card.board}", card: "${card.key}"${space})`;
     if (event.kind === 'assign') {
       return `${from} gave you ${which}.\n\nRead it with \`cards\` ${args}, do it, and say what you did and what is left with \`comment\` ${args}, writing @${first} in it.`;
+    }
+    if (event.kind === 'back') {
+      const columns = card.column ? ` back to ${card.column.to} from ${card.column.from}` : ' back';
+      return `${from} moved ${which}${columns}${words.trim() ? ':' : '.'}${quote}Read the card with \`cards\` ${args}, do what ${first} asks, and say what you did and what is left with \`comment\` ${args}, writing @${first} in it.`;
     }
     const lead = card.comment ? `${from} mentioned you in a comment on ${which}:` : `${from} mentioned you in the description of ${which}:`;
     return `${lead}${quote}Read the card with \`cards\` ${args}, do what ${first} asks, and answer with \`comment\` ${args}, writing @${first} in it.`;

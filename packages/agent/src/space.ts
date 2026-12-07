@@ -317,6 +317,8 @@ export function dueIs(day: string | null | undefined, due: Due, today: string): 
  * person, "self" the agent; else an id or a name, an agent's as its row has it, with whose it is or not.
  */
 export function isAssignee(given: { id?: string; name?: string } | null | undefined, asked: string, person: Person | null, self: AgentRow | null = null, people: Pick<PersonRow, 'id' | 'name' | 'agent'>[] = []): boolean {
+  // "none": given to no one, what an agent working from a board takes (design/agent-tickets.md 6.1).
+  if (fold(asked.trim()) === 'none') return !given?.id && !given?.name;
   if (!given) return false;
   if (fold(asked.trim()) === 'me') return !!person && ((!!person.id && given.id === person.id) || (!!person.name && !!given.name && same(given.name, person.name)));
   if (fold(asked.trim()) === 'self') return !!self && given.id === self.id;
@@ -403,6 +405,16 @@ export function checkRemind(item: { assignee?: PersonRef | null; timeline?: read
     const minutes = Math.max(1, Math.round((now.getTime() - Date.parse(last)) / 60_000));
     throw new Refusal(`You reminded ${to.name ?? 'them'} of it ${minutes} min ago; once an hour; nothing was written`, { reminded: last });
   }
+}
+
+/**
+ * An agent giving itself what is someone else's is refused, so two agents working from one board
+ * do not take the same card (design/agent-tickets.md 6.2); one given no one or itself already is taken.
+ */
+export async function checkTake(fs: VaultFs, given: PersonRef | null | undefined, asked: PersonRef | null | undefined, who: Who, what: string) {
+  if (!who.self || asked?.id !== who.self.id || (!given?.id && !given?.name) || given.id === who.self.id) return;
+  const whose = nameIn(given, await loadPeople(fs).catch(() => []));
+  throw new Refusal(`${what} is already given to ${whose}: take another one; nothing was written`, { taken: whose });
 }
 
 /** The names of a space's agents that still change something there, each with whose it is: "Claude Code (KAAN-PC) · Kaan". */

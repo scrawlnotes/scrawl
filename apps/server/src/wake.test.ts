@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addCard, addComment, addTask, newBoard, personLink, serializeBoard, serializeList, ServerAccount, SYNC_LEVEL, updateCard, updateTask, type WakeEvent, WAKE_MASK } from '@scrawlnotes/core';
+import { addCard, addComment, addTask, moveCardToKind, newBoard, personLink, serializeBoard, serializeList, ServerAccount, SYNC_LEVEL, updateCard, updateTask, type WakeEvent, WAKE_MASK } from '@scrawlnotes/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Config } from './config';
 import type { LiveSocket } from './live';
@@ -333,14 +333,38 @@ describe('on a card and a task', () => {
     expect(s.woken[1]!.body.text).toContain('> @Claude the phone too');
   });
 
-  it('is not woken by Mert giving it a card, nor by a card its owner gives Mert', async () => {
+  it('is not woken by Mert giving it a card, nor by a card its owner gives Mert; Kaan is told of Mert’s', async () => {
     const s = await start();
     const { agent } = await claude(s);
+    s.listen(KAAN);
     const was = addCard(roadmap(), { title: 'Fix the login' }, at(0), kaan, 'card1');
     await s.write(s.owner, BOARD, serializeBoard(was));
     await s.write(s.mert, BOARD, serializeBoard(updateCard(was, 'card1', { assignee: { id: agent, name: 'Claude' } }, at(1), mert)));
     await s.settle();
     expect(s.woken).toEqual([]);
+    expect(s.heard.filter((each) => each.type === 'notice')).toEqual([expect.objectContaining({ title: `📋 ${was.prefix}-1 Fix the login`, body: expect.stringMatching(/^Mert gave it to Claude · Roadmap/) })]);
+  });
+
+  it('wakes once when Kaan sends its card back from review, with what he asked; not when Mert does', async () => {
+    const s = await start();
+    const { agent } = await claude(s);
+    const claudeRef = { id: agent, name: 'Claude' };
+    const given = addCard(roadmap(), { title: 'Fix the login', assignee: claudeRef }, at(0), kaan, 'card1');
+    const reviewed = addComment(moveCardToKind(given, 'card1', 'review', at(1), claudeRef), 'card1', 'The web is done.', at(2), claudeRef, 'cm1');
+    await s.write(s.owner, BOARD, serializeBoard(reviewed));
+    // He asks for more, mentioning it, and moves it back to Todo: one wake, the sending back.
+    const asked = addComment(reviewed, 'card1', `${personLink('Claude', agent)} the phone too`, at(3), kaan, 'cm2');
+    const back = moveCardToKind(asked, 'card1', 'active', at(4), kaan);
+    await s.write(s.owner, BOARD, serializeBoard(back));
+    await s.settle();
+    expect(s.woken.map((each) => each.body.event)).toEqual([expect.objectContaining({ kind: 'back', card: expect.objectContaining({ comment: 'cm2', column: { from: 'Review', to: 'Todo' } }) })]);
+    expect(s.woken[0]!.body.text).toContain('back to Todo from Review:\n\n> @Claude the phone too');
+    // Left in review again, Mert sends it back: no wake.
+    const again = moveCardToKind(back, 'card1', 'review', at(5), claudeRef);
+    await s.write(s.owner, BOARD, serializeBoard(again));
+    await s.write(s.mert, BOARD, serializeBoard(moveCardToKind(again, 'card1', 'active', at(6), mert)));
+    await s.settle();
+    expect(s.woken).toHaveLength(1);
   });
 
   it('wakes Claude for a task given to it', async () => {

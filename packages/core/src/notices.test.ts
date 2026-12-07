@@ -128,6 +128,58 @@ describe('a column that tells people', () => {
   });
 });
 
+describe('an agent’s card', () => {
+  const given = () => updateCard(board(), 'card1', { assignee: AGENT }, at(1), KAAN);
+  /** Given to Kaan's agent, left in review by it with a comment, and Kaan's answer. */
+  const inReview = () => {
+    const left = addComment(moveCardToKind(given(), 'card1', 'review', at(2), AGENT), 'card1', 'Done; the phone is left.', at(3), AGENT, 'cm1');
+    return addComment(left, 'card1', 'The phone too, please.', at(4), KAAN, 'cm2');
+  };
+
+  it('sent back from review by its owner tells the agent, with the owner’s last comment since', () => {
+    const was = inReview();
+    const back = moveCardToKind(was, 'card1', 'active', at(5), KAAN);
+    const found = notices(serializeBoard(was), serializeBoard(back));
+    expect(found).toEqual([
+      expect.objectContaining({ kind: 'back', to: 'kaan:laptop', by: KAAN, column: { name: 'Todo', added: false, from: 'Review' }, in: { comment: 'cm2' }, said: 'The phone too, please.' }),
+    ]);
+    expect(noticeWords(found[0]!, 'Roadmap').body).toBe('Kaan moved it back to Todo');
+    // A comment of Kaan's from before it came to review is not what he asks now.
+    const old = addComment(given(), 'card1', 'Start with the web.', at(1), KAAN, 'cm0');
+    const reviewed = moveCardToKind(old, 'card1', 'review', at(2), AGENT);
+    expect(notices(serializeBoard(reviewed), serializeBoard(moveCardToKind(reviewed, 'card1', 'backlog', at(5), KAAN)))[0]).not.toHaveProperty('said');
+  });
+
+  it('tells no one when it goes to done, when the agent moves it itself, or when a person has it', () => {
+    const was = inReview();
+    expect(notices(serializeBoard(was), serializeBoard(moveCardToKind(was, 'card1', 'done', at(5), KAAN)))).toEqual([]);
+    expect(notices(serializeBoard(was), serializeBoard(moveCardToKind(was, 'card1', 'active', at(5), AGENT)), AGENT)).toEqual([]);
+    const mine = updateCard(was, 'card1', { assignee: MERT }, at(5), KAAN);
+    expect(notices(serializeBoard(mine), serializeBoard(moveCardToKind(mine, 'card1', 'active', at(6), KAAN))).map((n) => n.kind)).toEqual([]);
+  });
+
+  it('given by someone else tells its owner too, not given by the owner or another agent of theirs', () => {
+    const was = board();
+    const byMert = updateCard(was, 'card1', { assignee: AGENT }, at(1), MERT);
+    const found = notices(serializeBoard(was), serializeBoard(byMert), MERT);
+    expect(found.map((n) => [n.kind, n.to, n.agent?.id])).toEqual([
+      ['assign', 'kaan:laptop', undefined],
+      ['assign', 'kaan', 'kaan:laptop'],
+    ]);
+    expect(noticeWords(found[1]!, 'Roadmap · Scrawl', (id) => ({ mert: 'Mert Kaya' })[id])).toEqual({ title: `📋 ${was.prefix}-1 Export a board as CSV`, body: 'Mert gave it to Claude Code (Laptop) · Roadmap · Scrawl' });
+    expect(notices(serializeBoard(was), serializeBoard(given())).map((n) => n.to)).toEqual(['kaan:laptop']);
+    const other = { id: 'kaan:phone', name: 'Claude (Phone)' };
+    expect(notices(serializeBoard(was), serializeBoard(updateCard(was, 'card1', { assignee: AGENT }, at(1), other)), other).map((n) => n.to)).toEqual(['kaan:laptop']);
+    // A task the same.
+    const task = addTask([], { title: 'Collect the feedback' }, at(0), 't1', KAAN);
+    const handed = updateTask(task, 't1', { assignee: AGENT }, at(1), MERT);
+    expect(notices(serializeList({ sections: [], tasks: task }), serializeList({ sections: [], tasks: handed }), MERT).map((n) => [n.to, n.agent?.id])).toEqual([
+      ['kaan:laptop', undefined],
+      ['kaan', 'kaan:laptop'],
+    ]);
+  });
+});
+
 describe('noticeWords', () => {
   it('says first what it is about, a card or a task, and under it who did what, the words and where', () => {
     const was = board();
