@@ -1601,7 +1601,7 @@ describe('a part at a time', () => {
     const twice = columns.map((c) => (c.name === 'Needs you' ? { ...c, role: 'check' } : c));
     expect((await refusal(writeTool(agent, { path: made.data.path, part: 'columns', text: JSON.stringify(twice) }))).details.problems).toContain('The role check is on two columns; one column has each role');
     const unknown = columns.map((c) => (c.name === 'Done' ? { ...c, role: 'merge' } : c));
-    expect((await refusal(writeTool(agent, { path: made.data.path, part: 'columns', text: JSON.stringify(unknown) }))).details.problems[0]).toContain('has the role "merge"');
+    expect((await refusal(writeTool(agent, { path: made.data.path, part: 'columns', text: JSON.stringify(unknown) }))).details.problems).toEqual(['The column Done has the role "merge", which is none of plan, build, working, check']);
   });
 
   it('writes a list’s sections alone, and leaves a section with tasks to the trash', async () => {
