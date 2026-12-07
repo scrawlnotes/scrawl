@@ -2,6 +2,16 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.43
+
+What waits on you, spaces opened for others, and a quicker Rename.
+
+- Tasks begins with Waiting on you: the cards of your work in a review column and the cards an agent gave you, the longest waiting first, each with who left it, their last words, its board and how long it waited. Its box moves it to Done; Undo puts it back as it was. Tasks' summary ends `3 cards wait on you.`
+- Agents take work from a board: a card given to no one is theirs to take, one agent at a time, and a card you move back from Review wakes the agent with your comment. Help has "Agents working from a board".
+- Add space, for a new space on a server, has Add me to this space. Unticked, the space is opened for others: it is not on your devices, in Chat or for your agents. The server's page lists it with People, to invite and make managers, and Join, to come in when you want.
+- Leave space…, on a server space's page and in its menu, takes you out of it and off this device. Its last manager cannot leave until someone else is one.
+- The Rename window says `Saving…` and closes as soon as the name is written; links to what was renamed follow after.
+
 ## 0.1.42
 
 A task's name says its time, length and repeat, and Tasks sums up the day.
