@@ -13,6 +13,8 @@ export interface LiveSocket {
   device: string;
   send(text: string): void;
   close(): void;
+  /** The connection's own ping, which a browser answers by itself; one that did not answer the last is ended. */
+  ping?(): void;
   /** Whether Scrawl is in use on it: its window in front, or touched in the last minutes. */
   active?: boolean;
   /** The conversation on its screen, when one is. */
@@ -126,6 +128,10 @@ export class Live {
   }
 
   private all(text: string) {
-    for (const socket of this.sockets) socket.send(text);
+    for (const socket of this.sockets) {
+      // A phone locked or a computer asleep with Scrawl in front stays "in use" until its connection ends, and no push reaches its person meanwhile.
+      socket.ping?.();
+      socket.send(text);
+    }
   }
 }

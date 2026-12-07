@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { ServerAccount, ServerLive, ServerRemote } from '@scrawlnotes/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import { WebSocketServer } from 'ws';
+import { WebSocket, WebSocketServer } from 'ws';
 import { makeServer } from './server';
 
 // The live channel over a real connection: a server listening on this computer, and the app's
@@ -105,5 +105,28 @@ describe('the live channel', () => {
     await until(() => device.state.live);
     await new ServerRemote({ url, token: () => token, space: SPACE }).write('After.md', new Blob(['z']), null);
     await until(() => device.heard.length === 1);
+  });
+
+  it('ends a connection that no longer answers its ping: a phone locked in use stops being in use', async () => {
+    const { server, url, token } = await listen();
+    const open = (autoPong: boolean) =>
+      new Promise<WebSocket>((resolve) => {
+        const socket = new WebSocket(`${url.replace('http', 'ws')}/api/v1/live`, { autoPong });
+        socket.on('open', () => socket.send(JSON.stringify({ type: 'hello', token })));
+        socket.on('message', (data) => String(data).includes('"ready"') && resolve(socket));
+      });
+    const kaan = (server.db.prepare('SELECT id FROM accounts').get() as { id: string }).id;
+    const asleep = await open(false);
+    const awake = await open(true);
+    asleep.send(JSON.stringify({ type: 'active', active: true, viewing: null }));
+    await until(() => server.live.isActive(kaan));
+    const ping = () => (server.live as unknown as { all(text: string): void }).all('{"type":"ping"}');
+    ping();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    ping();
+    await until(() => asleep.readyState === WebSocket.CLOSED);
+    expect(awake.readyState).toBe(WebSocket.OPEN);
+    expect(server.live.isActive(kaan)).toBe(false);
+    awake.close();
   });
 });

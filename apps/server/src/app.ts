@@ -188,7 +188,20 @@ export function createApp(parts: Parts) {
             ws.close(4401, 'Signed out');
             return;
           }
-          socket = { account: who.account.id, device: who.device, send: (text) => ws.send(text), close: () => ws.close(4401, 'Signed out') };
+          const raw = ws.raw as Socket;
+          let answered = true;
+          raw.on('pong', () => (answered = true));
+          socket = {
+            account: who.account.id,
+            device: who.device,
+            send: (text) => ws.send(text),
+            close: () => ws.close(4401, 'Signed out'),
+            ping: () => {
+              if (!answered) return void raw.terminate();
+              answered = false;
+              raw.ping();
+            },
+          };
           live.add(socket);
           ws.send(JSON.stringify({ type: 'ready' }));
           live.presenceFor(socket);
