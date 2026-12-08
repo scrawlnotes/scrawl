@@ -455,13 +455,14 @@ let badged = -1;
 
 /** The number on the app's icon: the taskbar's on Windows, the Dock's on a Mac, the Home Screen's for an app added there. */
 async function badge(count: number) {
-  if (count === badged) return;
-  badged = count;
   try {
+    // Set each time: the push worker changes it too, unseen by this page (it said 2 after both were read on the computer).
     if (!isDesktop) {
       if ('setAppBadge' in navigator) await (count > 0 ? navigator.setAppBadge(count) : navigator.clearAppBadge());
       return;
     }
+    if (count === badged) return;
+    badged = count;
     const window = getCurrentWindow();
     if (/Windows/.test(navigator.userAgent)) {
       const icon = count > 0 ? await overlayOf(count) : undefined;
@@ -542,6 +543,7 @@ export function startNotifications() {
   });
   document.addEventListener('visibilitychange', () => {
     changed();
+    void badge(store.read().alerts);
     takeAwayRead();
   });
   if (isDesktop) void listen<string>('chat-open', (event) => clicked(event.payload));
