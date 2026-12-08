@@ -87,6 +87,28 @@ test("a card's description is written in its box and saved; a file picked comes 
   await expect.poll(async () => JSON.parse((await vaultFile(app, 'Launch.board.json')) ?? '{"cards":[]}').cards[0]?.description).toBe('The contract came');
 });
 
+test("on a phone a file in a card's description opens with one tap", async ({ app, phone }) => {
+  test.skip(!phone, 'A computer selects it with a click and opens it with a double click.');
+  await createBoard(app, phone, 'Launch');
+  await addCard(app, phone, 'Book the venue');
+  await app.getByText('Book the venue', { exact: true }).first().click();
+  const picking = app.waitForEvent('filechooser');
+  await app.getByRole('button', { name: 'Add attachment' }).click();
+  await (await picking).setFiles({ name: 'offer.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+  let path = '';
+  await expect.poll(async () => (path = JSON.parse((await vaultFile(app, 'Launch.board.json')) ?? '{"cards":[]}').cards[0]?.attachments?.[0]?.path ?? '')).not.toBe('');
+  await app.getByRole('button', { name: 'Add a more detailed description…' }).click();
+  // As a description written before files went to Attachments has it; what is typed or pasted is text.
+  await app.evaluate((link) => {
+    const content = document.querySelector('[role=dialog] .cm-content') as HTMLElement & { cmTile: { view: { dispatch: (spec: object) => void } } };
+    content.cmTile.view.dispatch({ changes: { from: 0, insert: link } });
+  }, `[offer.pdf](${path})`);
+  await app.getByRole('dialog', { name: 'Description' }).getByRole('button', { name: 'Save' }).click();
+  const opening = app.waitForEvent('popup');
+  await app.locator('.cd-box .cm-sl-file').tap();
+  await opening;
+});
+
 test('a card of someone with no name yet says You, not Unnamed', async ({ app, phone }) => {
   await createBoard(app, phone, 'Launch');
   await addCard(app, phone, 'Book the venue');

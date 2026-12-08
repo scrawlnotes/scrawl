@@ -2257,7 +2257,7 @@ export class Session {
 
   /** A read-only view of Markdown, for a comment on a card of the board at `home`: images and files of its space show in it. */
   openViewer(home: string, parent: HTMLElement, doc: string): ScrawlViewer {
-    return createViewer({ parent, doc, ...this.filesOf(() => home) });
+    return createViewer({ parent, doc, ...this.filesOf(() => home), touch: this.touch });
   }
 
   /** The text of a note as the vault has it; empty when it cannot be read. */
