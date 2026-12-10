@@ -2226,6 +2226,8 @@ export const en = {
   'card.renameFile': 'Rename attachment',
   'card.removeFile': 'Remove from card',
   'card.fileRemoved': 'Removed {name} from the card',
+  'card.moveToAttachments': 'Move to attachments',
+  'card.movedToAttachments': 'Moved {name} to the attachments',
   'card.attaching': 'Attaching… {done} of {size}',
   'card.stopAttaching': 'Stop',
   'card.workedOn': 'Worked on',

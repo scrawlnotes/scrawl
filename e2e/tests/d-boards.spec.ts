@@ -1,5 +1,5 @@
 import { type Page } from '@playwright/test';
-import { browse, expect, test, typeInto, vaultFile } from '../fixtures';
+import { browse, expect, test, typeInto, undoInNotice, vaultFile } from '../fixtures';
 
 // A Simple board (Todo, Doing, Done) made from the Create window.
 async function createBoard(page: Page, phone: boolean, name: string) {
@@ -107,6 +107,38 @@ test("on a phone a file in a card's description opens with one tap", async ({ ap
   const opening = app.waitForEvent('popup');
   await app.locator('.cd-box .cm-sl-file').tap();
   await opening;
+});
+
+test("a file in a card's description moves to its Attachments from its menu, and Undo puts it back", async ({ app, phone }) => {
+  test.skip(phone, 'A phone holds the file for the same menu.');
+  await createBoard(app, phone, 'Launch');
+  await addCard(app, phone, 'Book the venue');
+  await app.getByText('Book the venue', { exact: true }).first().click();
+  const picking = app.waitForEvent('filechooser');
+  await app.getByRole('button', { name: 'Add attachment' }).click();
+  await (await picking).setFiles({ name: 'offer.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+  const card = async () => JSON.parse((await vaultFile(app, 'Launch.board.json')) ?? '{"cards":[]}').cards[0] ?? {};
+  let path = '';
+  await expect.poll(async () => (path = (await card()).attachments?.[0]?.path ?? '')).not.toBe('');
+  // Taken off the card it stays in Files; a description written before files went to Attachments links to it.
+  await app.locator('.cd-file').hover();
+  await app.locator('.cd-file').getByRole('button', { name: 'More' }).click();
+  await app.getByRole('menuitem', { name: 'Remove from card' }).click();
+  await app.getByRole('dialog', { name: 'Remove file' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(app.locator('.cd-file')).toHaveCount(0);
+  await app.getByRole('button', { name: 'Add a more detailed description…' }).click();
+  await app.evaluate((link) => {
+    const content = document.querySelector('.cd-edit .cm-content') as HTMLElement & { cmTile: { view: { dispatch: (spec: object) => void } } };
+    content.cmTile.view.dispatch({ changes: { from: 0, insert: link } });
+  }, `The offer:\n[offer.pdf](${path})`);
+  await app.keyboard.press('Control+Enter');
+  await app.locator('.cd-box .cm-sl-file').click({ button: 'right' });
+  await app.getByRole('menuitem', { name: 'Move to attachments' }).click();
+  await expect(app.locator('.cd-file')).toHaveCount(1);
+  await expect(app.locator('.cd-box .cm-sl-file')).toHaveCount(0);
+  await expect.poll(async () => [(await card()).description, (await card()).attachments?.map((f: { path: string }) => f.path)]).toEqual(['The offer:', [path]]);
+  await undoInNotice(app).click();
+  await expect.poll(async () => [(await card()).description, (await card()).attachments ?? []]).toEqual([`The offer:\n[offer.pdf](${path})`, []]);
 });
 
 test('a card of someone with no name yet says You, not Unnamed', async ({ app, phone }) => {

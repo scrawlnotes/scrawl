@@ -2256,8 +2256,8 @@ export class Session {
   }
 
   /** A read-only view of Markdown, for a comment on a card of the board at `home`: images and files of its space show in it. */
-  openViewer(home: string, parent: HTMLElement, doc: string): ScrawlViewer {
-    return createViewer({ parent, doc, ...this.filesOf(() => home), touch: this.touch });
+  openViewer(home: string, parent: HTMLElement, doc: string, viewActions?: (src: string, without: () => string) => ItemAction[]): ScrawlViewer {
+    return createViewer({ parent, doc, ...this.filesOf(() => home), touch: this.touch, ...(viewActions && { viewActions, showMenu: (at, items, about) => this.showMenu?.(at, items, about) }) });
   }
 
   /** The text of a note as the vault has it; empty when it cannot be read. */
@@ -4580,6 +4580,30 @@ export class Session {
     return () => {
       if (at >= 0) this.changeBoard(board, (current) => restoreCardFile(current, id, list[at]!, at));
     };
+  }
+
+  /**
+   * Moves a file from a card's description to its Attachments: the same file, not a copy; one
+   * attached already is only taken out of the text. Returns what puts both back, for Undo.
+   */
+  moveToAttachments(board: string, id: string, src: string, description: string): () => void {
+    const card = this.snapshot.boards[board]?.cards.find((c) => c.id === id);
+    if (!card) return () => undefined;
+    const before = card.description ?? '';
+    const had = new Set((card.attachments ?? []).map((f) => f.id));
+    const there = card.attachments?.some((f) => f.path === src);
+    const at = this.attached(board, src);
+    const size = this.sizes.get(at) ?? this.awayAt(at)?.size;
+    this.changeBoard(board, (current) => {
+      const next = updateCard(current, id, { description }, undefined, this.by);
+      return there ? next : attachToCard(next, id, [{ path: src, name: basename(src), ...(size !== undefined && { size }) }], undefined, this.by);
+    });
+    const added = this.snapshot.boards[board]?.cards.find((c) => c.id === id)?.attachments?.find((f) => !had.has(f.id));
+    return () =>
+      this.changeBoard(board, (current) => {
+        const back = updateCard(current, id, { description: before }, undefined, this.by);
+        return added ? removeCardFile(back, id, added.id, undefined, this.by) : back;
+      });
   }
 
   /** Where a file attached to something at `home` is in the app, from its path in its space. */

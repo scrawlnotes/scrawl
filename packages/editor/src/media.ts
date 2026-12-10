@@ -34,6 +34,11 @@ export interface MediaOptions {
    * already on its way, and null when it ends. Returns what stops telling.
    */
   watchDownload?: (src: string, tell: (done: number | null) => void) => () => void;
+  /**
+   * In a text only shown, as a card's description: what an attached file's menu offers after Open.
+   * `without` gives the text with the file taken out, its line too when nothing else is on it.
+   */
+  viewActions?: (src: string, without: () => string) => ItemAction[];
 }
 
 /** What is known of an attached file left in the cloud. */
@@ -59,7 +64,7 @@ const SLOP = 8;
 
 /** Something that can be done with an image, file or recording in a note, or with a callout. */
 export interface ItemAction {
-  kind: 'open' | 'reveal' | 'rename' | ImageSizeKind | 'delete' | CalloutType | 'removeCallout';
+  kind: 'open' | 'reveal' | 'download' | 'share' | 'attach' | 'rename' | ImageSizeKind | 'delete' | CalloutType | 'removeCallout';
   label: string;
   run: () => void;
   /** The size an image is drawn at now; a callout's kind now. */
@@ -198,6 +203,21 @@ export function selectWidget(view: EditorView, dom: HTMLElement, length: number)
   view.focus();
 }
 
+/** The text with the Markdown a widget stands for taken out, and its line too when nothing else is on it. */
+function withoutWidget(view: EditorView, dom: HTMLElement, length: number): string {
+  const doc = view.state.doc;
+  let from = view.posAtDOM(dom);
+  let to = from + length;
+  const line = doc.lineAt(from);
+  if (doc.sliceString(line.from, from).trim() === '' && doc.sliceString(to, line.to).trim() === '') {
+    from = line.from;
+    to = line.to;
+    if (to < doc.length) to++;
+    else if (from > 0) from--;
+  }
+  return doc.sliceString(0, from) + doc.sliceString(to);
+}
+
 /** Takes the Markdown a widget stands for out of the note, as one step that undo takes back. On a touch screen it brings up no keyboard. */
 function removeWidget(view: EditorView, dom: HTMLElement, length: number, focus: boolean) {
   const from = view.posAtDOM(dom);
@@ -318,6 +338,16 @@ export abstract class ItemWidget extends WidgetType {
     return actions;
   }
 
+  /** What its right click or a held finger offers: in a note, its actions; in a text only shown, Open and what the host adds, if it adds anything. */
+  private menu(view: EditorView, root: HTMLElement): ItemAction[] | null {
+    if (!view.state.readOnly) return this.actions(view, root);
+    const file = this.file();
+    const more = this.options.viewActions;
+    if (!file || !more) return null;
+    const open = this.opener();
+    return [...(open ? [{ kind: 'open' as const, label: t('editor.item.open'), run: open }] : []), ...more(file, () => withoutWidget(view, root, this.length))];
+  }
+
   /** What else an item offers, before Delete. */
   protected moreActions(_view: EditorView, _root: HTMLElement): ItemAction[] {
     return [];
@@ -342,7 +372,7 @@ export abstract class ItemWidget extends WidgetType {
    * On a touch screen a finger resting on the item opens its menu, as a right click does; the tap
    * that ends it does nothing else.
    */
-  private holdForMenu(view: EditorView, body: HTMLElement, show: () => void) {
+  private holdForMenu(body: HTMLElement, show: () => boolean) {
     let at: { x: number; y: number; timer: number; fired: boolean } | null = null;
     const stop = () => {
       if (at) window.clearTimeout(at.timer);
@@ -350,10 +380,11 @@ export abstract class ItemWidget extends WidgetType {
     body.addEventListener(
       'touchstart',
       (event) => {
-        if (view.state.readOnly || event.touches.length > 1) return;
+        if (event.touches.length > 1) return;
         const point = event.touches[0]!;
         stop();
-        at = { x: point.clientX, y: point.clientY, fired: false, timer: window.setTimeout(() => at && ((at.fired = true), show()), HOLD_MS) };
+        // Where the item has no menu, as in a text only shown, the finger's tap does what it does.
+        at = { x: point.clientX, y: point.clientY, fired: false, timer: window.setTimeout(() => at && (at.fired = show()), HOLD_MS) };
       },
       { passive: true },
     );
@@ -393,15 +424,21 @@ export abstract class ItemWidget extends WidgetType {
     body.addEventListener('dragstart', () => dragWidget(view, root, this.latest(root).length));
     body.addEventListener('contextmenu', (event) => {
       const show = this.options.showMenu;
-      if (!show || view.state.readOnly) return;
+      const now = this.latest(root);
+      const items = show && now.menu(view, root);
+      if (!items) return;
       event.preventDefault();
       // On a touch screen the item is not selected: that would bring up the keyboard.
-      const now = this.latest(root);
       if (!this.options.touch) selectWidget(view, root, now.length);
-      show({ x: event.clientX, y: event.clientY }, now.actions(view, root), now.about());
+      show({ x: event.clientX, y: event.clientY }, items, now.about());
     });
     const show = this.options.showMenu;
-    if (this.options.touch && show) this.holdForMenu(view, body, () => show({ x: 0, y: 0 }, this.latest(root).actions(view, root), this.latest(root).about()));
+    if (this.options.touch && show)
+      this.holdForMenu(body, () => {
+        const items = this.latest(root).menu(view, root);
+        if (items) show({ x: 0, y: 0 }, items, this.latest(root).about());
+        return !!items;
+      });
     this.showSelection(view, root);
     return root;
   }

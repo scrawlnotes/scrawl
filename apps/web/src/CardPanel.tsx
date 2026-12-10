@@ -108,6 +108,8 @@ export interface CardPanelActions {
   cardFiles: (board: string, id: string) => CardFilesActions;
   /** A read-only view of Markdown, for comments on a card of the board at `home`. */
   viewer: (home: string, parent: HTMLElement, doc: string) => ScrawlViewer;
+  /** A card's description as it reads; a file in it has a menu, with Move to attachments. */
+  descriptionViewer: (board: string, id: string, parent: HTMLElement, doc: string) => ScrawlViewer;
   /** The collections the board's link fields point at: their records to pick from, and a record to open over the card. */
   recordActions: CollectionActions;
   /** Opens a card: one a link points at, a deal of an activity. */
@@ -726,7 +728,7 @@ export function CardPanel({ board, path, card, today, actions, escape = false, o
           home={path}
           card={card}
           team={team}
-          viewer={(parent, doc) => actions.viewer(path, parent, doc)}
+          viewer={(parent, doc) => actions.descriptionViewer(path, card.id, parent, doc)}
           editor={(parent, doc, onChange, onFiles) => actions.editor(path, parent, doc, onChange, undefined, onFiles)}
           onSave={(description) => update({ description })}
           onFiles={files.add}
@@ -1181,7 +1183,7 @@ export function PhoneCardPage({ board, path, card, today, actions }: {
             home={path}
             card={card}
             team={team}
-            viewer={(parent, doc) => actions.viewer(path, parent, doc)}
+            viewer={(parent, doc) => actions.descriptionViewer(path, card.id, parent, doc)}
             editor={(parent, doc, onChange, onFiles) => actions.editor(path, parent, doc, onChange, undefined, onFiles)}
             onSave={(description) => update({ description })}
             onFiles={files.add}

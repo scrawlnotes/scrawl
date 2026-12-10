@@ -1740,6 +1740,9 @@ export function App() {
     const icons = {
       open: 'open',
       reveal: 'folder',
+      download: 'download',
+      share: 'share',
+      attach: 'clip',
       rename: 'pen',
       small: 'sizeSmall',
       medium: 'sizeMedium',
@@ -2647,7 +2650,7 @@ export function App() {
         phone ? void share(file) : isDesktop ? session.revealAttached(pathOf(file.path)) : void session.attachedBlob(pathOf(file.path)).then((blob) => downloadBlob(file.name, blob), () => undefined),
       downloadLabel: phone ? t('files.share') : isDesktop ? t('files.reveal') : t('files.download'),
       rename: (file) => setDialog({ kind: 'renameCardFile', board, id, file }),
-      remove: (file) => ask(t('delete.cardFile'), t('delete.cardFileText', { name: quote(file.name) }), () => undoable(t('card.fileRemoved', { name: file.name }), session.removeCardFile(board, id, file.id))),
+      remove: (file) => ask(t('delete.cardFile'), t('delete.cardFileText', { name: quote(file.name) }), () => setShown({ text: t('card.fileRemoved', { name: file.name }), undo: session.removeCardFile(board, id, file.id), toast: true })),
       menu: (event, file, items, picture) => (phone ? showSheet(items, { icon: 'file', title: file.name, ...(file.size !== undefined && { sub: sizeText(file.size) }), picture }) : openMenu(event, items)),
     };
   };
@@ -2681,6 +2684,17 @@ export function App() {
     attachFile: (board, id, file, progress, signal) => session.attachToCard(board, id, file, progress, signal),
     cardFiles,
     viewer: (home, parent, doc) => session.openViewer(home, parent, doc),
+    // A file in a card's description: its menu shows it where it is or saves it, and moves it to the Attachments.
+    // Undo is in a toast, over the card, as the status bar is under it.
+    descriptionViewer: (board, id, parent, doc) =>
+      session.openViewer(board, parent, doc, (src, without) => {
+        const files = cardFiles(board, id);
+        const name = basename(src);
+        return [
+          { kind: phone ? 'share' : isDesktop ? 'reveal' : 'download', label: files.downloadLabel, run: () => files.download({ id: '', at: '', path: src, name }) },
+          { kind: 'attach', label: t('card.moveToAttachments'), run: () => setShown({ text: t('card.movedToAttachments', { name }), undo: session.moveToAttachments(board, id, src, without()), toast: true }) },
+        ];
+      }),
     menu: (event, items, head) => (phone ? showSheet(items, head) : openMenu(event, items)),
     addColumn: (board, name, kind, after) => session.addColumn(board, name, kind, after),
     renameColumn: (board, id, name) => session.renameColumn(board, id, name),
