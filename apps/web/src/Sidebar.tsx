@@ -1,6 +1,8 @@
 import { DEFAULT_LOOK, dirname, droppedSpaces, type FolderLook, INBOX_TASKS, isUnder, type NodeTimes, inSpace, listName, localPath, shownName, sortedNodes, spaceOf, type TreeNode } from '@scrawlnotes/core';
 import { t } from '@scrawlnotes/i18n';
-import { type CSSProperties, type DragEvent, type FormEvent, Fragment, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type AccessList, AccessLine } from './AccessWindow';
+import { type CSSProperties, type DragEvent, type FormEvent, Fragment, type MouseEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
+import { restrictionOf, useAccessLists } from './access';
 import { LATEST_RELEASE, openUpdate, useUpdateView } from './desktopUpdate';
 import { askHome, useHome } from './homeScreen';
 import { cutShort, useHoverTip } from './HoverTip';
@@ -83,7 +85,7 @@ interface Props {
   /** Something dropped on a folder, a space's heading or a row, which puts it in that row's folder. */
   onMove: (path: string, folder: string) => void;
   /** Makes a folder in `parent`, at the top for `''`; returns a message when it cannot. */
-  onNewFolder: (name: string, parent: string) => Promise<string | null>;
+  onNewFolder: (name: string, parent: string, access?: AccessList) => Promise<string | null>;
   /** A right click on a note, a task list or a folder. */
   onItemMenu: (event: MouseEvent, path: string) => void;
   /** The apps whose files are shown in the sidebar under them (Show files), by their folders' paths. */
@@ -150,6 +152,24 @@ const FOLDED = 'scrawl.side.folded';
 /** How far in a row is: each level of folders one step. */
 const indent = (depth: number) => ({ '--d': depth }) as CSSProperties;
 
+/** The lock after the name of what only some people see (design/permissions.md 3.2). */
+export const Lock = () => (
+  <span className="pm-lk" role="img" title={t('access.lockTip')} aria-label={t('access.lockTip')}>
+    <Icon name="lock" />
+  </span>
+);
+
+/** A name, with the lock after it when `on`: a long name is cut short and the lock stays. */
+export const Locked = ({ on, children }: { on: boolean; children: ReactElement }) =>
+  on ? (
+    <span className="pm-nm">
+      {children}
+      <Lock />
+    </span>
+  ) : (
+    children
+  );
+
 /** One tree: views over everything on top, then each space under its heading, the personal one first with its Inbox. */
 export function Sidebar({
   tree,
@@ -191,6 +211,8 @@ export function Sidebar({
   onOrderFavorites,
 }: Props) {
   const home = useHome();
+  const access = useAccessLists();
+  const locked = (path: string) => restrictionOf(access, path) !== undefined;
   // A folder starts closed; one opened stays open, on this device, until it is closed.
   const [opened, setOpened] = useState(() => loadPaths(OPENED));
   // A space's heading starts open; one folded stays folded, on this device, until it is opened.
@@ -221,6 +243,8 @@ export function Sidebar({
   // The folder a new folder is being named in, `''` for the top; null while none is.
   const [addingIn, setAddingIn] = useState<string | null>(null);
   const [folderName, setFolderName] = useState('');
+  // Who sees the new folder, in a shared space on a server: everyone in it until chosen.
+  const [folderAccess, setFolderAccess] = useState<AccessList>(null);
   const [folderError, setFolderError] = useState<string | null>(null);
 
   // A row whose name is cut short says it in full once the pointer rests on it.
@@ -230,7 +254,9 @@ export function Sidebar({
     const row = event.target instanceof Element ? event.target.closest('.it-main') : null;
     if (row === pointedRow.current) return;
     pointedRow.current = row;
-    const label = row && [...row.children].reverse().find((child) => child.tagName === 'SPAN' && !child.classList.contains('chev'));
+    const name = row && [...row.children].reverse().find((child) => child.tagName === 'SPAN' && !child.classList.contains('chev'));
+    // A locked name is cut short in its first part, before the lock.
+    const label = name?.classList.contains('pm-nm') ? name.firstElementChild : name;
     if (row && label && cutShort(label)) nameTip.show(row, [label.textContent], label);
     else nameTip.hide();
   };
@@ -364,6 +390,7 @@ export function Sidebar({
     if (parent && !opened.has(parent) && parent !== spaceKey(spaceOf(parent))) toggle(parent);
     setAddingIn(parent);
     setFolderName('');
+    setFolderAccess(null);
     setFolderError(null);
   };
 
@@ -374,34 +401,46 @@ export function Sidebar({
 
   const submitFolder = async (event: FormEvent) => {
     event.preventDefault();
-    const error = folderName.trim() && addingIn !== null ? await onNewFolder(folderName, addingIn) : null;
+    const error = folderName.trim() && addingIn !== null ? await onNewFolder(folderName, addingIn, folderAccess) : null;
     if (error) setFolderError(error);
     else stopFolder();
   };
 
-  /** The row a new folder is named in, where it will be: its icon, the name and the Add button. */
+  /** The row a new folder is named in, where it will be: its icon, the name and the Add button; under it, in a shared space on a server, who will see it. */
   const folderForm = (depth: number) => (
-    <form className="it-form" style={indent(depth)} onSubmit={submitFolder}>
-      <i className="it-pad" />
-      <Icon name="folder" />
-      <input
-        id="new-folder-name"
-        aria-label={t('side.folderName')}
-        placeholder={t('side.folderName')}
-        autoFocus
-        value={folderName}
-        onChange={(event) => setFolderName(event.target.value)}
-        onKeyDown={(event) => event.key === 'Escape' && stopFolder()}
-        onBlur={() => !folderName && stopFolder()}
-      />
-      <button type="submit" className="it-add">
-        {t('side.addFolder')}
-      </button>
-      <button type="button" className="it-cancel" title={t('dialog.cancel')} aria-label={t('dialog.cancel')} onClick={stopFolder}>
-        ×
-      </button>
-      {folderError && <p role="alert">{folderError}</p>}
-    </form>
+    <>
+      <form className="it-form" style={indent(depth)} onSubmit={submitFolder}>
+        <i className="it-pad" />
+        <Icon name="folder" />
+        <input
+          id="new-folder-name"
+          aria-label={t('side.folderName')}
+          placeholder={t('side.folderName')}
+          autoFocus
+          value={folderName}
+          onChange={(event) => setFolderName(event.target.value)}
+          onKeyDown={(event) => event.key === 'Escape' && stopFolder()}
+          // Not when the cursor goes to who will see it: its menu or its window.
+          onBlur={(event) => !folderName && !(event.relatedTarget instanceof Element && event.relatedTarget.closest('.menu, .dialog')) && stopFolder()}
+        />
+        <button type="submit" className="it-add">
+          {t('side.addFolder')}
+        </button>
+        <button type="button" className="it-cancel" title={t('dialog.cancel')} aria-label={t('dialog.cancel')} onClick={stopFolder}>
+          ×
+        </button>
+        {folderError && <p role="alert">{folderError}</p>}
+      </form>
+      {addingIn !== null && (
+        <AccessLine
+          folder={addingIn}
+          value={folderAccess}
+          onChange={setFolderAccess}
+          item={{ icon: 'folder', name: folderName.trim() || t('create.folder'), kind: t('create.folder') }}
+          depth={depth}
+        />
+      )}
+    </>
   );
 
   const folderMenu = (event: MouseEvent, path: string) => onFolderMenu(event, path);
@@ -574,7 +613,9 @@ export function Sidebar({
         <button type="button" className="it-main" onClick={() => onOpen(tab)}>
           {spaced && <i className="it-pad" />}
           <Icon name={node.kind === 'folder' ? 'folder' : node.kind} />
-          <span>{titles[node.path] ?? node.title}</span>
+          <Locked on={locked(node.path)}>
+            <span>{titles[node.path] ?? node.title}</span>
+          </Locked>
         </button>
         {counted && <span className="ct">{counts[tab] || ''}</span>}
         {node.path !== INBOX_TASKS && more((event) => onItemMenu(event, node.path))}
@@ -596,13 +637,15 @@ export function Sidebar({
   );
 
   // A folder reads as one: an arrow big enough to hit, which turns as it opens, and its icon.
-  const folderHead = (open: boolean, name: string) => (
+  const folderHead = (open: boolean, name: string, path: string) => (
     <>
       <span className={open ? 'chev open' : 'chev'}>
         <Icon name="chevron" />
       </span>
       <Icon name="folder" />
-      <span>{name}</span>
+      <Locked on={locked(path)}>
+        <span>{name}</span>
+      </Locked>
     </>
   );
 
@@ -624,7 +667,9 @@ export function Sidebar({
           <button type="button" className="it-main" onClick={() => onOpen(tab)}>
             <i className="it-pad" />
             <Icon name={appIcons?.[node.path] ?? 'app'} />
-            <span>{shownName(node.name)}</span>
+            <Locked on={locked(node.path)}>
+              <span>{shownName(node.name)}</span>
+            </Locked>
           </button>
           {more((event) => folderMenu(event, node.path))}
         </div>
@@ -649,7 +694,7 @@ export function Sidebar({
           onContextMenu={(event) => onFolderMenu(event, node.path, () => startFolder(node.path))}
         >
           <button type="button" className="it-main" aria-expanded={open} onClick={() => toggle(node.path)}>
-            {folderHead(open, shownName(node.name))}
+            {folderHead(open, shownName(node.name), node.path)}
           </button>
           {!open && <span className="ct">{countItems(node) || ''}</span>}
           {viewAndAdd((event) => folderMenu(event, node.path), (event) => folderAdd(event, node.path))}

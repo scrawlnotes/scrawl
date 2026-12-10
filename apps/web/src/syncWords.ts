@@ -1,3 +1,4 @@
+import { basename, type SyncJob } from '@scrawlnotes/core';
 import { locale, type MessageKey, t } from '@scrawlnotes/i18n';
 import type { SpaceSync, SyncPhase } from './sync';
 
@@ -37,6 +38,19 @@ export function shortOf({ phase, syncedAt, turn, connection, why }: SpaceSync): 
   if (phase === 'signedOut' && connection?.server && why === 'notYet') return { text: t('sync.notSignedInShort'), bad: true };
   return { text: phase === 'folderGone' && connection?.server ? t(why === 'removed' ? 'phone.removed' : 'phone.spaceGone') : t(SHORT[phase]), bad: true };
 }
+
+/**
+ * A Done tab in its groups (design/permissions.md 3.3): what went from this device for good, on
+ * top; what was sent by another name, whose reason makes its row taller than the list's own; the rest.
+ */
+export function doneGroups<T>(rows: readonly T[], jobOf: (row: T) => SyncJob): { gone: T[]; taken: T[]; rest: T[] } {
+  const gone = (row: T) => jobOf(row).result === 'hidden';
+  const taken = (row: T) => jobOf(row).taken === true;
+  return { gone: rows.filter(gone), taken: rows.filter(taken), rest: rows.filter((row) => !gone(row) && !taken(row)) };
+}
+
+/** Why a file went by another name: its space has the old one, in something this person does not see (2.6). */
+export const takenWhy = (space: string, job: SyncJob) => t('panel.taken', { space, name: job.folder ? basename(job.path) : basename(job.path).replace(/(\.board|\.tasks)?\.[^.]+$/, '') });
 
 /** A turn after this long a gap shows over a phone's tab bar while it runs; the usual turns do not. */
 const LONG_GAP_MS = 60 * 60 * 1000;

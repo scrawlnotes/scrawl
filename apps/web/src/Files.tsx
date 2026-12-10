@@ -2,11 +2,13 @@ import { dayOf, type FileUse } from '@scrawlnotes/core';
 import { sizeText } from '@scrawlnotes/editor';
 import { locale, t } from '@scrawlnotes/i18n';
 import { type DragEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { type AccessLists, isUnderRestriction, useAccessLists } from './access';
 import { ChooseBox, groupState, useLetGo } from './choose';
 import { isPhone } from './device';
 import { Icon, type IconName } from './Icon';
 import { useHold } from './Phone';
 import type { FileRow } from './session';
+import { Locked } from './Sidebar';
 import { Empty } from './sheets';
 import { clockTime, pastDayLabel } from './text';
 import type { TrashSpace } from './Trash';
@@ -36,6 +38,9 @@ export const useIcon = (use: FileUse): IconName => ({ note: 'note', task: 'tasks
 export const useWord = (use: FileUse) => ({ note: t('files.useNote'), task: t('files.useTask'), card: t('files.useCard'), record: t('files.useRecord') })[use.kind];
 /** What a use is called: a card by its key and its title. */
 export const useTitle = (use: FileUse) => (use.card ? `${use.title} ${use.card.title}` : use.title);
+
+/** Whether only some people see an attached file: everything it is used in is restricted, or inside what is (design/permissions.md 2.5). */
+export const fileLocked = (lists: AccessLists, file: Pick<FileRow, 'uses'>) => file.uses.length > 0 && file.uses.every((use) => isUnderRestriction(lists, use.path));
 
 /** How many bytes, together. */
 const total = (files: FileRow[]) => sizeText(files.reduce((sum, file) => sum + file.size, 0));
@@ -152,13 +157,14 @@ function Uses({ file, onOpen }: { file: FileRow; onOpen: (use: FileUse) => void 
 }
 
 /** A row on a computer: box, picture, name, where it is used, size, when it came, and on hover what can be done. */
-function FileLine({ file, today, chosen, choosing, going, actions, onChoose }: {
+function FileLine({ file, today, chosen, choosing, going, locked, actions, onChoose }: {
   file: FileRow;
   today: string;
   chosen: boolean;
   choosing: boolean;
   /** How much of it came, while it comes from the cloud. */
   going?: { done: number; size: number };
+  locked: boolean;
   actions: FileActions;
   onChoose: (on: boolean) => void;
 }) {
@@ -169,7 +175,9 @@ function FileLine({ file, today, chosen, choosing, going, actions, onChoose }: {
       <ChooseBox state={chosen} label={t('choose.row', { name: title })} onChange={onChoose} />
       <Thumb file={file} image={actions.image} className="fthumb" />
       <button type="button" className="nm" title={title} onClick={(event) => (choosing ? undefined : (event.stopPropagation(), actions.open(file)))}>
-        {title}
+        <Locked on={locked}>
+          <span>{title}</span>
+        </Locked>
         {file.away && <small className="in-cloud">{going ? t('files.downloading', { done: sizeText(going.done), size: sizeText(going.size) }) : t('files.inCloud')}</small>}
       </button>
       <span className="used">
@@ -227,11 +235,12 @@ function FileLine({ file, today, chosen, choosing, going, actions, onChoose }: {
 }
 
 /** A row on a phone: picture, name, where it is used and its size, when it came. A tap opens it; held, its actions open. */
-function PhoneFileRow({ file, chosen, choosing, going, actions, onChoose }: {
+function PhoneFileRow({ file, chosen, choosing, going, locked, actions, onChoose }: {
   file: FileRow;
   chosen: boolean;
   choosing: boolean;
   going?: { done: number; size: number };
+  locked: boolean;
   actions: FileActions;
   onChoose: (on: boolean) => void;
 }) {
@@ -265,7 +274,11 @@ function PhoneFileRow({ file, chosen, choosing, going, actions, onChoose }: {
       {choosing && <span className={`mb-pick${chosen ? ' on' : ''}`} aria-hidden="true" />}
       <Thumb file={file} image={actions.image} className="mb-thumb" />
       <span className="tx">
-        <b>{fileTitle(file)}</b>
+        <b>
+          <Locked on={locked}>
+            <span>{fileTitle(file)}</span>
+          </Locked>
+        </b>
         <small>{line}</small>
         {going && (
           <span className="mb-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}>
@@ -305,6 +318,7 @@ export function FilesView({ files, today, spaces, choice, actions, downloads, on
   actions: FileActions;
 }) {
   const phone = isPhone();
+  const access = useAccessLists();
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<FileKind | 'all'>('all');
   const [sort, setSort] = useState<FileSort>(NEWEST);
@@ -511,6 +525,7 @@ export function FilesView({ files, today, spaces, choice, actions, downloads, on
                 chosen={chosen.has(file.path)}
                 choosing={choosing}
                 going={downloads[file.path]}
+                locked={fileLocked(access, file)}
                 actions={actions}
                 onChoose={(on) => choice.onChoose([file.path], on)}
               />
@@ -587,6 +602,7 @@ export function FilesView({ files, today, spaces, choice, actions, downloads, on
                 chosen={chosen.has(file.path)}
                 choosing={choosing}
                 going={downloads[file.path]}
+                locked={fileLocked(access, file)}
                 actions={actions}
                 onChoose={(on) => choice.onChoose([file.path], on)}
               />

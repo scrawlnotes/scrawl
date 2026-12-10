@@ -18,6 +18,7 @@ import {
   syncOnce,
   trashItem,
   type SyncDevice,
+  type SyncJob,
 } from '@scrawlnotes/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Config } from './config';
@@ -63,7 +64,9 @@ async function start() {
   const tokens: Record<string, string> = { [DENIZ]: await invited('Deniz Ak', DENIZ), [ELIF]: await invited('Elif Demir', ELIF) };
   const remote = (who: string) => new ServerRemote({ url: URL, token: () => tokens[who]!, space: ACME, fetch });
   const devices: Record<string, { fs: MemoryFs; device: SyncDevice }> = { [DENIZ]: { fs: new MemoryFs(), device: DENIZ_PHONE }, [ELIF]: { fs: new MemoryFs(), device: ELIF_LAPTOP } };
-  const sync = (who: string, through = remote(who)) => syncOnce(devices[who]!.fs, through, devices[who]!.device, { now, saveEveryMs: 0 });
+  // The jobs of each one's last turn, as its sync panel shows them.
+  const jobs: Record<string, readonly SyncJob[]> = {};
+  const sync = (who: string, through = remote(who)) => syncOnce(devices[who]!.fs, through, devices[who]!.device, { now, saveEveryMs: 0, onProgress: (progress) => (jobs[who] = progress.jobs) });
   const call = async (who: string, method: string, path: string, body?: unknown) => {
     const response = await server.app.request(`${URL}/api/v1${path}`, {
       method,
@@ -84,7 +87,7 @@ async function start() {
     return out.sort();
   };
   const files = async (who: string) => (await paths(devices[who]!.fs)).filter((path) => !path.startsWith('.scrawl/'));
-  return { server, tokens, remote, sync, call, restrict, there, paths, files, fs: (who: string) => devices[who]!.fs };
+  return { server, tokens, remote, sync, jobs, call, restrict, there, paths, files, fs: (who: string) => devices[who]!.fs };
 }
 
 type Started = Awaited<ReturnType<typeof start>>;
@@ -207,6 +210,11 @@ describe('a name the space has for what someone does not see', () => {
       { from: 'Salaries.md', to: 'Salaries 2.md' },
     ]);
     expect(report.followed).toEqual(expect.arrayContaining([{ from: 'Salaries.md', to: 'Salaries 2.md' }, { from: 'Payroll/February.md', to: 'Payroll 2/February.md' }]));
+    // The panel says why of each, the folder too.
+    expect(s.jobs[ELIF]!.filter((job) => job.taken).map((job) => [job.path, job.from, job.folder ?? false])).toEqual([
+      ['Payroll 2', 'Payroll', true],
+      ['Salaries 2.md', 'Salaries.md', false],
+    ]);
     expect(report.uploaded.sort()).toEqual(['Index.md', 'Payroll 2/February.md', 'Salaries 2.md']);
     expect(await s.files(ELIF)).toEqual(['Finance/Budget.md', 'Finance/Payments.md', 'Index.md', 'Payroll 2/February.md', 'Plan.md', 'Salaries 2.md']);
     expect(await elif.readText('Index.md')).toBe(`[Salaries](${hrefTo('', 'Salaries 2.md')}) and [February](${hrefTo('', 'Payroll 2/February.md')})`);

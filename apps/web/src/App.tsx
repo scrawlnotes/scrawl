@@ -202,6 +202,7 @@ import { folderLabel, setSpaceNames,
   keysPathOf,
   labelOf,
   placeLabel,
+  placeWords,
   listLabel,
   listOf,
   nameOf,
@@ -266,6 +267,8 @@ import { AppView, PhoneAppHome } from './AppView';
 import { AppMenuDialog } from './AppMenuDialog';
 import { openingDrawn, openingFailed } from './opening';
 import { hostOf, pendingJoin, useServerUpdates } from './servers';
+import { accessIn, loadAccess, restrictionOf, serverPlaceOf, useAccessLists } from './access';
+import { type AccessList, type AccessTarget, AccessWindow } from './AccessWindow';
 import { type FavoriteRow, Sidebar } from './Sidebar';
 import type { Exported, ExportFormat } from './exporting';
 import { type SearchAction, SearchWindow, type Target, type Thing, thingsOf } from './Search';
@@ -308,6 +311,8 @@ type OpenDialog =
   | { kind: 'phase'; board: string; phase: Phase }
   | { kind: 'move'; path: string }
   | { kind: 'rename'; path: string }
+  // Who sees a file or a folder in a shared space on a server (design/permissions.md 3.1).
+  | { kind: 'access'; path: string }
   // An attached file, from Files or from its bar in a note; `view` is the editor that bar is in.
   | { kind: 'renameFile'; path: string; view?: EditorView }
   | { kind: 'renameCardFile'; board: string; id: string; file: CardFile }
@@ -412,7 +417,7 @@ const onMac = typeof navigator !== 'undefined' && /Mac/.test(navigator.userAgent
  * An item's menu on a computer, in groups: its star, its name and place, what it keeps and gives
  * out, then Delete. A phone's sheet keeps the items as they come.
  */
-const ITEM_GROUPS: IconName[][] = [['star'], ['pen', 'move'], ['clock', 'export', 'import'], ['trash']];
+const ITEM_GROUPS: IconName[][] = [['star'], ['pen', 'move', 'lock'], ['clock', 'export', 'import'], ['trash']];
 const inGroups = (items: MenuItem[]): MenuItem[] => {
   const groups = ITEM_GROUPS.map((icons) => icons.flatMap((icon) => items.filter((item) => item.icon === icon)));
   // An item no group names goes with what it keeps and gives out, before Delete.
@@ -569,6 +574,7 @@ export function App() {
   const [sizes, setSizes] = useState(() => ({ phone: loadSize('phone'), computer: loadSize('computer') }));
   const [system, setSystem] = useState(systemShade);
   const [dialog, setDialog] = useState<OpenDialog>(null);
+  const accessLists = useAccessLists();
   /**
    * The quick note open in its window in the middle, with the words a search found in it; a new
    * one has no path yet (design/quick-notes.md 3.4). `made` tells two openings apart.
@@ -815,7 +821,7 @@ export function App() {
   const newFolder = (active && folderOf(active)) ?? '';
   // Or to the folder or the space whose menu Create was opened from.
   const createIn = dialog?.kind === 'new' && dialog.folder !== undefined ? dialog.folder : newFolder;
-  const create = async (kind: ItemKind, choice: FolderChoice, name: string, template: Template, collectionTemplate: CollectionTemplate, links?: BoardLinks, module?: string) => {
+  const create = async (kind: ItemKind, choice: FolderChoice, name: string, template: Template, collectionTemplate: CollectionTemplate, links?: BoardLinks, module?: string, access?: AccessList) => {
     // A new note is made to be written in: on a phone the keyboard stays for it.
     if (kind === 'note') session.holdKeyboard();
     // Made from an app: into the module chosen of its menu, then on screen in the app's tab; a note in its own.
@@ -833,7 +839,7 @@ export function App() {
             await session.open(appTab(inApp));
           }
         : undefined;
-    const error = await session.create(kind, choice.folder, name, choice.create, template, collectionTemplate, links, then);
+    const error = await session.create(kind, choice.folder, name, choice.create, template, collectionTemplate, links, then, access ?? undefined);
     if (!error) setDialog(null);
     else session.releaseKeyboard(false);
     return error;
@@ -1431,6 +1437,7 @@ export function App() {
         : [
             { label: t('menu.moveTo'), icon: 'move' as const, run: () => setDialog({ kind: 'move', path }) },
             { label: t('menu.rename'), icon: 'pen' as const, run: () => setDialog({ kind: 'rename', path }) },
+            ...accessItems(path),
           ]),
       // Only notes keep a history; a keys file keeps none, so that a password changed is gone.
       ...(isNoteFile(path) ? [{ label: t('menu.history'), icon: 'clock' as const, run: () => history(path) }] : []),
@@ -1590,7 +1597,36 @@ export function App() {
   const placeItems = (path: string, apart: boolean): MenuItem[] => [
     { label: t('menu.moveTo'), icon: 'move', apart, run: () => setDialog({ kind: 'move', path }) },
     { label: t('menu.rename'), icon: 'pen', run: () => setDialog({ kind: 'rename', path }) },
+    ...accessItems(path),
   ];
+  /**
+   * Access…, in a shared space on a server that restricts (design/permissions.md 3.1): after Move
+   * to… and Rename; on a phone with how many are on its list, when it is restricted.
+   */
+  const accessItems = (path: string): MenuItem[] => {
+    if (!accessIn(accessLists, path) || localPath(path) === '') return [];
+    const own = restrictionOf(accessLists, path);
+    return [{ label: t('menu.access'), icon: 'lock', ...(own && { value: t('count.people', { count: own.people.length }) }), run: () => (setDrawer(false), setDialog({ kind: 'access', path })) }];
+  };
+  /** What Access… is about: its kind, its name and where it is, and what is restricted in its space. */
+  const accessTarget = (path: string): AccessTarget | null => {
+    const space = spaces.find((each) => each.id === spaceOf(path));
+    const place = serverPlaceOf(space);
+    if (!space || !place) return null;
+    const icon: IconName =
+      path in collections ? 'collection' : nodeOf(path)?.app ? 'app' : session.isFolder(path) ? 'folder' : isBoardPath(path) ? 'board' : isTaskListPath(path) ? 'tasks' : isKeysPath(path) ? 'keys' : 'note';
+    const kinds: Partial<Record<IconName, MessageKey>> = { note: 'create.note', tasks: 'create.tasks', board: 'create.board', keys: 'create.keys', collection: 'create.collection', folder: 'create.folder', app: 'create.app' };
+    return {
+      place,
+      spaceName: space.name,
+      path: localPath(path),
+      icon,
+      name: nameOfItem(path),
+      where: t('phone.kindIn', { kind: t(kinds[icon]!), folder: placeWords(dirname(path)) }),
+      restriction: restrictionOf(accessLists, path),
+      rules: accessLists[space.id] ?? [],
+    };
+  };
   // An app's folder has Add to app first, the New app window with the app's templates there already; then Edit app, its answers to change.
   const appItems = (path: string): MenuItem[] =>
     [tree, ...spaces.map((s) => s.tree)].some((nodes) => findNode(nodes, path)?.app)
@@ -3737,7 +3773,7 @@ export function App() {
               open: dialog?.kind === 'settings' ? { section: dialog.section } : null,
               onShown: () => setDialog(null),
             }}
-            onNewFolder={(name, parent) => session.newFolder(name, parent)}
+            onNewFolder={(name, parent, access) => session.newFolder(name, parent, access ?? undefined)}
             onItemMenu={phoneItemMenu}
             favorites={favoriteRows}
             itemFilter={(id) => {
@@ -4064,7 +4100,7 @@ export function App() {
             void session.open(id);
           }}
           onMove={moveAndSay}
-          onNewFolder={(name, parent) => session.newFolder(name, parent)}
+          onNewFolder={(name, parent, access) => session.newFolder(name, parent, access ?? undefined)}
           onItemMenu={itemMenu}
           appIcons={appIcons}
           appFiles={new Set(Object.entries(appLooks).flatMap(([path, look]) => (look.files ? [path] : [])))}
@@ -4369,8 +4405,8 @@ export function App() {
           folder={dialog.folder}
           onPlan={(input, place) => session.planNewApp(input, place)}
           toCalendar={calendarChoice.sync ? calendarTargetName(calendarChoice) : undefined}
-          onCreate={async (plan, place, synced) => {
-            const done = await session.installNewApp(plan, place);
+          onCreate={async (plan, place, synced, access) => {
+            const done = await session.installNewApp(plan, place, access ?? undefined);
             if ('error' in done) return done.error;
             // Its things go to the connected calendar too: the choice is the person's, not the app's.
             if (synced) session.chooseCalendars({ ...calendarChoice, goes: { ...calendarChoice.goes, apps: { ...calendarChoice.goes.apps, [plan.folder]: true } } });
@@ -4511,6 +4547,12 @@ export function App() {
           onClose={closeDialog}
         />
       )}
+      {dialog?.kind === 'access' &&
+        (() => {
+          const target = accessTarget(dialog.path);
+          const space = spaces.find((each) => each.id === spaceOf(dialog.path));
+          return target && <AccessWindow target={target} onSaved={() => space && void loadAccess(space)} onClose={closeDialog} />;
+        })()}
       {dialog?.kind === 'move' && (
         <MoveDialog
           folders={placesFor(dialog.path)}

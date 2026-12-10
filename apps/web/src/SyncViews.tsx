@@ -11,7 +11,7 @@ import type { Connection, SpaceSync, SpaceSyncView, SyncPhase, SyncService, Sync
 import { hostOf } from './servers';
 import { isDesktop } from './storage';
 import { clockTime } from './text';
-import { ago, percent, shortOf } from './syncWords';
+import { ago, doneGroups, percent, shortOf, takenWhy } from './syncWords';
 import { useCalendarSyncLine } from './calendarSync';
 
 export { ago, percent, shortOf, stripOf, syncedWhen } from './syncWords';
@@ -1183,6 +1183,7 @@ function summary(jobs: readonly SyncJob[], place: string): string {
     ['copy', 'panel.countCopies'],
     ['trashed', 'panel.countTrashed'],
     ['removedThere', 'panel.countRemovedThere'],
+    ['hidden', 'panel.countHidden'],
     ['alike', 'panel.countAlike'],
   ];
   return KEYS.flatMap(([result, key]) => (counts.get(result) ? [t(key, { count: counts.get(result)!, place })] : [])).join(t('list.separator'));
@@ -1273,8 +1274,9 @@ const ROW_NARROW = 34;
 const whereOf = ({ job, name }: PanelRow) => [name, dirname(job.path)].filter(Boolean).join(' · ');
 
 /** A long list of jobs, of which only the rows in sight are drawn. */
-function JobRows({ rows, height }: { rows: readonly PanelRow[]; height: number }) {
+function JobRows({ rows, height, head }: { rows: readonly PanelRow[]; height: number; head?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
+  const lead = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(0);
   const [seen, setSeen] = useState(480);
   useLayoutEffect(() => {
@@ -1283,7 +1285,9 @@ function JobRows({ rows, height }: { rows: readonly PanelRow[]; height: number }
   const first = Math.max(0, Math.floor(top / height) - 10);
   const last = Math.min(rows.length, Math.ceil((top + seen) / height) + 10);
   return (
-    <div ref={box} className="sp-list" onScroll={(event) => setTop(event.currentTarget.scrollTop)}>
+    // The rows start under the head, which scrolls with them.
+    <div ref={box} className="sp-list" onScroll={(event) => setTop(event.currentTarget.scrollTop - (lead.current?.offsetHeight ?? 0))}>
+      {head && <div ref={lead}>{head}</div>}
       <div className="sp-rows" style={{ height: rows.length * height }}>
         {rows.slice(first, last).map((row, index) => (
           <div key={first + index} className={`sp-row${row.job.state === 'waiting' ? ' wait' : ''}`} style={{ top: (first + index) * height, height }}>
@@ -1356,6 +1360,8 @@ interface PanelRow {
   job: SyncJob;
   place: string;
   name?: string;
+  /** The space's name, in one list or not. */
+  space: string;
 }
 
 /**
@@ -1375,7 +1381,7 @@ function allLists(units: readonly SpaceSyncView[]) {
     const state = turnState(unit);
     const lists = listsOf(state);
     const place = placeName(unit.connection);
-    for (const tab of ['waiting', 'done', 'notSynced'] as const) rows[tab].push(...lists[tab].map((job) => ({ job, place, name: unit.name })));
+    for (const tab of ['waiting', 'done', 'notSynced'] as const) rows[tab].push(...lists[tab].map((job) => ({ job, place, name: unit.name, space: unit.name })));
     running ||= state.running;
     stopped ||= unit.turn?.stopped === true && lists.waiting.length > 0;
     if (lists.done.length > 0) changedAt = Math.max(changedAt ?? 0, endOf(unit));
@@ -1464,9 +1470,9 @@ function SyncPanel({ sync: whole, narrow, anchor, kept, onEnter, onLeave, onClos
   const { progress, current, doneFrom } = own;
   const where = placeName(sync.connection);
   const lists: Record<PanelTab, PanelRow[]> = together?.rows ?? {
-    waiting: own.lists.waiting.map((job) => ({ job, place: where })),
-    done: own.lists.done.map((job) => ({ job, place: where })),
-    notSynced: own.lists.notSynced.map((job) => ({ job, place: where })),
+    waiting: own.lists.waiting.map((job) => ({ job, place: where, space: sync.name })),
+    done: own.lists.done.map((job) => ({ job, place: where, space: sync.name })),
+    notSynced: own.lists.notSynced.map((job) => ({ job, place: where, space: sync.name })),
   };
   const { tabs, fallback } = together ?? own;
   const [chosen, setChosen] = useState<PanelTab | null>(null);
@@ -1542,6 +1548,46 @@ function SyncPanel({ sync: whole, narrow, anchor, kept, onEnter, onLeave, onClos
   const count = (which: PanelTab) => lists[which].length;
   const shown = lists[tab];
   const empty = emptyOf(tab, running, progress?.stage);
+  const height = narrow ? ROW_NARROW : ROW;
+  const groups = tab === 'done' ? doneGroups(shown, (row) => row.job) : null;
+  // Done's top: what went from this device for good, then what took another name, with why.
+  const head = groups && (groups.gone.length > 0 || groups.taken.length > 0) && (
+    <>
+      {groups.gone.length > 0 && (
+        <>
+          <div className="sp-gone">
+            <Icon name="lock" />
+            <span>
+              <b>{t('panel.goneTitle')}</b>
+              <small>{t('panel.goneAbout')}</small>
+            </span>
+          </div>
+          {groups.gone.map((row) => (
+            <div key={`${row.name ?? ''}/${row.job.path}`} className="sp-row out" style={{ height }}>
+              <Icon name={row.job.items === undefined ? 'file' : 'folder'} />
+              <span className="nm" title={row.job.path}>
+                {basename(row.job.path)}
+                <small>{whereOf(row) || row.space}</small>
+              </span>
+              <span className="r">{row.job.items ? t('count.items', { count: row.job.items }) : t('panel.goneLabel')}</span>
+            </div>
+          ))}
+          {groups.gone.length < shown.length && <div className="sp-sep" />}
+        </>
+      )}
+      {groups.taken.map((row) => (
+        <div key={`${row.name ?? ''}/${row.job.path}`} className="sp-row taken">
+          <JobIcon job={row.job} />
+          <span className="nm" title={row.job.path}>
+            {basename(row.job.path)}
+            {whereOf(row) && <small>{whereOf(row)}</small>}
+            <span className="why">{takenWhy(row.space, row.job)}</span>
+          </span>
+          <span className="r">{rowEnd(row.job, row.place)}</span>
+        </div>
+      ))}
+    </>
+  );
 
   const panel = (
     <section
@@ -1652,7 +1698,7 @@ function SyncPanel({ sync: whole, narrow, anchor, kept, onEnter, onLeave, onClos
           ))}
         </div>
       ) : (
-        <JobRows key={tab} rows={shown} height={narrow ? ROW_NARROW : ROW} />
+        <JobRows key={tab} rows={groups?.rest ?? shown} height={height} head={head} />
       )}
       <div className="sp-foot">
         {!narrow && (

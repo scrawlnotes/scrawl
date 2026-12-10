@@ -1,7 +1,8 @@
 import { basename, type BoardLinks, type CollectionTemplate, dirname, inSpace, join, localPath, newSchema, spaceOf, type Template } from '@scrawlnotes/core';
 import { t } from '@scrawlnotes/i18n';
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
-import { COLLECTION_TEMPLATES, type FolderChoice, type ItemKind, KINDS, nameHint, TEMPLATES, TITLES, useFolderPicker } from './dialogs';
+import { type AccessList, AccessWindow, useAccessChoice } from './AccessWindow';
+import { COLLECTION_TEMPLATES, type FolderChoice, type ItemKind, KIND_ICONS, KIND_WORDS, KINDS, nameDefault, nameHint, TEMPLATES, TITLES, useFolderPicker } from './dialogs';
 import { Icon } from './Icon';
 import { collectionLabel, placeWords, spaceLabel } from './items';
 import { FolderForm } from './Phone';
@@ -14,7 +15,7 @@ import { Sheet, SheetClose } from './sheets';
 // covers it.
 
 /** What the sheet shows: the form, or one of the lists a row of it opens. */
-type Step = 'form' | 'folder' | 'template' | 'company' | 'contact' | 'module';
+type Step = 'form' | 'folder' | 'template' | 'company' | 'contact' | 'module' | 'access';
 
 const folderLabel = placeWords;
 
@@ -58,7 +59,7 @@ export function PhoneCreate({ start = null, folders, folder, collections, module
   /** Made from an app (design/app-home.md 5.5): its folder is the app's, and it goes into one of these modules of its menu, asked when there are more. */
   modules?: { key: string; name: string }[];
   /** Returns a message when the item cannot be made. */
-  onCreate: (kind: ItemKind, folder: FolderChoice, name: string, template: Template, collectionTemplate: CollectionTemplate, links?: BoardLinks, module?: string) => Promise<string | null>;
+  onCreate: (kind: ItemKind, folder: FolderChoice, name: string, template: Template, collectionTemplate: CollectionTemplate, links?: BoardLinks, module?: string, access?: AccessList) => Promise<string | null>;
   /** And so has an app. */
   onApp: () => void;
   /** A quick note opens its page, in the tap that chose it. */
@@ -75,6 +76,15 @@ export function PhoneCreate({ start = null, folders, folder, collections, module
   const [chosen, setChosen] = useState<Partial<BoardLinks>>({});
   const [error, setError] = useState<string | null>(null);
   const [module, setModule] = useState(() => modules?.[0]?.key);
+  // Who will see it, in a shared space on a server; chosen anew in another space.
+  const [access, setAccess] = useState<AccessList>(null);
+  const space = spaceOf(place.folder);
+  useEffect(() => setAccess(null), [space]);
+  const accessChoice = useAccessChoice(place.folder, access, {
+    icon: kind ? KIND_ICONS[kind] : 'note',
+    name: name.trim() || (kind ? nameDefault(kind, collectionTemplate) : ''),
+    kind: kind ? t(KIND_WORDS[kind]) : '',
+  });
   // The space a new folder is being named in, by its key: `''` for the personal one.
   const [addingIn, setAddingIn] = useState<string | null>(null);
   const busy = useRef(false);
@@ -125,7 +135,7 @@ export function PhoneCreate({ start = null, folders, folder, collections, module
   const create = async () => {
     if (busy.current) return;
     busy.current = true;
-    const failed = await onCreate(kind, place, name, template, collectionTemplate, template === 'crm' ? links : undefined, module);
+    const failed = await onCreate(kind, place, name, template, collectionTemplate, template === 'crm' ? links : undefined, module, access);
     busy.current = false;
     setError(failed);
   };
@@ -146,6 +156,9 @@ export function PhoneCreate({ start = null, folders, folder, collections, module
       <div className="mb-form">{rows}</div>
     </Sheet>
   );
+
+  // The Access sheet in Create's place: Cancel and Done come back to it (design/permissions.md 3.4).
+  if (step === 'access' && accessChoice) return <AccessWindow target={accessChoice.target} fresh={{ list: access, onDone: setAccess }} onClose={() => setStep('form')} />;
 
   if (step === 'folder') {
     const pick = (choice: FolderChoice) => {
@@ -386,6 +399,15 @@ export function PhoneCreate({ start = null, folders, folder, collections, module
                 </>,
                 'folder',
               )}
+          {accessChoice &&
+            row(
+              t('access.field'),
+              <>
+                <Icon name={accessChoice.shown.icon} />
+                <span className="tx">{access === null || access.length === 1 ? accessChoice.shown.label : accessChoice.shown.sub}</span>
+              </>,
+              'access',
+            )}
           {kind === 'board' &&
             row(
               t('create.template'),

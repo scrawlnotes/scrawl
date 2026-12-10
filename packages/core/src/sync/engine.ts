@@ -51,6 +51,8 @@ export interface SyncReport {
   hidden: string[];
   /** Renamed here, as the space has something by that name this person does not see, and sent by the new name (2.6). */
   renamed: { from: string; to: string }[];
+  /** Folders made or taken away here because the other side has them or not: empty ones, which no file of the turn names. */
+  folders: string[];
 }
 
 /**
@@ -76,6 +78,8 @@ export interface SyncJob {
   reason?: 'here' | 'there';
   /** Renamed from `from`, as the space has something by that name this person does not see. */
   taken?: true;
+  /** A folder, not a file: one sent by another name. */
+  folder?: true;
   /** For a folder gone from this device for good: how many files went with it. */
   items?: number;
 }
@@ -187,7 +191,7 @@ export function conflictPath(path: string, device: string, at: Date, taken: Read
 }
 
 class Turn {
-  readonly report: SyncReport = { uploaded: [], downloaded: [], merged: [], conflicts: [], moved: [], followed: [], removedHere: [], removedThere: [], skipped: [], refused: [], left: [], hidden: [], renamed: [] };
+  readonly report: SyncReport = { uploaded: [], downloaded: [], merged: [], conflicts: [], moved: [], followed: [], removedHere: [], removedThere: [], skipped: [], refused: [], left: [], hidden: [], renamed: [], folders: [] };
   private local = { files: new Map<string, Entry>(), dirs: new Map<string, string>() };
   private readonly remoteFiles = new Map<string, RemoteFile>();
   private readonly remoteDirs = new Map<string, string>();
@@ -769,6 +773,11 @@ class Turn {
       this.local.files.set(keyOf(to), { ...entry, name: basename(to), path: to });
     }
     if (this.working && keyOf(this.working.path) === keyOf(from)) Object.assign(this.working, { path: to, from, taken: true });
+    // A folder is no job of the plan: it is told as one done, so that the turn says why its name changed.
+    if (kind === 'dir') {
+      this.jobs.push({ path: to, kind: 'up', size: 0, state: 'done', result: 'sent', from, taken: true, folder: true });
+      this.tell();
+    }
     this.report.renamed.push({ from, to });
     for (const path of files) this.report.followed.push({ from: path, to: to + path.slice(from.length) });
   }
@@ -1096,11 +1105,13 @@ class Turn {
         } else {
           await this.fs.remove(here);
           delete this.state.dirs[key];
+          this.report.folders.push(here);
         }
       } else if (!here && there && known === undefined) {
         const path = this.remoteDirs.get(key)!;
         await this.fs.mkdir(path);
         this.state.dirs[key] = path;
+        this.report.folders.push(path);
       } else if (!here && known !== undefined) {
         if (holds(key)) continue;
         // Only while nothing is in it there: a file another device put in it since stays, and

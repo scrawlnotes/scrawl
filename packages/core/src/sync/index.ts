@@ -1,4 +1,4 @@
-export { ACCESS_FILE, EVERYONE, type PendingAccess, readPendingAccess, restrictWhenSent } from './access';
+export { ACCESS_FILE, EVERYONE, type PendingAccess, readPendingAccess, restrictingFirst, restrictWhenSent } from './access';
 export { type AwayFile, type AwayOp, awayAt, mayStayAway, moveAway, readAway, removeAway } from './away';
 export { changedHere, conflictPath, fetchAway, type SyncDevice, type SyncJob, type SyncJobKind, type SyncJobResult, type SyncOptions, type SyncProgress, type SyncReport, syncOnce } from './engine';
 export { FakeGraph } from './fake-graph';
@@ -70,6 +70,7 @@ export {
   type ServerWake,
   type ServerInvitation,
   type ServerLink,
+  type ServerRestriction,
   type ServerSpaceLink,
   type ServerMember,
   type ServerPerson,

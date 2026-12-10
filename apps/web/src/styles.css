@@ -1906,6 +1906,56 @@ input:focus {
   font-size: 11.5px;
 }
 
+/* Done's top: what this person no longer sees, gone from this device, then what took another name
+   and why (design/permissions.md 3.3) */
+.sp-gone {
+  display: flex;
+  gap: 8px;
+  padding: 6px 12px 4px 8px;
+}
+
+.sp-gone .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  color: var(--sl-dim);
+}
+
+.sp-gone b {
+  display: block;
+  font-weight: 600;
+}
+
+.sp-gone small {
+  color: var(--sl-dim);
+  font-size: 11.5px;
+}
+
+.sp-row.out {
+  padding-left: 30px;
+}
+
+.sp-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--sl-line);
+}
+
+.sp-row.taken {
+  align-items: start;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+.sp-row.taken .icon {
+  margin-top: 2px;
+}
+
+.sp-row.taken .why {
+  white-space: normal;
+}
+
 .sp-empty {
   margin: 0;
   padding: 10px 16px 14px;
@@ -26288,4 +26338,348 @@ svg.sign.small {
   width: 100%;
   border: 0;
   background: none;
+}
+
+/* Access…: who sees a file or a folder in a shared space on a server (design/permissions.md 3.1) */
+.dialog.pm-dlg {
+  width: 470px;
+}
+
+.pm-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.pm-ic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--sl-sel);
+  color: var(--sl-dim);
+}
+
+.pm-ic .icon {
+  width: 18px;
+  height: 18px;
+}
+
+.pm-t {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pm-t b {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pm-t small {
+  color: var(--sl-faint);
+  font-size: 12px;
+}
+
+.pm-h .x {
+  align-self: flex-start;
+  margin-left: auto;
+  color: var(--sl-faint);
+  font-size: 17px;
+  line-height: 1;
+}
+
+.ch-vis.pm-vis {
+  grid-template-columns: 1fr;
+  gap: 5px;
+}
+
+.pm-vis .o {
+  align-items: center;
+  padding: 8px 10px;
+}
+
+.pm-vis .o .rdo {
+  margin-top: 0;
+}
+
+.pm-vis .o b {
+  display: inline;
+  margin-right: 8px;
+}
+
+.pm-vis .o:disabled {
+  opacity: 0.45;
+}
+
+.pm-why {
+  margin: 8px 2px 0;
+  color: var(--sl-faint);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.dialog p.choices-label.pm-plabel {
+  margin-top: 14px;
+}
+
+.pm-ppl {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 260px;
+  margin: 4px -8px 0;
+  overflow-y: auto;
+}
+
+.ch-pick-row.pm-pk {
+  min-height: 36px;
+}
+
+/* whoever set it up: their row reads as the others, only its box is faint */
+.ch-pick-row.pm-pk:disabled {
+  opacity: 1;
+}
+
+.pm-pk.fixed .bx {
+  opacity: 0.5;
+}
+
+.pm-pk .nm em {
+  margin-left: 6px;
+  color: var(--sl-faint);
+  font-size: 11.5px;
+  font-style: normal;
+}
+
+.pm-tag {
+  margin-left: auto;
+  padding: 0 7px;
+  border: 1px solid var(--sl-line);
+  border-radius: 9px;
+  color: var(--sl-dim);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.pm-chg {
+  margin-left: auto;
+  font-size: 11.5px;
+}
+
+.pm-tag + .pm-chg {
+  margin-left: 8px;
+}
+
+.pm-chg.gain {
+  color: var(--sl-accent);
+}
+
+.pm-chg.out {
+  color: var(--sl-p1);
+}
+
+.pm-always {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 2px 0;
+  color: var(--sl-faint);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.pm-always > .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.pm-warn,
+.pm-tell {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--sl-p1) 12%, transparent);
+  color: var(--sl-fg);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.pm-tell {
+  background: var(--sl-sel);
+}
+
+.pm-warn .icon,
+.pm-tell .icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  color: var(--sl-p1);
+}
+
+.pm-tell .icon {
+  color: var(--sl-accent);
+}
+
+.pm-warn b,
+.pm-tell b {
+  font-weight: 600;
+}
+
+.pm-fail {
+  margin: 10px 2px 0;
+  color: var(--sl-danger);
+  font-size: 12.5px;
+}
+
+.pm-wait {
+  margin: 4px 2px 8px;
+  color: var(--sl-faint);
+  font-size: 12.5px;
+}
+
+/* the lock beside a restricted file's or folder's name, for those who see it (3.2) */
+.pm-lk {
+  display: inline-flex;
+  flex: none;
+  color: var(--sl-faint);
+}
+
+.pm-lk .icon {
+  width: 11px;
+  height: 11px;
+  margin-left: 5px;
+  stroke-width: 2;
+}
+
+/* A name with its lock: a long name is cut short before the lock, which stays. */
+.pm-nm {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pm-nm > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Restricted on the server's page, for its owner and admins (design/permissions.md 3.5): the faces of
+   those on each list, overlapping, ringed in the list's own colour; a chevron, as the row opens Access. */
+.srv-rs > .icon:last-child {
+  color: var(--sl-faint);
+}
+
+.srv-rs .srv-rs-fc .ch-face {
+  box-shadow: 0 0 0 2px var(--sl-side);
+}
+
+/* Access in Create and New app: who will see what is made (design/permissions.md 3.4) */
+.folder-field.pm-acf > .tx {
+  flex: 0 1 auto;
+}
+
+.folder-field.pm-acf > small {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--sl-faint);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pm-fc {
+  display: inline-flex;
+  flex: none;
+}
+
+.pm-fc .ch-face {
+  box-shadow: 0 0 0 2px var(--sl-bg);
+}
+
+.pm-fc .ch-face + .ch-face {
+  margin-left: -5px;
+}
+
+.menu .pm-ami > .icon {
+  color: var(--sl-dim);
+}
+
+/* New app's summary: who will see it */
+.pm-wacc {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border: 1px solid var(--sl-line);
+  border-radius: 10px;
+  color: var(--sl-dim);
+  font-size: 11.5px;
+}
+
+.pm-wacc .icon {
+  width: 11px;
+  height: 11px;
+}
+
+/* A new folder in the sidebar: who will see it, under its name */
+.pm-nfacc {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(100% - 16px - var(--d) * 16px - 36px);
+  margin: 1px 8px 4px calc(4px + var(--d) * 16px + 36px);
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--sl-dim);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.pm-nfacc:hover,
+.pm-nfacc.hot {
+  background: var(--sl-sel);
+}
+
+.pm-nfacc .icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--sl-faint);
+}
+
+.pm-nfacc .tx {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pm-nfacc > .chev {
+  display: flex;
+  transform: rotate(90deg);
+}
+
+.pm-nfacc .chev .icon {
+  width: 10px;
+  height: 10px;
+}
+
+/* Faint words after a menu item's name: who "Everyone in Acme" is */
+.menu button > small.note {
+  color: var(--sl-faint);
+  font-size: 11.5px;
 }

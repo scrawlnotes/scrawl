@@ -271,7 +271,8 @@ describe('sync', () => {
     expect(remote.calls.write).toBe(writes);
     expect(remote.dirPaths()).toContain('Empty');
     const reads = remote.calls.read;
-    await syncPhone();
+    // The app shows the empty folder by the report: no file of the turn names it.
+    expect((await syncPhone()).folders).toContain('Empty');
     expect(remote.calls.read).toBe(reads);
     expect(Object.keys(await contents(phone))).toEqual(expect.arrayContaining(['Scrawl/Plan.md', '_attachments/big2.bin']));
     expect(await dirs(phone)).toContain('Empty');

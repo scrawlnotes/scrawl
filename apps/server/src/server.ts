@@ -56,6 +56,7 @@ export function makeServer(
   files.fillUses();
   // Who sees a restricted file or folder (design/permissions.md).
   const access = new Access(db, files, (people, event) => live.tell(people, event), now);
+  files.onRestricted = (space, people) => live.tell(people, { type: 'access', space });
   const accounts = new Accounts(db, { ownerEmail: config.ownerEmail, startedAt: now() }, now);
   const spaces = new Spaces(db, now);
   const invites = new Invites(db, accounts, spaces, config.url, now);

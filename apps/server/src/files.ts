@@ -165,6 +165,9 @@ export class SpaceFiles {
   /** Told after a file is written, with the hash it had before (null when it was not there) and has now: for the notifications it makes. */
   onWrite: (space: string, path: string, before: string | null, after: string, by: Actor) => void = () => undefined;
 
+  /** Told after something new is made restricted, with its list: their devices hear that the space's restrictions changed. */
+  onRestricted: (space: string, people: string[]) => void = () => undefined;
+
   /**
    * What changed since `cursor`, a page at a time. Without a cursor, or with one older than what
    * the server remembers, everything there is, in the order of the keys, as it stood at `at`;
@@ -232,6 +235,7 @@ export class SpaceFiles {
     let before: string | null = null;
     let after = taken.hash;
     const everyone = Array.isArray(access) && access.length === 1 && access[0] === EVERYONE;
+    let restricted: string[] | null = null;
     const entry = this.telling(space, () => transaction(this.db, () => {
       const key = keyOf(path);
       const start = this.seqOf(space);
@@ -257,13 +261,14 @@ export class SpaceFiles {
       this.makeParents(space, path, by);
       const written: Row = { key, path, kind: 'file', hash: after, size, seq: this.next(space), deleted: 0, seen_by: null };
       this.put(space, written, by);
-      if (list) this.restrict(space, path, list, by.account);
+      if (list) this.restrict(space, path, (restricted = list), by.account);
       if (everyone && ifMatch === null && derived(key) && !key.startsWith(TRASH_DIR)) this.reuse(space, [[key, '']], []);
       this.version(space, 'write', path, null, after, size, by);
       if (this.use(space, path, after) || list) this.reseen(space, rules, start);
       return entryOf(shared(key) ? this.shown(space, written, by.account, rulesOf(this.db, space)) : written);
     }));
     if (before !== after) this.onWrite(space, path, before, after, by);
+    if (restricted) this.onRestricted(space, restricted);
     return entry;
   }
 
@@ -380,6 +385,7 @@ export class SpaceFiles {
   /** An empty folder; nothing happens when it is there. A new one may come restricted to `access`, as a new file does. */
   mkdir(space: string, asked: string, by: Actor, access?: unknown) {
     const path = checkPath(asked);
+    let restricted: string[] | null = null;
     this.telling(space, () => transaction(this.db, () => {
       const rules = rulesOf(this.db, space);
       this.checkSees(space, rules, path, by.account);
@@ -390,8 +396,9 @@ export class SpaceFiles {
       if (row) throw new Conflict(path);
       this.makeParents(space, path, by);
       this.put(space, { key: keyOf(path), path, kind: 'dir', hash: null, size: 0, seq: this.next(space), deleted: 0, seen_by: null }, by);
-      if (list) this.restrict(space, path, list, by.account);
+      if (list) this.restrict(space, path, (restricted = list), by.account);
     }));
+    if (restricted) this.onRestricted(space, restricted);
   }
 
   /** What is at `path` now that the person sees: a file with its tag, or a folder; undefined when nothing is. */

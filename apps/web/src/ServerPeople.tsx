@@ -1,10 +1,12 @@
-import { dayOf, type Me, RemoteSignedOut, type ServerAccountInfo, type ServerAgent, type ServerLink, type ServerMember, type ServerPerson, type ServerSharedSpace, type ServerSpace, type ServerSpaceLink, type ServerStatus } from '@scrawlnotes/core';
-import { PictureOr } from './ChatFaces';
+import { basename, BOARD_EXT, dayOf, dirname, KEYS_EXT, type Me, RemoteSignedOut, type ServerAccountInfo, type ServerAgent, type ServerLink, type ServerMember, type ServerPerson, type ServerRestriction, type ServerSharedSpace, type ServerSpace, type ServerSpaceLink, type ServerStatus, shownName, TASK_LIST_EXT } from '@scrawlnotes/core';
+import { heardAccess } from './access';
+import { AccessWindow } from './AccessWindow';
+import { Face, PictureOr } from './ChatFaces';
 import { oneDrive } from './cloud';
-import { locale, t } from '@scrawlnotes/i18n';
+import { locale, type MessageKey, t } from '@scrawlnotes/i18n';
 import { Fragment, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmDialog, ContextMenu, Dialog, type MenuItem } from './dialogs';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { writeClipboard } from './Keys';
 import { serverFailure } from './ServerConnect';
 import { hostOf, type KnownServer, knownServers, noteRole, serverAccount, useKnownServers, useServerUpdates } from './servers';
@@ -619,6 +621,8 @@ function useServerPage(server: KnownServer) {
   const [error, setError] = useState<string | null>(null);
   // Its version, and a newer one out when there is one.
   const [status, setStatus] = useState<ServerStatus | null>(null);
+  // For the owner and admins, what is restricted in the spaces they are in; null from a server from before permissions.
+  const [restricted, setRestricted] = useState<Restricted[] | null>(null);
   const load = useCallback(async () => {
     try {
       const account = serverAccount(server.url);
@@ -630,6 +634,7 @@ function useServerPage(server: KnownServer) {
       setSpaces((await account.spaces()).filter((space) => !space.personal));
       setShared(mine.role === 'member' ? null : await account.sharedSpaces().catch(() => null));
       setPeople(mine.role === 'member' ? [] : await account.people());
+      setRestricted(mine.role === 'member' ? null : await account.restricted().catch(() => null));
       setError(null);
     } catch (failure) {
       setPeople((now) => now ?? []);
@@ -676,7 +681,122 @@ function useServerPage(server: KnownServer) {
     join: (space: string) => act(() => serverAccount(server.url).joinSpace(space)),
     /** A space of the page, for its people and its invite link. */
     refOf: (space: { id: string; name: string }) => refOf(server, space),
+    /** Restricted's rows, for the owner and admins; null while asked or from an older server. */
+    restricted: restricted && restrictedRows(restricted, (id) => spaces?.find((space) => space.id === id)?.name || t('settings.unnamed')),
+    /** Someone on the server by name, or as someone who left. */
+    nameOf: (id: string) => {
+      const person = people?.find((each) => each.id === id);
+      return person ? person.name || person.email : t('access.someone');
+    },
+    reload: load,
   };
+}
+
+/** A restriction as the server's page has it: in which space, by its server id. */
+type Restricted = ServerRestriction & { space: string };
+
+/** A restricted file's ending, with its icon and its kind's word; a folder has none, another file is a note. */
+const ENDINGS: [string, IconName, MessageKey][] = [
+  [BOARD_EXT, 'board', 'create.board'],
+  [TASK_LIST_EXT, 'tasks', 'create.tasks'],
+  [KEYS_EXT, 'keys', 'create.keys'],
+  ['.md', 'note', 'create.note'],
+];
+
+/**
+ * Restricted's rows on the server's page (design/permissions.md 3.5): each with its icon, its name,
+ * where it is ("Acme › Sales") and what Access says under its name ("Note in Acme › Sales").
+ */
+export function restrictedRows(list: readonly Restricted[], spaceName: (id: string) => string) {
+  // What is in a trash keeps its restriction there, but is no file or folder of the space to open.
+  return list
+    .filter((rule) => !rule.path.startsWith('.scrawl/'))
+    .map((rule) => {
+      const file = shownName(basename(rule.path));
+      const [ending, icon, kind]: (typeof ENDINGS)[number] = rule.kind === 'dir' ? ['', 'folder', 'create.folder'] : (ENDINGS.find(([each]) => file.endsWith(each)) ?? ['', 'note', 'create.note']);
+      const space = spaceName(rule.space);
+      const place = [space, ...dirname(rule.path).split('/').filter(Boolean).map(shownName)].join(' › ');
+      return { rule, space, icon, name: file.slice(0, file.length - ending.length), place, where: t('phone.kindIn', { kind: t(kind), folder: place }) };
+    });
+}
+
+type RestrictedRow = ReturnType<typeof restrictedRows>[number];
+
+/**
+ * Restricted on the server's page, for its owner and admins: what is restricted in the spaces they
+ * are in, seen or not. A row opens Access, where they may add themselves; the people on it are told.
+ */
+function ServerRestricted({ p, url, phone }: { p: ReturnType<typeof useServerPage>; url: string; phone?: boolean }) {
+  const [open, setOpen] = useState<RestrictedRow | null>(null);
+  if (!p.restricted?.length) return null;
+  const rows = p.restricted.map((row) => {
+    const people = row.rule.people;
+    const who = people.length ? (
+      <span className="ch-faces srv-rs-fc" title={people.map(p.nameOf).join(', ')}>
+        {people.map((id) => (
+          <Face key={id} id={id} name={p.nameOf(id)} />
+        ))}
+      </span>
+    ) : (
+      t('server.restrictedNoOne')
+    );
+    const text = (
+      <>
+        <b>
+          {row.name}
+          <span className="pm-lk">
+            <Icon name="lock" />
+          </span>
+        </b>
+        <small>{t('server.restrictedSetBy', { place: row.place, name: p.nameOf(row.rule.by) })}</small>
+      </>
+    );
+    return (
+      <button key={`${row.rule.space}/${row.rule.path}`} type="button" className={phone ? 'mb-row srv-rs' : 'st-li srv-rs'} onClick={() => setOpen(row)}>
+        <Icon name={row.icon} />
+        <span className={phone ? 'tx' : 'nm'}>{text}</span>
+        <span className={phone ? 'ct' : 'r'}>{who}</span>
+        <Icon name="chevron" />
+      </button>
+    );
+  });
+  const access = open && (
+    <AccessWindow
+      target={{
+        place: { url, space: open.rule.space },
+        spaceName: open.space,
+        path: open.rule.path,
+        icon: open.icon,
+        name: open.name,
+        where: open.where,
+        restriction: open.rule,
+        rules: p.restricted.filter((each) => each.rule.space === open.rule.space).map((each) => each.rule),
+      }}
+      onSaved={() => {
+        // So that the locks on this device follow.
+        heardAccess(url, open.rule.space);
+        void p.reload();
+      }}
+      onClose={() => setOpen(null)}
+    />
+  );
+  return phone ? (
+    <>
+      <div className="mb-sec">
+        <span>{t('server.restricted')}</span>
+      </div>
+      <div className="mb-list">{rows}</div>
+      <p className="mb-p">{t('server.restrictedAbout')}</p>
+      {access}
+    </>
+  ) : (
+    <>
+      <span className="st-label">{t('server.restricted')}</span>
+      <p className="st-note">{t('server.restrictedAbout')}</p>
+      <div className="st-list">{rows}</div>
+      {access}
+    </>
+  );
 }
 
 /** Whether this person may act on someone on the server: the owner on everyone else, an admin on its members. */
@@ -895,6 +1015,7 @@ export function ServerPage({ server, openAt, onDevice, onAdd, onBack, onSignOut,
           <p className="st-note">{t('server.removePersonNote')}</p>
         </>
       )}
+      <ServerRestricted p={p} url={server.url} />
       {menu && (
         <ContextMenu
           at={menu.at}
@@ -1051,6 +1172,7 @@ export function PhoneServerPage({ server, onDevice, onSignOut, onAgents, onHelp 
           <p className="mb-p">{t('server.peopleAbout')}</p>
         </>
       )}
+      <ServerRestricted p={p} url={server.url} phone />
       <div className="mb-form">
         <div className="mb-group">
           <button type="button" className="mb-fr red" onClick={onSignOut}>

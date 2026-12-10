@@ -343,10 +343,14 @@ describe('made restricted', () => {
   it('writes a new file or folder with its restriction in one change: no one else ever lists it', async () => {
     const s = await start();
     await acme(s);
+    for (const who of [DENIZ, MERT, ELIF]) s.connect(who);
     const elif = (await s.changes(ELIF)).cursor;
     expect((await s.write(DENIZ, 'Sales/Pricing.md', '# Pricing', { access: [DENIZ, MERT] })).status).toBe(200);
     expect((await s.call(DENIZ, 'POST', `/spaces/${ACME}/dirs`, { path: 'Payroll', access: [DENIZ] }, SYNC)).status).toBe(204);
     expect(await s.changes(ELIF, elif)).toMatchObject({ changed: [], removed: [] });
+    // Those on its list hear that the restrictions changed, its maker's devices too.
+    const access = (who: string) => s.heard.get(who)!.filter((each) => each.type === 'access').length;
+    expect([access(DENIZ), access(MERT), access(ELIF)]).toEqual([2, 1, 0]);
     expect((await s.read(MERT, 'Sales/Pricing.md')).status).toBe(200);
     expect(((await s.call(DENIZ, 'GET', `/spaces/${ACME}/access`)).body as unknown as { path: string; by: string }[]).map((each) => [each.path, each.by])).toEqual([
       ['Payroll', DENIZ],

@@ -7,7 +7,8 @@ import type { PhoneUpcomingView } from './PhoneUpcoming';
 import { Icon, type IconName } from './Icon';
 import { boardOf, CHAT, collectionPathOf, collectionTab, countItems, FILES, filterOf, MENTIONS, folderLabel, folderOf, iconOf, isNote, nameOf, pathOf, seenText, spaceLabel, spaceWhere, tabOf, tasksOf, TRASH, UPCOMING } from './items';
 import type { SpaceView } from './session';
-import type { FavoriteRow } from './Sidebar';
+import { type FavoriteRow, Lock, Locked } from './Sidebar';
+import { restrictionOf, useAccessLists } from './access';
 import { PhoneAbout, type Section, sectionValue, SettingsSection, settingsSections, type SettingsValues } from './Settings';
 import { PhoneAgents } from './Agents';
 import { PhoneLogs, useLogView } from './Logs';
@@ -26,6 +27,7 @@ import { useAwakeWhileWriting } from './awake';
 import { ActionSheet, AskSheet, Empty, setPhoneFrame, suppressClick, useViewport } from './sheets';
 import { LabelsPage } from './labels';
 import type { ChatLinks } from './Chat';
+import { type AccessList, AccessWindow, useAccessChoice } from './AccessWindow';
 import type { MenuHead, MenuItem } from './dialogs';
 import { canAddPeople, conversationMenu, type InfoTab } from './ChatRooms';
 import { store as chatStore, useChat } from './chatStore';
@@ -202,7 +204,7 @@ export interface PhoneProps {
   onCreate: (folder: string) => void;
   /** What the settings show and change; `open` asks for their page, at a section if one is given. */
   settings: { values: SettingsValues; open: { section?: Section } | null; onShown: () => void };
-  onNewFolder: (name: string, parent: string) => Promise<string | null>;
+  onNewFolder: (name: string, parent: string, access?: AccessList) => Promise<string | null>;
   /** The menu of something open, or of a filter, as an action sheet; `page` when it comes from its page's ···. */
   onItemMenu: (id: string, page?: boolean) => void;
   /** What is starred and there, in its order, at the top of Browse. */
@@ -412,12 +414,14 @@ export function useHold(onHold?: (row: HTMLElement) => void) {
 }
 
 /** A row of a list: an icon, a name and a line under it, a count or a time, and an arrow. Held, it opens its menu. */
-function Row({ icon, lead, label, sub, right, folder, className, onClick, onHold }: {
+function Row({ icon, lead, label, lock = false, sub, right, folder, className, onClick, onHold }: {
   /** None for a row of words only, as Help's. */
   icon?: IconName;
   /** In place of the icon: a label's dot. */
   lead?: ReactNode;
   label: string;
+  /** A lock after the name: only some people see it. */
+  lock?: boolean;
   sub?: ReactNode;
   right?: ReactNode;
   folder?: boolean;
@@ -431,7 +435,11 @@ function Row({ icon, lead, label, sub, right, folder, className, onClick, onHold
     <button type="button" className={[folder ? 'mb-row fold' : 'mb-row', className].filter(Boolean).join(' ')} onClick={onClick} {...hold}>
       {lead ?? (icon && <Icon name={icon} />)}
       <span className="tx">
-        <b>{label}</b>
+        <b>
+          <Locked on={lock}>
+            <span>{label}</span>
+          </Locked>
+        </b>
         {sub && <small>{sub}</small>}
       </span>
       {right !== undefined && right !== '' && <span className="ct">{right}</span>}
@@ -519,9 +527,11 @@ function HelpNotePage({ nav, title, id, onPage }: { nav?: Omit<Parameters<typeof
 }
 
 /** A page's own frame: its bar, its large title, and what it holds, which scrolls under the bar. */
-function PageFrame({ nav, title, sub, side, head, children }: {
+function PageFrame({ nav, title, lock = false, sub, side, head, children }: {
   nav?: Omit<Parameters<typeof NavBar>[0], 'scrolled' | 'title'>;
   title?: string;
+  /** A lock after the title: only some people see the folder. */
+  lock?: boolean;
   sub?: ReactNode;
   /** Beside the title, a segmented choice of how the page shows. */
   side?: ReactNode;
@@ -539,14 +549,20 @@ function PageFrame({ nav, title, sub, side, head, children }: {
             {side ? (
               <>
                 <div>
-                  <h1>{title}</h1>
+                  <h1>
+                    {title}
+                    {lock && <Lock />}
+                  </h1>
                   {sub && <small>{sub}</small>}
                 </div>
                 {side}
               </>
             ) : (
               <>
-                <h1>{title}</h1>
+                <h1>
+                  {title}
+                  {lock && <Lock />}
+                </h1>
                 {sub && <small>{sub}</small>}
               </>
             )}
@@ -560,35 +576,55 @@ function PageFrame({ nav, title, sub, side, head, children }: {
 }
 
 /** A folder named where it will be, as in the sidebar: its icon, the name, Add and ×. */
-export function FolderForm({ onAdd, onCancel }: { onAdd: (name: string) => Promise<string | null>; onCancel: () => void }) {
+/**
+ * A new folder's name, at the top of the page it goes in; in a shared space on a server, who will
+ * see it under it, Everyone at first, with Change… for the Access sheet (design/permissions.md 3.4).
+ */
+export function FolderForm({ in: parent, onAdd, onCancel }: { in?: string; onAdd: (name: string, access?: AccessList) => Promise<string | null>; onCancel: () => void }) {
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [access, setAccess] = useState<AccessList>(null);
+  const [picking, setPicking] = useState(false);
+  const choice = useAccessChoice(parent ?? '', access, { icon: 'folder', name: name.trim() || t('create.folder'), kind: t('create.folder') });
+  const shown = parent !== undefined && choice;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!name.trim()) return onCancel();
-    const problem = await onAdd(name);
+    const problem = await onAdd(name, access);
     if (problem) setError(problem);
     else onCancel();
   };
   return (
-    <form className="mb-form-row" onSubmit={submit}>
-      <Icon name="folder" />
-      <input
-        aria-label={t('side.folderName')}
-        placeholder={t('side.folderName')}
-        autoFocus
-        enterKeyHint="done"
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-      />
-      <button type="submit" className="go">
-        {t('side.addFolder')}
-      </button>
-      <button type="button" className="x" aria-label={t('dialog.cancel')} title={t('dialog.cancel')} onClick={onCancel}>
-        <Icon name="close" />
-      </button>
-      {error && <p role="alert">{error}</p>}
-    </form>
+    <>
+      <form className="mb-form-row" onSubmit={submit}>
+        <Icon name="folder" />
+        <input
+          aria-label={t('side.folderName')}
+          placeholder={t('side.folderName')}
+          autoFocus
+          enterKeyHint="done"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <button type="submit" className="go">
+          {t('side.addFolder')}
+        </button>
+        <button type="button" className="x" aria-label={t('dialog.cancel')} title={t('dialog.cancel')} onClick={onCancel}>
+          <Icon name="close" />
+        </button>
+        {error && <p role="alert">{error}</p>}
+      </form>
+      {shown && (
+        <div className="pm-mfacc">
+          <Icon name={choice.shown.icon} />
+          <span>{access === null || access.length === 1 ? choice.shown.label : choice.shown.sub}</span>
+          <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setPicking(true)}>
+            {t('access.change')}
+          </button>
+        </div>
+      )}
+      {shown && picking && <AccessWindow target={choice.target} fresh={{ list: access, onDone: setAccess }} onClose={() => setPicking(false)} />}
+    </>
   );
 }
 
@@ -616,6 +652,9 @@ export function Phone(props: PhoneProps) {
   // Chat is a place with a server that has messaging; its number is what is unread and tells you.
   const chat = useChat();
   const home = useHome();
+  const accessLists = useAccessLists();
+  /** Whether this very folder or file is restricted, for the lock after its name. */
+  const restricted = (path: string) => restrictionOf(accessLists, path) !== undefined;
   const places: Place[] = chat.servers.length ? ['search', 'browse', 'today', 'chat', 'settings'] : PLACES;
   // New room, Browse rooms and New message, from Chat's +, for a server.
   const [making, setMaking] = useState<{ kind: 'newRoom' | 'browse' | 'newMessage'; url: string } | null>(null);
@@ -1143,7 +1182,7 @@ export function Phone(props: PhoneProps) {
 
   /** A row of Browse for a folder, or for something at a space's top. */
   const appRow = (node: TreeNode) => (
-    <Row key={node.path} icon={props.apps.icon(node.path)} label={shownName(node.name)} sub={props.apps.sub(node.path) || undefined} onClick={() => push({ kind: 'app', path: node.path })} onHold={folderHold(node.path)} />
+    <Row key={node.path} icon={props.apps.icon(node.path)} label={shownName(node.name)} lock={restricted(node.path)} sub={props.apps.sub(node.path) || undefined} onClick={() => push({ kind: 'app', path: node.path })} onHold={folderHold(node.path)} />
   );
   const browseRow = (node: TreeNode) => {
     if (node.app) return appRow(node);
@@ -1154,6 +1193,7 @@ export function Phone(props: PhoneProps) {
           icon="folder"
           folder
           label={shownName(node.name)}
+          lock={restricted(node.path)}
           right={countItems(node) || ''}
           onClick={() => push({ kind: 'folder', path: node.path })}
           onHold={folderHold(node.path)}
@@ -1167,6 +1207,7 @@ export function Phone(props: PhoneProps) {
         key={node.path}
         icon={node.kind}
         label={titles[node.path] ?? node.title ?? node.name}
+        lock={restricted(node.path)}
         right={counted ? counts[id] || '' : undefined}
         onClick={() => openItem(id)}
         onHold={itemHold(id)}
@@ -1239,7 +1280,7 @@ export function Phone(props: PhoneProps) {
         </div>
         <div className="mb-list">
           {unit?.phase === 'signedOut' && signInRow(unit)}
-          {newFolderIn === parent && <FolderForm onAdd={(folder) => props.onNewFolder(folder, parent)} onCancel={() => setNewFolderIn(null)} />}
+          {newFolderIn === parent && <FolderForm in={parent} onAdd={(folder, access) => props.onNewFolder(folder, parent, access)} onCancel={() => setNewFolderIn(null)} />}
           {first}
           {inOrder(parent, nodes).map(browseRow)}
           {empty && (reading ? loadingRow : firstTurn && firstTurnRow(unit))}
@@ -1318,6 +1359,7 @@ export function Phone(props: PhoneProps) {
                   icon="folder"
                   folder
                   label={child.name}
+                  lock={restricted(child.path)}
                   right={countItems(child) || ''}
                   onClick={() => push({ kind: 'folder', path: child.path })}
                   onHold={folderHold(child.path)}
@@ -1331,6 +1373,7 @@ export function Phone(props: PhoneProps) {
                 key={child.path}
                 icon={child.kind}
                 label={titles[child.path] ?? child.title ?? child.name}
+                lock={restricted(child.path)}
                 right={counted ? counts[id] || '' : undefined}
                 onClick={() => openItem(id)}
                 onHold={itemHold(id)}
@@ -1346,7 +1389,7 @@ export function Phone(props: PhoneProps) {
     }
     return (
       <div className="mb-list">
-        {newFolderIn === path && <FolderForm onAdd={(name) => props.onNewFolder(name, path)} onCancel={() => setNewFolderIn(null)} />}
+        {newFolderIn === path && <FolderForm in={path} onAdd={(name, access) => props.onNewFolder(name, path, access)} onCancel={() => setNewFolderIn(null)} />}
         {rows}
       </div>
     );
@@ -1529,14 +1572,14 @@ export function Phone(props: PhoneProps) {
     }
     if (page.kind === 'app') {
       return (
-        <PageFrame title={titleOf(page, of)} nav={{ ...nav, onMenu: () => props.onFolderMenu(page.path, () => undefined) }}>
+        <PageFrame title={titleOf(page, of)} lock={restricted(page.path)} nav={{ ...nav, onMenu: () => props.onFolderMenu(page.path, () => undefined) }}>
           {props.apps.view(page.path, { item: openItem, folder: (path) => push({ kind: 'folder', path }) })}
         </PageFrame>
       );
     }
     if (page.kind === 'folder') {
       return (
-        <PageFrame title={titleOf(page, of)} nav={{ ...nav, onMenu: () => props.onFolderMenu(page.path, () => setNewFolderIn(page.path)) }}>
+        <PageFrame title={titleOf(page, of)} lock={restricted(page.path)} nav={{ ...nav, onMenu: () => props.onFolderMenu(page.path, () => setNewFolderIn(page.path)) }}>
           {folderPage(page.path)}
         </PageFrame>
       );

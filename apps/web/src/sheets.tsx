@@ -28,7 +28,7 @@ export const setPhoneFrame = (frame: HTMLElement | null) => {
  * the frame: being fixed, it holds what is in it under a sheet drawn beside it, as Add task's, whose
  * Priority menu then opened behind it.
  */
-const overAll = (menu: ReactNode) => (phoneFrame ? createPortal(menu, phoneFrame.parentElement ?? phoneFrame) : menu);
+export const overAll = (menu: ReactNode) => (phoneFrame ? createPortal(menu, phoneFrame.parentElement ?? phoneFrame) : menu);
 
 /**
  * What a quick add sheet added last, said above it for a moment while the sheet stays open for

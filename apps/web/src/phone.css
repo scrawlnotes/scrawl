@@ -6805,6 +6805,64 @@ body > .mb-lifted {
   line-height: 1.4;
 }
 
+/* Done's top: what this person no longer sees, gone from this phone, then what took another name
+   and why (design/permissions.md 3.3) */
+.mb-gone {
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px 4px;
+}
+
+.mb .mb-gone > .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  color: var(--sl-dim);
+}
+
+.mb-gone span {
+  display: flex;
+  flex-direction: column;
+}
+
+.mb-gone b {
+  font-weight: 600;
+}
+
+.mb-gone small {
+  color: var(--sl-faint);
+  font-size: 13.5px;
+}
+
+.mb-gone-end {
+  height: 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--sl-line);
+}
+
+.mb-file.taken {
+  align-items: flex-start;
+}
+
+.mb .mb-file.taken > .icon {
+  margin-top: 12px;
+}
+
+.mb-file.taken .ct {
+  margin-top: 13px;
+}
+
+/* the line over the turn's own rows, under what took another name */
+.mb-list + .mb-files > .mb-row:first-child::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 51px;
+  right: 0;
+  border-top: 1px solid var(--sl-line);
+}
+
 /* waiting for the sign-in in the browser, with Cancel */
 .mb-wait {
   display: flex;
@@ -11748,4 +11806,258 @@ html:has(.phone-app) .ch-view .go.next {
 .mb-tasks .up-empty {
   padding: 60px 8px;
   text-align: center;
+}
+
+/* Access… on a phone: a sheet of its own (design/permissions.md 3.1) */
+.mb-sheet.pm-sheet {
+  min-height: 70%;
+}
+
+.pm-mbody {
+  padding: 0 16px 24px;
+}
+
+.pm-mhd {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 2px 4px 4px;
+}
+
+.mb-sheet .pm-mhd > .icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--sl-accent);
+}
+
+.pm-mhd span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pm-mhd b {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pm-mhd small {
+  color: var(--sl-faint);
+  font-size: 13.5px;
+}
+
+.pm-mbody .mb-sec {
+  padding: 12px 4px 6px;
+}
+
+.pm-mbody .mb-p {
+  padding: 8px 4px 0;
+  font-size: 13.5px;
+}
+
+.pm-r {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 14px;
+  background: var(--sl-bg);
+  color: var(--sl-fg);
+  text-align: left;
+}
+
+.pm-r + .pm-r::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 46px;
+  border-top: 1px solid var(--sl-line);
+  content: '';
+}
+
+.pm-r:disabled {
+  opacity: 0.45;
+}
+
+.pm-rd {
+  flex: none;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--sl-faint);
+  border-radius: 50%;
+}
+
+.pm-r.on .pm-rd {
+  border: 6px solid var(--sl-accent);
+}
+
+.pm-r .tx {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.pm-r .tx small {
+  color: var(--sl-faint);
+  font-size: 13.5px;
+}
+
+.mb-row.pm-mp {
+  position: relative;
+  padding: 0 14px;
+}
+
+.mb-row.pm-mp + .mb-row.pm-mp::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 53px;
+  border-top: 1px solid var(--sl-line);
+  content: '';
+}
+
+.pm-mp .tx {
+  padding: 6px 0;
+}
+
+.pm-mp .tx b em {
+  color: var(--sl-faint);
+  font-size: 13.5px;
+  font-style: normal;
+}
+
+.pm-mp .tx small {
+  font-size: 13px;
+}
+
+.pm-mp .tx small.gain {
+  color: var(--sl-accent);
+}
+
+.pm-mp .tx small.out {
+  color: var(--sl-p1);
+}
+
+.pm-mp .tick {
+  display: flex;
+  color: var(--sl-accent);
+}
+
+.mb-sheet .pm-mp .tick .icon {
+  width: 20px;
+  height: 20px;
+  stroke-width: 2.2;
+}
+
+.pm-mp.fixed .tick {
+  opacity: 0.45;
+}
+
+.pm-mwarn {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--sl-p1) 14%, transparent);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.pm-mwarn.tell {
+  background: var(--sl-sel);
+}
+
+.mb-sheet .pm-mwarn .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  color: var(--sl-p1);
+}
+
+.mb-sheet .pm-mwarn.tell .icon {
+  color: var(--sl-accent);
+}
+
+.pm-mwarn b {
+  font-weight: 600;
+}
+
+.mb-p.pm-fail {
+  color: var(--sl-danger);
+}
+
+.mb-row .pm-lk .icon,
+.mb-sheet .mb-row .pm-lk .icon,
+.mb-frow .pm-lk .icon,
+.mb-sxr .pm-lk .icon {
+  width: 13px;
+  height: 13px;
+  margin-left: 6px;
+}
+
+/* After a folder page's large title. */
+.mb-head h1 .pm-lk .icon {
+  width: 17px;
+  height: 17px;
+  margin-left: 8px;
+}
+
+/* Restricted on the server's page (design/permissions.md 3.5): the faces of those on each list. */
+.mb-row.srv-rs .ct {
+  display: flex;
+  align-items: center;
+}
+
+.mb-row.srv-rs .srv-rs-fc .ch-face {
+  box-shadow: 0 0 0 2px var(--sl-bg);
+}
+
+/* New app's summary on a phone: who will see it */
+.pm-msacc {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 4px 10px;
+  color: var(--sl-dim);
+  font-size: 14px;
+}
+
+.mb-sheet .pm-msacc .icon {
+  width: 15px;
+  height: 15px;
+}
+
+/* A new folder's row on a phone: who will see it, under its name */
+.pm-mfacc {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 18px 10px 24px;
+  background: var(--sl-bg);
+  color: var(--sl-faint);
+  font-size: 14px;
+}
+
+.pm-mfacc > .icon {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+
+.pm-mfacc > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pm-mfacc button {
+  margin-left: auto;
+  color: var(--sl-accent);
+  font-weight: 600;
 }

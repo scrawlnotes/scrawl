@@ -51,5 +51,32 @@ export function restrictWhenSent(fs: VaultFs, path: string, people: string[], no
   return changePendingAccess(fs, (items) => [...items.filter((item) => keyOf(item.path) !== key), { path, people, at: now }]);
 }
 
+/**
+ * The files of a space, where the first file or folder made through them goes to the server seen by
+ * `people` only: for Create, which learns the item's name only as it writes it (design/permissions.md 5.4).
+ */
+export function restrictingFirst(fs: VaultFs, people: string[]): VaultFs {
+  let first = true;
+  const before = async (path: string) => {
+    if (!first) return;
+    first = false;
+    await restrictWhenSent(fs, path, people);
+  };
+  // Each call goes to `fs` itself: a class's methods need it as `this`.
+  return {
+    list: (dir) => fs.list(dir),
+    readText: (path) => fs.readText(path),
+    readBlob: (path) => fs.readBlob(path),
+    move: (from, to) => fs.move(from, to),
+    remove: (path) => fs.remove(path),
+    writeText: async (path, text) => (await before(path), fs.writeText(path, text)),
+    writeBlob: async (path, data) => (await before(path), fs.writeBlob(path, data)),
+    writeBlobInParts: async (path, data, options) => (await before(path), fs.writeBlobInParts(path, data, options)),
+    mkdir: async (path) => (await before(path), fs.mkdir(path)),
+    ...(fs.moveDir && { moveDir: (from: string, to: string) => fs.moveDir!(from, to) }),
+    ...(fs.stat && { stat: (path: string) => fs.stat!(path) }),
+  };
+}
+
 /** Whether an entry was given up: its item not here, and asked long ago. */
 export const givenUp = (item: PendingAccess, here: boolean, now: number) => !here && now - item.at > GIVEN_UP_MS;

@@ -36,6 +36,7 @@ import {
   useTicking,
   useTurnLists,
 } from './SyncViews';
+import { doneGroups, takenWhy } from './syncWords';
 
 // Sync on a phone, after the Phone sync views of design/mockups.html: a page of its own from
 // Browse. With more than one space each is a row with how it stands; a space's page tells what its
@@ -80,15 +81,16 @@ export function fileLook(path: string, top: string): { icon: IconName; name: str
   return { ...look(name), folder: where(dirname(path)) };
 }
 
-/** A file of a turn: its kind, its name, its folder, and on the right what it does or did. */
-function FileRow({ job, top, place, style }: { job: SyncJob; top: string; place: string; style?: CSSProperties }) {
+/** A file of a turn: its kind, its name, its folder, and on the right what it does or did; `why` under them for one sent by another name. */
+function FileRow({ job, top, place, style, why }: { job: SyncJob; top: string; place: string; style?: CSSProperties; why?: string }) {
   const look = fileLook(job.path, top);
   return (
-    <div className="mb-row mb-file" style={style}>
-      <Icon name={look.icon} />
+    <div className={why ? 'mb-row mb-file taken' : 'mb-row mb-file'} style={style}>
+      <Icon name={job.folder ? 'folder' : look.icon} />
       <span className="tx">
         <b>{look.name}</b>
         <small>{look.folder}</small>
+        {why && <span className="why">{why}</span>}
       </span>
       <span className="ct">
         <JobIcon job={job} />
@@ -371,6 +373,7 @@ export function PhoneSyncPage({ space, values, frame, onRemove }: { space: strin
   };
   const shown = lists[tab];
   const share = progress?.share ?? 0;
+  const groups = tab === 'done' ? doneGroups(shown, (job) => job) : null;
 
   return frame(
     head,
@@ -447,7 +450,44 @@ export function PhoneSyncPage({ space, values, frame, onRemove }: { space: strin
           })}
         </div>
       ) : (
-        <FileRows key={tab} jobs={shown} top={top} place={placeName(connection)} />
+        <>
+          {groups && groups.gone.length > 0 && (
+            <>
+              <div className="mb-gone">
+                <Icon name="lock" />
+                <span>
+                  <b>{t('panel.goneTitle')}</b>
+                  <small>{t('panel.goneAbout')}</small>
+                </span>
+              </div>
+              <div className="mb-list">
+                {groups.gone.map((job) => {
+                  const look = fileLook(job.path, top);
+                  const folder = job.items !== undefined;
+                  return (
+                    <div key={job.path} className="mb-row mb-file">
+                      <Icon name={folder ? 'folder' : look.icon} />
+                      <span className="tx">
+                        <b>{folder ? basename(job.path) : look.name}</b>
+                        <small>{job.items ? `${look.folder} · ${t('count.items', { count: job.items })}` : look.folder}</small>
+                      </span>
+                      <span className="ct">{t('panel.goneLabel')}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              {groups.gone.length < shown.length && <div className="mb-gone-end" />}
+            </>
+          )}
+          {groups && groups.taken.length > 0 && (
+            <div className="mb-list">
+              {groups.taken.map((job) => (
+                <FileRow key={job.path} job={job} top={top} place={placeName(connection)} why={takenWhy(top, job)} />
+              ))}
+            </div>
+          )}
+          <FileRows key={tab} jobs={groups?.rest ?? shown} top={top} place={placeName(connection)} />
+        </>
       )}
       <p className="mb-p">{t('panel.when')}</p>
       {picker}

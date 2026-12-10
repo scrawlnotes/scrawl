@@ -29,6 +29,7 @@ import {
   type VaultFs,
 } from '@scrawlnotes/core';
 import { t } from '@scrawlnotes/i18n';
+import { followAccess, heardAccess, loadAccess } from './access';
 import { type Cloud, oneDrive, type SignInIntent, signInSettled, takeSignInResult } from './cloud';
 import type { Session, SpaceView } from './session';
 import { desktopUpdateReady, restartIntoUpdate } from './desktopUpdate';
@@ -508,6 +509,8 @@ export class SyncService {
           for (const unit of this.units.values()) if (unit.connection?.server === url) this.change(unit, { live: on });
         },
         onSignedOut: (notYet) => this.signedOutOf(url, false, notYet),
+        // A list of who sees something changed there: the locks and Access… follow (design/permissions.md 3).
+        onEvent: (event) => event.type === 'access' && typeof event.space === 'string' && heardAccess(url, event.space),
       });
       this.lives.set(url, live);
       live.start();
@@ -543,6 +546,7 @@ export class SyncService {
   /** The spaces beside the personal one changed: a space added starts syncing, one removed stops, one renamed is shown so. */
   private follow(spaces: SpaceView[]) {
     this.spaces = spaces;
+    followAccess(spaces);
     const fresh: string[] = [];
     for (const space of spaces) {
       const connection = connectionOf(space);
@@ -711,6 +715,9 @@ export class SyncService {
       // The space may have been closed, removed or disconnected while the turn ran.
       if (!report || unit.gone || unit.connection !== connection) return;
       await this.session.afterSync(report, unit.space);
+      // Something moved or went there: where a restriction is may have changed with it.
+      const space = unit.space === null ? undefined : this.spaces.find((each) => each.id === unit.space);
+      if (space && [report.downloaded, report.moved, report.removedHere, report.hidden, report.folders].some((paths) => paths.length > 0)) void loadAccess(space);
       const copy = report.conflicts.at(-1);
       const turn = view(Date.now(), false);
       // A look that found nothing leaves the last sync as it was: its time is when something last went or came.

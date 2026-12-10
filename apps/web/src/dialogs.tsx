@@ -45,6 +45,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { type AccessList, AccessField } from './AccessWindow';
 import { type Option, Picker } from './choices';
 import { FieldInput, SIGN_BOX, type ValueContext } from './Collection';
 import { isPhone, onPage, pageBox, pageWindow } from './device';
@@ -595,7 +596,7 @@ export function NewDialog({ start = null, template = null, folders, folder, coll
   /** Made from an app (design/app-home.md 5.5): its folder is the app's, and it goes into one of these modules of its menu, asked when there are more. */
   modules?: { key: string; name: string }[];
   /** Returns a message when the item cannot be made. */
-  onCreate: (kind: ItemKind, folder: FolderChoice, name: string, template: Template, collectionTemplate: CollectionTemplate, links?: BoardLinks, module?: string) => Promise<string | null>;
+  onCreate: (kind: ItemKind, folder: FolderChoice, name: string, template: Template, collectionTemplate: CollectionTemplate, links?: BoardLinks, module?: string, access?: AccessList) => Promise<string | null>;
   /** An app has a window of its own. */
   onApp: () => void;
   /** A quick note opens its window over what is open, with nothing more to ask. */
@@ -611,6 +612,12 @@ export function NewDialog({ start = null, template = null, folders, folder, coll
   return <KindChoice onPick={(picked) => (picked === 'app' ? onApp() : picked === 'quick' ? onQuick() : setKind(picked))} onClose={onClose} />;
 }
 
+/** What each kind is, for Access: its icon, and its word in "New note in Acme › Sales". */
+export const KIND_ICONS: Record<ItemKind, IconName> = { note: 'note', tasks: 'tasks', board: 'board', keys: 'keys', collection: 'collection' };
+export const KIND_WORDS: Record<ItemKind, MessageKey> = { note: 'create.note', tasks: 'create.tasks', board: 'create.board', keys: 'create.keys', collection: 'create.collection' };
+/** What an item is called when its name is left empty. */
+export const nameDefault = (kind: ItemKind, collectionTemplate: CollectionTemplate) =>
+  kind === 'collection' ? defaultCollectionName(collectionTemplate) : kind === 'note' ? t('create.note') : t(NAME_HINTS[kind]);
 export const TITLES: Record<ItemKind, MessageKey> = { note: 'create.newNote', tasks: 'create.newList', board: 'create.newBoard', keys: 'create.newKeys', collection: 'create.newCollection' };
 // A collection's is the name its template gives it.
 const NAME_HINTS: Record<Exclude<ItemKind, 'collection'>, MessageKey> = { note: 'create.noteName', tasks: 'create.listName', board: 'create.boardName', keys: 'create.keysName' };
@@ -687,7 +694,7 @@ function NewItemForm({ kind, template: chosenTemplate, folders, folder, collecti
   folder: string;
   collections: string[];
   modules?: { key: string; name: string }[];
-  onCreate: (kind: ItemKind, folder: FolderChoice, name: string, template: Template, collectionTemplate: CollectionTemplate, links?: BoardLinks, module?: string) => Promise<string | null>;
+  onCreate: (kind: ItemKind, folder: FolderChoice, name: string, template: Template, collectionTemplate: CollectionTemplate, links?: BoardLinks, module?: string, access?: AccessList) => Promise<string | null>;
   onBack: () => void;
   onClose: () => void;
 }) {
@@ -703,6 +710,10 @@ function NewItemForm({ kind, template: chosenTemplate, folders, folder, collecti
   const busy = useRef(false);
   // Where it goes: the folder Create was opened for, or a folder typed to be made.
   const [choice, setChoice] = useState<FolderChoice>(() => ({ folder: folders.includes(folder) ? folder : (folders[0] ?? ''), create: false }));
+  // Who will see it, in a shared space on a server; chosen anew in another space.
+  const [access, setAccess] = useState<AccessList>(null);
+  const space = spaceOf(choice.folder);
+  useEffect(() => setAccess(null), [space]);
   const title = t(TITLES[kind]);
   const place = choice.folder;
   const beside = (named: string) => collections.find((dir) => dir === join(place, named)) ?? collections.find((dir) => basename(dir) === named) ?? join(place, named);
@@ -713,7 +724,7 @@ function NewItemForm({ kind, template: chosenTemplate, folders, folder, collecti
   const create = async () => {
     if (busy.current) return;
     busy.current = true;
-    const failed = await onCreate(kind, choice, name, template, collectionTemplate, template === 'crm' ? links : undefined, module);
+    const failed = await onCreate(kind, choice, name, template, collectionTemplate, template === 'crm' ? links : undefined, module, access);
     busy.current = false;
     setError(failed);
   };
@@ -769,6 +780,7 @@ function NewItemForm({ kind, template: chosenTemplate, folders, folder, collecti
             />
           </div>
         )}
+        <AccessField folder={choice.folder} value={access} onChange={setAccess} item={{ icon: KIND_ICONS[kind], name: name.trim() || nameDefault(kind, collectionTemplate), kind: t(KIND_WORDS[kind]) }} />
         {kind === 'board' && (
           <div className="field templates-field">
             <span id="new-template-label">{t('create.template')}</span>
@@ -1898,6 +1910,8 @@ export interface MenuItem {
   checked?: boolean;
   /** On a computer: a number after it, as what is unread in a space; none when 0. */
   count?: number;
+  /** On a computer: faint words after its name, as how many people "Everyone in Acme" is. */
+  note?: string;
   /**
    * A menu of its own: on a computer it opens beside the item, which shows its `value` and an
    * arrow; on a phone it takes the sheet's place.
@@ -2132,6 +2146,7 @@ function PointerMenu({ at, items, onClose }: MenuProps) {
               {item.flag && <Icon name="flag" />}
               {item.mark && item.icon && <Icon name={item.icon} />}
               {item.label}
+              {item.note && <small className="note">{item.note}</small>}
               {item.flag && item.value && <span className="val">{item.value}</span>}
               {!!item.count && <span className="cnt">{item.count}</span>}
               {item.checked && <span className="val">✓</span>}

@@ -29,6 +29,7 @@ import {
 import { locale, type MessageKey, t } from '@scrawlnotes/i18n';
 import { type DragEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { deviceRegion, isPhone, loadAppSide, saveAppSide } from './device';
+import { type AccessList, AccessField, useAccessChoice } from './AccessWindow';
 import { Dialog, type FolderChoice, FolderField } from './dialogs';
 import { Icon, type IconName } from './Icon';
 import { folderLabel } from './items';
@@ -77,8 +78,8 @@ export function NewAppDialog({ folders, folder, adding, editing, toCalendar, onP
   onPlan: (input: AppInput, place: FolderChoice) => Promise<AppPlan>;
   /** Where the person's work goes, "Google Calendar", when it goes to one: a new app that brings something to Today is asked whether it goes too. */
   toCalendar?: string;
-  /** Sets it up; a message when it could not be. With `synced`, its things go to the connected calendar. */
-  onCreate: (plan: AppPlan, place: FolderChoice, synced?: boolean) => Promise<string | null>;
+  /** Sets it up; a message when it could not be. With `synced`, its things go to the connected calendar; with `access`, only these people see it. */
+  onCreate: (plan: AppPlan, place: FolderChoice, synced?: boolean, access?: AccessList) => Promise<string | null>;
   onClose: () => void;
 }) {
   const phone = isPhone();
@@ -118,6 +119,12 @@ export function NewAppDialog({ folders, folder, adding, editing, toCalendar, onP
   // Sync to connected calendar: asked of a new app that brings something to Today, off till turned on.
   const [synced, setSynced] = useState(false);
   const [bringsToToday, setBringsToToday] = useState(false);
+  // Who sees a new app and everything set up in it, in a shared space on a server (design/permissions.md 3.4).
+  const [access, setAccess] = useState<AccessList>(null);
+  const accessSpace = spaceOf(place.folder);
+  useEffect(() => setAccess(null), [accessSpace]);
+  const accessChoice = useAccessChoice(place.folder, access, { icon: 'app', name: name.trim() || t('create.app'), kind: t('create.app') });
+  const accessWords = access === null || !accessChoice ? undefined : access.length === 1 ? accessChoice.shown.label : accessChoice.shown.sub;
   const busy = useRef(false);
 
   const installed = new Set<TemplateId>((app?.templates ?? []).map((x) => x.id));
@@ -253,7 +260,7 @@ export function NewAppDialog({ folders, folder, adding, editing, toCalendar, onP
     if (blank && step === 'app') {
       busy.current = true;
       const made = await planned();
-      const failed = made ? await onCreate(made, place) : null;
+      const failed = made ? await onCreate(made, place, false, access) : null;
       busy.current = false;
       if (failed) setProblems([failed]);
       return;
@@ -261,7 +268,7 @@ export function NewAppDialog({ folders, folder, adding, editing, toCalendar, onP
     if (step === 'summary') {
       if (!plan) return;
       busy.current = true;
-      const failed = await onCreate(plan, place, synced && bringsToToday);
+      const failed = await onCreate(plan, place, synced && bringsToToday, access);
       busy.current = false;
       if (failed) setProblems([failed]);
       return;
@@ -372,10 +379,11 @@ export function NewAppDialog({ folders, folder, adding, editing, toCalendar, onP
           onCurrencies={setCurrencies}
           problems={problems}
           calendar={askCalendar && bringsToToday ? { where: toCalendar!, on: synced, onToggle: setSynced } : undefined}
+          access={app ? undefined : { value: access, onChange: setAccess, name: name.trim() || t('create.app') }}
         />
       );
     }
-    if (step === 'summary') return plan && (plan.edit ? <EditSummary phone={phone} plan={plan} /> : adding ? <AddSummary phone={phone} plan={plan} installed={installed} place={place} /> : <SummaryPage phone={phone} plan={plan} place={place} />);
+    if (step === 'summary') return plan && (plan.edit ? <EditSummary phone={phone} plan={plan} /> : adding ? <AddSummary phone={phone} plan={plan} installed={installed} place={place} /> : <SummaryPage phone={phone} plan={plan} place={place} access={accessWords} />);
     return (
       <QuestionsPage
         id={step}
@@ -588,7 +596,7 @@ function bringsSomethingToToday(plan: AppPlan): boolean {
   return plan.files.some((file) => file.path.endsWith(`/${COLLECTION_FILE}`) && (parseSchema(file.text).views ?? []).some((view) => view.kind === 'calendar' && !!view.calendar?.upcoming));
 }
 
-function AppPage({ phone, side, adding, name, onName, folders, place, onPlace, money, currencies, onCurrencies, problems, calendar }: {
+function AppPage({ phone, side, adding, name, onName, folders, place, onPlace, money, currencies, onCurrencies, problems, calendar, access }: {
   phone: boolean;
   /** Whose app it is: its currencies are said for a business's orders or a person's accounts. */
   side: Audience;
@@ -605,6 +613,8 @@ function AppPage({ phone, side, adding, name, onName, folders, place, onPlace, m
   problems: string[];
   /** Sync to connected calendar, where it goes. */
   calendar?: { where: string; on: boolean; onToggle: (on: boolean) => void };
+  /** Who sees a new app, in a shared space on a server. */
+  access?: { value: AccessList; onChange: (list: AccessList) => void; name: string };
 }) {
   const [typed, setTyped] = useState('');
   const [wrong, setWrong] = useState<string | null>(null);
@@ -653,6 +663,16 @@ function AppPage({ phone, side, adding, name, onName, folders, place, onPlace, m
             <FolderField folders={folders} value={place} onChange={onPlace} />
             <small className="na-help">{t('apps.inHelp')}</small>
           </div>
+          {access && (
+            <AccessField
+              className="na-field wide"
+              folder={place.folder}
+              value={access.value}
+              onChange={access.onChange}
+              item={{ icon: 'app', name: access.name, kind: t('create.app') }}
+              help={t('access.appHelp', { name: access.name })}
+            />
+          )}
         </>
       )}
       {money && (
@@ -1032,7 +1052,7 @@ function ListControl({ question: q, items, onChange, origin }: { question: Quest
   );
 }
 
-function SummaryPage({ phone, plan, place }: { phone: boolean; plan: AppPlan; place: FolderChoice }) {
+function SummaryPage({ phone, plan, place, access }: { phone: boolean; plan: AppPlan; place: FolderChoice; access?: string }) {
   const about = plan.created.find((c) => c.kind === 'note');
   const where = folderLabel(place.folder);
   const shortOf = (ids: TemplateId[]) => listed(ids.map((id) => t(APP_TEMPLATES[id].short)));
@@ -1040,6 +1060,12 @@ function SummaryPage({ phone, plan, place }: { phone: boolean; plan: AppPlan; pl
     return (
       <>
         <div className="na-label">{`${plan.app.name}, ${t('apps.inPlace', { place: where })}`}</div>
+        {access && (
+          <div className="pm-msacc">
+            <Icon name="lock" />
+            {access}
+          </div>
+        )}
         <div className="na-mgroup">
           {plan.templates.map((s) => (
             <div key={s.id} className="na-mrow">
@@ -1064,6 +1090,12 @@ function SummaryPage({ phone, plan, place }: { phone: boolean; plan: AppPlan; pl
         <Icon name="folder" />
         <b>{plan.app.name}</b>
         <small>{t('apps.inPlace', { place: where })}</small>
+        {access && (
+          <span className="pm-wacc">
+            <Icon name="lock" />
+            {access}
+          </span>
+        )}
         {about && (
           <span className="note">
             <Icon name="note" />

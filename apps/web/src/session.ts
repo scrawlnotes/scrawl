@@ -331,6 +331,8 @@ import {
   saveQuickOrder,
   splitQuickNote,
   splitQuickTree,
+  restrictingFirst,
+  restrictWhenSent,
 } from '@scrawlnotes/core';
 import {
   addCopy,
@@ -3113,7 +3115,7 @@ export class Session {
         if (file !== null && (file === gone || file.startsWith(`${gone}/`))) await this.detach(tab);
       }
     }
-    const changed = [report.downloaded, report.merged, report.conflicts, report.moved, report.removedHere, report.hidden, report.renamed].some((paths) => paths.length > 0);
+    const changed = [report.downloaded, report.merged, report.conflicts, report.moved, report.removedHere, report.hidden, report.renamed, report.folders].some((paths) => paths.length > 0);
     // Only this space changed: the others are not read again.
     if (changed) await this.rescan(space);
     // The personal space's first turn has brought its filters, if it has any: the ready ones given
@@ -4693,6 +4695,8 @@ export class Session {
     links?: BoardLinks,
     /** Made for an app's menu: what is done with it instead of opening it in a tab of its own. */
     then?: (path: string) => Promise<void>,
+    /** Seen by these people only, by account, in a shared space on a server (design/permissions.md 3.4). */
+    access?: string[],
   ): Promise<string | null> {
     let path: string;
     try {
@@ -4704,16 +4708,18 @@ export class Session {
       const own = toSpace(space);
       const company = links && own(links.company);
       const contact = links && own(links.contact);
+      // Its restriction is asked for before it is written, so that no turn of sync sends it to everyone.
+      const into = access ? restrictingFirst(fs, access) : fs;
       const made =
         kind === 'note'
-          ? await createNote(fs, target, name)
+          ? await createNote(into, target, name)
           : kind === 'tasks'
-            ? await createTaskList(fs, target, name)
+            ? await createTaskList(into, target, name)
             : kind === 'keys'
-              ? await createKeys(fs, target, name)
+              ? await createKeys(into, target, name)
               : kind === 'collection'
-                ? await createCollection(fs, target, name, collectionTemplate)
-                : await createBoard(fs, target, name, template, company && contact ? { company, contact } : undefined);
+                ? await createCollection(into, target, name, collectionTemplate)
+                : await createBoard(into, target, name, template, company && contact ? { company, contact } : undefined);
       path = inSpace(space, made);
       await this.madeNow([path]);
     } catch (error) {
@@ -4783,18 +4789,22 @@ export class Session {
    * Sets up an app as planned: its folder in the sidebar, open, and its About note on screen.
    * Gives what takes it all back, its tabs closed; or why it could not be set up, nothing left.
    */
-  async installNewApp(plan: AppPlan, place: { folder: string; create: boolean }): Promise<{ undo: () => Promise<void> } | { error: string }> {
+  async installNewApp(plan: AppPlan, place: { folder: string; create: boolean }, access?: string[]): Promise<{ undo: () => Promise<void> } | { error: string }> {
     await this.settle();
     const { fs, space, local } = this.at(place.folder);
     let done;
     try {
       if (place.create) await this.madeNow([inSpace(space, await createFolder(fs, local))]);
+      // Only these people see the app's folder, and what is set up in it with it: asked before any of it is written.
+      if (access) await restrictWhenSent(fs, plan.folder, access);
       done = await installApp(fs, plan);
     } catch (error) {
       return { error: error instanceof Error ? error.message : t('error.create') };
     }
     const folder = inSpace(space, plan.folder);
     await this.madeNow([folder, ...plan.created.map((c) => inSpace(space, c.path))]);
+    // A sync turn soon, as for a new folder: who sees it is settled once it is there.
+    this.changedHere();
     await this.refreshTree();
     // Its About note on screen; an app of no template has none, and opens on its Home.
     const about = plan.created.find((c) => c.kind === 'note');
@@ -5720,11 +5730,14 @@ export class Session {
     }
   }
 
-  /** Creates a folder in `parent`, at the top of its space when it is one, of the personal space without one; returns a message when the name cannot be used. */
-  async newFolder(name: string, parent = ''): Promise<string | null> {
+  /**
+   * Creates a folder in `parent`, at the top of its space when it is one, of the personal space
+   * without one, seen by `access` only when given; returns a message when the name cannot be used.
+   */
+  async newFolder(name: string, parent = '', access?: string[]): Promise<string | null> {
     try {
       const { fs, space, local } = this.at(parent);
-      await this.madeNow([inSpace(space, await createFolder(fs, name, local))]);
+      await this.madeNow([inSpace(space, await createFolder(access ? restrictingFirst(fs, access) : fs, name, local))]);
     } catch (error) {
       return error instanceof Error ? error.message : t('error.createFolder');
     }

@@ -30,14 +30,16 @@ import {
 import { sizeText } from '@scrawlnotes/editor';
 import { type MessageKey, t } from '@scrawlnotes/i18n';
 import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { fileTitle, kindOf } from './Files';
+import { isUnderRestriction, useAccessLists } from './access';
+import { fileLocked, fileTitle, kindOf } from './Files';
 import { StillOpening } from './Loading';
 import { Icon, type IconName } from './Icon';
-import { boardOf, collectionTab, filterTab, keysOf, spaceLabel, tasksOf } from './items';
+import { boardOf, collectionPathOf, collectionTab, filterTab, keysOf, pathOf, spaceLabel, tasksOf } from './items';
 import { titleOf } from './ChatFaces';
 import { useChat } from './chatStore';
 import { authorOf, type Hit, hitLines, type HitState, useMessageSearch, whenOf } from './messageSearch';
 import type { FileRow, SpaceView } from './session';
+import { Locked } from './Sidebar';
 import { dueLabel } from './Tasks';
 
 // Searching everywhere, after the Search views of design/mockups.html (PLAN 4.2): one window that
@@ -336,9 +338,27 @@ function Lead({ thing }: { thing: Thing }) {
   return <Icon name={thing.icon} />;
 }
 
-/** A card's key before its name, a record's code; then the name, the words found marked. */
+/** The file or folder something found is, or is in: a task's list, a card's board, a record's collection. */
+const placeOf = (target: Target): string | null =>
+  target.kind === 'note' || target.kind === 'folder'
+    ? target.path
+    : target.kind === 'task'
+      ? target.list
+      : target.kind === 'card'
+        ? target.board
+        : target.kind === 'record'
+          ? target.dir
+          : target.kind === 'tab'
+            ? (pathOf(target.id) ?? collectionPathOf(target.id))
+            : null;
+
+/** A card's key before its name, a record's code; then the name, the words found marked, and a lock where only some people see it. */
 function Name({ found }: { found: Found<Thing> }) {
   const { item } = found;
+  const access = useAccessLists();
+  const place = placeOf(item.target);
+  // The list does not show the folder, so what is inside something restricted is locked too.
+  const locked = item.target.kind === 'file' ? fileLocked(access, item.target.file) : place !== null && isUnderRestriction(access, place);
   return (
     <>
       {item.key && item.kind === 'card' && (
@@ -346,9 +366,11 @@ function Name({ found }: { found: Found<Thing> }) {
           <Marked text={item.key} spans={found.inKey} />
         </span>
       )}
-      <span className={item.done ? 'nm done' : 'nm'}>
-        <Marked text={item.name} spans={found.inName} />
-      </span>
+      <Locked on={locked}>
+        <span className={item.done ? 'nm done' : 'nm'}>
+          <Marked text={item.name} spans={found.inName} />
+        </span>
+      </Locked>
     </>
   );
 }

@@ -245,6 +245,17 @@ export interface ServerStatus {
   calls?: boolean;
   /** A newer version of the server is out: this one; left out when there is none, or by a server from before it said so. */
   latest?: string;
+  /** Files and folders are restricted to some people there (design/permissions.md 4.7); a server from before it leaves it out. */
+  access?: boolean;
+}
+
+/** A restricted file or folder in a space, as the server lists it: its path, who is on its list and who set it up, by account. */
+export interface ServerRestriction {
+  path: string;
+  kind: 'file' | 'dir';
+  people: string[];
+  by: string;
+  at: number;
 }
 
 export interface ServerAccountInfo {
@@ -516,6 +527,27 @@ export class ServerAccount {
   /** Ends a space's invite link and puts a new one in its place. */
   resetSpaceLink(space: string): Promise<ServerSpaceLink> {
     return this.client.json(`/spaces/${encodeURIComponent(space)}/link/reset`, { method: 'POST' });
+  }
+
+  /** The restricted files and folders of a space this person sees (design/permissions.md 4.7). */
+  restrictions(space: string): Promise<ServerRestriction[]> {
+    return this.client.json(`/spaces/${encodeURIComponent(space)}/access`);
+  }
+
+  /** Restricts a file or a folder to these people, by account, or gives its list anew. */
+  restrict(space: string, path: string, people: string[]): Promise<ServerRestriction> {
+    return this.client.json(`/spaces/${encodeURIComponent(space)}/access`, { ...jsonBody({ path, people }), method: 'PUT' });
+  }
+
+  /** Opens a file or a folder to everyone in its space again. */
+  async openToEveryone(space: string, path: string): Promise<void> {
+    const response = await this.client.request(`/spaces/${encodeURIComponent(space)}/access?path=${encodeURIComponent(path)}`, { method: 'DELETE' });
+    if (!response.ok) throw await errorOf(response);
+  }
+
+  /** Every restriction in the shared spaces the owner or an admin is in, seen or not: for the server's page. */
+  restricted(): Promise<(ServerRestriction & { space: string })[]> {
+    return this.client.json('/server/restricted');
   }
 
   /** Turns a space's invite link off. */
