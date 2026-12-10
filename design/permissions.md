@@ -2,7 +2,7 @@
 
 Durum: 24 Ekim 2026, onaylı. Kararların hepsi konuşularak verildi (11. bölüm); 12. bölümdeki dört karar önerildiği gibi onaylandı. PLAN'a 20. aşama olarak işlendi (13. bölüm); Dropbox, S3 ve GitHub 21, Google Drive 22, Mobil 23 oldu. Roadmap'te faz 20, kartlar ROA-256–260. 25 Ekim'de App'in girişi, menüsü ve satırları (`design/app-home.md`) önüne alındı: bu aşama 22, Roadmap'te faz 22. Mockup 24 Ekim'de onaylandı (`design/mockups.html`, Dosya ve klasör yetkisi); 2.4, 2.6 ve 3. bölüm ona göre. Aynı gün Create'e, kenar çubuğundaki New folder satırına ve New app'e Access eklendi ve onaylandı (3.4, 4.4, 5.4). Kodda bir şey yazılmadı; kod kullanıcı söyleyince başlar. PLAN'ın Sonraya kalanlarındaki "sunucuda ince yetkiler" maddesinin klasöre göre yetki kısmıdır. Salt okunur hiç olmayacak; PLAN'dan da çıkarıldı (11. bölüm, 9. karar).
 
-10 Aralık 2026 güncellemesi: PLAN'da bu aşama 26'dır; Gruplar (31) ondan önce yapılır, yetki gruplarla tasarlansın diye (24 Kasım kararı). Taslak Fable'la bugünkü koda karşı yeniden incelendi; Ekim'den sonra sunucuya gelen özelliklerin kaçırdıkları eklendi (4.10 ve ilgili bölümler). Owner ve Admin artık kısıtlı şeyi kendiliğinden görmez (2.7); kararlar 14. bölümde.
+10 Aralık 2026 güncellemesi: PLAN'da bu aşama 26'dır. Gruplar 10 Aralık'ta sonraya bırakıldı (PLAN, Sonraya kalanlar; taslağı `design/groups.md`): bu aşama kişilerle yapılır, yetki listesi sonra grup alacak biçimde kalır (`access_grants.kind`). Taslak Fable'la bugünkü koda karşı yeniden incelendi; Ekim'den sonra sunucuya gelen özelliklerin kaçırdıkları eklendi (4.10 ve ilgili bölümler). Owner ve Admin artık kısıtlı şeyi kendiliğinden görmez (2.7); kararlar 14. bölümde.
 
 ## 1. Kapsam
 
@@ -119,7 +119,7 @@ access        (space_id, key TEXT,          -- kısıtlanan dosya ya da klasör,
                set_at INTEGER,
                PK (space_id, key))
 
-access_grants (space_id, key, kind TEXT,    -- 'person' ya da 'group' (Gruplar, 31. aşama)
+access_grants (space_id, key, kind TEXT,    -- 'person'; 'group' Gruplar gelince (sonraya kalanlar)
                id TEXT,                     -- hesap ya da grup kimliği
                added_by, added_at,
                PK (space_id, key, kind, id))
@@ -136,7 +136,7 @@ attachment_uses (space_id, attachment_key,   -- _attachments/ altındaki ek
 
 ### 4.2 Görünürlük
 
-`View`, bir kişinin bir space'te neyi gördüğünü söyler: `sees(path)`. Kişi, yolun kendisinin ve üst klasörlerinin `access` satırlarının hepsinde listede olmalıdır: kendisi ya da üyesi olduğu bir grup. Owner ve Admin için ayrık bir kural yoktur (2.7). Bir space'in kuralları ve grupları azdır; istek başında bir kez okunur.
+`View`, bir kişinin bir space'te neyi gördüğünü söyler: `sees(path)`. Kişi, yolun kendisinin ve üst klasörlerinin `access` satırlarının hepsinde listede olmalıdır (Gruplar gelince, üyesi olduğu bir grupla da). Owner ve Admin için ayrık bir kural yoktur (2.7). Bir space'in kuralları ve grupları azdır; istek başında bir kez okunur.
 
 `_attachments/` altındaki bir ek için `sees`, `attachment_uses`'a bakar (2.5):
 
@@ -153,7 +153,7 @@ Görünürlüğü değiştiren bir şey olunca (liste, kısıt, taşıma, ekin k
 - Bir yol bir kişiye yeniden gösterilince o kişinin bu yoldaki eski `hidden` satırları silinir.
 - `hidden` satırları başka türlü silinmez. Küçüktürler ve uzun süre sonra dönen bir cihaz da onları almalıdır.
 - Aynı yol yeniden kullanılabilir: Elif'ten gizlenen Finance silinir, sonra aynı adla herkese açık yeni bir Finance açılır. Sıra `seq`'tir: eski `hidden` satırı yeni Finance'tan öncedir ve motor bir sayfadaki `hidden`'ı `changed`'dan önce uygular (5.1); Elif'in cihazı önce eski kopyayı siler, sonra yenisini indirir.
-- Görünürlüğü değiştirenler: liste, kısıt, taşıma, ekin kullanıldığı yer, space'ten çıkarma ve gruptan çıkarma ya da gruba ekleme. Rol değişikliği görünürlüğü değiştirmez, çünkü Owner ve Admin listede değilse görmez. Bu hesap tek yerde yazılır, hepsi onu çağırır.
+- Görünürlüğü değiştirenler: liste, kısıt, taşıma, ekin kullanıldığı yer, space'ten çıkarma; Gruplar gelince gruptan çıkarma ve gruba ekleme de. Rol değişikliği görünürlüğü değiştirmez, çünkü Owner ve Admin listede değilse görmez. Bu hesap tek yerde yazılır, hepsi onu çağırır.
 
 ### 4.3 Değişiklik listesi
 
@@ -286,9 +286,9 @@ Kalanlar:
 
 ### 8.1 Sunucu
 
-- Süzme: `changes` (imleçli ve tam liste, sayfa sayfa), okuma, `listDir`; iç içe kısıt; grupla verilen yetki. Her dosya isteği için görmeyenin aldığı cevap, yol yokken alınanla aynıdır.
+- Süzme: `changes` (imleçli ve tam liste, sayfa sayfa), okuma, `listDir`; iç içe kısıt. Her dosya isteği için görmeyenin aldığı cevap, yol yokken alınanla aynıdır.
 - Owner ve Admin: listede değilse görmez, cihazına inmez; `GET /server/restricted` görmediklerini de verir, Member'a 403; kendini ekleyince görür ve listedekilere bildirim gider.
-- `hidden`: listeden çıkarma, kısıt kurma, kısıtlı bir yere taşıma, space'ten ve gruptan çıkarma; klasör tek satır olarak gelir; yeniden gösterilince `hidden` satırı düşer; gösterilen satırlar yeni `seq` alır, yazarı ve zamanı değişmez, zaten görenin cihazında indirilecek bir şey çıkmaz; tam listede bugün görmediği yolların `hidden`'ı gelir.
+- `hidden`: listeden çıkarma, kısıt kurma, kısıtlı bir yere taşıma, space'ten çıkarma; klasör tek satır olarak gelir; yeniden gösterilince `hidden` satırı düşer; gösterilen satırlar yeni `seq` alır, yazarı ve zamanı değişmez, zaten görenin cihazında indirilecek bir şey çıkmaz; tam listede bugün görmediği yolların `hidden`'ı gelir.
 - Aynı yolun yeniden kullanılması: gizlenen Finance silinip aynı adla açık bir Finance açılınca, eski imleçle dönen cihaz önce eskisini siler, sonra yenisini alır.
 - Dosya istekleri: görmediği ada yazmak 403 `taken`, görmesi biten yere yazmak 403 `no-access`; okuma ve silme, yol yokmuş gibi davranır; görmediği bir şey içeren klasörü silmek yalnız gördüklerini siler, `?empty=1` görmediği boş klasörü silmez.
 - Taşıma: kısıt öğeyle gider; daha kısıtlı bir yere taşıma; çöpe atma ve çöpten geri alma; `move-dir` kısıtları taşır; silinen bir öğenin eski yolu, o an onu görmeyene hiç gitmez.
@@ -315,7 +315,7 @@ Kalanlar:
 
 ## 9. Dilimler
 
-Önce Gruplar (31. aşama) tasarlanır ve yapılır (24 Kasım kararı). Grup üyeliği sunucuda bir tablodur, `people.json` gibi sync olan bir dosya değil; yoksa herkes kendini bir gruba ekleyip yetki alırdı. Birini gruptan çıkarmak, grubun yetkili olduğu şeyleri onun cihazlarından siler; grubu düzenlerken de "Loses access" uyarısı gerekir. Grubu kimin düzenlediği ve kullanılan bir grup silinince ne olduğu Gruplar'ın tasarımında karara bağlanır.
+Gruplar 10 Aralık'ta sonraya bırakıldı; bu aşama yalnız kişilerle yapılır. Gruplar gelince yetkiye ne eklendiği `design/groups.md` 8. bölümde: grup üyeliği sunucuda bir tablodur, sync olan bir dosya değil; birini gruptan çıkarmak "Loses access" uyarısıyla olur.
 
 1. **Sunucu:** tablolar, `View`, süzme, `hidden` ve yeniden numaralama, dosya istekleri ve klasör silme, kısıtıyla oluşturmak, taşımada kısıt, `move-dir`, yetki istekleri ve `GET /server/restricted`, canlı kanal, ajan, dosyaları okuyan öbür işler (4.10). Kural satırı yokken hiçbir şey değişmez.
 2. **Motor:** `hidden` (tam liste ve sıra dahil), `RemoteForbidden` ve yeniden adlandırma, klasör taşıma, kısıtıyla oluşturulan öğe, sync seviyesi.
