@@ -1,13 +1,16 @@
-import { basename, dirname, type Entry, type VaultFs } from '../fs';
-import { freePath, splitName } from '../paths';
+import { basename, dirname, type Entry, join, type VaultFs } from '../fs';
+import { moveHistory } from '../history';
+import { relinkNotes } from '../links';
+import { freePath, moveTree, splitName } from '../paths';
 import { deletedSince, trashedHere, trashItem } from '../vault';
+import { changePendingAccess, givenUp, type PendingAccess, readPendingAccess } from './access';
 import { finishAwayOps, mayStayAway, readAwayOps } from './away';
 import { sha256 } from './hash';
 import { LEVEL_FILE, parseLevel, serializeLevel, SYNC_LEVEL } from './level';
 import { mergeFile, mergeKindOf } from './merge-files';
 import { isSynced, keyOf } from './paths';
 import { movedAt, parseMoved } from './moved';
-import { type RemoteChanges, RemoteConflict, type RemoteFile, RemoteMoved, RemoteNeedsNewer, type RemoteStore } from './remote';
+import { type RemoteChanges, RemoteConflict, type RemoteFile, RemoteForbidden, RemoteMoved, RemoteNeedsNewer, type RemoteStore } from './remote';
 import { dropBase, type FileRecord, loadSyncState, moveBase, readBase, saveSyncState, type SyncState, writeBase } from './state';
 
 // One turn of syncing a space with its remote. Each path is told against the base it had when it
@@ -44,6 +47,10 @@ export interface SyncReport {
   refused: string[];
   /** Over this device's limit: left on the other side until they are asked for. */
   left: string[];
+  /** Gone from this device for good, as this person no longer sees them (design/permissions.md 2.4); a folder as one. */
+  hidden: string[];
+  /** Renamed here, as the space has something by that name this person does not see, and sent by the new name (2.6). */
+  renamed: { from: string; to: string }[];
 }
 
 /**
@@ -51,9 +58,9 @@ export interface SyncReport {
  * changed on both sides, moved, taken to this device's trash, deleted on the other side, a
  * conflict copy made, or a name the other side does not take.
  */
-export type SyncJobKind = 'up' | 'down' | 'both' | 'moved' | 'trash' | 'removeThere' | 'copy' | 'name';
+export type SyncJobKind = 'up' | 'down' | 'both' | 'moved' | 'trash' | 'removeThere' | 'copy' | 'name' | 'hidden';
 /** How a job ended: sent, brought, merged, found alike (nothing moved), moved, a copy, to the trash, deleted there. */
-export type SyncJobResult = 'sent' | 'brought' | 'merged' | 'alike' | 'moved' | 'copy' | 'trashed' | 'removedThere';
+export type SyncJobResult = 'sent' | 'brought' | 'merged' | 'alike' | 'moved' | 'copy' | 'trashed' | 'removedThere' | 'hidden';
 
 export interface SyncJob {
   path: string;
@@ -67,6 +74,10 @@ export interface SyncJob {
   from?: string;
   /** Where it changed while the turn ran, for one left for the next turn. */
   reason?: 'here' | 'there';
+  /** Renamed from `from`, as the space has something by that name this person does not see. */
+  taken?: true;
+  /** For a folder gone from this device for good: how many files went with it. */
+  items?: number;
 }
 
 /** How a turn stands: reading what changed there, checking what changed here, then the jobs one by one. */
@@ -108,6 +119,9 @@ type LocalStatus = 'same' | 'changed' | 'new' | 'deleted' | 'none' | 'away';
 type RemoteStatus = 'same' | 'changed' | 'new' | 'deleted' | 'none';
 
 const TRASH = '.scrawl/trash';
+const HISTORY = '.scrawl/history';
+/** How many names a file or folder whose name is taken there tries, "Plan 2" and on, before it is told as not synced. */
+const NAME_TRIES = 10;
 /** Reading and checking count for this share of a turn; the jobs for the rest. */
 const CHECKING = 0.1;
 /** A job counts as at least this many bytes, so that hundreds of small notes move the share too. */
@@ -173,7 +187,7 @@ export function conflictPath(path: string, device: string, at: Date, taken: Read
 }
 
 class Turn {
-  readonly report: SyncReport = { uploaded: [], downloaded: [], merged: [], conflicts: [], moved: [], followed: [], removedHere: [], removedThere: [], skipped: [], refused: [], left: [] };
+  readonly report: SyncReport = { uploaded: [], downloaded: [], merged: [], conflicts: [], moved: [], followed: [], removedHere: [], removedThere: [], skipped: [], refused: [], left: [], hidden: [], renamed: [] };
   private local = { files: new Map<string, Entry>(), dirs: new Map<string, string>() };
   private readonly remoteFiles = new Map<string, RemoteFile>();
   private readonly remoteDirs = new Map<string, string>();
@@ -206,6 +220,10 @@ class Turn {
   private levelThere = 0;
   /** The level file as read there to tell the level, so that bringing it here does not read it again. */
   private levelRead: { tag: string; data: Blob } | null = null;
+  /** What waits to go restricted, as the turn read it (design/permissions.md 5.4). */
+  private pending: PendingAccess[] = [];
+  /** The job going now: a file sent by another name is told by it. */
+  private working: SyncJob | null = null;
 
   constructor(
     private readonly fs: VaultFs,
@@ -230,6 +248,8 @@ class Turn {
     });
     await this.stopIfMoved(listing);
     await this.stopIfNewer(listing);
+    // What this person no longer sees goes first: a path used again comes back after it.
+    await this.unsee(listing.hidden ?? []);
     for (const entry of listing.changed) {
       if (!isSynced(entry.path)) continue;
       if (entry.kind === 'dir') this.remoteDirs.set(keyOf(entry.path), entry.path);
@@ -248,12 +268,13 @@ class Turn {
     if (this.refusedAway.some((key) => !this.listed.has(key))) this.stale = true;
     this.stage = 'checking';
     this.looked = 0;
-    this.local = await walk(this.fs);
-    // What a turn put in this device's trash only, found here alone, stays here.
-    for (const path of await trashedHere(this.fs)) this.local.files.delete(keyOf(path));
+    await this.walkHere();
     this.refuseNames();
+    await this.readPending();
     this.tell();
 
+    await this.folderMoves();
+    await this.newFolders();
     await this.moves();
     const keys = [...new Set([...this.local.files.keys(), ...this.remoteFiles.keys(), ...Object.keys(this.state.files), ...[...this.removed].filter((k) => !(k in this.state.dirs))])].sort();
     const status = new Map<string, [LocalStatus, RemoteStatus]>();
@@ -345,6 +366,12 @@ class Turn {
     await saveSyncState(this.fs, this.state);
   }
 
+  /** The space's synced files and folders here, but for what a turn put in this device's trash only, which stays here. */
+  private async walkHere(): Promise<void> {
+    this.local = await walk(this.fs);
+    for (const path of await trashedHere(this.fs)) this.local.files.delete(keyOf(path));
+  }
+
   /** Paths the other side does not take stay here only; they are told, not renamed. */
   private refuseNames(): void {
     const accepts = this.remote.accepts?.bind(this.remote);
@@ -380,11 +407,15 @@ class Turn {
     this.tell();
     const key = keyOf(job.path);
     const before = this.report.skipped.length;
+    const refused = this.report.refused.length;
+    this.working = job;
     await run();
+    this.working = null;
     if (this.report.skipped.slice(before).some((path) => keyOf(path) === key)) {
       job.state = 'skipped';
       job.reason = this.skipReasons.get(key) ?? 'there';
-    } else {
+    } else if (this.report.refused.length > refused) job.state = 'refused';
+    else {
       job.state = 'done';
       job.result = this.result ?? 'alike';
     }
@@ -507,13 +538,14 @@ class Turn {
       goneHere.splice(goneHere.indexOf(old), 1);
       const record = records[old]!;
       await this.attempt(entry.path, async () => {
-        const moved = await this.remote.move(record.path, entry.path, record.tag);
-        await this.refile(old, key, { ...record, path: entry.path, tag: moved.tag, modified: entry.modified });
+        const sent = await this.sendFreely(entry.path, 'file', (to) => this.remote.move(record.path, to, record.tag));
+        if (!sent) return;
+        await this.refile(old, keyOf(sent.path), { ...record, path: sent.path, tag: sent.result.tag, ...(sent.path === entry.path && entry.modified !== undefined && { modified: entry.modified }) });
         // The listing was taken before the move: what it says of either path is past.
         this.remoteFiles.delete(old);
         this.remoteFiles.delete(key);
-        this.report.moved.push(entry.path);
-        this.did(entry.path, 'moved', 'moved', 0, record.path);
+        this.report.moved.push(sent.path);
+        this.did(sent.path, 'moved', 'moved', 0, record.path);
       });
     }
     // Moved there: a record gone from the remote, and a new remote file with its tag.
@@ -554,15 +586,227 @@ class Turn {
         this.did(there.path, 'moved', 'moved', 0, entry.path);
       } else if (renamedHere && (!there || there.tag === record.tag) && !this.removed.has(key)) {
         await this.attempt(entry.path, async () => {
-          const moved = await this.remote.move(record.path, entry.path, record.tag);
-          await moveBase(this.fs, record.path, entry.path);
+          const sent = await this.sendFreely(entry.path, 'file', (to) => this.remote.move(record.path, to, record.tag));
+          if (!sent) return;
           const from = record.path;
-          Object.assign(record, { path: entry.path, tag: moved.tag });
-          this.report.moved.push(entry.path);
-          this.did(entry.path, 'moved', 'moved', 0, from);
+          if (sent.path === entry.path) {
+            await moveBase(this.fs, record.path, entry.path);
+            Object.assign(record, { path: entry.path, tag: sent.result.tag });
+          } else await this.refile(key, keyOf(sent.path), { ...record, path: sent.path, tag: sent.result.tag });
+          this.report.moved.push(sent.path);
+          this.did(sent.path, 'moved', 'moved', 0, from);
         });
       }
     }
+  }
+
+  // ---------- what this person sees (design/permissions.md 5) ----------
+
+  /**
+   * Paths this person no longer sees go from this device for good, not to its trash: unsent
+   * changes with them, their records, bases and history, and what was asked of files away there.
+   * Only what the server names goes; one this device never had is passed over.
+   */
+  private async unsee(paths: string[]): Promise<void> {
+    if (paths.length === 0) return;
+    const ops = await readAwayOps(this.fs);
+    const dropped = new Set<string>();
+    for (const path of paths) {
+      if (!isSynced(path)) continue;
+      const key = keyOf(path);
+      const at = (other: string) => other === key || isUnder(other, key);
+      const records = Object.entries(this.state.files).filter(([other]) => at(other));
+      const dirs = Object.entries(this.state.dirs).filter(([other]) => at(other));
+      const here = (await this.fs.stat?.(path)) ?? null;
+      // A folder here that the device never synced is known by what is in it, where a store tells no folder's state.
+      const folder = here?.kind === 'dir' || dirs.some(([other]) => other === key) || (!here && (await this.fs.list(path).catch(() => [])).length > 0);
+      if (records.length === 0 && dirs.length === 0 && !here && !folder) continue;
+      const local = here?.path ?? dirs.find(([other]) => other === key)?.[1] ?? records.find(([other]) => other === key)?.[1].path ?? path;
+      const items = folder ? Math.max((await walk(this.fs, local)).files.size, records.length) : 0;
+      for (const [other, record] of records) {
+        delete this.state.files[other];
+        await dropBase(this.fs, record.path);
+      }
+      for (const [other] of dirs) delete this.state.dirs[other];
+      await this.fs.remove(local).catch(() => undefined);
+      await this.fs.remove(join(HISTORY, local)).catch(() => undefined);
+      for (const op of ops) if (op.kind === 'move' ? at(keyOf(op.from)) || at(keyOf(op.to)) : at(keyOf(op.path))) dropped.add(op.id);
+      this.report.hidden.push(local);
+      this.jobs.push({ path: local, kind: 'hidden', size: 0, state: 'done', result: 'hidden', ...(folder && { items }) });
+    }
+    await finishAwayOps(this.fs, dropped);
+    await this.saveNowAndThen();
+  }
+
+  /**
+   * A folder renamed or moved here goes there as one move (5.3), so that its restriction stays on
+   * it: the folder it was is gone here, the new one is new, and every file of the old one is in the
+   * new by the same name. One that changed there since, or holds a file away, has its files moved
+   * one by one, as with a provider that cannot move a folder.
+   */
+  private async folderMoves(): Promise<void> {
+    if (!this.remote.moveDir) return;
+    // A listing tells again what this device sent last turn, by the same tag: that is not a change there.
+    const changedThere = [
+      ...[...this.remoteFiles].filter(([key, file]) => file.tag !== this.state.files[key]?.tag).map(([key]) => key),
+      ...this.removed,
+      ...[...this.remoteDirs.keys()].filter((key) => !(key in this.state.dirs)),
+    ];
+    const fresh = [...this.local.dirs].filter(([key]) => !(key in this.state.dirs) && !this.remoteDirs.has(key));
+    const done: string[] = [];
+    let renamed = false;
+    for (const [oldKey, oldPath] of Object.entries(this.state.dirs).sort(([a], [b]) => (a < b ? -1 : 1))) {
+      if (this.local.dirs.has(oldKey) || done.some((key) => isUnder(oldKey, key))) continue;
+      const records = Object.entries(this.state.files).filter(([key]) => isUnder(key, oldKey));
+      if (records.length === 0 || records.some(([, record]) => record.away) || changedThere.some((key) => key === oldKey || isUnder(key, oldKey))) continue;
+      const at = fresh.findIndex(([newKey]) => records.every(([key]) => this.local.files.has(newKey + key.slice(oldKey.length))));
+      if (at < 0) continue;
+      const [, newPath] = fresh.splice(at, 1)[0]!;
+      const sent = await this.attempt(newPath, () => this.sendFreely(newPath, 'dir', (to) => this.remote.moveDir!(oldPath, to)));
+      if (!sent) continue;
+      done.push(oldKey);
+      renamed ||= sent.path !== newPath;
+      const depth = oldPath.split('/').length;
+      const moved = (path: string) => [sent.path, ...path.split('/').slice(depth)].join('/');
+      for (const [key, record] of records) await this.refile(key, keyOf(moved(record.path)), { ...record, path: moved(record.path) });
+      // What the listing, taken before the move, told of the old folder is past.
+      for (const map of [this.remoteFiles, this.remoteDirs]) for (const key of [...map.keys()]) if (key === oldKey || isUnder(key, oldKey)) map.delete(key);
+      for (const [key, path] of Object.entries(this.state.dirs)) {
+        if (key !== oldKey && !isUnder(key, oldKey)) continue;
+        delete this.state.dirs[key];
+        this.state.dirs[keyOf(moved(path))] = moved(path);
+      }
+      this.report.moved.push(sent.path);
+      this.did(sent.path, 'moved', 'moved', 0, oldPath);
+    }
+    // A folder that took another name here has its files there now.
+    if (renamed) await this.walkHere();
+  }
+
+  /**
+   * Folders new here go there before what is in them (5.4): one made restricted with its
+   * restriction, and one whose name the space has for something this person does not see by the
+   * next free name, which it takes here too (2.6), its files with it. What is in one not synced is
+   * not sent this turn.
+   */
+  private async newFolders(): Promise<void> {
+    const tried = new Set<string>();
+    const refused: string[] = [];
+    for (let rounds = 0; rounds < NAME_TRIES; rounds++) {
+      const fresh = [...this.local.dirs].filter(([key]) => !(key in this.state.dirs) && !this.remoteDirs.has(key) && !tried.has(key)).sort(([a], [b]) => (a < b ? -1 : 1));
+      let renamed = false;
+      for (const [key, path] of fresh) {
+        tried.add(key);
+        if (refused.some((dir) => isUnder(key, dir))) continue;
+        const access = this.accessOf(path);
+        const sent = await this.attempt(path, () => this.sendFreely(path, 'dir', (to) => this.remote.mkdir(to, access)));
+        if (!sent) {
+          if (this.report.refused.includes(path)) refused.push(key);
+          continue;
+        }
+        this.state.dirs[keyOf(sent.path)] = sent.path;
+        await this.dropPending(sent.path);
+        if (sent.path !== path) {
+          renamed = true;
+          break;
+        }
+      }
+      if (!renamed) break;
+      await this.walkHere();
+    }
+    for (const key of [...this.local.files.keys()]) if (refused.some((dir) => isUnder(key, dir))) this.local.files.delete(key);
+  }
+
+  /**
+   * Sends a new file or folder by its name or, when the space has it for something this person does
+   * not see (2.6), by the next free one: "Plan 2.md", which it takes here once it went. Null when no
+   * name was free in a few tries: it is not synced this turn.
+   */
+  private async sendFreely<T>(path: string, kind: 'file' | 'dir', send: (to: string) => Promise<T>): Promise<{ path: string; result: T } | null> {
+    // A path once seen and seen no longer is not this person's either, for a new item.
+    const kept = (error: unknown) => error instanceof RemoteForbidden && error.why !== 'access';
+    try {
+      return { path, result: await send(path) };
+    } catch (error) {
+      if (!kept(error)) throw error;
+    }
+    const [name, ext] = kind === 'dir' ? [basename(path), ''] : splitName(basename(path));
+    const there = [...[...this.remoteFiles.values()].map((file) => file.path), ...this.remoteDirs.values()];
+    const taken = new Set([...(await this.fs.list(dirname(path))).map((entry) => entry.path), ...there].map((each) => each.toLowerCase()));
+    for (let tries = 0; tries < NAME_TRIES; tries++) {
+      const to = freePath(dirname(path), name, ext, taken);
+      taken.add(to.toLowerCase());
+      let result: T;
+      try {
+        result = await send(to);
+      } catch (error) {
+        if (kept(error)) continue;
+        throw error;
+      }
+      await this.renameHere(path, to, kind);
+      return { path: to, result };
+    }
+    this.refuse(path);
+    return null;
+  }
+
+  /**
+   * A file or folder sent by another name takes it here: its links, history and waiting
+   * restriction follow, and the app is told of it as of a move, so that its tabs follow too.
+   */
+  private async renameHere(from: string, to: string, kind: 'file' | 'dir'): Promise<void> {
+    const files = kind === 'dir' ? [...(await walk(this.fs, from)).files.values()].map((entry) => entry.path) : [from];
+    if (kind === 'dir') {
+      await moveTree(this.fs, from, to);
+      await this.fs.remove(from);
+    } else await this.fs.move(from, to);
+    await moveHistory(this.fs, from, to).catch(() => undefined);
+    await relinkNotes(this.fs, [{ from, to }]).catch(() => undefined);
+    await this.movePending(from, to);
+    const entry = this.local.files.get(keyOf(from));
+    if (kind === 'file' && entry) {
+      this.local.files.delete(keyOf(from));
+      this.local.files.set(keyOf(to), { ...entry, name: basename(to), path: to });
+    }
+    if (this.working && keyOf(this.working.path) === keyOf(from)) Object.assign(this.working, { path: to, from, taken: true });
+    this.report.renamed.push({ from, to });
+    for (const path of files) this.report.followed.push({ from: path, to: to + path.slice(from.length) });
+  }
+
+  /** What waits to go restricted; one long given up, or gone already, waits no more. */
+  private async readPending(): Promise<void> {
+    const now = this.now().getTime();
+    const keep = (item: PendingAccess) => {
+      const key = keyOf(item.path);
+      return !(key in this.state.files) && !(key in this.state.dirs) && !givenUp(item, this.local.files.has(key) || this.local.dirs.has(key), now);
+    };
+    const items = await readPendingAccess(this.fs);
+    this.pending = items.filter(keep);
+    if (this.pending.length < items.length) await changePendingAccess(this.fs, (all) => all.filter(keep));
+  }
+
+  private accessOf(path: string): string[] | undefined {
+    const key = keyOf(path);
+    return this.pending.find((item) => keyOf(item.path) === key)?.people;
+  }
+
+  /** Gone with its restriction: it waits no more. */
+  private async dropPending(path: string): Promise<void> {
+    const key = keyOf(path);
+    if (!this.pending.some((item) => keyOf(item.path) === key)) return;
+    const change = (items: PendingAccess[]) => items.filter((item) => keyOf(item.path) !== key);
+    this.pending = change(this.pending);
+    await changePendingAccess(this.fs, change);
+  }
+
+  /** Renamed here before it went: what waits to restrict it, or what is in it, follows. */
+  private async movePending(from: string, to: string): Promise<void> {
+    const fromKey = keyOf(from);
+    const moved = (path: string) => (keyOf(path) === fromKey || isUnder(keyOf(path), fromKey) ? to + path.slice(from.length) : path);
+    if (!this.pending.some((item) => moved(item.path) !== item.path)) return;
+    const change = (items: PendingAccess[]) => items.map((item) => ({ ...item, path: moved(item.path) }));
+    this.pending = change(this.pending);
+    await changePendingAccess(this.fs, change);
   }
 
   // ---------- one file ----------
@@ -581,10 +825,17 @@ class Turn {
   private async upload(key: string, ifMatch: string | null): Promise<void> {
     const entry = this.local.files.get(key)!;
     const data = await this.fs.readBlob(entry.path);
+    // A new file goes with its restriction, if it was made restricted, and by a free name when the space has its own for something this person does not see.
+    const access = ifMatch === null ? this.accessOf(entry.path) : undefined;
     await this.attempt(entry.path, async () => {
-      const sent = await this.remote.write(entry.path, data, ifMatch, this.sent);
-      await this.keep(key, entry.path, sent.tag, data, entry.modified);
-      this.report.uploaded.push(entry.path);
+      const sent =
+        ifMatch === null
+          ? await this.sendFreely(entry.path, 'file', (to) => this.remote.write(to, data, null, this.sent, access))
+          : { path: entry.path, result: await this.remote.write(entry.path, data, ifMatch, this.sent) };
+      if (!sent) return;
+      await this.keep(keyOf(sent.path), sent.path, sent.result.tag, data, sent.path === entry.path ? entry.modified : undefined);
+      await this.dropPending(sent.path);
+      this.report.uploaded.push(sent.path);
       this.result = 'sent';
     });
   }
@@ -926,14 +1177,34 @@ class Turn {
     return same;
   }
 
-  /** Runs a write to the other side; one it refuses because the file changed there is left for the next turn. */
-  private async attempt(path: string, write: () => Promise<void>): Promise<void> {
+  /**
+   * Runs a write to the other side, and gives what it gave. One it refuses because the file changed
+   * there is left for the next turn; so is one at a path this person no longer sees, which the next
+   * listing takes away (design/permissions.md 5.2), and one it keeps from them otherwise is not synced.
+   */
+  private async attempt<T>(path: string, write: () => Promise<T>): Promise<T | undefined> {
     try {
-      await write();
+      return await write();
     } catch (error) {
+      if (error instanceof RemoteForbidden) {
+        if (error.why !== 'no-access') this.refuse(path);
+        else {
+          // The cursor stays, and the listing from it says the path is hidden.
+          this.report.skipped.push(path);
+          this.skipReasons.set(keyOf(path), 'there');
+        }
+        return undefined;
+      }
       if (!(error instanceof RemoteConflict)) throw error;
       this.skip(path, 'there');
+      return undefined;
     }
+  }
+
+  /** Not synced this turn, as the other side keeps it from this person; the next turn asks again. */
+  private refuse(path: string): void {
+    this.report.refused.push(path);
+    if (!this.working) this.jobs.push({ path, kind: 'name', size: 0, state: 'refused' });
   }
 
   private async saveNowAndThen(): Promise<void> {

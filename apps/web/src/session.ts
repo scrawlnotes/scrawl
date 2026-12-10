@@ -3105,7 +3105,15 @@ export class Session {
       else await this.follow(app(from), app(to));
     }
     for (const path of report.removedHere) await this.detach(tabOf(app(path)));
-    const changed = [report.downloaded, report.merged, report.conflicts, report.moved, report.removedHere].some((paths) => paths.length > 0);
+    // What this person no longer sees went from this device: its tabs close, a folder's all of them (design/permissions.md 2.4).
+    for (const path of report.hidden) {
+      const gone = app(path);
+      for (const tab of this.snapshot.tabs) {
+        const file = pathOf(tab) ?? collectionPathOf(tab) ?? appPathOf(tab);
+        if (file !== null && (file === gone || file.startsWith(`${gone}/`))) await this.detach(tab);
+      }
+    }
+    const changed = [report.downloaded, report.merged, report.conflicts, report.moved, report.removedHere, report.hidden, report.renamed].some((paths) => paths.length > 0);
     // Only this space changed: the others are not read again.
     if (changed) await this.rescan(space);
     // The personal space's first turn has brought its filters, if it has any: the ready ones given

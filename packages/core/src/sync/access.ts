@@ -1,0 +1,48 @@
+import type { VaultFs } from '../fs';
+import { keyOf } from './paths';
+
+// What was made restricted on this device and is not on the server yet (design/permissions.md
+// 5.4): a new file or folder goes there with who sees it, in the same change, so that no one else
+// sees it on the way. Kept on the device; only a Scrawl server takes it.
+
+/** Where it is kept: never synced. */
+export const ACCESS_FILE = '.scrawl/sync-access.json';
+/** An entry whose file or folder is not here for this long was given up: one made by that name later is not restricted by it. */
+const GIVEN_UP_MS = 24 * 60 * 60 * 1000;
+
+export interface PendingAccess {
+  path: string;
+  /** Who sees it, by account, its maker among them. */
+  people: string[];
+  /** When it was asked, in milliseconds. */
+  at: number;
+}
+
+export async function readPendingAccess(fs: VaultFs): Promise<PendingAccess[]> {
+  try {
+    const items = (JSON.parse(await fs.readText(ACCESS_FILE)) as { items?: unknown }).items;
+    if (!Array.isArray(items)) return [];
+    return items.filter((item): item is PendingAccess => typeof item?.path === 'string' && Array.isArray(item.people) && item.people.every((id: unknown) => typeof id === 'string') && typeof item.at === 'number');
+  } catch {
+    return [];
+  }
+}
+
+/** Changes the list as it is on the device now, so that one asked for meanwhile stays. */
+export async function changePendingAccess(fs: VaultFs, change: (items: PendingAccess[]) => PendingAccess[]): Promise<void> {
+  const items = change(await readPendingAccess(fs));
+  if (items.length === 0) await fs.remove(ACCESS_FILE).catch(() => undefined);
+  else await fs.writeText(ACCESS_FILE, `${JSON.stringify({ version: 1, items }, null, 2)}\n`);
+}
+
+/**
+ * Asks that a new file or folder go to the server seen by `people` only. Written before the item
+ * itself, so that no turn of sync finds the item without it.
+ */
+export function restrictWhenSent(fs: VaultFs, path: string, people: string[], now = Date.now()): Promise<void> {
+  const key = keyOf(path);
+  return changePendingAccess(fs, (items) => [...items.filter((item) => keyOf(item.path) !== key), { path, people, at: now }]);
+}
+
+/** Whether an entry was given up: its item not here, and asked long ago. */
+export const givenUp = (item: PendingAccess, here: boolean, now: number) => !here && now - item.at > GIVEN_UP_MS;

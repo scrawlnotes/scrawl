@@ -3,6 +3,7 @@ import { sha256 } from './hash';
 import { SYNC_LEVEL } from './level';
 import {
   RemoteConflict,
+  RemoteForbidden,
   type RemoteChanges,
   type RemoteEntry,
   type RemoteFile,
@@ -97,6 +98,9 @@ export class ServerClient {
   }
 }
 
+/** Why a server refuses the restriction a new file or folder was to be made with (design/permissions.md 4.7), with 400; with 403, `personal`. */
+const ACCESS_REFUSED = new Set(['bad-people', 'not-member', 'not-on-list', 'bad-access', 'no-access']);
+
 const jsonBody = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 interface ChangesPage {
@@ -107,6 +111,7 @@ interface ChangesPage {
   more?: boolean;
   after?: string;
   at?: number;
+  hidden?: string[];
 }
 
 export class ServerRemote implements RemoteStore {
@@ -122,15 +127,17 @@ export class ServerRemote implements RemoteStore {
   async changes(cursor: string | null, onListed?: (count: number) => void): Promise<RemoteChanges> {
     const changed: RemoteEntry[] = [];
     const removed: string[] = [];
+    const hidden: string[] = [];
     let query = cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`;
     let full = false;
     for (;;) {
       const page = await this.call<ChangesPage>(`${this.base}/changes${query}`);
       changed.push(...page.changed);
       removed.push(...page.removed);
+      hidden.push(...(page.hidden ?? []));
       onListed?.(changed.length + removed.length);
       if (page.full) full = true;
-      if (!page.more) return { changed, removed, cursor: page.cursor, ...(full && { full: true }) };
+      if (!page.more) return { changed, removed, cursor: page.cursor, ...(full && { full: true }), ...(hidden.length > 0 && { hidden }) };
       // An entire listing goes on from the last key it reached, as things stood when it began.
       query = page.after !== undefined ? `?after=${encodeURIComponent(page.after)}&at=${page.at}` : `?cursor=${encodeURIComponent(page.cursor)}`;
     }
@@ -153,10 +160,14 @@ export class ServerRemote implements RemoteStore {
     return new Blob(parts as BlobPart[]);
   }
 
-  async write(path: string, data: Blob, ifMatch: string | null, onBytes?: (done: number) => void): Promise<RemoteFile> {
+  async write(path: string, data: Blob, ifMatch: string | null, onBytes?: (done: number) => void, access?: string[]): Promise<RemoteFile> {
     const response = await this.client.request(`${this.base}/files/${encodePath(path)}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/octet-stream', ...(ifMatch === null ? { 'If-None-Match': '*' } : { 'If-Match': `"${ifMatch}"` }) },
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        ...(ifMatch === null ? { 'If-None-Match': '*' } : { 'If-Match': `"${ifMatch}"` }),
+        ...(access && { 'Scrawl-Access': access.map(encodeURIComponent).join(',') }),
+      },
       body: data,
     });
     if (!response.ok) return this.fail(response, path);
@@ -166,8 +177,13 @@ export class ServerRemote implements RemoteStore {
 
   async move(from: string, to: string, ifMatch: string | null): Promise<RemoteFile> {
     const response = await this.client.request(`${this.base}/move`, jsonBody({ from, to, ifMatch }));
-    if (!response.ok) return this.fail(response, from);
+    if (!response.ok) return this.fail(response, from, to);
     return (await response.json()) as RemoteFile;
+  }
+
+  async moveDir(from: string, to: string): Promise<void> {
+    const response = await this.client.request(`${this.base}/move-dir`, jsonBody({ from, to }));
+    if (!response.ok) await this.fail(response, from, to);
   }
 
   async remove(path: string, ifMatch: string | null): Promise<void> {
@@ -180,8 +196,8 @@ export class ServerRemote implements RemoteStore {
     if (!response.ok) await this.fail(response, path);
   }
 
-  async mkdir(path: string): Promise<void> {
-    const response = await this.client.request(`${this.base}/dirs`, jsonBody({ path }));
+  async mkdir(path: string, access?: string[]): Promise<void> {
+    const response = await this.client.request(`${this.base}/dirs`, jsonBody({ path, ...(access && { access }) }));
     if (!response.ok) await this.fail(response, path);
   }
 
@@ -197,11 +213,14 @@ export class ServerRemote implements RemoteStore {
 
   /**
    * A refusal as the engine knows it: the file not as last seen, the space gone or not this
-   * person's, a version too old to sync there, or the server's own word.
+   * person's, a version too old to sync there, a path kept from this person (at `to`, for a
+   * move), or the server's own word.
    */
-  private async fail(response: Response, path = ''): Promise<never> {
+  private async fail(response: Response, path = '', to = path): Promise<never> {
     const error = await errorOf(response);
     if (error.code === 'update-app') throw new RemoteNeedsNewer();
+    if (response.status === 403 && (error.code === 'taken' || error.code === 'no-access')) throw new RemoteForbidden(to, error.code);
+    if ((response.status === 400 && ACCESS_REFUSED.has(error.code)) || error.code === 'personal') throw new RemoteForbidden(path, 'access');
     if (response.status === 412 || error.code === 'no-file') throw new RemoteConflict(path);
     if (error.code === 'no-space' || error.code === 'not-member') throw new RemoteFolderGone(error.code === 'not-member');
     throw error;

@@ -37,6 +37,12 @@ export interface RemoteChanges {
    * tell what changed since it (too old, or forgotten). What it lacks is gone.
    */
   full?: boolean;
+  /**
+   * Paths this person no longer sees, a folder as one (design/permissions.md 5.1): what is there
+   * goes from this device for good, not to its trash. Told before what changed, as a path used
+   * again comes back after it.
+   */
+  hidden?: string[];
 }
 
 export interface RemoteStore {
@@ -44,16 +50,19 @@ export interface RemoteStore {
   changes(cursor: string | null, onListed?: (count: number) => void): Promise<RemoteChanges>;
   /** A file's content; told how many of its bytes came so far, for a large one. */
   read(path: string, onBytes?: (done: number) => void): Promise<Blob>;
-  /** An empty folder; nothing happens when it is there. */
-  mkdir(path: string): Promise<void>;
+  /** An empty folder; nothing happens when it is there. With `access`, made seen by these people only (design/permissions.md 5.4). */
+  mkdir(path: string, access?: string[]): Promise<void>;
   /**
    * Writes a file, its folders made as needed. With a tag in `ifMatch` it writes only while the
    * file there still has that tag; with null only while there is no file there. Otherwise it
-   * writes nothing and throws a `RemoteConflict`.
+   * writes nothing and throws a `RemoteConflict`. A new file with `access` is made seen by these
+   * people only.
    */
-  write(path: string, data: Blob, ifMatch: string | null, onBytes?: (done: number) => void): Promise<RemoteFile>;
+  write(path: string, data: Blob, ifMatch: string | null, onBytes?: (done: number) => void, access?: string[]): Promise<RemoteFile>;
   /** Moves a file, as `write` checks `ifMatch` against the file at `from`; nothing may be at `to`. */
   move(from: string, to: string, ifMatch: string | null): Promise<RemoteFile>;
+  /** Moves a folder with everything in it, as one change; nothing may be at `to`. A provider without it has its files moved one by one. */
+  moveDir?(from: string, to: string): Promise<void>;
   /** Removes a file, checked as `write` does, or a folder with everything in it. */
   remove(path: string, ifMatch: string | null): Promise<void>;
   /**
@@ -73,6 +82,21 @@ export class RemoteConflict extends Error {
   constructor(readonly path: string) {
     super(`Changed on the other side: ${path}`);
     this.name = 'RemoteConflict';
+  }
+}
+
+/**
+ * The server keeps this path from this person (design/permissions.md 5.2): `taken`, the space has
+ * something there they do not see; `no-access`, they saw it and no longer do; `access`, the
+ * restriction it was to be made with is refused. Nothing was written.
+ */
+export class RemoteForbidden extends Error {
+  constructor(
+    readonly path: string,
+    readonly why: 'taken' | 'no-access' | 'access',
+  ) {
+    super(`Not allowed there: ${path}`);
+    this.name = 'RemoteForbidden';
   }
 }
 

@@ -4,9 +4,11 @@
 
 /**
  * This version's level. 1: nested folders deleted elsewhere do not come back (26d652c), and this
- * gate itself; a version without it counts as 0.
+ * gate itself; a version without it counts as 0. 2: what a person no longer sees goes from their
+ * devices (`hidden`) rather than to their trash, as an older version would take it, and from there
+ * back to the server (design/permissions.md 6).
  */
-export const SYNC_LEVEL = 1;
+export const SYNC_LEVEL = 2;
 
 /** Where a space keeps the highest level that synced it; synced as any file is. */
 export const LEVEL_FILE = '.scrawl/sync.json';
