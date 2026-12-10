@@ -35,3 +35,39 @@ test('the personal space syncs to OneDrive, and a note made before goes with it'
     .poll(() => app.evaluate(async () => (await import('/src/cloud.ts')).fakeGraph()?.paths('Scrawl').some((p: string) => p.endsWith('Before sync.md'))), { timeout: 20_000 })
     .toBe(true);
 });
+
+test('moving the personal space to another folder takes what only the old one had, then deletes the old copy', async ({ app, phone }) => {
+  test.skip(phone, 'The move is the same window on a phone, in a sheet.');
+  await app.getByRole('button', { name: 'Not synced', exact: true }).click();
+  await app.getByRole('button', { name: /^Personal/ }).last().click();
+  await app.getByRole('button', { name: 'Sync…' }).click();
+  await app.getByRole('radio', { name: /OneDrive/ }).click();
+  await app.getByRole('button', { name: 'Connect OneDrive' }).click();
+  await app.getByRole('dialog', { name: 'Choose a folder in OneDrive' }).getByRole('button', { name: /^Use/ }).click();
+  await app.getByRole('button', { name: 'Sync with OneDrive' }).click();
+  await expect(app.getByRole('button', { name: 'Change…' })).toBeVisible();
+
+  // A large file another device attached: a turn leaves it in the cloud, over 10 MB.
+  await app.evaluate(async () => {
+    const graph = (await import('/src/cloud.ts')).fakeGraph()!;
+    await graph.put('Scrawl/_attachments/big.bin', 'x'.repeat(11 * 1024 * 1024));
+    await graph.put('Scrawl/Big file.md', '![](_attachments/big.bin)\n');
+  });
+  await app.getByRole('button', { name: 'Sync now' }).last().click();
+  await expect(app.getByRole('button', { name: 'Big file', exact: true })).toBeVisible({ timeout: 20_000 });
+
+  await app.getByRole('button', { name: 'Change…' }).click();
+  await app.getByRole('button', { name: 'Choose folder…' }).click();
+  const choose = app.getByRole('dialog', { name: 'Choose a folder in OneDrive' });
+  await choose.getByRole('option', { name: /Work/ }).click();
+  await choose.getByRole('button', { name: 'Use “Work”' }).click();
+  await app.getByRole('checkbox').check();
+  // Written on another device just now: this one has not seen it yet.
+  await app.evaluate(async () => (await import('/src/cloud.ts')).fakeGraph()!.put('Scrawl/From the phone.md', 'Written on the phone\n'));
+  await app.getByRole('button', { name: 'Move to OneDrive' }).click();
+
+  const paths = (folder: string) => app.evaluate(async (at) => (await import('/src/cloud.ts')).fakeGraph()!.paths(at).filter((p: string) => !p.startsWith('.scrawl/')), folder);
+  await expect.poll(() => paths('Work'), { timeout: 30_000 }).toEqual(expect.arrayContaining(['From the phone.md', '_attachments/big.bin']));
+  // The old folder keeps only the mark that tells other devices where it went.
+  await expect.poll(() => app.evaluate(async () => (await import('/src/cloud.ts')).fakeGraph()!.paths('Scrawl')), { timeout: 20_000 }).toEqual([expect.stringMatching(/^\.scrawl\/moved\/\d+\.json$/)]);
+});

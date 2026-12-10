@@ -10,6 +10,7 @@ import {
   type OneDriveFolder,
   OneDriveRemote,
   parseSpace,
+  readAway,
   RemoteFolderGone,
   RemoteMoved,
   RemoteNeedsNewer,
@@ -33,7 +34,7 @@ import type { Session, SpaceView } from './session';
 import { desktopUpdateReady, restartIntoUpdate } from './desktopUpdate';
 import { isPhone, LEAVE_OVER } from './device';
 import { openingUpdate, reloadIntoUpdate, webUpdateReady } from './pwa';
-import { type KnownServer, serverKey, serverRemote, type SignInWhy, signedOutHere, signOutOf } from './servers';
+import { hostOf, type KnownServer, serverKey, serverRemote, type SignInWhy, signedOutHere, signOutOf } from './servers';
 import { isDesktop, vaultFolder } from './storage';
 
 // Sync of the spaces with folders of the user's cloud drive: when a turn runs, what the app shows
@@ -107,6 +108,12 @@ export function sourceOf(connection: Pick<Connection, 'provider' | 'account' | '
  * no network, signed out, the folder gone, a newer version synced the space, or another error.
  */
 export type SyncPhase = 'off' | 'idle' | 'syncing' | 'offline' | 'signedOut' | 'folderGone' | 'moved' | 'update' | 'failed';
+
+/** Why a move of the personal space did not go, nothing moved: in words for the person. */
+export class MoveFailed extends Error {}
+
+/** Where a move of the personal space is, before it goes: syncing with the old place, then bringing the large files left there. */
+export type MoveStep = { kind: 'syncing' } | { kind: 'bringing'; files: number; done: number; total: number };
 
 /** A turn as the sync panel shows it: how it stands, or how it ended. */
 export interface TurnView {
@@ -854,20 +861,46 @@ export class SyncService {
   }
 
   /**
-   * Moves the personal space to another place (design/spaces.md 5): first the mark, in the place
-   * it leaves, which stops the other devices still syncing there; then the new place, where the
-   * first turn puts what is here and there together; and, asked for, once that turn has gone
-   * through, the copy in the old place goes but for its marks.
+   * Moves the personal space to another place (design/spaces.md 5): first one more turn with the
+   * place it leaves, and the files that turn left there for their size are brought, so that nothing
+   * is there only; then the mark, which stops the other devices still syncing there; then the new
+   * place, where the first turn puts what is here and there together; and, asked for, once that
+   * turn has gone through, the copy in the old place goes but for its marks. Nothing moves when
+   * the old place cannot be synced, or a file cannot be brought.
    */
-  async move(to: Omit<Connection, 'vault' | 'since'>, deleteLeft: boolean) {
+  async move(to: Omit<Connection, 'vault' | 'since'>, deleteLeft: boolean, onStep?: (step: MoveStep) => void) {
     const unit = this.units.get(PERSONAL);
     const from = unit?.connection;
     if (!unit || !from) return;
+    onStep?.({ kind: 'syncing' });
+    const left = from.server ? hostOf(from.server) : t('sync.oneDrive');
+    await this.lastTurn(unit, left);
+    const away = await readAway(unit.vault);
+    const total = away.reduce((sum, file) => sum + file.size, 0);
+    let done = 0;
+    for (const file of away) {
+      onStep?.({ kind: 'bringing', files: away.length, done, total });
+      try {
+        await this.fetch(file.path, (bytes) => onStep?.({ kind: 'bringing', files: away.length, done: done + bytes, total }));
+      } catch {
+        throw new MoveFailed(t('personal.notBrought', { place: left }));
+      }
+      done += file.size;
+    }
     const at = Date.now();
     const mark: MovedMark = { to: sourceOf(to), by: this.snapshot.device.name, at };
     await this.storeFor(unit).write(movedPath(at), new Blob([serializeMoved(mark)]), null);
     write(CLEAR, deleteLeft ? from : null);
     await this.attach({ ...to, vault: vaultKey(), since: at }, to.provider === 'server' || !oneDrive().fake);
+  }
+
+  /** One more turn of a space after the one running, which must go through: else a failure saying so, with the place by name. */
+  private async lastTurn(unit: Unit, place: string) {
+    while (unit.running) await unit.running;
+    this.syncNow(unit.space);
+    if (!unit.running) throw new MoveFailed(t('personal.notSyncedFirst', { place }));
+    while (unit.running) await unit.running;
+    if (unit.phase !== 'idle') throw new MoveFailed(t('personal.notSyncedFirst', { place }));
   }
 
   /**

@@ -450,9 +450,9 @@ export function PhoneSyncPersonalSheet({ values, account: given, follow = null, 
   const shownFolder = p.folder ?? ownFolder?.folder ?? null;
   const folderAccount = p.folder ? p.account : (ownFolder?.account ?? p.account);
   return (
-    <Sheet label={t('personal.syncTitle', { name })} className="mb-create" onClose={onClose}>
+    <Sheet label={t('personal.syncTitle', { name })} className="mb-create" onClose={() => !p.busy && onClose()}>
       <div className="mb-sh three">
-        <button type="button" className="cancel" onClick={onClose}>
+        <button type="button" className="cancel" disabled={p.busy} onClick={onClose}>
           {t('dialog.cancel')}
         </button>
         <b>{t('personal.syncTitle', { name })}</b>
@@ -570,6 +570,12 @@ export function PhoneSyncPersonalSheet({ values, account: given, follow = null, 
         </div>
       )}
       {(p.note || p.moving) && <p className="mb-p">{[p.moving && t('personal.deleteLeftNote', { place: p.left }), p.note].filter(Boolean).join(' ')}</p>}
+      {p.stepText && (
+        <div className="mb-wait" role="status">
+          <span className="spinner" aria-hidden="true" />
+          <span>{p.stepText}</span>
+        </div>
+      )}
       {p.error && (
         <p className="mb-hint err" role="alert">
           {p.error}

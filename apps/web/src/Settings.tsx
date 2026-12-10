@@ -6,9 +6,9 @@ import type { SpaceView } from './session';
 import { chooseLanguage, isPhone, languageTag, type Mode, NUMBER_CHOICES, type Numbers, shadeOfMode, SIZES, type SizeKind, thisSizeKind } from './device';
 import { Icon, type IconName } from './Icon';
 import { useNarrow } from './narrow';
-import type { Connection, SyncService, SyncSnapshot } from './sync';
+import { type Connection, MoveFailed, type MoveStep, type SyncService, type SyncSnapshot } from './sync';
 import { dueLabel, lengthWords } from './Tasks';
-import { ago, CloudIcon, FolderPicker, OwnApp, personalPlace, placeWords, providerName, ServerIcon, sourcePlace, SpaceSyncRow, SyncRow, ThisDevice, useTicking } from './SyncViews';
+import { ago, bytesOf, CloudIcon, FolderPicker, OwnApp, personalPlace, placeWords, providerName, ServerIcon, sourcePlace, SpaceSyncRow, SyncRow, ThisDevice, useTicking } from './SyncViews';
 import { paletteOf, type Shade, THEMES, type Theme, themeById } from './themes';
 import { ConnectStep, serverFailure, signInWords } from './ServerConnect';
 import { ROLE_WORD, ServerMembers, ServerOut, ServerPage, useSpaceManage } from './ServerPeople';
@@ -2446,6 +2446,8 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, o
   const [connecting, setConnecting] = useState(!!followUrl && !servers.some((each) => each.url === followUrl));
   // Asked when it moves: the copy in the place it leaves goes too.
   const [deleteLeft, setDeleteLeft] = useState(false);
+  // Where a move is before it goes: the old place synced once more, its large files brought.
+  const [step, setStep] = useState<MoveStep | null>(null);
 
   useEffect(() => {
     if (given) return;
@@ -2544,19 +2546,25 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, o
           setBusy(false);
           return;
         }
-        if (moving) await service.move({ provider: 'onedrive', account, folder }, deleteLeft);
+        if (moving) await service.move({ provider: 'onedrive', account, folder }, deleteLeft, setStep);
         else await service.connect(account, folder, follow?.at);
       } else if (server) {
-        const space = followTo?.place.space ? { id: followTo.place.space } : (there ?? (await serverAccount(server.url).openSpace(newSpaceId(), name, true)));
+        // Opened here, it is there for another try should the move not go.
+        const opened = followTo?.place.space || there ? null : await serverAccount(server.url).openSpace(newSpaceId(), name, true);
+        if (opened) setThere(opened);
+        const space = followTo?.place.space ? { id: followTo.place.space } : (there ?? opened!);
         const to = { provider: 'server' as const, account: { name: '', email: server.email }, folder: { id: space.id, path: '' }, server: server.url };
-        if (moving) await service.move(to, deleteLeft);
+        if (moving) await service.move(to, deleteLeft, setStep);
         else await service.connectServer(server.url, server.email, space.id, follow?.at);
       }
       onDone();
     } catch (failure) {
       if (failure instanceof RemoteSignedOut && server) setServerSignedOut(signInWhy(failure, server.url));
+      else if (failure instanceof MoveFailed) setError(failure.message);
       else setError(server ? serverFailure(failure, hostOf(server.url)) : failure instanceof Error ? failure.message : String(failure));
       setBusy(false);
+    } finally {
+      setStep(null);
     }
   };
 
@@ -2575,6 +2583,12 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, o
         : now !== 'none' || where === 'none'
           ? null
           : t(where === 'onedrive' ? 'personal.sameFolderNote' : 'personal.sameSpaceNote');
+  const stepText =
+    step?.kind === 'syncing'
+      ? t('personal.syncingFirst', { place: left })
+      : step
+        ? t('personal.bringing', { count: step.files, place: left, bytes: bytesOf(step.done, step.total) })
+        : null;
   // Someone else's server: its owner reaches what is stored on it.
   const notYours = !!server && server.role !== 'owner';
   return {
@@ -2611,6 +2625,7 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, o
     action,
     note,
     notYours,
+    stepText,
   };
 }
 
@@ -2634,7 +2649,7 @@ function SyncPersonalDialog({ sync, service, me, name, account: given, follow, o
   const p = useSyncPersonal({ sync, service, name, account: given, follow, onDone });
   const [ownApp, setOwnApp] = useState(false);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Escape' || p.picking) return;
+    if (event.key !== 'Escape' || p.picking || p.busy) return;
     // The settings behind close on Escape too; this window takes it first. Connecting, it goes back to Location.
     event.preventDefault();
     event.stopPropagation();
@@ -2655,7 +2670,7 @@ function SyncPersonalDialog({ sync, service, me, name, account: given, follow, o
   const folderAccount = p.folder ? p.account : (ownFolder?.account ?? p.account);
 
   return (
-    <div className="fp-ovl" onMouseDown={(event) => event.target === event.currentTarget && onDone()}>
+    <div className="fp-ovl" onMouseDown={(event) => event.target === event.currentTarget && !p.busy && onDone()}>
       <div className="fp space-add" role="dialog" aria-modal="true" aria-label={t('personal.syncTitle', { name })} tabIndex={-1} onKeyDown={onKeyDown}>
         <h3>{t('personal.syncTitle', { name })}</h3>
         {p.connecting ? (
@@ -2773,13 +2788,19 @@ function SyncPersonalDialog({ sync, service, me, name, account: given, follow, o
                 <p className="note under">{t('personal.deleteLeftNote', { place: p.left })}</p>
               </>
             )}
+            {p.stepText && (
+              <p className="note wait" role="status">
+                <span className="spinner" aria-hidden="true" />
+                {p.stepText}
+              </p>
+            )}
             {p.error && (
               <p className="note err" role="alert">
                 {p.error}
               </p>
             )}
             <div className="foot">
-              <button type="button" className="st-btn" onClick={onDone}>
+              <button type="button" className="st-btn" disabled={p.busy} onClick={onDone}>
                 {t('dialog.cancel')}
               </button>
               <button type="button" className="st-btn go" disabled={!p.ready} onClick={() => void p.apply()}>

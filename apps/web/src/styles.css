@@ -9619,7 +9619,8 @@ textarea.tt-edit {
   gap: 8px;
 }
 
-.st-sync .spinner {
+.st-sync .spinner,
+.fp .note.wait .spinner {
   flex: none;
   width: 12px;
   height: 12px;
@@ -9896,6 +9897,14 @@ textarea.tt-edit {
   margin: 8px 2px 0;
   color: var(--sl-faint);
   font-size: 12px;
+}
+
+/* Sync Personal while a move gets ready: the old place synced once more, its large files brought. */
+.fp .note.wait {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sl-dim);
 }
 
 .fp .foot {
