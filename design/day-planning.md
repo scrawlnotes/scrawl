@@ -161,6 +161,10 @@ Bitişi yoktur ("until", "10 kez"); 14. bölüm.
 | `p1`, `p2`, `p3` | Öncelik | Priority |
 | `#Roadmap` | Görev listesi | Yer çipi |
 | `@hata` | Etiket (bugünkü) | Labels |
+| `yarın`, `cumaya`, `haftaya cuma`, `3 gün sonra`, `12 Aralık'ta` | Gün, Türkçe | Date |
+| `saat 3'te`, `saat 15.00`, `saat üçte`, `akşam 7'de`, `3 buçukta` | Saat, Türkçe | Date |
+| `2 saat`, `45 dk`, `yarım saat`, `bir buçuk saat` | Süre, Türkçe | Date |
+| `her gün`, `her pazartesi ve perşembe`, `hafta içi her gün`, `her ayın 1'i`, `3 günde bir` | Tekrar, Türkçe (İngilizce kuralı olarak saklanır) | Date: ⟳ ile |
 
 ### 5.2 Görünüş
 
@@ -170,7 +174,7 @@ Bitişi yoktur ("until", "10 kez"); 14. bölüm.
 - **Sayı tek başına saat değildir:** `10` okunmaz. `10am`, `10:00` ya da `at 10` gerekir.
 - **`p4`** okunmaz; öncelik yok demektir.
 - **`#` liste seçicisi:** `#` yazınca `@`'daki gibi seçici açılır: bütün space'lerin görev listeleri, yazılana göre süzülür. Seçilen liste başlıktan çıkar, yer çipine geçer. Boşluklu adlar seçiciden seçilir.
-- **Dil:** yalnız İngilizce, uygulama gibi.
+- **Dil:** İngilizce ve Türkçe (10 Aralık); arayüz İngilizce kalır. Türkçe, görev adı çoğu zaman klavyenin mikrofonuyla söylendiği için: dikte kelimeleri düz yazar, İngilizce okuma hiçbirini tanımıyordu. Türkçede saat `saat` ya da ekiyle (`3'te`) okunur; tek başına `15.00` okunmaz, fiyat da olabilir. Süre kelimesiyle okunur (`2 saat`, `45 dk`). `sabah`, `öğleden sonra`, `akşam`, `gece` am ve pm gibidir; denmezse 1–6 öğleden sonradır (`saat 3'te` 15:00, `sabah 3'te` 03:00), 7–12 yazıldığı gibi; İngilizcede `at 3` değişmedi. `Pazar analizi` Pazar gününe düşer; kelime işaretli görünür, × geri alır.
 
 ### 5.3 Telefonda
 
@@ -363,6 +367,9 @@ Görev (`*.tasks.json`):
 
 **Sıra**
 24. Dilimler 12. bölümdeki sırayla.
+
+**Türkçe**
+25. 10 Aralık: sesle ekleme konuşulurken yazınca anlamanın Türkçe de okuması önerildi (benim ve Fable'ın önerisi), kullanıcı "Evet, ekle" dedi. Okunan kelimelerin listesi (5.1) benim önerimdi: İngilizcede okunan her şeyin Türkçesi, sık ekleriyle. `saat 3'te` 15:00'tir: 03:00 ile 15:00 sorulunca kullanıcı "15:00 olsun" dedi; 1–6'nın öğleden sonra, 7–12'nin yazıldığı gibi olması benim önerimdi.
 
 ## 14. Dışarıda bırakılanlar (onaylı, 4 Aralık)
 

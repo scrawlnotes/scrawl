@@ -126,6 +126,46 @@ describe('what a task name says, as it is typed', () => {
   });
 });
 
+describe('a task name in Turkish, as it is often dictated', () => {
+  const read = (text: string) => readTyped(text, today);
+  const values = (text: string) => Object.fromEntries(Object.entries(read(text)).map(([kind, words]) => [kind, words.value]));
+
+  it('reads a day from its words and their endings', () => {
+    const days = ['bugün', 'Yarın', 'yarına', 'haftaya', 'gelecek hafta', 'hafta sonu', 'bu haftasonu', 'gelecek ay', '3 gün sonra', 'bir hafta sonra', 'İki hafta sonra', '1 ay sonra'];
+    expect(days.map(day)).toEqual(['2026-11-17', '2026-11-18', '2026-11-18', '2026-11-23', '2026-11-23', '2026-11-21', '2026-11-21', '2026-12-01', '2026-11-20', '2026-11-24', '2026-12-01', '2026-12-17']);
+    const weekdays = ['çarşamba', 'Cuma', 'cumaya', "Cuma'ya", 'cuma günü', 'bu cuma', 'salı', 'pazartesiye', 'cumartesi', 'pazar', 'haftaya cuma'];
+    expect(weekdays.map(day)).toEqual(['2026-11-18', '2026-11-20', '2026-11-20', '2026-11-20', '2026-11-20', '2026-11-20', '2026-11-24', '2026-11-23', '2026-11-21', '2026-11-22', '2026-11-27']);
+    expect(['3 aralık', "3 Aralık'ta", '12 mayısta', '16 kasım', '5 ocak 2028'].map(day)).toEqual(['2026-12-03', '2026-12-03', '2027-05-12', '2027-11-16', '2028-01-05']);
+  });
+
+  it('reads a time with its "saat" or its ending, 1 to 6 unsaid as the afternoon', () => {
+    const times = ['Ara saat 15.00', 'Ara saat 9:30', "Ara 3'te", "Ara 15.30'da", 'Ara saat üçte', 'Ara saat on birde', 'Ara saat 3 buçukta', "Ara saat 7'de", "Ara sabah 3'te", "Ara akşam 7'de", "Ara sabah 9'da", "Ara öğleden sonra 2'de", "Ara gece 11'de", "Ara gece 2'de"];
+    expect(times.map((text) => read(text).time?.value)).toEqual(['15:00', '09:30', '15:00', '15:30', '15:00', '11:00', '15:30', '07:00', '03:00', '19:00', '09:00', '14:00', '23:00', '02:00']);
+  });
+
+  it('reads a length with its word', () => {
+    const lengths = ['Yaz 2 saat', 'Yaz iki saat', 'Yaz 45 dakika', 'Yaz 45 dk', 'Yaz yarım saat', 'Yaz 1 saat 30 dakika', 'Yaz 1,5 saat', 'Yaz bir buçuk saat'];
+    expect(lengths.map((text) => read(text).duration?.value)).toEqual([120, 120, 45, 45, 30, 90, 90, 90]);
+  });
+
+  it('reads a repeat as the English rule it is', () => {
+    expect(values('Spor her gün')).toEqual({ repeat: 'every day' });
+    expect(values('Plan her hafta')).toEqual({ repeat: 'every week' });
+    expect(values('Rapor her pazartesi')).toEqual({ repeat: 'every mon' });
+    expect(values("Toplantı her pazartesi ve perşembe saat 10'da")).toEqual({ repeat: 'every mon, thu', time: '10:00' });
+    expect(values('Standup hafta içi her gün')).toEqual({ repeat: 'every weekday' });
+    expect(values("Kira her ayın 1'i")).toEqual({ repeat: 'every 1st' });
+    expect(values('Sula 3 günde bir')).toEqual({ repeat: 'every 3 days' });
+  });
+
+  it('leaves the name, and does not misread one', () => {
+    const text = "Yarın saat 3'te Ahmet'i ara 1 saat";
+    expect(values(text)).toEqual({ day: '2026-11-18', time: '15:00', duration: 60 });
+    expect(withoutTyped(text, read(text))).toBe("Ahmet'i ara");
+    for (const name of ['Pazarlama planı', 'Cumhuriyet', 'Saatçiye git', 'Yarınlar', 'Bugünkü işler', 'Ekim ayı raporu', 'On numara', 'Fiyat 15.00', 'Her ayakkabı']) expect(values(name), name).toEqual({});
+  });
+});
+
 describe('the day a typed task goes on', () => {
   it('is the day written, else the one chosen', () => {
     expect(typedDue(readTyped('Call fri', today), '2026-11-18', today, '09:00')).toBe('2026-11-20');

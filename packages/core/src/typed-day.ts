@@ -1,6 +1,7 @@
 // A day written in words, as Todoist reads it: in a task's name as it is typed ("Dentist fri"), and
-// in a date picker's box ("dec 3"). English only, as the app is. A task's name says its time, its
-// length, its repeat and its priority too (design/day-planning.md 5): `readTyped`.
+// in a date picker's box ("dec 3"). In English, and in Turkish as a name is often dictated ("yarın
+// saat 3'te"); the app itself is English. A task's name says its time, its length, its repeat and its
+// priority too (design/day-planning.md 5): `readTyped`.
 
 import { isDay } from './day';
 import { firstDay, parseRepeat, repeatOf } from './repeat';
@@ -47,16 +48,45 @@ function onCalendar(month: number, date: number, year: string | undefined, today
 
 type Read = (match: RegExpExecArray, today: string) => string | null;
 
+const weekend = (today: string) => {
+  const weekday = weekdayOf(today);
+  return weekday === 0 ? today : addDays(today, 6 - weekday);
+};
+const nextMonthStart = (today: string) => `${addMonths(today, 1).slice(0, 8)}01`;
+
+// Turkish words, with the endings they are said with ("cumaya", "12 Aralık'ta", "3'te"). "İ" is no
+// "i" to a regex, so "İki" at a sentence's start is written out.
+const TR_WEEKDAYS = ['pazar', 'pazartesi', 'salı', 'çarşamba', 'perşembe', 'cuma', 'cumartesi'];
+const TR_MONTHS = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
+const TR_WORDS = ['bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz', 'on', 'on bir', 'on iki'];
+const TR_NUMBER_WORDS = 'bir|[iİ]ki|üç|dört|beş|altı|yedi|sekiz|dokuz|on';
+const TR_NUMBER = `\\d{1,3}|${TR_NUMBER_WORDS}`;
+const TR_NEXT = '(?:haftaya|gelecek hafta|önümüzdeki hafta)';
+const TR_WEEKDAY = "(pazartesi|salı|çarşamba|perşembe|cumartesi|cuma|pazar)(?:['’]?y?[ae])?(?: günü)?";
+const lowerTr = (words: string) => words.toLocaleLowerCase('tr');
+const trCount = (word: string) => (/^\d/.test(word) ? Number(word) : TR_WORDS.indexOf(lowerTr(word)) + 1);
+const trWeekday = (word: string) => TR_WEEKDAYS.indexOf(lowerTr(word));
+
 // Each way of writing a day; "on" before a weekday or a date goes with it, as "Call Ana on fri".
 const RULES: [string, Read][] = [
   ['today', (_, today) => today],
   ['tomorrow', (_, today) => addDays(today, 1)],
   ['next week', (_, today) => nextMonday(today)],
-  ['(?:this )?weekend', (_, today) => {
-    const weekday = weekdayOf(today);
-    return weekday === 0 ? today : addDays(today, 6 - weekday);
+  ['(?:this )?weekend', (_, today) => weekend(today)],
+  ['next month', (_, today) => nextMonthStart(today)],
+  ['bugün', (_, today) => today],
+  ['yarın(?:a)?', (_, today) => addDays(today, 1)],
+  [TR_NEXT, (_, today) => nextMonday(today)],
+  ['(?:bu )?hafta ?sonu(?:na)?', (_, today) => weekend(today)],
+  ['(?:gelecek|önümüzdeki) ay', (_, today) => nextMonthStart(today)],
+  [`(${TR_NUMBER}) (gün|hafta|ay) sonra`, (m, today) => {
+    const n = trCount(m[1]!);
+    const unit = lowerTr(m[2]!);
+    return unit === 'gün' ? addDays(today, n) : unit === 'hafta' ? addDays(today, 7 * n) : addMonths(today, n);
   }],
-  ['next month', (_, today) => `${addMonths(today, 1).slice(0, 8)}01`],
+  [`${TR_NEXT} ${TR_WEEKDAY}`, (m, today) => addDays(nextMonday(today), (trWeekday(m[1]!) + 6) % 7)],
+  [`(?:bu )?${TR_WEEKDAY}`, (m, today) => addDays(today, (trWeekday(m[1]!) - weekdayOf(today) + 7) % 7 || 7)],
+  [`(\\d{1,2}) (${TR_MONTHS.join('|')})(?: (\\d{4}))?(?:['’]?[dt][ae])?`, (m, today) => onCalendar(TR_MONTHS.indexOf(lowerTr(m[2]!)) + 1, Number(m[1]), m[3], today)],
   [`in (${NUMBER}) (days?|weeks?|months?)`, (m, today) => {
     const n = count(m[1]!);
     const unit = m[2]!.toLowerCase();
@@ -151,6 +181,59 @@ const MINUTES = String.raw`\d{1,3}(?:m| ?mins?| ?minutes?)`;
 const LENGTH = alone(String.raw`(?:for )?${HOURS}|for ${MINUTES}|\d{1,3} ?(?:mins?|minutes?)`);
 const PRIORITY = alone('p[1-3]');
 const REPEAT_START = alone('every|daily');
+
+// In Turkish a time has its "saat" or its ending ("saat 3", "3'te", "saat üçte", "akşam 7'de"):
+// a bare "15.00" is a price as often. A length has its word ("2 saat", "45 dk", "yarım saat").
+const TR_PART = 'sabah|öğleden sonra|öğlen|akşam|gece';
+const TR_HOUR = 'on bir|on iki|bir|[iİ]ki|üç|dört|beş|altı|yedi|sekiz|dokuz|on';
+const TR_TIME = alone(`(?:(?:${TR_PART}) )?(?:saat \\d{1,2}(?:[:.]\\d{2})?(?: buçuk)?(?:['’]?[dt][ae])?|\\d{1,2}(?:[:.]\\d{2})?(?: buçuk)?['’][dt][ae]|saat (?:${TR_HOUR})(?: buçuk)?(?:[dt][ae])?)`);
+const TR_LENGTH = alone(`(?:\\d{1,2}(?:[.,]\\d)?|${TR_NUMBER_WORDS})(?: buçuk)? saat(?: \\d{1,2} (?:dakika|dk))?|yarım saat|\\d{1,3} (?:dakika|dk)`);
+const EN_DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const TR_DAYS = 'pazartesi|salı|çarşamba|perşembe|cumartesi|cuma|pazar';
+// Each Turkish repeat, as the English words of its rule.
+const TR_REPEATS: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [alone('her gün'), () => 'every day'],
+  [alone('her hafta'), () => 'every week'],
+  [alone('her ay'), () => 'every month'],
+  [alone('her (?:yıl|sene)'), () => 'every year'],
+  [alone('(?:her )?hafta içi(?: her gün)?'), () => 'every weekday'],
+  [alone(`her ((?:${TR_DAYS})(?:(?:,| ve) (?:${TR_DAYS}))*)`), (m) => `every ${lowerTr(m[1]!).split(/,? (?:ve )?/).map((name) => EN_DAYS[TR_WEEKDAYS.indexOf(name)]).join(', ')}`],
+  [alone(`(${TR_NUMBER}) (günde|haftada|ayda) bir`), (m) => `every ${trCount(m[1]!)} ${({ günde: 'days', haftada: 'weeks', ayda: 'months' } as Record<string, string>)[lowerTr(m[2]!)]}`],
+  [alone("her ayın (\\d{1,2})(?:['’]\\p{L}{1,2})?"), (m) => `every ${m[1]}`],
+];
+
+/** A Turkish time as `TR_TIME` finds it, `HH:MM`; morning, afternoon and night as am and pm are. */
+function clockOfTurkish(words: string): string | null {
+  const said = lowerTr(words);
+  const part = new RegExp(`^(${TR_PART}) `).exec(said)?.[1];
+  const number = /(\d{1,2})(?:[:.](\d{2}))?/.exec(said);
+  let hour = number ? Number(number[1]) : TR_WORDS.indexOf(new RegExp(`saat (${TR_HOUR})`).exec(said)![1]!) + 1;
+  const minute = number?.[2] ? Number(number[2]) : said.includes('buçuk') ? 30 : 0;
+  if (hour > 23 || minute > 59) return null;
+  if (part === 'sabah') {
+    if (hour > 12) return null;
+    if (hour === 12) hour = 0;
+  } else if (part === 'gece') {
+    if (hour === 12) hour = 0;
+    else if (hour >= 6 && hour < 12) hour += 12;
+  } else if (part ? hour < 12 : hour >= 1 && hour <= 6) hour += 12;
+  // Unsaid, 1 to 6 is the afternoon: "saat 3'te" is 15:00 (decision 25).
+  return `${pad(hour)}:${pad(minute)}`;
+}
+
+/** How many minutes a Turkish length as `TR_LENGTH` finds it is. */
+function minutesOfTurkish(words: string): number | null {
+  const said = lowerTr(words);
+  if (said === 'yarım saat') return 30;
+  const match = /^(?:(\S+)( buçuk)? saat)? ?(?:(\d{1,3}) (?:dakika|dk))?$/.exec(said);
+  if (!match) return null;
+  const hours = match[1] ? (/^\d/.test(match[1]) ? Number(match[1].replace(',', '.')) : trCount(match[1])) + (match[2] ? 0.5 : 0) : 0;
+  return Math.round(hours * 60) + (match[3] ? Number(match[3]) : 0);
+}
+
+const inLength = (minutes: number | null) => (minutes !== null && minutes >= MIN_MINUTES && minutes <= MAX_MINUTES ? minutes : null);
+/** The first first, the longest first where two start together. */
+const inOrder = <T>(found: TypedWords<T>[]) => found.sort((a, b) => a.from - b.from || b.to - a.to);
 /** At most how many words a repeat is: "every 2 weeks on mon, wed and fri after done". */
 const REPEAT_WORDS = 12;
 
@@ -160,9 +243,9 @@ const each = <T>(pattern: RegExp, text: string, read: (words: string) => T | nul
     return value === null ? [] : [{ value, from: match.index, to: match.index + match[0].length }];
   });
 
-/** Every repeat written in `text`: from `every` or `daily`, the most words that are a rule. */
+/** Every repeat written in `text`: from `every` or `daily`, the most words that are a rule; and each Turkish one. */
 function repeatsIn(text: string): TypedWords<string>[] {
-  return [...text.matchAll(REPEAT_START)].flatMap((start) => {
+  const english = [...text.matchAll(REPEAT_START)].flatMap((start) => {
     const words = [...text.slice(start.index).matchAll(/\S+/g)].slice(0, REPEAT_WORDS);
     for (let n = words.length; n > 0; n--) {
       const to = start.index + words[n - 1]!.index + words[n - 1]![0].length;
@@ -172,6 +255,13 @@ function repeatsIn(text: string): TypedWords<string>[] {
     }
     return [];
   });
+  const turkish = TR_REPEATS.flatMap(([pattern, rule]) =>
+    [...text.matchAll(pattern)].flatMap((match) => {
+      const value = repeatOf(rule(match));
+      return value ? [{ value, from: match.index, to: match.index + match[0].length }] : [];
+    }),
+  );
+  return inOrder([...english, ...turkish]);
 }
 
 /**
@@ -189,12 +279,9 @@ export function readTyped(text: string, today: string, kept: readonly string[] =
   // A repeat first: its weekday is no day of its own ("every mon").
   const repeat = take(repeatsIn(text));
   const day = take(daysIn(text, today).map(({ day: value, from, to }) => ({ value, from, to })));
-  const time = take(each(TIME, text, (words) => clockOfWords(words.replace(/^at /i, ''))));
+  const time = take(inOrder([...each(TIME, text, (words) => clockOfWords(words.replace(/^at /i, ''))), ...each(TR_TIME, text, clockOfTurkish)]));
   const duration = take(
-    each(LENGTH, text, (words) => {
-      const minutes = minutesOfWords(words.replace(/^for /i, ''));
-      return minutes !== null && minutes >= MIN_MINUTES && minutes <= MAX_MINUTES ? minutes : null;
-    }),
+    inOrder([...each(LENGTH, text, (words) => inLength(minutesOfWords(words.replace(/^for /i, '')))), ...each(TR_LENGTH, text, (words) => inLength(minutesOfTurkish(words)))]),
   );
   const priority = take(each(PRIORITY, text, (words) => Number(words[1]) as 1 | 2 | 3));
   return { ...(day && { day }), ...(time && { time }), ...(duration && { duration }), ...(repeat && { repeat }), ...(priority && { priority }) };
