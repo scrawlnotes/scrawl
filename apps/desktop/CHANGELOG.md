@@ -2,6 +2,23 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.45
+
+Who sees what in a shared space, and Copy for an image or a file.
+
+- In a shared space on a server, a file's or a folder's menu has Access…: everyone in the space, only you, or only the people you pick. No one else sees it, not even its name; the server's owner and admins neither, unless they are on the list. A lock follows its name.
+- Create, New folder and New app ask who sees the new thing, in one click for Only you.
+- Taking someone off deletes it from their devices, with anything not sent yet; you are told so before you save. Their sync panel says `Removed from this device`.
+- When the space has something by the same name that you can't see, yours is renamed, `Plan 2`, and the sync panel says why.
+- The server's page has Restricted for its owner and admins: every restricted file and folder, who set it up and who is on it.
+- A server from 0.2.73 needs this version to sync; an older app asks to be updated.
+- An image, a file or a recording in a note, a description or a comment has Copy; an image goes on the clipboard as a picture. A file in a card's description has Move to attachments.
+- A task's name is read in Turkish too, as dictation writes it: a day, a time, a length and a repeat (`yarın saat 3'te`, `yarım saat`, `her pazartesi`).
+- Moving the personal space syncs with the old place first, so that nothing stays only there.
+- Selecting text in a note no longer adds a line.
+- A reply in Chat shows its quote as the message will, over the box to write in.
+- New › Board › Agents is now its columns alone: the rules note and Run agents… are gone.
+
 ## 0.1.44
 
 A board for agents: they do the work, you answer what they ask.
