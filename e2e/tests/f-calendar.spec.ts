@@ -80,7 +80,8 @@ test('a task dragged to another day in the month moves to that day', async ({ ap
     day.setDate(day.getDate() + 1);
     return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
   });
-  await app.getByText('Pay rent', { exact: true }).first().dragTo(app.locator(`.cd[data-day="${tomorrow}"]`));
+  // The task in today's box, not its name in Today's summary over the calendar.
+  await app.locator('.cd[data-day]').getByText('Pay rent', { exact: true }).first().dragTo(app.locator(`.cd[data-day="${tomorrow}"]`));
   await expect
     .poll(async () => JSON.parse((await vaultFile(app, 'Inbox.tasks.json')) ?? '{"tasks":[]}').tasks.find((task: { title: string }) => task.title === 'Pay rent')?.due)
     .toBe(tomorrow);
