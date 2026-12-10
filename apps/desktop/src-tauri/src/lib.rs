@@ -604,6 +604,7 @@ pub fn run() {
             fs_write_part,
             clipboard::clipboard_files,
             clipboard::clipboard_file,
+            clipboard::copy_file,
             cloud::oauth_listen,
             cloud::oauth_wait,
             cloud::token_request,

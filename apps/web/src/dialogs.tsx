@@ -2063,6 +2063,15 @@ function PointerMenu({ at, items, onClose }: MenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   // The button it was opened with: pressed again, it closes the menu, as the other pickers do.
   const [anchor] = useState(openedBy);
+  // Closed, the menu gives the focus back to where it was, as a task's description, which so stays open.
+  const [back] = useState(() => document.activeElement);
+  useEffect(
+    () => () => {
+      const now = document.activeElement;
+      if (back instanceof HTMLElement && back.isConnected && (!now || now === document.body)) back.focus({ preventScroll: true });
+    },
+    [back],
+  );
   // The item whose own menu is open beside it, by its place in the list, and whether that menu
   // opens to the left, where the window has no room on the right.
   const [sub, setSub] = useState<{ index: number; top: number; left: boolean } | null>(null);

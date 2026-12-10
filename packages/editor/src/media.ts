@@ -9,6 +9,10 @@ export interface MediaOptions {
   openFile?: (src: string) => void;
   /** Shows an attached file selected in its folder, in the system's file manager. */
   revealFile?: (src: string) => void;
+  /** Puts an attached image on the clipboard as a picture. */
+  copyImage?: (src: string) => void;
+  /** Puts any other attached file on the clipboard as a file, where the system lets it. */
+  copyFile?: (src: string) => void;
   /** Asks an attached file another name; `view` is the editor it was asked in, whose links follow. */
   renameFile?: (src: string, view: EditorView) => void;
   /** An attached file's size in bytes, when it is known. */
@@ -64,7 +68,7 @@ const SLOP = 8;
 
 /** Something that can be done with an image, file or recording in a note, or with a callout. */
 export interface ItemAction {
-  kind: 'open' | 'reveal' | 'download' | 'share' | 'attach' | 'rename' | ImageSizeKind | 'delete' | CalloutType | 'removeCallout';
+  kind: 'open' | 'copy' | 'reveal' | 'download' | 'share' | 'attach' | 'rename' | ImageSizeKind | 'delete' | CalloutType | 'removeCallout';
   label: string;
   run: () => void;
   /** The size an image is drawn at now; a callout's kind now. */
@@ -338,14 +342,28 @@ export abstract class ItemWidget extends WidgetType {
     return actions;
   }
 
-  /** What its right click or a held finger offers: in a note, its actions; in a text only shown, Open and what the host adds, if it adds anything. */
+  /**
+   * What its right click or a held finger offers: in a note, its actions with Copy after Open; in a
+   * text only shown, Open, Copy and what the host adds, if it adds anything.
+   */
   private menu(view: EditorView, root: HTMLElement): ItemAction[] | null {
-    if (!view.state.readOnly) return this.actions(view, root);
     const file = this.file();
+    const copy = file && this.copier();
+    const copied: ItemAction[] = copy ? [{ kind: 'copy', label: t('editor.item.copy'), run: () => copy(file) }] : [];
+    if (!view.state.readOnly) {
+      const actions = this.actions(view, root);
+      const at = actions[0]?.kind === 'open' ? 1 : 0;
+      return [...actions.slice(0, at), ...copied, ...actions.slice(at)];
+    }
     const more = this.options.viewActions;
     if (!file || !more) return null;
     const open = this.opener();
-    return [...(open ? [{ kind: 'open' as const, label: t('editor.item.open'), run: open }] : []), ...more(file, () => withoutWidget(view, root, this.length))];
+    return [...(open ? [{ kind: 'open' as const, label: t('editor.item.open'), run: open }] : []), ...copied, ...more(file, () => withoutWidget(view, root, this.length))];
+  }
+
+  /** What puts the item's file on the clipboard; an image says it is one. */
+  protected copier(): ((src: string) => void) | undefined {
+    return this.options.copyFile;
   }
 
   /** What else an item offers, before Delete. */

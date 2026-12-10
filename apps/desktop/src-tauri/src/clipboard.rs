@@ -26,6 +26,29 @@ pub async fn clipboard_file(path: String) -> Result<Response, String> {
     std::fs::read(&path).map(Response::new).map_err(|error| error.to_string())
 }
 
+/// Puts a file of a space on the clipboard as Ctrl+C on it in Explorer does, to paste it in a
+/// folder, a mail or a note.
+#[tauri::command]
+pub async fn copy_file(root: String, path: String) -> Result<(), String> {
+    let target = crate::resolve(&root, &path)?;
+    if !target.is_file() {
+        return Err("This file is not on this device".into());
+    }
+    #[cfg(windows)]
+    {
+        use clipboard_win::Setter;
+        let _open = clipboard_win::Clipboard::new_attempts(10).map_err(|error| error.to_string())?;
+        clipboard_win::raw::empty().map_err(|error| error.to_string())?;
+        clipboard_win::formats::FileList
+            .write_clipboard(&[target.to_string_lossy().as_ref()])
+            .map_err(|error| error.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        Err("Files can be copied only on Windows".into())
+    }
+}
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
@@ -47,5 +70,9 @@ mod tests {
         assert!(tauri::async_runtime::block_on(clipboard_file(path)).is_ok());
         let other = dir.join("not-copied.txt").to_string_lossy().to_string();
         assert!(tauri::async_runtime::block_on(clipboard_file(other)).is_err());
+        let root = dir.to_string_lossy().to_string();
+        tauri::async_runtime::block_on(copy_file(root.clone(), "pasted.txt".into())).unwrap();
+        assert_eq!(clipboard_files(), vec![file.to_string_lossy().to_string()]);
+        assert!(tauri::async_runtime::block_on(copy_file(root, "../pasted.txt".into())).is_err());
     }
 }

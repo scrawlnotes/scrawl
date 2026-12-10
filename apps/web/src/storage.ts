@@ -265,6 +265,31 @@ export async function revealFileOnDesktop(path: string): Promise<void> {
   if (at) await invoke('reveal_file', { root: at[0], path: at[1] });
 }
 
+/** Desktop, on Windows: puts a file of a space on the clipboard as Explorer's Ctrl+C does, to paste in a folder or a mail. */
+export async function copyFileOnDesktop(path: string): Promise<void> {
+  const at = await speltOnDisk(path);
+  if (!at) throw new Error('Not on this device');
+  await invoke('copy_file', { root: at[0], path: at[1] });
+}
+
+/**
+ * A picture onto the clipboard, to paste anywhere. As PNG: a browser puts no other picture there.
+ * The picture is given as it comes, so the click that asked for it still counts as the person's.
+ */
+export async function copyPicture(picture: Promise<Blob>): Promise<void> {
+  const png = picture.then(async (blob) => {
+    if (blob.type === 'image/png') return blob;
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return new Promise<Blob>((done, fail) => canvas.toBlob((made) => (made ? done(made) : fail(new Error('no png'))), 'image/png'));
+  });
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+}
+
 /** The type of a file read from the clipboard, by its name's end: an image goes into a note as an image. */
 const PASTED_TYPES: Record<string, string> = {
   png: 'image/png',

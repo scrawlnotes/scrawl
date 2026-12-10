@@ -259,6 +259,9 @@ class ImageWidget extends ItemWidget {
   protected file() {
     return attachmentOf(this.src);
   }
+  protected override copier() {
+    return this.preview.copyImage;
+  }
   /**
    * The bar sits in the image's top right corner. An image narrower than the bar has it from its
    * left edge instead, so that none of it goes under the line numbers.

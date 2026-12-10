@@ -1286,8 +1286,18 @@ function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, gr
                 ])
         }
         // Leaving the editor, by a click elsewhere or by Tab, saves it; not the window losing the
-        // focus, as to the file window Attach opens, nor a picker of its bar taking it.
-        onBlur={editing ? (event) => !pop && document.hasFocus() && !event.currentTarget.contains(event.relatedTarget as Node | null) && save() : undefined}
+        // focus, as to the file window Attach opens, nor a picker of its bar or a menu taking it, as
+        // an image's right-click menu in the description.
+        onBlur={
+          editing
+            ? (event) =>
+                !pop &&
+                document.hasFocus() &&
+                !event.currentTarget.contains(event.relatedTarget as Node | null) &&
+                !(event.relatedTarget instanceof Element && event.relatedTarget.closest('.menu')) &&
+                save()
+            : undefined
+        }
       >
         {drag && !editing && <Grip title={t('tasks.drag')} onGrab={(event) => drag.grab(event, { task })} onRelease={drag.release} />}
         <button

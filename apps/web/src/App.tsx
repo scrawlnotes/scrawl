@@ -1775,6 +1775,7 @@ export function App() {
   useEffect(() => {
     const icons = {
       open: 'open',
+      copy: 'copy',
       reveal: 'folder',
       download: 'download',
       share: 'share',

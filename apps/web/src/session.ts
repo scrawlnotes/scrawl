@@ -408,6 +408,8 @@ import {
   isDesktop,
   openFileOnDesktop,
   clipboardFilesOnDesktop,
+  copyFileOnDesktop,
+  copyPicture,
   openUrlOnDesktop,
   openVault,
   revealFileOnDesktop,
@@ -2178,6 +2180,18 @@ export class Session {
     return url;
   }
 
+  /** Puts a file attached at `home` on the clipboard: an image as a picture, any other file as a file, on Windows. */
+  private async copyAttached(home: string, src: string, image: boolean) {
+    const path = this.attached(home, src);
+    try {
+      if (image) await copyPicture(this.fs.readBlob(path));
+      else await copyFileOnDesktop(path);
+      this.say?.(t('editor.item.copied'));
+    } catch {
+      this.say?.(t('editor.item.notCopied'));
+    }
+  }
+
   /** Opens a file attached at `home`: on desktop with the program the system uses for it, in the browser in a new tab. */
   private async openFile(home: string, src: string) {
     try {
@@ -2203,6 +2217,9 @@ export class Session {
       resolveImage: (src: string) => this.resolveImageAt(home(), src),
       openFile: (src: string) => void this.openFile(home(), src),
       revealFile: isDesktop ? (src: string) => void revealFileOnDesktop(this.attached(home(), src)).catch(() => undefined) : undefined,
+      copyImage: (src: string) => void this.copyAttached(home(), src, true),
+      // Only Windows has a way here to put a file itself on the clipboard.
+      copyFile: isDesktop && navigator.userAgent.includes('Windows') ? (src: string) => void this.copyAttached(home(), src, false) : undefined,
       renameFile: (src: string, view: EditorView) => this.askFileName?.(this.attached(home(), src), view),
       openLink: (href: string) => this.followLink(home(), href),
       fileSize: (src: string) => this.sizes.get(this.attached(home(), src)) ?? this.awayAt(this.attached(home(), src))?.size,

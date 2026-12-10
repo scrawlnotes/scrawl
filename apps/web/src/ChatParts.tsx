@@ -9,7 +9,7 @@ import { Icon } from './Icon';
 import { FIT, kept, placeOf, TAP_ZOOM, type Zoom, zoomedAt } from './photoZoom';
 import { askHome } from './homeScreen';
 import { closeBanner, turnOn, useNotify } from './notify';
-import { isDesktop, saveFile } from './storage';
+import { copyPicture, isDesktop, saveFile } from './storage';
 
 // A message's files as its conversation shows them (design/chat.md, 4; design/mockups.html,
 // Messaging): photos in a grid that opens large, a video that plays where it is, a recording with
@@ -464,24 +464,15 @@ export async function saveChatFile(url: string, file: ChatFile) {
   await saveFile(file.name || `file.${extension}`, blob, extension);
 }
 
-/**
- * A photo onto the clipboard, to paste anywhere. As PNG: a browser puts no other picture there. The
- * picture is given as it comes, so the click that asked for it still counts as the person's.
- */
+/** A photo of a message onto the clipboard, to paste anywhere. */
 export async function copyImage(url: string, file: ChatFile) {
-  const png = (async () => {
-    const blob = await store.server(url)?.fileBlob(file.hash, file.type);
-    if (!blob) throw new Error('no file');
-    if (blob.type === 'image/png') return blob;
-    const picture = await createImageBitmap(blob);
-    const canvas = document.createElement('canvas');
-    canvas.width = picture.width;
-    canvas.height = picture.height;
-    canvas.getContext('2d')!.drawImage(picture, 0, 0);
-    picture.close();
-    return new Promise<Blob>((done, fail) => canvas.toBlob((made) => (made ? done(made) : fail(new Error('no png'))), 'image/png'));
-  })();
-  await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+  await copyPicture(
+    (async () => {
+      const blob = await store.server(url)?.fileBlob(file.hash, file.type);
+      if (!blob) throw new Error('no file');
+      return blob;
+    })(),
+  );
 }
 
 /** Any other file: its name, size and kind. Open shows it where the browser shows it, else saves it. */
