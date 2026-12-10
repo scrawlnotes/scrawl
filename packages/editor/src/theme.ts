@@ -16,6 +16,8 @@ const editorTheme = EditorView.theme({
     backgroundColor: 'transparent',
   },
   '.cm-sl-selected, .cm-sl-selected *, .cm-sl-selected-break': { backgroundColor: 'var(--sl-sel) !important' },
+  // Out of the flow, so a line that fills the width does not wrap its break cell onto a row of its own.
+  '.cm-sl-selected-break': { position: 'absolute' },
   '&.cm-sl-cursor-on-table .cm-cursor': { display: 'none' },
   '.cm-sl-img-selected': { outline: '2px solid var(--sl-accent)', outlineOffset: '1px' },
   '.cm-selectionMatch': { backgroundColor: 'var(--sl-match)' },
