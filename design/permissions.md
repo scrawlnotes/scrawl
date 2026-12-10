@@ -57,26 +57,26 @@ Resim ve PDF gibi ekler space'in en üstündeki ortak `_attachments/` klasörün
 
 ### 2.6 Aynı ad
 
-Yollar büyük-küçük harfe bakmadan tek sayılır. Bir kişi, göremediği bir dosyayla aynı yerde aynı adı kullanırsa dosyası kendiliğinden yeniden adlandırılır ve öyle gönderilir: "Plan.md" "Plan 2.md" olur, klasör de aynı biçimde. Bu cihazdaki linkler uygulamadaki Rename'deki gibi yeni adı izler. Sync panelinin Done sekmesinde dosyanın altında: "Acme has something by this name that you can’t see, so this was renamed Plan 2." Bu, orada göremediği bir şey olduğunu söyler; yollarla tutan bir depoda bundan kaçınılamaz. Çöpteki ve eklerdeki adlar saat taşıdığı için orada neredeyse hiç olmaz. (10 Aralık'ta değişti, 14. bölüm 3. karar; onaylı mockup'ta hâlâ "Rename it; until then it stays on this device." yazıyor, 4. dilimden önce düzeltilir.)
+Yollar büyük-küçük harfe bakmadan tek sayılır. Bir kişi, göremediği bir dosyayla aynı yerde aynı adı kullanırsa dosyası kendiliğinden yeniden adlandırılır ve öyle gönderilir: "Plan.md" "Plan 2.md" olur, klasör de aynı biçimde. Bu cihazdaki linkler uygulamadaki Rename'deki gibi yeni adı izler. Sync panelinin Done sekmesinde dosyanın altında: "Acme has something by this name that you can’t see, so this was renamed Plan 2." Bu, orada göremediği bir şey olduğunu söyler; yollarla tutan bir depoda bundan kaçınılamaz. Çöpteki ve eklerdeki adlar saat taşıdığı için orada neredeyse hiç olmaz. (10 Aralık'ta değişti, 14. bölüm 3. karar.)
 
 ### 2.7 Owner ve Admin
 
 - Kısıtlı bir şeyi kendiliğinden görmezler (2.1).
 - Sunucunun sayfasında (Settings › Spaces › Servers) **Restricted** bölümü yalnız onlara görünür: üyesi oldukları space'lerdeki kısıtlı dosya ve klasörler, her birinin adı, yeri ("Acme › Sales"), kuranı ve listesi. Adını görürler, içini görmezler.
 - Oradan kendilerini listeye ekler, listeyi düzenler, kuranı çıkarır ya da kısıtı kaldırırlar (2.2).
-- Owner ya da Admin kendini bir listeye eklediğinde listedekilere bildirim gider: "Lena Hartmann, an admin, added herself to Finance." Gizli giriş yoktur.
+- Owner ya da Admin kendini bir listeye eklediğinde listedekilere bildirim gider: "Lena Hartmann, an admin, can now see Finance." (Uygulama kişinin zamirini bilmez; metin "herself" gibi bir zamir kullanmaz.) Gizli giriş yoktur.
 - Sunucuyu kuran kişi diskteki her şeye yine ulaşır (7. bölüm). Bu yetki uygulamada kimin gördüğüdür, şifreleme değildir; Help bunu söyler.
 
 ## 3. Ekranda
 
-Mockup: `design/mockups.html`, Dosya ve klasör yetkisi (24 Ekim'de onaylandı). Masaüstünde Menu, Restrict, As a member, As the owner, A note, Create, Create: Access, Create: chosen, Create in Finance, New folder, New folder: chosen, New app, New app: summary, Files, Search, Sync; telefonda dört sayfa.
+Mockup: `design/mockups.html`, Dosya ve klasör yetkisi (24 Ekim'de onaylandı; 10 Aralık'ta güncellendi ve onaylandı: Owner ve Admin satırı, listede herkes, ad çakışması, Restricted, Only you). Masaüstünde Menu, Restrict, As a member, Restricted, Restricted: add yourself, A note, Only you, Create, Create: Access, Create: only you, Create: people…, Create: chosen, Create in Finance, New folder, New folder: Access, New folder: only you, New app, New app: summary, Files, Search, Sync; telefonda beş sayfa.
 
 ### 3.1 Access penceresi
 
 - **Nerede:** yalnız sunucudaki paylaşılan space'lerde, dosyanın ve klasörün menüsünde, Move to… ve Rename'den sonra **Access…**; kenar çubuğundaki satırın ve sekmenin menüsünde. Telefonda satır basılı tutulunca ya da sayfanın ··· menüsünde açılan action sheet'te, yanında listedeki kişi sayısıyla ("2 people").
 - **Başı:** öğenin simgesi, adı ve yeri ("Folder in Acme", "Note in Acme › Sales").
-- **Who can see it:** iki seçenek, **Everyone in Acme** ("All 6 people in Acme.") ve **Only these people** ("No one else in Acme sees it, not even its name."). Herkese açamayan biri için ilki soluk ve kapalıdır, altında: "Only Deniz Ak, who set this up, Acme’s managers and the server’s owner and admins open it to everyone." (2.2) Öğe kısıtlı bir klasördeyse ilk seçenek o klasörü görenlerdir: **Everyone who sees Finance**, altında onların adları.
-- **People:** o şeyin bulunduğu yeri görenler, her biri bir kutuyla. Sıra pencere açıldığındaki haldir: kuran, listedekiler, sonra diğerleri; işaretlendikçe satırlar yer değiştirmez. Kişi kendi satırında "you" görür. Kuranın satırında **Set this up**; bir üyeye kutusu soluk ve kapalıdır, Owner ve Admin'e açıktır.
+- **Who can see it:** alt alta üç seçenek: **Everyone in Acme** ("All 6 people in Acme."), **Only you** ("No one else sees it, not even its name.") ve **Only these people** ("The people you pick; no one else sees its name."). Only you yalnız kendine ayırmanın tek tıklık yoludur (10 Aralık, 14. bölüm 9. karar): seçilince People listesi kalkar, liste yalnız kişinin kendisidir. Yalnız kurana görünür, ya da henüz kısıtsız bir şeyi şimdi kısıtlayıp kuran olacak olana; başkası için kuranı listeden çıkarmak olurdu, onu yalnız Owner ve Admin yapar (2.2), o yüzden ona hiç görünmez. Herkes kaybedecekse uyarı adları tek tek saymaz: "Everyone else in Acme will no longer see …". Herkese açamayan biri için ilki soluk ve kapalıdır, altında: "Only Deniz Ak, who set this up, Acme’s managers and the server’s owner and admins open it to everyone." (2.2) Öğe kısıtlı bir klasördeyse ilk seçenek o klasörü görenlerdir: **Everyone who sees Finance**, altında onların adları.
+- **People:** o şeyin bulunduğu yeri görenler, her biri bir kutuyla. Owner ve Admin de space'teki herkes gibi burada, adlarıyla; listeye eklenebilirler. Sıra pencere açıldığındaki haldir: kuran, listedekiler, sonra diğerleri; işaretlendikçe satırlar yer değiştirmez. Kişi kendi satırında "you" görür. Kuranın satırında **Set this up**; bir üyeye kutusu soluk ve kapalıdır, Owner ve Admin'e açıktır.
 - **Değişen satır:** eklenenin sağında **Gets access**, çıkanın sağında **Loses access**.
 - **Owner ve Admin:** listenin altında tek satır: "The server’s owner and admins see only its name, unless they are on the list." (2.7) Pencere sunucunun sayfasından da açılır; orada listede olmayan Owner ya da Admin kendi satırında "you" görür, kendini işaretlerse Gets access ve Save'in üstünde: "Deniz Ak and Mert Kaya are told you added yourself."
 - **Uyarı:** biri erişimi kaybedecekse (listeden çıkıyor ya da öğe ilk kez kısıtlanıyor) Save'in üstünde: "Elif Demir and Jonas Weber will no longer see Finance. It is deleted from their devices, with anything not sent yet." Kimse kaybetmiyorsa uyarı yoktur.
@@ -94,18 +94,19 @@ Kısıtlı dosya ve klasörlerin adının yanında, onları görenlere küçük 
 
 ### 3.5 Sunucunun sayfası
 
-Settings › Spaces › Servers'taki sunucu sayfasında, yalnız Owner ve Admin'e, hesapların altında **Restricted** bölümü (2.7). Her satırda kilit, ad, yer ("Acme › Sales"), kuran ve listedekilerin yüzleri. Satır Access penceresini açar (3.1). Telefonda sunucunun sayfasında aynı bölüm. Mockup'ı yoktur; 4. dilimden önce çizilir.
+Settings › Spaces › Servers'taki sunucu sayfasında, yalnız Owner ve Admin'e, hesapların altında **Restricted** bölümü (2.7). Her satırda öğenin simgesi, adı ve kilit; altında yeri ve kuranı ("Acme › Sales · Mert Kaya set this up"); sağda listedekilerin yüzleri, listede kimse kalmadıysa "No one". Satır Access penceresini açar (3.1). Başlığın altında: "Files and folders only some people see, in the spaces you are in: you see their names, not what is in them. Open one to change its list; if you add yourself, the people on it are told." Telefonda sunucunun sayfasında aynı bölüm, satır Access sheet'ini açar.
 
 ### 3.4 Create
 
 Bir şey oluşturulurken de kısıtlanabilir, böylece bir an bile herkese açık kalmaz.
 
 - **Nerede:** yalnız sunucudaki paylaşılan space'lerde, Create'in ikinci adımında Folder'ın altında **Access** satırı. Telefonda New note, New board gibi sheet'lerde Folder'ın altında. Folder kişisel space'e ya da OneDrive'daki bir space'e çevrilirse satır kalkar.
+- **Menü:** satır bir seçicidir (▾); tıklanınca altında menü açılır: **Everyone in Acme** (kısıtlı klasörde Everyone who sees Finance), **Only you** ve **Only these people…**. Only you tek tıktır; Only these people… 3.1'deki pencereyi açar. Telefonda Access satırına dokununca Access sheet'i açılır, Only you orada üç seçenekten biridir.
 - **Önce:** "Everyone in Acme · All 6 people". Seçilen klasör kısıtlıysa "Everyone who sees Finance", yanında o klasörü görenlerin yüzleri ve adları ("Deniz Ak and you").
-- **Change…:** 3.1'deki pencereyi açar. Öğe henüz kimseye görünmediği için Gets access, Loses access ve uyarı yoktur; Save yerine **Done**, Create'e döner. Oluşturan kişi kurandır ("Set this up").
-- **Seçilince:** satır kimlerin göreceğini söyler: kilit, "Only these people", yüzler ve adlar ("You and Deniz Ak").
-- **New folder:** kenar çubuğunda New folder here ile açılan ad satırının altında küçük bir satır: "Everyone in Acme ▾", seçilince kilit ve "You and Deniz Ak ▾". Kenar çubuğu dar olduğu için ayrı bir Change… yoktur; satırın kendisi tıklanınca aynı pencereyi açar. Telefonda klasör sayfasının başındaki ad satırının altında aynısı, yanında Change….
-- **New app:** sihirbazın App adımında Name ve In'in altında **Access**, Create'teki gibi ("Who sees Sales desk and everything set up in it."). Özette uygulamanın adı ve yerinin yanında kimlerin göreceği: kilit ve "You and Deniz Ak". Telefonda App sheet'inde Access satırı, özette aynısı. Kısıt uygulamanın klasörüne kurulur; içinde kurulan her şey onu taşır.
+- **Only these people…:** 3.1'deki pencereyi açar. Öğe henüz kimseye görünmediği için Gets access, Loses access ve uyarı yoktur; Save yerine **Done**, Create'e döner. Oluşturan kişi kurandır ("Set this up").
+- **Seçilince:** satır kimlerin göreceğini söyler: kilit ve "Only you · No one else sees it", ya da kilit, "Only these people", yüzler ve adlar ("You and Deniz Ak").
+- **New folder:** kenar çubuğunda New folder here ile açılan ad satırının altında küçük bir satır: "Everyone in Acme ▾", seçilince kilit ve "Only you ▾" ya da "You and Deniz Ak ▾". Kenar çubuğu dar olduğu için ayrı bir Change… yoktur; satırın kendisi tıklanınca Create'teki menü açılır. Telefonda klasör sayfasının başındaki ad satırının altında aynısı, yanında Change….
+- **New app:** sihirbazın App adımında Name ve In'in altında **Access**, Create'teki gibi menüyle ("Who sees Sales desk and everything set up in it."). Özette uygulamanın adı ve yerinin yanında kimlerin göreceği: kilit ve "You and Deniz Ak". Telefonda App sheet'inde Access satırı, özette aynısı. Kısıt uygulamanın klasörüne kurulur; içinde kurulan her şey onu taşır.
 - Yeni bir klasör ya da uygulama da kısıtıyla açılır (5.4); adı bir an bile herkese görünmez.
 
 ## 4. Sunucu
@@ -320,7 +321,7 @@ Gruplar 10 Aralık'ta sonraya bırakıldı; bu aşama yalnız kişilerle yapıl�
 1. **Sunucu:** tablolar, `View`, süzme, `hidden` ve yeniden numaralama, dosya istekleri ve klasör silme, kısıtıyla oluşturmak, taşımada kısıt, `move-dir`, yetki istekleri ve `GET /server/restricted`, canlı kanal, ajan, dosyaları okuyan öbür işler (4.10). Kural satırı yokken hiçbir şey değişmez.
 2. **Motor:** `hidden` (tam liste ve sıra dahil), `RemoteForbidden` ve yeniden adlandırma, klasör taşıma, kısıtıyla oluşturulan öğe, sync seviyesi.
 3. **Ortak dosyalar ve ekler:** önce 4.6'daki iki yol için küçük bir deneme. Ekranlardan önce biter, yoksa adlar sızar.
-4. **Uygulama:** Access penceresi (masaüstü ve telefon), Create'te, New folder satırında ve New app'te Access, kilit, sync panelindeki satırlar, sunucunun sayfasında Restricted. Mockup 24 Ekim'de onaylandı; 10 Aralık'ta değişenler (Access penceresinde Owner ve Admin satırı, ad çakışmasının metni, Restricted bölümü) koddan önce mockup'ta çizilir.
+4. **Uygulama:** Access penceresi (masaüstü ve telefon), Create'te, New folder satırında ve New app'te Access, kilit, sync panelindeki satırlar, sunucunun sayfasında Restricted. Mockup 24 Ekim'de onaylandı; 10 Aralık'ta değişenler (Access penceresinde Owner ve Admin satırı, ad çakışmasının metni, Restricted bölümü) mockup'a çizildi ve 10 Aralık'ta onaylandı.
 
 Sunucu, web ve masaüstü birlikte yayınlanır (6. bölüm).
 
@@ -403,3 +404,4 @@ Taslak Fable'la yeniden incelendi: biri taslağı görmeden sıfırdan tasarlad�
 6. Çöp dizini ve `.scrawl/created` için kişiye göre süzmekle her kısıtın kendi alanı arasında, küçük bir denemeden sonra seçilir (4.6).
 7. Salt okunur yok kalır. Kullanıcı gerekli olup olmadığını sordu; Claude'un önerisi kalmasıydı, onaylandı. Gerekçe: Scrawl'da katılmak da yazmaktır (yorum, görevi bitirmek, kartı taşımak panonun dosyasına yazar), salt okunur biri yorum bile yazamaz; her cihazda tam kopya olduğu için her ekranda üç istemcide salt okunur hal gerekirdi. "Yanlışlıkla bozulmasın" geçmiş ekranıyla, "müşteri baksın" link olarak paylaşmayla (Sonraya kalanlar) karşılanır.
 8. Owner ve Admin kısıtlı şeyi listede değilse görmez, cihazlarına da inmez. Kullanıcı varsayılanda görmelerini sorun buldu; çözüm Claude'un önerisiydi, onaylandı: sunucunun sayfasında Restricted bölümünde adlarını ve listelerini görürler, oradan kendilerini ekler, listeyi düzenler ya da kısıtı kaldırırlar; kendilerini ekleyince listedekilere bildirim gider (2.7, 3.5). 11. bölümün 7. kararının yerini alır.
+9. Yalnız kendine ayırmak kolay olsun (kullanıcının isteği: "sadece ben erişeyim biraz daha kolay olsun"). Claude'un önerisi, mockup'la onaylandı: Access penceresinde üçüncü seçenek **Only you** (People listesi kalkar), Create, New folder ve New app'te Access satırı bir menü, Only you orada tek tık (3.1, 3.4).

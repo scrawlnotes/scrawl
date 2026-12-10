@@ -4014,6 +4014,10 @@ p { margin: 0; max-width: 68ch; }
 .pm-h .x { align-self: flex-start; margin-left: auto; color: var(--m-faint); font-size: 17px; line-height: 1; }
 .ch-vis.pm-vis { margin-top: 0; }
 .ch-vis .o.off { opacity: .45; }
+.ch-vis.pm-vis { grid-template-columns: 1fr; gap: 5px; }
+.pm-vis .o { align-items: center; padding: 8px 10px; }
+.pm-vis .o .rdo { margin-top: 0; }
+.pm-vis .o b { display: inline; margin-right: 8px; }
 .pm-why { margin: 8px 2px 0; color: var(--m-faint); font-size: 11.5px; line-height: 1.45; }
 .pm-ppl { display: flex; flex-direction: column; gap: 1px; }
 .pm-pk { min-height: 36px; }
@@ -4037,6 +4041,28 @@ p { margin: 0; max-width: 68ch; }
 .pm-gone small { color: var(--m-dim); font-size: 11.5px; }
 .sp-row.pm-out { padding-left: 30px; }
 .pm-sep { height: 1px; margin: 6px 4px; background: var(--m-line); }
+.mock .pm-always > svg { flex: none; width: 14px; height: 14px; color: var(--m-faint); }
+.pm-tell { display: flex; gap: 8px; margin-top: 12px; padding: 8px 10px; border-radius: 6px; background: var(--m-sel); color: var(--m-fg); font-size: 12px; line-height: 1.45; }
+.mock .pm-tell svg { flex: none; width: 15px; height: 15px; margin-top: 1px; color: var(--m-accent); }
+.pm-tell b, .pm-mwarn.tell b { font-weight: 600; }
+.pm-mwarn.tell { background: var(--m-sel); }
+.mock .pm-mwarn.tell svg { color: var(--m-accent); }
+.sp-row.pm-ren { height: auto; padding-top: 5px; padding-bottom: 5px; align-items: start; }
+.mock .sp-row.pm-ren svg { margin-top: 2px; }
+.sp-row.pm-ren .why { display: block; margin-top: 1px; color: var(--m-dim); font-size: 11.5px; white-space: normal; }
+.mb-file.pm-ren { align-items: flex-start; }
+.mock .mb-file.pm-ren > svg { margin-top: 13px; }
+.mb-file.pm-ren .ct { margin-top: 13px; }
+.st-body.pm-down { justify-content: flex-end; }
+.st-body.pm-down > *, .mb-body.pm-down > *, .pm-mbody.pm-down > * { flex-shrink: 0; }
+.pm-mbody.pm-down { display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 30px; }
+.mb-body.pm-down { display: flex; flex-direction: column; justify-content: flex-end; padding-bottom: 84px; }
+.pm-rs .r { display: flex; align-items: center; }
+.pm-rs.hot { background: var(--m-sel); }
+.pm-go { display: flex; color: var(--m-faint); }
+.mock .pm-go svg { width: 14px; height: 14px; }
+.pm-rs .pm-fc .ch-f + .ch-f, .pm-mrs .pm-fc .ch-f + .ch-f { margin-left: -7px; }
+.pm-mrs .ct { display: flex; align-items: center; }
 .mb-row .pm-lk svg { width: 13px; height: 13px; margin-left: 6px; }
 .pm-sh { justify-content: space-between; }
 .pm-sh .cn { color: var(--m-dim); font-size: 16px; }
@@ -4080,6 +4106,18 @@ p { margin: 0; max-width: 68ch; }
 .mock .pm-pf > svg, .mock .pm-acf > svg { flex: none; width: 15px; height: 15px; color: var(--m-dim); }
 .pm-pf .dd { margin-left: auto; color: var(--m-faint); }
 .pm-acf small { color: var(--m-faint); font-size: 12px; }
+.pm-acf .dd { margin-left: auto; color: var(--m-faint); }
+.pm-accw { position: relative; }
+.cmenu.pm-am { top: calc(100% + 4px); left: 0; min-width: 260px; }
+.cmenu.pm-am.side { left: 8px; right: 8px; min-width: 0; }
+.pm-am.side small { display: none; }
+.pm-am span { justify-content: flex-start; align-items: center; gap: 8px; padding: 6px 8px; }
+.pm-am span.on { background: var(--m-sel); }
+.mock .pm-am span > svg { flex: none; width: 14px; height: 14px; color: var(--m-dim); }
+.pm-am b { font-weight: 400; }
+.pm-am small { color: var(--m-faint); font-size: 11.5px; }
+.mock .pm-am span > svg.ck { margin-left: auto; color: var(--m-accent); stroke-width: 2.2; }
+.pm-nfacc.hot { background: var(--m-sel); }
 .pm-acf .pm-cl { margin-left: auto; color: var(--m-accent); font-size: 12px; font-weight: 500; }
 .pm-acf.hot { border-color: var(--m-accent); }
 .pm-fc { display: inline-flex; }
@@ -6256,21 +6294,26 @@ p { margin: 0; max-width: 68ch; }
       <div>
         <span class="letter">YETKİ · TASLAK</span>
         <h2>Dosya ve klasör yetkisi</h2>
-        <p>Yalnız sunucudaki paylaşılan space'lerde. Dosyanın ve klasörün menüsünde, Move to… ve Rename'in yanında <b>Access…</b>: <b>Everyone in Acme</b> ya da <b>Only these people</b>. Listede olmayan onu hiç görmez, adını da. Listeye o şeyin bulunduğu yeri görenler eklenir. Kuranın satırında <b>Set this up</b>; onu listeden yalnız Owner ve Admin çıkarır, herkese açmayı da yalnız kuran, Owner ve Admin yapar. Owner ve Admin listede yer almaz, her zaman görür; pencere onları adlarıyla söyler. Listeden biri çıkınca ya da ilk kez kısıtlanınca pencere kimin göremeyeceğini ve onun cihazlarından silineceğini söyler. Kısıtlı dosya ve klasörün yanında, onu görenlere küçük bir kilit: kenar çubuğunda, Files'ta, aramada. Create'te Folder'ın altında <b>Access</b>: önce <b>Everyone in Acme</b> (kısıtlı bir klasörde onu görenler); <b>Change…</b> aynı pencereyi açar, yeni öğede kimse bir şey kaybetmediği için uyarı yoktur ve <b>Done</b> Create'e döner; seçilen satırda görünür. Kenar çubuğundaki ve telefondaki New folder satırının altında da kimin göreceği ve Change…; New app'in App adımında Name ve In'in altında Access, özette kimlerin göreceği. Görmesi biten kişinin sync panelinde <b>Removed from this device</b>; görmediği bir şeyle aynı adı taşıyan dosyası Not synced'da kalır. Telefonda menü action sheet, Access bir sheet. Teknik tasarım <code>design/permissions.md</code>.</p>
-        <ul class="traits"><li>yalnız sunucuda</li><li>dosya ve klasör</li><li>görmeyen adını da görmez</li><li>kuran korunur</li><li>Owner ve Admin hep görür</li><li>kilit</li><li>telefonda da</li></ul>
+        <p>Yalnız sunucudaki paylaşılan space'lerde. Dosyanın ve klasörün menüsünde, Move to… ve Rename'in yanında <b>Access…</b>: <b>Everyone in Acme</b>, <b>Only you</b> ya da <b>Only these people</b>; Only you yalnız kurana görünür ve listeyi kaldırır. Listede olmayan onu hiç görmez, adını da. Listeye o şeyin bulunduğu yeri görenler eklenir. Kuranın satırında <b>Set this up</b>; onu listeden yalnız Owner ve Admin çıkarır; herkese açmayı kuran, space'in Manager'ları, Owner ve Admin yapar. Owner ve Admin de listede değilse görmez (10 Aralık); pencerenin altındaki tek satır bunu söyler. Sunucunun sayfasında yalnız onlara <b>Restricted</b>: kısıtlı her şeyin adı, yeri, kuranı ve listesi; satır Access'i açar, kendini ekleyince listedekilere haber gider. Listeden biri çıkınca ya da ilk kez kısıtlanınca pencere kimin göremeyeceğini ve onun cihazlarından silineceğini söyler. Kısıtlı dosya ve klasörün yanında, onu görenlere küçük bir kilit: kenar çubuğunda, Files'ta, aramada. Create'te Folder'ın altında <b>Access</b>: önce <b>Everyone in Acme</b> (kısıtlı bir klasörde onu görenler); tıklanınca menü: Everyone, <b>Only you</b> tek tık, <b>Only these people…</b> aynı pencereyi açar, yeni öğede kimse bir şey kaybetmediği için uyarı yoktur ve <b>Done</b> Create'e döner; seçilen satırda görünür. Kenar çubuğundaki New folder satırının altında da kimin göreceği, aynı menüyle; telefonda Change…; New app'in App adımında Name ve In'in altında Access, özette kimlerin göreceği. Görmesi biten kişinin sync panelinde <b>Removed from this device</b>; görmediği bir şeyle aynı adı taşıyan dosyası yeni adıyla gider ("Discounts we can give 2"), Done nedenini söyler. Telefonda menü action sheet, Access bir sheet. Teknik tasarım <code>design/permissions.md</code>.</p>
+        <ul class="traits"><li>yalnız sunucuda</li><li>dosya ve klasör</li><li>görmeyen adını da görmez</li><li>kuran korunur</li><li>Owner ve Admin listedeyse görür</li><li>Restricted</li><li>kilit</li><li>telefonda da</li></ul>
       </div>
       <span class="pick" role="group" aria-label="Yetki görünümü">
         <button type="button" data-pmview="pmmenu">Menu</button>
         <button type="button" data-pmview="pmrestrict">Restrict</button>
         <button type="button" data-pmview="pmedit">As a member</button>
-        <button type="button" data-pmview="pmowner">As the owner</button>
+        <button type="button" data-pmview="pmrestricted">Restricted</button>
+        <button type="button" data-pmview="pmrestrictedadd">Restricted: add yourself</button>
         <button type="button" data-pmview="pmnote">A note</button>
+        <button type="button" data-pmview="pmonly">Only you</button>
         <button type="button" data-pmview="pmcreate">Create</button>
-        <button type="button" data-pmview="pmcreatepick">Create: Access</button>
+        <button type="button" data-pmview="pmcreatemenu">Create: Access</button>
+        <button type="button" data-pmview="pmcreateyou">Create: only you</button>
+        <button type="button" data-pmview="pmcreatepick">Create: people…</button>
         <button type="button" data-pmview="pmcreated">Create: chosen</button>
         <button type="button" data-pmview="pmcreatefin">Create in Finance</button>
         <button type="button" data-pmview="pmfolder">New folder</button>
-        <button type="button" data-pmview="pmfolderset">New folder: chosen</button>
+        <button type="button" data-pmview="pmfoldermenu">New folder: Access</button>
+        <button type="button" data-pmview="pmfolderset">New folder: only you</button>
         <button type="button" data-pmview="pmapp">New app</button>
         <button type="button" data-pmview="pmappsum">New app: summary</button>
         <button type="button" data-pmview="pmfiles">Files</button>
@@ -6280,6 +6323,7 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-pmview="pmphone2">Telefon 2</button>
         <button type="button" data-pmview="pmphone3">Telefon 3</button>
         <button type="button" data-pmview="pmphone4">Telefon 4</button>
+        <button type="button" data-pmview="pmphone5">Telefon 5</button>
       </span>
     </div>
     <div class="scroller"><div class="mock dir-a"></div></div>
@@ -15922,8 +15966,10 @@ p { margin: 0; max-width: 68ch; }
   // a shared space on a server a file or a folder can be seen by chosen people only; whoever is not
   // on its list does not see it at all, not even its name. Access… in its menu says who sees it;
   // a small lock marks it for those who do. The one who set it up stays on its list unless the
-  // owner or an admin takes them off, and only they open it to everyone again; the server's owner
-  // and admins see everything in the spaces they are in, and are not on any list.
+  // owner or an admin takes them off; they, the space's managers, the owner and admins open it to
+  // everyone again. Dec 10: the server's owner and admins see a restricted item only when they are
+  // on its list; the server's page lists every one by name for them (Restricted), and they add
+  // themselves from there, the people on it told. A name the space has, unseen, is renamed and sent.
   ICON.lock = '<svg viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>';
   var PM_LK = '<span class="pm-lk">' + ICON.lock + '</span>';
   // Acme on the server: Kaan owns the server, Lena is an admin, the other four are members. Deniz
@@ -15946,7 +15992,8 @@ p { margin: 0; max-width: 68ch; }
    * on discounts are not there at all. `locked` is false before Finance was restricted.
    */
   function pmTree(o) {
-    var sees = o.as !== 'E';
+    // Only Deniz and Mert are on the lists; the owner and admins are not, so they do not see them either.
+    var sees = o.as === 'D' || o.as === 'M';
     return '<div class="tree fxt">' + row({ label: 'Today', ct: 4 }) + row({ label: 'Upcoming', ct: 9 }) + row({ label: 'Chat' }) + row({ label: 'Filters &amp; Labels' }) +
       '<div class="fx-gap"></div>' +
       spRowT({ sp: true, label: 'Personal' }) +
@@ -15956,12 +16003,13 @@ p { margin: 0; max-width: 68ch; }
           spRowT({ d: 2, icon: 'notes', label: 'Budget 2027', on: o.on === 'budget' }) +
           spRowT({ d: 2, icon: 'collection', label: 'Payments', ct: 18 })
         : '') +
-      spRowT({ d: 1, folder: true, open: true, label: 'Sales', ct: sees ? 4 : 3, menu: !!o.newFolder }) +
-      (o.newFolder ? pmNewFolder(o.newFolder) : '') +
+      spRowT({ d: 1, folder: true, open: true, label: 'Sales', ct: sees || o.renamed ? 4 : 3, menu: !!o.newFolder }) +
+      (o.newFolder ? pmNewFolder(o.newFolder, o.folderMenu) : '') +
       spRowT({ d: 2, icon: 'tasks', label: 'Tasks', ct: 5 }) +
       spRowT({ d: 2, icon: 'board', label: 'Deals', ct: 8 }) +
       spRowT({ d: 2, icon: 'collection', label: 'Companies', ct: 24 }) +
       (sees ? spRowT({ d: 2, icon: 'notes', label: 'Discounts we can give' + PM_LK, on: o.on === 'discounts' }) : '') +
+      (o.renamed ? spRowT({ d: 2, icon: 'notes', label: 'Discounts we can give 2' }) : '') +
       spRowT({ d: 1, folder: true, label: 'Support', ct: 3 }) +
       spRowT({ d: 1, folder: true, open: !sees, label: 'meetings', ct: 6 }) +
       (sees ? '' : spRowT({ d: 2, icon: 'notes', label: 'Standup 10-23', on: true })) +
@@ -16017,10 +16065,16 @@ p { margin: 0; max-width: 68ch; }
   }
   /** Those who see it now and will not once it is saved. */
   function pmGone(o) { return (o.was || o.pick).filter(function (i) { return o.pick.indexOf(i) < 0; }); }
-  function pmAlways(o) {
-    return (o.as === 'K' ? '<b>You</b>, the server’s owner,' : '<b>Kaan Arslan</b>, the server’s owner,') + ' and <b>Lena Hartmann</b>, an admin, always see it.';
+  var PM_ADMINS = 'The server’s owner and admins see only its name, unless they are on the list.';
+  var PM_WHY = function (o) { return 'Only ' + PM_P[o.setBy].name + ', who set this up, Acme’s managers and the server’s owner and admins open it to everyone.'; };
+  function pmLoses(o) {
+    // Everyone but you: said so, not named one by one.
+    var gone = pmGone(o), all = gone.length > 2 && gone.length === o.offer.length - 1;
+    return (all ? '<b>Everyone else in Acme</b>' : pmNames(gone)) + ' will no longer see ' + o.name + '. It is deleted from their devices, with anything not sent yet.';
   }
-  function pmLoses(o) { return pmNames(pmGone(o)) + ' will no longer see ' + o.name + '. It is deleted from their devices, with anything not sent yet.'; }
+  /** The owner or an admin, from the server's page, ticks themselves: those on it hear of it. */
+  function pmSelf(o) { return o.as === 'K' || o.as === 'L' ? o.pick.indexOf(o.as) >= 0 && (o.was || o.pick).indexOf(o.as) < 0 : false; }
+  function pmTold(o) { var on = o.was || []; return pmNames(on) + (on.length < 2 ? ' is' : ' are') + ' told you added yourself.'; }
   /**
    * Access…: who can see a file or a folder. Everyone in the space, or only these people, picked
    * among those who see where it is. The setter's row stays ticked for a member; the owner and
@@ -16041,41 +16095,72 @@ p { margin: 0; max-width: 68ch; }
     return '<div class="ovl center"><div class="mdlg pm-dlg">' +
       '<div class="pm-h"><span class="pm-ic">' + ICON[o.icon] + '</span><span class="pm-t"><b>' + o.name + '</b><small>' + o.where + '</small></span><span class="x">×</span></div>' +
       '<div class="label">Who can see it</div>' +
-      '<div class="ch-vis pm-vis"><div class="o' + (can.lift ? '' : ' off') + '"><span class="rdo"></span><span><b>' + all.label + '</b><small>' + all.sub + '</small></span></div>' +
-      '<div class="o on"><span class="rdo"></span><span><b>Only these people</b><small>No one else in Acme sees it, not even its name.</small></span></div></div>' +
-      (can.lift ? '' : '<p class="pm-why">Only ' + PM_P[o.setBy].name + ', who set this up, and the server’s owner and admins open it to everyone.</p>') +
-      '<div class="label" style="margin-top: 14px">People</div><div class="pm-ppl">' + pmOrder(o).map(pr).join('') + '</div>' +
-      '<div class="pm-always">' + pmF('K', 'xs') + pmF('L', 'xs') + '<span>' + pmAlways(o) + '</span></div>' +
+      '<div class="ch-vis pm-vis">' + pmChoices(o).map(function (c) {
+        return '<div class="o' + (c.on ? ' on' : '') + (c.off ? ' off' : '') + '"><span class="rdo"></span><span><b>' + c.label + '</b><small>' + c.sub + '</small></span></div>';
+      }).join('') + '</div>' +
+      (can.lift ? '' : '<p class="pm-why">' + PM_WHY(o) + '</p>') +
+      (o.only ? '' : '<div class="label" style="margin-top: 14px">People</div><div class="pm-ppl">' + pmOrder(o).map(pr).join('') + '</div>') +
+      '<div class="pm-always">' + ICON.server + '<span>' + PM_ADMINS + '</span></div>' +
       (!o.fresh && pmGone(o).length ? '<div class="pm-warn">' + ICON.warn + '<span>' + pmLoses(o) + '</span></div>' : '') +
+      (pmSelf(o) ? '<div class="pm-tell">' + CI.bell + '<span>' + pmTold(o) + '</span></div>' : '') +
       '<div class="foot"><span class="st-btn" style="margin-left: auto">Cancel</span><span class="st-btn go">' + (o.fresh ? 'Done' : 'Save') + '</span></div></div></div>';
   }
   var PM_ALL = { label: 'Everyone in Acme', sub: 'All 6 people in Acme.' };
+  /**
+   * Who can see it: everyone, only you, or only these people. Only you is for whoever set it up, or
+   * sets it up now by restricting it: for anyone else it would take its setter off, which only the
+   * owner and admins do, so it is not there. `only` is Only you chosen.
+   */
+  function pmChoices(o) {
+    var can = pmCan(o), all = o.all || PM_ALL;
+    return [{ label: all.label, sub: all.sub, off: !can.lift }]
+      .concat(o.as === o.setBy ? [{ label: 'Only you', sub: 'No one else sees it, not even its name.', on: !!o.only }] : [])
+      .concat([{ label: 'Only these people', sub: 'The people you pick; no one else sees its name.', on: !o.only }]);
+  }
   // A new note of Mert's, from Create. In a space on a server Create has Access, Everyone at
   // first; in a restricted folder that is everyone who sees the folder.
-  var PM_NEW = { as: 'M', setBy: 'M', icon: 'notes', name: 'Pricing for Northwind', where: 'New note in Acme › Sales', offer: ['D', 'M', 'E', 'J'], fresh: true };
+  // Everyone in Acme, the owner and the admin among them: anyone may be put on a list.
+  var PM_ACME = ['D', 'E', 'J', 'K', 'L', 'M'];
+  var PM_NEW = { as: 'M', setBy: 'M', icon: 'notes', name: 'Pricing for Northwind', where: 'New note in Acme › Sales', offer: PM_ACME, fresh: true };
   /** What Create's Access says: everyone, everyone who sees the folder it goes in, or only some, with their faces. */
   function pmAcc(acc) {
+    if (acc === 'you') return ICON.lock + '<span class="tx">Only you</span><small>No one else sees it</small>';
     if (acc === 'only') return ICON.lock + '<span class="tx">Only these people</span><span class="pm-fc">' + pmF('M', 'xs') + pmF('D', 'xs') + '</span><small>You and Deniz Ak</small>';
     if (acc === 'finance') return CI.people + '<span class="tx">Everyone who sees Finance</span><span class="pm-fc">' + pmF('D', 'xs') + pmF('M', 'xs') + '</span><small>Deniz Ak and you</small>';
     return CI.people + '<span class="tx">Everyone in Acme</span><small>All 6 people</small>';
+  }
+  /**
+   * Access in Create, New folder and New app opens this menu: everyone, only you in one click, or
+   * Only these people…, which opens the Access window.
+   */
+  function pmAccMenu(acc, cls) {
+    var fin = acc === 'finance';
+    function it(icon, label, sub, on) {
+      return '<span' + (on ? ' class="on"' : '') + '>' + icon + '<b>' + label + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + (on ? ICON.check.replace('<svg', '<svg class="ck"') : '') + '</span>';
+    }
+    return '<div class="cmenu pm-am' + (cls ? ' ' + cls : '') + '">' +
+      it(CI.people, fin ? 'Everyone who sees Finance' : 'Everyone in Acme', fin ? 'Deniz Ak and you' : 'All 6 people', acc === 'all' || fin) +
+      it(ICON.lock, 'Only you', '', acc === 'you') + '<i></i>' +
+      it(ICON.person, 'Only these people…', '', acc === 'only') + '</div>';
   }
   /** Create's second step, as the app has it: the name, the folder and, in a space on a server, Access. */
   function pmCreate(o) {
     return '<div class="ovl"><div class="mdlg pm-new"><h3>New note</h3>' +
       '<div class="label">Name</div><div class="field filled">Pricing for Northwind</div>' +
       '<div class="label" style="margin-top: 10px">Folder</div><div class="field filled pm-pf">' + ICON.folder + 'Acme › ' + (o.acc === 'finance' ? 'Finance' + PM_LK : 'Sales') + '<span class="dd">▾</span></div>' +
-      '<div class="label" style="margin-top: 10px">Access</div><div class="field filled pm-acf' + (o.hot ? ' hot' : '') + '">' + pmAcc(o.acc) + '<span class="pm-cl">Change…</span></div>' +
+      '<div class="label" style="margin-top: 10px">Access</div><div class="pm-accw"><div class="field filled pm-acf' + (o.hot || o.menu ? ' hot' : '') + '">' + pmAcc(o.acc) + '<span class="dd">▾</span></div>' +
+        (o.menu ? pmAccMenu(o.acc) : '') + '</div>' +
       '<div class="foot"><span class="st-btn" style="margin-left: auto">Back</span><span class="st-btn go">Create</span></div></div></div>';
   }
-  /** New folder here, in the sidebar: its name's row, and under it who will see it, with Change…. */
-  function pmNewFolder(acc) {
-    var who = acc === 'only' ? ICON.lock + '<span>You and Deniz Ak</span>' : CI.people + '<span>Everyone in Acme</span>';
+  /** New folder here, in the sidebar: its name's row, and under it who will see it; the row opens the menu. */
+  function pmNewFolder(acc, menu) {
+    var who = acc === 'only' ? ICON.lock + '<span>You and Deniz Ak</span>' : acc === 'you' ? ICON.lock + '<span>Only you</span>' : CI.people + '<span>Everyone in Acme</span>';
     return '<div class="it-new" style="--d: 2"><span class="fpad"></span>' + ICON.folder + '<span class="in">Pricing<span class="caret"></span></span><span class="st-btn go">Add</span><span class="x" title="Cancel">×</span></div>' +
-      '<div class="pm-nfacc" style="--d: 2" title="Change who sees it">' + who + '<span class="dd">▾</span></div>';
+      '<div class="pm-accw" style="--d: 2"><div class="pm-nfacc' + (menu ? ' hot' : '') + '" style="--d: 2" title="Change who sees it">' + who + '<span class="dd">▾</span></div>' + (menu ? pmAccMenu(acc, 'side') : '') + '</div>';
   }
   /** New app's App step and its summary in Acme: Access under the name and the place, as in Create. */
   function pmNaApp(acc) {
-    var field = '<div class="wide"><div class="label">Access</div><div class="field filled pm-acf">' + pmAcc(acc) + '<span class="pm-cl">Change…</span></div>' +
+    var field = '<div class="wide"><div class="label">Access</div><div class="field filled pm-acf">' + pmAcc(acc) + '<span class="dd">▾</span></div>' +
       '<p class="na-help">Who sees Sales desk and everything set up in it.</p></div>';
     return naAppPage().replace(/Spare parts/g, 'Sales desk').replace(/Atlas Lifts/g, 'Acme').replace('<div class="wide"><div class="label">Currencies', field + '<div class="wide"><div class="label">Currencies');
   }
@@ -16086,7 +16171,7 @@ p { margin: 0; max-width: 68ch; }
   function pmCreateApp(over) {
     return pmApp({ as: 'M', on: 'discounts', tabs: tab('notes', 'Discounts we can give', 'x', true) + tab('board', 'Deals · Sales', 'x', false), body: PM_DISCOUNTS, status: PM_NOTE_ST, over: over });
   }
-  var PM_FINANCE = { icon: 'folder', name: 'Finance', where: 'Folder in Acme', setBy: 'D', offer: ['D', 'M', 'E', 'J'] };
+  var PM_FINANCE = { icon: 'folder', name: 'Finance', where: 'Folder in Acme', setBy: 'D', offer: PM_ACME };
   function pmWith(base, extra) { var o = {}; for (var k in base) o[k] = base[k]; for (var j in extra) o[j] = extra[j]; return o; }
   // A folder's menu, as the app has it: Access… after Move to… and Rename.
   var PM_MENU = '<div class="cmenu pm-menu"><span>Add new<small>›</small></span><i></i><span>Move to…</span><span>Rename</span><span class="hot">Access…</span><i></i>' +
@@ -16113,51 +16198,112 @@ p { margin: 0; max-width: 68ch; }
     { icon: 'notes', name: 'Discounts we can give' + PM_LK, where: 'Acme › Sales · Oct 20', kind: 'Note', snip: '…up to 15% when their <mark>budget</mark> is set for the year' },
     { icon: 'board', key: 'DEA-14', name: 'Northwind renewal', where: 'Deals · Proposal', kind: 'Card', snip: '…their <mark>budget</mark> is set in January…' }
   ];
+  // A name the space has already, in something Elif does not see: hers is renamed and sent, and Done says why.
+  var PM_RENAMED = 'Acme has something by this name that you can’t see, so this was renamed Discounts we can give 2.';
   /** Elif's sync panel: Finance went from this device, with the rest of the turn under it. */
   function pmSyncPanel() {
     function sr(name, state, on) { return '<div class="sp-sp' + (on ? ' on' : '') + '">' + ICON.space + '<span class="nm">' + name + '</span><span class="r">' + state + '</span></div>'; }
     return '<div class="sp"><div class="sp-spaces">' + sr('Personal', 'Synced 12 s ago') + sr('Acme', PM_SYNCED, true) + sr('Side projects', 'Synced 2 min ago') + '</div>' +
       '<div class="sp-head"><div class="sp-title"><b>Acme · Synced with ' + SRV_HOST + '</b><small>just now</small></div>' +
-      '<div class="sp-sub">Last turn: 2 brought, 1 merged, 1 removed from this device</div></div>' +
-      '<div class="sp-tabs"><span class="on">Done<small>4</small></span><span>Not synced<small class="warn">1</small></span></div>' +
+      '<div class="sp-sub">Last turn: 2 brought, 1 sent, 1 merged, 1 removed from this device</div></div>' +
+      '<div class="sp-tabs"><span class="on">Done<small>5</small></span><span>Not synced<small>0</small></span></div>' +
       '<div class="sp-list"><div class="pm-gone">' + ICON.lock + '<span><b>Removed from this device</b><small>You no longer have access to these.</small></span></div>' +
         spRow('folder', 'Finance', 'Acme', '2 items', 'pm-out') +
         '<div class="pm-sep"></div>' +
+        '<div class="sp-row pm-ren">' + ICON.up + '<span class="nm">Discounts we can give 2.md<small>Sales</small><span class="why">' + PM_RENAMED + '</span></span><span class="r">sent</span></div>' +
         spRow('down', 'Standup 10-23.md', 'meetings', 'brought') +
         spRow('down', 'Portal FAQ.md', 'Support', 'brought') +
         spRow('merge', 'Tasks.tasks.json', 'Sales', 'merged') + '</div>' +
       '<div class="sp-foot"><span class="left">Changes come in as they are made</span><span class="st-btn">Sync settings</span><span class="st-btn go">Sync now</span></div></div>';
+  }
+  // The server's page as its owner sees it (Settings › Spaces › Servers): under the people, Restricted,
+  // for the owner and admins alone. Every restricted item in the spaces they are in, by name, where it
+  // is, who set it up and who is on it; one whose people all left Acme is seen by no one. A row opens Access.
+  var PM_MAIL = { K: 'kaan@outlook.com', L: 'lena@acme.example', D: 'deniz@acme.example', M: 'mert@acme.example', E: 'elif@acme.example', J: 'jonas@acme.example' };
+  var PM_ACCTS = [['K', 'Owner', '2 spaces'], ['L', 'Admin', '1 space'], ['D', 'Member', '1 space'], ['E', 'Member', '1 space'], ['J', 'Member', '1 space'], ['M', 'Member', '2 spaces']];
+  var PM_RS = [
+    { icon: 'folder', name: 'Finance', where: 'Acme', setBy: 'Deniz Ak', list: ['D', 'M'] },
+    { icon: 'notes', name: 'Discounts we can give', where: 'Acme › Sales', setBy: 'Mert Kaya', list: ['M', 'D'] },
+    { icon: 'folder', name: 'Contracts 2025', where: 'Acme › Support', setBy: 'Tom Berger', list: [] }
+  ];
+  var PM_RS_NOTE = 'Files and folders only some people see, in the spaces you are in: you see their names, not what is in them. Open one to change its list; if you add yourself, the people on it are told.';
+  function pmRsSub(r) { return r.where + ' · ' + r.setBy + ' set this up'; }
+  function pmRsWho(r, sz) { return r.list.length ? '<span class="pm-fc">' + r.list.map(function (i) { return pmF(i, sz); }).join('') + '</span>' : 'No one'; }
+  function pmServerPage(hot) {
+    return '<span class="st-back">' + ICON.chevl + 'Spaces</span>' +
+      '<div class="st-space tight srv"><div class="top">' + ICON.server + '<b>' + SRV_HOST + '</b><small>You are its owner</small></div>' +
+        '<div class="st-row"><span class="fl">Account</span><span class="path plain">kaan@outlook.com</span><span class="btn">Sign out on this device</span></div>' +
+        '<div class="st-row"><span class="fl">Agents</span><span class="path plain">Claude</span><span class="btn">Manage…</span></div>' +
+        '<div class="st-row"><span class="fl">Version</span><span class="path plain">0.2.72</span><span></span></div>' +
+        '<p class="st-note">Signing out keeps its spaces on this device; they sync again once you sign in.</p></div>' +
+      '<span class="st-label">Spaces on this server</span>' +
+      '<div class="st-list">' + spLi({ icon: 'space', name: 'Acme', sub: '6 people', r: 'On this device', cls: 'one' }) + spLi({ icon: 'space', name: 'Northwind', sub: '3 people', r: 'On this device', cls: 'one' }) + '</div>' +
+      '<span class="st-label">People on this server</span>' +
+      '<p class="st-note">Everyone with an account here. Admins open spaces and give a link for a new password; members see only the spaces they are invited to.</p>' +
+      '<div class="st-list">' + PM_ACCTS.map(function (a) {
+        var you = a[0] === 'K';
+        return spLi({ who: a[0], name: PM_P[a[0]].name + (you ? ' <small>you</small>' : '') + srvRole(a[1]), sub: PM_MAIL[a[0]], r: a[2], more: !you, cls: 'one' });
+      }).join('') + '</div>' +
+      '<span class="st-label">Restricted</span>' +
+      '<p class="st-note">' + PM_RS_NOTE + '</p>' +
+      '<div class="st-list">' + PM_RS.map(function (r, i) {
+        return '<div class="st-li pm-rs' + (hot === i ? ' hot' : '') + '">' + ICON[r.icon] + '<span class="nm"><b>' + r.name + PM_LK + '</b><small>' + pmRsSub(r) + '</small></span>' +
+          '<span class="r">' + pmRsWho(r, 'md') + '</span><span class="pm-go">' + ICON.chevr + '</span></div>';
+      }).join('') + '</div>';
+  }
+  /** Settings as the app has it today, at Spaces; its body shown scrolled to its end. */
+  function pmSettings(body, extra) {
+    return '<div class="ovl"><div class="st-dlg tall"><div class="st-head"><b>Settings</b><span class="x">×</span></div><div class="st-main"><nav class="st-nav">' +
+      row({ icon: 'person', label: 'Profile' }) + row({ icon: 'half', label: 'Appearance' }) + row({ icon: 'cog', label: 'General' }) +
+      '<div class="it">' + CI.bell + '<span>Notifications</span></div><div class="it">' + ICON.cal + '<span>Calendars</span></div>' +
+      row({ icon: 'space', label: 'Spaces', on: true }) + row({ icon: 'agent', label: 'Agents' }) + '<div class="it">' + ICON.globe + '<span>Language</span></div>' +
+      row({ icon: 'logs', label: 'Logs' }) + row({ icon: 'info', label: 'About' }) +
+      '</nav><div class="st-body pm-down">' + body + '</div></div></div>' + (extra || '') + '</div>';
+  }
+  /** Kaan's app behind Settings: Finance and the note on discounts are not in his sidebar. */
+  function pmKaan(over) {
+    return { as: 'K', tabs: tab('notes', 'Standup 10-23', 'x', true), body: PM_STANDUP, status: '<span>Ln 5, Col 42</span><span>31 words</span><span>Markdown</span>', over: over };
   }
   var PM_VIEWS = {
     // Deniz restricts Finance: its menu, then the window.
     pmmenu: function () { return pmApp({ as: 'D', locked: false, menu: true, on: 'budget', tabs: PM_TAB_BUDGET, body: PM_BUDGET, status: PM_NOTE_ST, over: PM_MENU }); },
     pmrestrict: function () {
       return pmApp({ as: 'D', locked: false, on: 'budget', tabs: PM_TAB_BUDGET, body: PM_BUDGET, status: PM_NOTE_ST,
-        over: pmAccess(pmWith(PM_FINANCE, { as: 'D', pick: ['D', 'M'], was: ['D', 'M', 'E', 'J'] })) });
+        over: pmAccess(pmWith(PM_FINANCE, { as: 'D', pick: ['D', 'M'], was: PM_ACME })) });
     },
     // Mert is on its list: he gives it to Elif too; he cannot open it to everyone or take Deniz off.
     pmedit: function () {
       return pmApp({ as: 'M', on: 'budget', tabs: PM_TAB_BUDGET, body: PM_BUDGET, status: PM_NOTE_ST,
         over: pmAccess(pmWith(PM_FINANCE, { as: 'M', pick: ['D', 'M', 'E'], was: ['D', 'M'] })) });
     },
-    // Kaan owns the server and is on no list; he takes Mert off, and could take Deniz off too.
-    pmowner: function () {
-      return pmApp({ as: 'K', on: 'budget', tabs: PM_TAB_BUDGET, body: PM_BUDGET, status: PM_NOTE_ST,
-        over: pmAccess(pmWith(PM_FINANCE, { as: 'K', pick: ['D'], was: ['D', 'M'] })) });
+    // Kaan owns the server and is on no list, so Finance is not in his sidebar: his server's page lists it.
+    pmrestricted: function () { return pmApp(pmKaan(pmSettings(pmServerPage()))); },
+    // A row of it opens Access; he ticks himself, and Deniz and Mert are told.
+    pmrestrictedadd: function () {
+      return pmApp(pmKaan(pmSettings(pmServerPage(0), pmAccess(pmWith(PM_FINANCE, { as: 'K', pick: ['D', 'M', 'K'], was: ['D', 'M'] })))));
     },
     // A single note in Sales, from its tab's menu: Mert set it up, so he may open it to everyone.
     pmnote: function () {
       return pmApp({ as: 'M', on: 'discounts', tabs: tab('notes', 'Discounts we can give', 'x', true) + tab('board', 'Deals · Sales', 'x', false), body: PM_DISCOUNTS, status: PM_NOTE_ST,
-        over: pmAccess({ as: 'M', icon: 'notes', name: 'Discounts we can give', where: 'Note in Acme › Sales', setBy: 'M', offer: ['D', 'M', 'E', 'J'], pick: ['D', 'M'] }) });
+        over: pmAccess({ as: 'M', icon: 'notes', name: 'Discounts we can give', where: 'Note in Acme › Sales', setBy: 'M', offer: PM_ACME, pick: ['D', 'M'] }) });
+    },
+    // Mert keeps his note to himself: Only you, no list; Deniz loses it.
+    pmonly: function () {
+      return pmApp({ as: 'M', on: 'discounts', tabs: tab('notes', 'Discounts we can give', 'x', true) + tab('board', 'Deals · Sales', 'x', false), body: PM_DISCOUNTS, status: PM_NOTE_ST,
+        over: pmAccess({ as: 'M', icon: 'notes', name: 'Discounts we can give', where: 'Note in Acme › Sales', setBy: 'M', offer: PM_ACME, pick: ['M'], was: ['M', 'D'], only: true }) });
     },
     // Create: Access is Everyone at first; Change… opens the same window, and Done brings it back to Create.
     pmcreate: function () { return pmCreateApp(pmCreate({ acc: 'all', hot: true })); },
+    // Access opens a menu: Only you is one click; Only these people… opens the window.
+    pmcreatemenu: function () { return pmCreateApp(pmCreate({ acc: 'all', menu: true })); },
+    pmcreateyou: function () { return pmCreateApp(pmCreate({ acc: 'you' })); },
     pmcreatepick: function () { return pmCreateApp(pmCreate({ acc: 'all' }) + pmAccess(pmWith(PM_NEW, { pick: ['M', 'D'] }))); },
     pmcreated: function () { return pmCreateApp(pmCreate({ acc: 'only' })); },
     pmcreatefin: function () { return pmCreateApp(pmCreate({ acc: 'finance' })); },
     // New folder here, in the sidebar: under its name, who will see it; Change… opens the window as from Create.
     pmfolder: function () { return pmApp({ as: 'M', newFolder: 'all', on: 'discounts', tabs: tab('notes', 'Discounts we can give', 'x', true), body: PM_DISCOUNTS, status: PM_NOTE_ST }); },
-    pmfolderset: function () { return pmApp({ as: 'M', newFolder: 'only', on: 'discounts', tabs: tab('notes', 'Discounts we can give', 'x', true), body: PM_DISCOUNTS, status: PM_NOTE_ST }); },
+    pmfoldermenu: function () { return pmApp({ as: 'M', newFolder: 'all', folderMenu: true, on: 'discounts', tabs: tab('notes', 'Discounts we can give', 'x', true), body: PM_DISCOUNTS, status: PM_NOTE_ST }); },
+    pmfolderset: function () { return pmApp({ as: 'M', newFolder: 'you', on: 'discounts', tabs: tab('notes', 'Discounts we can give', 'x', true), body: PM_DISCOUNTS, status: PM_NOTE_ST }); },
     // New app: Access on its App step, and the summary says who will see it.
     pmapp: function () { return pmCreateApp(pmNaApp('all')); },
     pmappsum: function () { return pmCreateApp(pmNaSummary()); },
@@ -16167,9 +16313,10 @@ p { margin: 0; max-width: 68ch; }
       return pmApp({ as: 'M', on: 'budget', tabs: PM_TAB_BUDGET, body: PM_BUDGET, status: PM_NOTE_ST,
         over: '<div class="ovl sx-ovl"><div class="sx">' + sxQuery('budget', '5 results') + '<div class="sx-list">' + rows + '</div></div></div>' });
     },
-    // Elif was taken off Finance: it went from her devices, and the panel says so.
+    // Elif was taken off Finance: it went from her devices, and the panel says so. Her new note had
+    // the name of Mert's, which she does not see: it went as Discounts we can give 2.
     pmsync: function () {
-      return pmApp({ as: 'E', tabs: tab('notes', 'Standup 10-23', 'x', true), body: PM_STANDUP, status: '<span>Ln 5, Col 42</span><span>31 words</span><span>Markdown</span>', syncOpen: true, over: pmSyncPanel() });
+      return pmApp({ as: 'E', renamed: true, tabs: tab('notes', 'Standup 10-23', 'x', true), body: PM_STANDUP, status: '<span>Ln 5, Col 42</span><span>31 words</span><span>Markdown</span>', syncOpen: true, over: pmSyncPanel() });
     }
   };
   // On a phone: the same, as an action sheet and a sheet of its own.
@@ -16200,13 +16347,15 @@ p { margin: 0; max-width: 68ch; }
     function opt(label, sub, on, off) { return '<div class="pm-r' + (on ? ' on' : '') + (off ? ' off' : '') + '"><span class="pm-rd"></span><span class="tx"><b>' + label + '</b><small>' + sub + '</small></span></div>'; }
     return MB_DIM + '<div class="mb-sheet large"><span class="grab"></span>' +
       '<div class="mb-sh pm-sh"><span class="cn">Cancel</span><b>Access</b><span class="sv">' + (o.fresh ? 'Done' : 'Save') + '</span></div>' +
-      '<div class="pm-mbody"><div class="pm-mhd">' + ICON[o.icon] + '<span><b>' + o.name + '</b><small>' + o.where + '</small></span></div>' +
+      // Long with all six people: shown scrolled to its end when what it says at the bottom matters.
+      '<div class="pm-mbody' + (!o.only && ((!o.fresh && pmGone(o).length) || pmSelf(o)) ? ' pm-down' : '') + '"><div class="pm-mhd">' + ICON[o.icon] + '<span><b>' + o.name + '</b><small>' + o.where + '</small></span></div>' +
       '<div class="mb-sec">Who can see it</div><div class="mb-group">' +
-        opt(all.label, all.sub, false, !can.lift) + opt('Only these people', 'No one else in Acme sees it, not even its name.', true) + '</div>' +
-      (can.lift ? '' : '<p class="mb-p">Only ' + PM_P[o.setBy].name + ', who set this up, and the server’s owner and admins open it to everyone.</p>') +
-      '<div class="mb-sec">People</div><div class="mb-group">' + pmOrder(o).map(pr).join('') + '</div>' +
+        pmChoices(o).map(function (c) { return opt(c.label, c.sub, c.on, c.off); }).join('') + '</div>' +
+      (can.lift ? '' : '<p class="mb-p">' + PM_WHY(o) + '</p>') +
+      (o.only ? '' : '<div class="mb-sec">People</div><div class="mb-group">' + pmOrder(o).map(pr).join('') + '</div>') +
       (!o.fresh && pmGone(o).length ? '<div class="pm-mwarn">' + ICON.warn + '<span>' + pmLoses(o) + '</span></div>' : '') +
-      '<p class="mb-p">' + pmAlways(o) + '</p>' +
+      (pmSelf(o) ? '<div class="pm-mwarn tell">' + CI.bell + '<span>' + pmTold(o) + '</span></div>' : '') +
+      '<p class="mb-p">' + PM_ADMINS + '</p>' +
       '</div></div>';
   }
   function pmPhone() {
@@ -16214,7 +16363,7 @@ p { margin: 0; max-width: 68ch; }
       mbPhone('Kısıtlı klasörün yanında kilit', pmmAcme(), mbTabs('browse') + MB_FAB),
       mbPhone('Basılı tutunca menüde Access…', pmmAcme(true), mbTabs('browse') + MB_DIM + PMM_ACTS),
       mbPhone('Listedeki biri: herkese açamaz, kuranı çıkaramaz', pmmAcme(), pmmAccess(pmWith(PM_FINANCE, { as: 'M', pick: ['D', 'M', 'E'], was: ['D', 'M'] }))),
-      mbPhone('Owner: biri çıkınca uyarı', pmmAcme(), pmmAccess(pmWith(PM_FINANCE, { as: 'K', pick: ['D'], was: ['D', 'M'] })))
+      mbPhone('Kuran: biri çıkınca uyarı', pmmAcme(), pmmAccess(pmWith(PM_FINANCE, { as: 'D', pick: ['D'], was: ['D', 'M'] })))
     ].join('');
   }
   // Create on a phone: the new note's sheet has Access under Folder, and a tap opens the Access sheet.
@@ -16223,7 +16372,7 @@ p { margin: 0; max-width: 68ch; }
     mbRow({ icon: 'notes', label: 'Discounts we can give' + PM_LK, sub: '<em>Oct 20</em>Check with Deniz before a deal goes to Proposal' }));
   var PMM_FINANCE = pmmFolder('Finance' + PM_LK, mbRow({ icon: 'notes', label: 'Budget 2027', sub: '<em>Oct 22</em>What we plan to spend next year, by team' }) + mbRow({ icon: 'collection', label: 'Payments', ct: 18 }));
   function pmmNew(acc) {
-    var val = acc === 'only' ? ICON.lock + 'You and Deniz Ak' : acc === 'finance' ? CI.people + 'Who sees Finance' : CI.people + 'Everyone in Acme';
+    var val = acc === 'you' ? ICON.lock + 'Only you' : acc === 'only' ? ICON.lock + 'You and Deniz Ak' : acc === 'finance' ? CI.people + 'Who sees Finance' : CI.people + 'Everyone in Acme';
     return MB_DIM + '<div class="mb-sheet"><span class="grab"></span>' +
       '<div class="mb-sh three"><span class="cancel">Cancel</span><b>New note</b><span class="ok">Create</span></div>' +
       '<div class="mb-form"><div class="mb-group">' +
@@ -16235,8 +16384,8 @@ p { margin: 0; max-width: 68ch; }
   function pmPhone3() {
     return [
       mbPhone('Create’ta Access: önce Everyone', PMM_SALES, mbTabs('browse') + pmmNew('all')),
-      mbPhone('Dokununca Access sheet’i; yeni öğede Done', PMM_SALES, pmmAccess(pmWith(PM_NEW, { pick: ['M', 'D'] }))),
-      mbPhone('Seçilen Create’ta görünür', PMM_SALES, mbTabs('browse') + pmmNew('only')),
+      mbPhone('Dokununca Access sheet’i: Only you tek dokunuş, Done', PMM_SALES, pmmAccess(pmWith(PM_NEW, { pick: ['M'], only: true }))),
+      mbPhone('Seçilen Create’ta görünür', PMM_SALES, mbTabs('browse') + pmmNew('you')),
       mbPhone('Kısıtlı klasörde: onu görenler', PMM_FINANCE, mbTabs('browse') + pmmNew('finance'))
     ].join('');
   }
@@ -16266,12 +16415,12 @@ p { margin: 0; max-width: 68ch; }
   /** Elif's Acme on her phone: Finance removed from it, and her note whose name Acme has already. */
   function pmmSync(bad) {
     var top = mbNav('Sync', ['Sync now']) + mbHead('Acme', SRV_HOST + ' · elif@acme.example');
-    var state = '<div class="mb-sync"><div class="st"><b>Synced</b><small>just now</small></div><div class="sub">Last turn: 2 brought, 1 merged, 1 removed from this device</div></div>';
+    var state = '<div class="mb-sync"><div class="st"><b>Synced</b><small>just now</small></div><div class="sub">Last turn: ' + (bad ? '1 sent, 1 brought' : '2 brought, 1 merged, 1 removed from this device') + '</div></div>';
     var body = bad
-      ? mbSyncTabs([{ label: 'Done', n: 4 }, { label: 'Not synced', n: 1, on: true, warn: true }]) +
-        mbSyncBad('notes', 'Discounts we can give', 'Sales', 'Acme has something by this name that you can’t see. Rename it; until then it stays on this device.') +
-        '<p class="mb-p">Changes come in as they are made.</p>'
-      : mbSyncTabs([{ label: 'Done', n: 4, on: true }, { label: 'Not synced', n: 1, warn: true }]) +
+      ? mbSyncTabs([{ label: 'Done', n: 2, on: true }, { label: 'Not synced', n: 0 }]) +
+        '<div class="mb-row mb-file pm-ren">' + ICON.notes + '<span class="tx"><b>Discounts we can give 2</b><small>Sales</small><span class="why">' + PM_RENAMED + '</span></span><span class="ct">' + ICON.up + 'sent</span></div>' +
+        mbSyncRow('notes', 'Standup 10-24', 'meetings', 'brought', 'down')
+      : mbSyncTabs([{ label: 'Done', n: 4, on: true }, { label: 'Not synced', n: 0 }]) +
         '<div class="pm-mgone">' + ICON.lock + '<span><b>Removed from this device</b><small>You no longer have access to these.</small></span></div>' +
         mbSyncRow('folder', 'Finance', 'Acme · 2 items', 'removed') +
         '<div class="pm-mgap"></div>' +
@@ -16283,15 +16432,40 @@ p { margin: 0; max-width: 68ch; }
   function pmPhone2() {
     return [
       mbPhone('Görmesi biten: Removed from this device', pmmSync(false)),
-      mbPhone('Görmediği bir şeyle aynı ad: Not synced', pmmSync(true))
+      mbPhone('Görmediği bir şeyle aynı ad: yeni adıyla gider', pmmSync(true))
+    ].join('');
+  }
+  // The server's page on a phone, scrolled to Restricted; a row opens the Access sheet.
+  function pmmServer() {
+    // Scrolled: the large title has gone up into the bar, as on iOS.
+    return mbPage(mbNav('Spaces', null, SRV_HOST),
+      '<div class="mb-form"><div class="mb-group">' +
+        '<div class="mb-fr"><span class="fl">Account</span><span class="in">kaan@outlook.com</span></div>' +
+        '<div class="mb-fr"><span class="fl">Agents</span><span class="in">Claude</span>' + MB_CHEV + '</div>' +
+        '<div class="mb-fr"><span class="fl">Version</span><span class="in">0.2.72</span></div></div></div>' +
+      '<div class="mb-sec">Spaces on this server</div>' +
+      mbRow({ icon: 'space', label: 'Acme', sub: '6 people', ct: 'On this device', chev: false }) +
+      mbRow({ icon: 'space', label: 'Northwind', sub: '3 people', ct: 'On this device', chev: false }) +
+      '<div class="mb-sec">People on this server</div>' +
+      PM_ACCTS.map(function (a) { return mbSrvPerson({ ini: a[0], name: PM_P[a[0]].name, mail: PM_MAIL[a[0]] }, a[1], a[0] === 'K'); }).join('') +
+      '<div class="mb-sec">Restricted</div>' +
+      PM_RS.map(function (r) {
+        return '<div class="mb-row pm-mrs">' + ICON[r.icon] + '<span class="tx"><b>' + r.name + PM_LK + '</b><small>' + pmRsSub(r) + '</small></span><span class="ct">' + pmRsWho(r, 'md') + '</span>' + MB_CHEV + '</div>';
+      }).join('') +
+      '<p class="mb-p">' + PM_RS_NOTE + '</p>', null, 'pm-down');
+  }
+  function pmPhone5() {
+    return [
+      mbPhone('Sunucunun sayfası: Restricted, yalnız Owner ve Admin’e', pmmServer(), mbTabs('browse')),
+      mbPhone('Satır Access’i açar; kendini ekleyince listedekilere haber', pmmServer(), pmmAccess(pmWith(PM_FINANCE, { as: 'K', pick: ['D', 'M', 'K'], was: ['D', 'M'] })))
     ].join('');
   }
   function renderPm(section, view) {
     var mock = section.querySelector('.mock');
     mock.dataset.mode = document.documentElement.dataset.theme || 'dark';
     if (/^pmphone/.test(view)) {
-      mock.className = 'mock dir-a phones mbs pmm' + (view === 'pmphone2' ? '' : ' four');
-      mock.innerHTML = { pmphone: pmPhone, pmphone2: pmPhone2, pmphone3: pmPhone3, pmphone4: pmPhone4 }[view]();
+      mock.className = 'mock dir-a phones mbs pmm' + (view === 'pmphone2' || view === 'pmphone5' ? '' : ' four');
+      mock.innerHTML = { pmphone: pmPhone, pmphone2: pmPhone2, pmphone3: pmPhone3, pmphone4: pmPhone4, pmphone5: pmPhone5 }[view]();
     } else {
       mock.className = 'mock dir-a wider pmm';
       mock.innerHTML = PM_VIEWS[view]();
