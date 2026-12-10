@@ -599,8 +599,9 @@ export class Wakes {
       const hook = this.hookOf(agent);
       if (!hook) return;
       ({ url, headers } = hook);
-      body = JSON.stringify(payload);
       claude = hook.kind === 'claude';
+      // `message` too, the text again: OpenClaw's /hooks/agent runs on it as it is (design/agent-wake.md 16).
+      body = JSON.stringify(claude ? payload : { text: payload.text, message: payload.text, event: payload.event });
     } else {
       const watch = this.watchOf(route.id);
       if (!watch) return;

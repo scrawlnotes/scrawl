@@ -45,7 +45,7 @@ const mert = { id: MERT, name: 'Mert Kaya' };
 interface Woken {
   url: string;
   headers: [string, string][];
-  body: { text: string; event: WakeEvent };
+  body: { text: string; message?: string; event: WakeEvent };
   /** The body as sent, which a signature is over. */
   raw: string;
 }
@@ -212,6 +212,8 @@ describe('in Chat', () => {
     });
     expect(s.woken[0]!.body.text).toContain('> @Claude why does the build fail on main?');
     expect(s.woken[0]!.body.text).toContain(`replyTo: "${asked.id}"`);
+    // The text again as `message`, which OpenClaw's /hooks/agent runs on.
+    expect(s.woken[0]!.body.message).toBe(s.woken[0]!.body.text);
     // Claude answers, as Kaan with its identity; Kaan answers it.
     const answer = s.server.chats.send({ id: KAAN, email: 'kaan@example.com', name: 'Kaan Arslan', role: 'owner' }, s.general, { id: 'm-claude-0001', body: `${personLink('Kaan Arslan', KAAN)} the lockfile is old.`, replyTo: asked.id }, agent);
     await s.settle();
@@ -444,6 +446,8 @@ describe('a Claude task', () => {
       ['anthropic-version', '2023-06-01'],
       ['anthropic-beta', 'experimental-cc-routine-2026-04-01'],
     ]);
+    // A Claude task gets its body as before, without `message`.
+    expect(s.woken[0]!.body.message).toBeUndefined();
     expect(s.heard.filter((each) => each.type === 'notice')).toEqual([expect.objectContaining({ title: 'Couldn’t reach Claude', body: 'Claude didn’t accept the token. Set it up again in Settings › Agents.' })]);
   });
 });

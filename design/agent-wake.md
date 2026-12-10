@@ -578,3 +578,17 @@ Mockup: design/mockups.html › Ajanla DM.
 ### 15.5 Testler
 
 Sunucu (`wake.test.ts`): yenileme adresi yeniden sormuyor, yarım saat geç gelen de; bir saatten fazla dolmuş izleme bir kez bildirim verip siliniyor, log'a yazılıyor, `/agents` bitiş gününü veriyor; sonra anınca hiçbir şey gönderilmiyor, satır `failed` ve bildirim geliyor; yeniden abone olunca adres soruluyor ve bitiş siliniyor; dolar dolmaz anınca da `failed`; 410'dan sonra `watchEnded` yazılı; Stop watching'den sonra anınca sessiz.
+
+## 16. OpenClaw (10 Aralık 2026)
+
+Kullanıcı OpenClaw'ın da Scrawl'da cevap verebilmesini istedi. Ajan anahtarı (sunucunun verdiği sabit bearer) riskli bulundu, yapılmadı.
+
+- **Bağlantı:** OpenClaw'ın MCP istemcisi streamable-http ve OAuth konuşur; kendini DCR ile "OpenClaw MCP" adıyla kaydeder. Geri dönüş adresi `<gateway.publicOrigin>/oauth/mcp/callback` ya da `http://127.0.0.1:<port>/oauth/mcp/callback`; ikisi de bugünkü DCR kurallarına uyar. Kapıda değişiklik yok.
+- **Uyandırma:** Another agent penceresiyle. Adres gateway'in `/hooks/agent`'ı, başlık `Authorization: Bearer <hooks.token>`. `/hooks/agent` gövdede `message` ister; Claude task'ı dışındaki her adrese giden gövdeye `text`'in aynısı `message` adıyla da girer. Claude task'ının gövdesi ve MCP Events'in `data`'sı değişmez.
+- **Talimat:** OpenClaw webhook'tan geleni güvenilmez dış içerik diye sarar ve içindeki isteği kendiliğinden yapmaz. Talimat ajanın çalışma alanındaki `AGENTS.md`'ye yazılır; metni Help'te. Sarmayı kapatan `allowUnsafeExternalContent` önerilmez: OpenClaw'ın belgesi onu production'da kapalı tutmayı söylüyor.
+- **Adres:** gateway internette, https olmalı; yerel ağ adresi bugünkü gibi reddedilir.
+- **Ekranda:** Another agent satırının alt yazısı ve penceresinin açıklaması OpenClaw'ı da sayar; "What Scrawl sends" örneğinde `message` var.
+- **Help:** `help/agents-answer.md`'de OpenClaw bölümü (bağlama, hooks, `AGENTS.md`, Another agent) ve 401/404'ün nedenleri.
+- **Gerçek deneme:** yapılmadı.
+
+Kaynaklar (10 Aralık): docs.openclaw.ai/cli/mcp/transports, /cli/mcp/registry, /gateway/config-hooks, /automation/cron-jobs/webhooks, /gateway/security/prompt-injection.

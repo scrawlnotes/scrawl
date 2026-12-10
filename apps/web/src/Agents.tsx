@@ -661,6 +661,7 @@ function headerProblem(text: string, kept: string[]): string | null {
 /** What Scrawl sends another agent's address, for the window to show. */
 const SENT_EXAMPLE = `{
   "text": "Kaan Arslan wrote to you in #dev (space Scrawl) …",
+  "message": "Kaan Arslan wrote to you in #dev (space Scrawl) …",
   "event": {
     "kind": "mention",
     "from": { "id": "a1", "name": "Kaan Arslan" },
