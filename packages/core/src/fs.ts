@@ -19,6 +19,8 @@ export interface VaultFs {
   writeBlobInParts(path: string, data: Blob, options?: PartsOptions): Promise<void>;
   /** Moves or renames a file, creating the target's parent directories as needed. */
   move(from: string, to: string): Promise<void>;
+  /** Moves a folder with everything in it at once, where the storage can: a server keeps its restrictions with it (design/permissions.md 4.5). */
+  moveDir?(from: string, to: string): Promise<void>;
   remove(path: string): Promise<void>;
   mkdir(path: string): Promise<void>;
   /** A file's entry as `list` gives it, or null when there is none; read without listing its folder. */

@@ -194,7 +194,7 @@ export class Spaces {
     const them = this.db.prepare('SELECT role FROM accounts WHERE id = ?').get(account) as { role: Role } | undefined;
     if (by.role === 'member' && them && them.role !== 'member') throw new Refused(403, 'not-allowed', 'Only the owner and admins take the owner or an admin out of a space');
     if (role === 'manager' && this.managerCount(space) === 1) throw new Refused(409, 'last-manager', 'A space keeps one manager at least');
-    this.db.prepare('DELETE FROM members WHERE space_id = ? AND account_id = ?').run(space, account);
+    this.out(space, account);
   }
 
   /**
@@ -205,15 +205,23 @@ export class Spaces {
     this.check(space, by.id);
     if (this.db.prepare('SELECT 1 FROM spaces WHERE id = ? AND personal_of IS NOT NULL').get(space)) throw new Refused(403, 'personal', 'A personal space is not left');
     if (by.role === 'member' && this.roleOf(space, by.id) === 'manager' && this.managerCount(space) === 1) throw new Refused(409, 'last-manager', 'You are its last manager: make someone else a manager first');
-    this.db.prepare('DELETE FROM members WHERE space_id = ? AND account_id = ?').run(space, by.id);
+    this.out(space, by.id);
+  }
+
+  /** Someone is no longer in a space, nor on any of its restrictions' lists (design/permissions.md 4.7). */
+  private out(space: string, account: string) {
+    transaction(this.db, () => {
+      this.db.prepare('DELETE FROM members WHERE space_id = ? AND account_id = ?').run(space, account);
+      this.db.prepare("DELETE FROM access_grants WHERE space_id = ? AND kind = 'person' AND id = ?").run(space, account);
+    });
   }
 
   /**
    * Takes a space's own rows off the server, in the caller's transaction: its files and their
-   * versions, its invites, who is in it, and itself. Its rooms go first (Chats.deleteSpace).
+   * versions, its invites, who is in it, its restrictions, and itself. Its rooms go first (Chats.deleteSpace).
    */
   drop(space: string) {
-    for (const table of ['entries', 'versions', 'invites', 'members']) this.db.prepare(`DELETE FROM ${table} WHERE space_id = ?`).run(space);
+    for (const table of ['entries', 'versions', 'invites', 'members', 'access', 'access_grants', 'hidden']) this.db.prepare(`DELETE FROM ${table} WHERE space_id = ?`).run(space);
     this.db.prepare('DELETE FROM spaces WHERE id = ?').run(space);
   }
 

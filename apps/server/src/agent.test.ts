@@ -268,7 +268,7 @@ describe('working through /mcp', () => {
     expect(card.structuredContent).toMatchObject({ card: { key: 'SCR-1', column: { name: 'Todo' } } });
     const cards = await client.callTool({ name: 'cards', arguments: { board: 'Scrawl' } });
     expect((cards.structuredContent as { cards: { title: string }[] }).cards.map((c) => c.title)).toEqual(['Write the server door']);
-    const file = s.server.files.file(SPACE, 'Scrawl.board.json');
+    const file = s.server.files.file(SPACE, 'Scrawl.board.json', null);
     expect(file).toBeTruthy();
     const written = s.server.db.prepare('SELECT author_id, device_id FROM versions WHERE space_id = ? AND path = ? ORDER BY at DESC LIMIT 1').get(SPACE, 'Scrawl.board.json') as { author_id: string; device_id: string };
     expect(written.author_id).toBe(PERSON);
@@ -325,7 +325,7 @@ describe('working through /mcp', () => {
     const added = await client.callTool({ name: 'save_task', arguments: { title: 'Renew the domain' } });
     expect(added.isError).toBeFalsy();
     expect(added.structuredContent).toMatchObject({ space: 'sp-kaanmine', list: 'Inbox.tasks.json' });
-    expect(s.server.files.file('sp-kaanmine', 'Inbox.tasks.json')).toBeTruthy();
+    expect(s.server.files.file('sp-kaanmine', 'Inbox.tasks.json', null)).toBeTruthy();
     await client.close();
   });
 
@@ -333,7 +333,7 @@ describe('working through /mcp', () => {
     const s = start();
     const key = await owner(s);
     await s.account(key).openSpace('sp-kaanmine', 'Personal', true);
-    const people = () => (s.server.files.file(SPACE, '.scrawl/people.json') ? (JSON.parse(readOf(s, s.server.files.file(SPACE, '.scrawl/people.json')!.hash)) as { people: { id: string; name: string; agent?: object }[] }).people : []);
+    const people = () => (s.server.files.file(SPACE, '.scrawl/people.json', null) ? (JSON.parse(readOf(s, s.server.files.file(SPACE, '.scrawl/people.json', null)!.hash)) as { people: { id: string; name: string; agent?: object }[] }).people : []);
     const peopleVersions = () => (s.server.db.prepare('SELECT COUNT(*) AS n FROM versions WHERE space_id = ? AND path = ?').get(SPACE, '.scrawl/people.json') as { n: number }).n;
     // Signed in, it has no identity until it writes.
     const first = await connect(s);
@@ -346,7 +346,7 @@ describe('working through /mcp', () => {
     expect(people()).toEqual([]);
     // Writing in the personal space writes no one there; writing in Acme writes it into Acme's people.
     expect((await client.callTool({ name: 'save_task', arguments: { title: 'Renew the domain' } })).structuredContent).toMatchObject({ space: 'sp-kaanmine' });
-    expect(s.server.files.file('sp-kaanmine', '.scrawl/people.json')).toBeFalsy();
+    expect(s.server.files.file('sp-kaanmine', '.scrawl/people.json', null)).toBeFalsy();
     await client.callTool({ name: 'create', arguments: { kind: 'board', name: 'Scrawl', template: 'software', space: SPACE } });
     const agent = people().find((p) => p.id.startsWith(`${PERSON}:`))!;
     expect(agent).toMatchObject({ name: 'Test agent', agent: { client: 'Test agent', owner: 'Kaan Arslan' }, active: true });
@@ -354,7 +354,7 @@ describe('working through /mcp', () => {
     // The same day, the next change writes no more; the card carries the identity.
     await client.callTool({ name: 'save_card', arguments: { board: 'Scrawl', title: 'Write the server door' } });
     expect(peopleVersions()).toBe(1);
-    const board = JSON.parse(readOf(s, s.server.files.file(SPACE, 'Scrawl.board.json')!.hash)) as { cards: { author: { id: string } }[] };
+    const board = JSON.parse(readOf(s, s.server.files.file(SPACE, 'Scrawl.board.json', null)!.hash)) as { cards: { author: { id: string } }[] };
     expect(board.cards[0]!.author.id).toBe(agent.id);
     // Now it knows who it is, and finds what it did, its person's name beside its own.
     expect((await client.callTool({ name: 'spaces', arguments: {} })).structuredContent).toMatchObject({ you: { id: agent.id, name: 'Test agent' } });
@@ -387,7 +387,7 @@ describe('working through /mcp', () => {
     const answers = await Promise.all([one.callTool(take), two.callTool(take)]);
     expect(answers.map((each) => !!each.isError).sort()).toEqual([false, true]);
     expect(answers.find((each) => each.isError)!.structuredContent).toMatchObject({ error: expect.stringContaining('SCR-1 is already given to Test agent'), taken: expect.any(String) });
-    const board = JSON.parse(readOf(s, s.server.files.file(SPACE, 'Scrawl.board.json')!.hash)) as { cards: { title: string; assignee?: { name: string } }[] };
+    const board = JSON.parse(readOf(s, s.server.files.file(SPACE, 'Scrawl.board.json', null)!.hash)) as { cards: { title: string; assignee?: { name: string } }[] };
     const winner = answers.findIndex((each) => !each.isError) === 0 ? 'Test agent' : 'Test agent (2)';
     expect(board.cards.find((c) => c.title === 'Write the server door')!.assignee!.name).toBe(winner);
     await one.close();
@@ -401,7 +401,7 @@ describe('working through /mcp', () => {
     const appWrites = async (path: string, text: string) => {
       const taken = await s.server.blobs.take(new Blob([text]).stream(), 1024 * 1024);
       try {
-        s.server.files.write(SPACE, path, taken, s.server.files.file(SPACE, path)?.hash ?? null, app);
+        s.server.files.write(SPACE, path, taken, s.server.files.file(SPACE, path, null)?.hash ?? null, app);
       } finally {
         rmSync(taken.temp, { force: true });
       }
@@ -417,12 +417,12 @@ describe('working through /mcp', () => {
     await appWrites('Plan.md', 'One\nTwo\nThree, from the app\n');
     await agent.writeText('Roadmap.board.json', serializeBoard(addCard(read, { title: 'From the agent' })));
     await agent.writeText('Plan.md', note.replace('One', 'One, from the agent'));
-    const titles = parseBoard(readOf(s, s.server.files.file(SPACE, 'Roadmap.board.json')!.hash)).cards.map((card) => card.title);
+    const titles = parseBoard(readOf(s, s.server.files.file(SPACE, 'Roadmap.board.json', null)!.hash)).cards.map((card) => card.title);
     expect(titles.sort()).toEqual(['From the agent', 'From the app']);
-    expect(readOf(s, s.server.files.file(SPACE, 'Plan.md')!.hash)).toBe('One, from the agent\nTwo\nThree, from the app\n');
+    expect(readOf(s, s.server.files.file(SPACE, 'Plan.md', null)!.hash)).toBe('One, from the agent\nTwo\nThree, from the app\n');
     // Its next write is over its own: nothing to merge.
     await agent.writeText('Plan.md', 'Only the agent\n');
-    expect(readOf(s, s.server.files.file(SPACE, 'Plan.md')!.hash)).toBe('Only the agent\n');
+    expect(readOf(s, s.server.files.file(SPACE, 'Plan.md', null)!.hash)).toBe('Only the agent\n');
   });
 
   it('keeps an agent’s identity when the same client signs in again', async () => {

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { BOARD_EXT, CHOICE_OF, type Notice, noticesFrom, noticeWords, TASK_LIST_EXT, tellsPeople } from '@scrawlnotes/core';
+import { BOARD_EXT, CHOICE_OF, isAgentId, type Notice, noticesFrom, noticeWords, ownerOf, TASK_LIST_EXT, tellsPeople } from '@scrawlnotes/core';
+import { rulesOf, View } from './access';
 import { notifyOf } from './auth';
 import type { Blobs } from './blobs';
 import type { Db } from './db';
@@ -9,8 +10,9 @@ import type { Wakes } from './wake';
 
 // A card's or a task's notifications (design/notifications.md): a board or a task list written,
 // from the app, an agent or another device, is read before and after; whoever it now mentions or
-// gives something to hears of it, when they are in the space. Nothing is kept: a notice is sent
-// and done. A write never fails for its notifications.
+// gives something to hears of it, when they are in the space and see the board or the list
+// (design/permissions.md 4.10). Nothing is kept: a notice is sent and done. A write never fails
+// for its notifications.
 
 /** A short tag for a notice, as a toast takes it: one a thing, so the next of the same replaces it. */
 function tagOf(notice: Notice): string {
@@ -40,14 +42,18 @@ export class Notices {
       const read = (hash: string) => readFileSync(this.blobs.pathOf(hash), 'utf8');
       const notices = noticesFrom({ space, path, before: read(before), after: read(after), writer: { id: by.account, name: this.accountName(by.account) } });
       if (!notices.length) return;
+      const rules = rulesOf(this.db, space);
       const members = new Set(
-        (this.db.prepare('SELECT m.account_id FROM members m JOIN accounts a ON a.id = m.account_id WHERE m.space_id = ? AND a.disabled_at IS NULL').all(space) as { account_id: string }[]).map((row) => row.account_id),
+        (this.db.prepare('SELECT m.account_id FROM members m JOIN accounts a ON a.id = m.account_id WHERE m.space_id = ? AND a.disabled_at IS NULL').all(space) as { account_id: string }[])
+          .map((row) => row.account_id)
+          .filter((id) => new View(rules, id).sees(path)),
       );
       const spaceName = (this.db.prepare('SELECT name FROM spaces WHERE id = ?').get(space) as { name: string } | undefined)?.name ?? '';
       const where = [nameOf(path), spaceName].filter(Boolean).join(' · ');
-      this.wakes?.noticed({ space, spaceName, name: nameOf(path) }, notices);
+      // An agent wakes for its owner, who sees what they wrote; looked at once more as it is sent.
+      this.wakes?.noticed({ space, spaceName, name: nameOf(path) }, notices.filter((notice) => !isAgentId(notice.to) || members.has(ownerOf(notice.to))));
       for (const notice of notices) {
-        // Someone not in the space, or an agent, hears of nothing; nor of what they turned off.
+        // Someone not in the space or who does not see it, or an agent, hears of nothing; nor of what they turned off.
         if (!members.has(notice.to) || !notifyOf(this.db, notice.to)[CHOICE_OF[notice.kind]]) continue;
         const words = noticeWords(notice, where, (id) => this.accountName(id));
         this.push.notice(notice.to, { ...words, href: notice.href, tag: tagOf(notice), space, item: notice.item.id });

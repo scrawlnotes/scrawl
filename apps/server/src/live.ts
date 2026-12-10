@@ -43,12 +43,16 @@ export class Live {
     if (was && !this.isActive(socket.account)) this.presence(socket.account, false);
   }
 
-  /** A space changed: every connected device of someone in it hears it, the one that made the change too. */
-  changed(space: string, seq: number) {
+  /**
+   * A space changed: every connected device of someone in it hears it, the one that made the change
+   * too; with `to`, only those of these people, who see what changed (design/permissions.md 4.8).
+   */
+  changed(space: string, seq: number, to: string[] | null = null) {
     if (this.sockets.size === 0) return;
     const members = new Set((this.db.prepare('SELECT account_id FROM members WHERE space_id = ?').all(space) as { account_id: string }[]).map((row) => row.account_id));
+    const told = to && new Set(to);
     const text = JSON.stringify({ type: 'changed', space, seq });
-    for (const socket of this.sockets) if (members.has(socket.account)) socket.send(text);
+    for (const socket of this.sockets) if (members.has(socket.account) && (!told || told.has(socket.account))) socket.send(text);
   }
 
   /** Someone was taken out of a space: their devices hear it, and their turn finds the space no longer theirs. */

@@ -433,6 +433,36 @@ const MIGRATIONS: string[] = [
   CREATE INDEX guests_meeting ON guests (meeting_id);
   ALTER TABLE messages ADD COLUMN guest_id TEXT;
   `,
+  // File and folder permissions (design/permissions.md 4.1): what is restricted, by its key, and
+  // who set it up; who is on its list; the paths someone stopped seeing, each with the space's
+  // number then; on a restricted item's row deleted or moved away, who saw it then.
+  `
+  CREATE TABLE access (
+    space_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    path TEXT NOT NULL,
+    set_by TEXT NOT NULL,
+    set_at INTEGER NOT NULL,
+    PRIMARY KEY (space_id, key)
+  );
+  CREATE TABLE access_grants (
+    space_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('person', 'group')),
+    id TEXT NOT NULL,
+    added_by TEXT,
+    added_at INTEGER NOT NULL,
+    PRIMARY KEY (space_id, key, kind, id)
+  );
+  CREATE TABLE hidden (
+    space_id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    path TEXT NOT NULL
+  );
+  CREATE INDEX hidden_seq ON hidden (space_id, account_id, seq);
+  ALTER TABLE entries ADD COLUMN seen_by TEXT;
+  `,
 ];
 
 export function openDb(file: string): Db {

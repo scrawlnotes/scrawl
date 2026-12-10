@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { BOARD_EXT, type DueWork, dueWorkIn, dueWords, isMyWork, itemLink, listName, TASK_LIST_EXT, type Task, timedTasksIn } from '@scrawlnotes/core';
+import { rulesOf, View } from './access';
 import { notifyOf } from './auth';
 import type { Blobs } from './blobs';
 import type { Db } from './db';
@@ -115,14 +116,17 @@ export class Due {
     return tasks;
   }
 
-  /** The files of every space the person is in here, those whose path is `like`. */
+  /** The files the person sees in every space they are in here, those whose path is `like` (design/permissions.md 4.10). */
   private filesOf(account: string, like = '%') {
-    return this.db
+    const files = this.db
       .prepare(
         `SELECT e.space_id, e.path, e.hash FROM entries e
          WHERE e.deleted = 0 AND e.kind = 'file' AND e.path LIKE ? AND (e.space_id IN (SELECT space_id FROM members WHERE account_id = ?) OR e.space_id IN (SELECT id FROM spaces WHERE personal_of = ?))`,
       )
       .all(like, account, account) as { space_id: string; path: string; hash: string }[];
+    const views = new Map<string, View>();
+    const viewOf = (space: string) => views.get(space) ?? views.set(space, new View(rulesOf(this.db, space), account)).get(space)!;
+    return files.filter((file) => viewOf(file.space_id).sees(file.path));
   }
 
   /** The person's work due on these days, in every space they are in here. */

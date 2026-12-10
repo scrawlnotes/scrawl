@@ -288,6 +288,7 @@ export class Accounts {
     transaction(this.db, () => {
       this.db.prepare('UPDATE accounts SET disabled_at = ? WHERE id = ?').run(this.now(), id);
       this.db.prepare('DELETE FROM members WHERE account_id = ? AND space_id NOT IN (SELECT id FROM spaces WHERE personal_of = ?)').run(id, id);
+      this.db.prepare("DELETE FROM access_grants WHERE kind = 'person' AND id = ?").run(id);
       this.db.prepare('UPDATE devices SET revoked_at = ? WHERE account_id = ? AND revoked_at IS NULL').run(this.now(), id);
     });
     return account;

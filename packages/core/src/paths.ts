@@ -40,9 +40,11 @@ export function freePath(dir: string, name: string, ext: string, taken: Readonly
 
 /**
  * Moves every file under `from` to the same place under `to`, folders included, empty ones too.
- * Files are moved one by one, since not every storage can move a folder.
+ * Files are moved one by one, since not every storage can move a folder; one that can moves it
+ * whole, when nothing is at `to` yet.
  */
 export async function moveTree(fs: VaultFs, from: string, to: string): Promise<void> {
+  if (fs.moveDir && fs.stat && (await fs.stat(from))?.kind === 'dir' && !(await fs.stat(to))) return fs.moveDir(from, to);
   await fs.mkdir(to);
   for (const entry of await fs.list(from)) {
     const target = to + entry.path.slice(from.length);

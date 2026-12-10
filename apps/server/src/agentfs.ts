@@ -6,7 +6,8 @@ import { type Actor, Conflict, type SpaceFiles } from './files';
 // A space's files on the server as the agent's tools read and write them: the VaultFs the core
 // works on, over the same SpaceFiles store the sync engine fills. Every write is a write of the
 // store, with the actor, so it is versioned, numbered and told to the live channel like any
-// other. See design/agent.md, 7.1.
+// other. It sees what its person sees and no more: what is restricted away from them is not
+// there, and its name is taken (design/permissions.md 4.9). See design/agent.md, 7.1.
 
 /** The version of each file a request's tools read, by space and path: what their write changed. */
 export type Reads = Map<string, string>;
@@ -23,7 +24,7 @@ export class ServerFs implements VaultFs {
   ) {}
 
   async list(dir: string): Promise<Entry[]> {
-    return this.files.listDir(this.space, dir).map((e) => ({
+    return this.files.listDir(this.space, dir, this.by.account).map((e) => ({
       name: basename(e.path),
       path: e.path,
       kind: e.kind,
@@ -32,7 +33,7 @@ export class ServerFs implements VaultFs {
   }
 
   async stat(path: string): Promise<Entry | null> {
-    const entry = this.files.at(this.space, path);
+    const entry = this.files.at(this.space, path, this.by.account);
     if (!entry) return null;
     return { name: basename(entry.path), path: entry.path, kind: entry.kind, ...(entry.kind === 'file' && { size: entry.size }) };
   }
@@ -60,13 +61,20 @@ export class ServerFs implements VaultFs {
   }
 
   async move(from: string, to: string): Promise<void> {
-    const file = this.files.file(this.space, from);
+    if (this.files.at(this.space, from, this.by.account)?.kind === 'dir') return this.moveDir(from, to);
+    const file = this.files.file(this.space, from, this.by.account);
     if (!file) throw new Error(`No file at ${from}`);
     this.files.move(this.space, from, to, file.hash, this.by);
   }
 
+  /** A folder with everything in it, as one change: its restrictions go along, what the person does not see in it too. */
+  async moveDir(from: string, to: string): Promise<void> {
+    this.files.moveDir(this.space, from, to, this.by);
+  }
+
+  /** Removes a file, or a folder with what the person sees in it: one with something else in it stays. */
   async remove(path: string): Promise<void> {
-    const entry = this.files.at(this.space, path);
+    const entry = this.files.at(this.space, path, this.by.account);
     if (!entry) return;
     this.files.remove(this.space, path, entry.kind === 'file' ? entry.hash : null, this.by);
   }
@@ -76,7 +84,7 @@ export class ServerFs implements VaultFs {
   }
 
   private bytesOf(path: string): Buffer {
-    const file = this.files.file(this.space, path);
+    const file = this.files.file(this.space, path, this.by.account);
     if (!file) throw new Error(`No file at ${path}`);
     this.reads.set(this.keyOf(path), file.hash);
     return readFileSync(this.blobs.pathOf(file.hash));
@@ -95,7 +103,7 @@ export class ServerFs implements VaultFs {
    */
   private async put(path: string, data: Blob): Promise<void> {
     const key = this.keyOf(path);
-    const read = this.reads.get(key) ?? this.files.file(this.space, path)?.hash ?? null;
+    const read = this.reads.get(key) ?? this.files.file(this.space, path, this.by.account)?.hash ?? null;
     let ifMatch = read;
     let out = data;
     for (let attempt = 0; ; attempt++) {
@@ -109,7 +117,7 @@ export class ServerFs implements VaultFs {
       } finally {
         rmSync(taken.temp, { force: true });
       }
-      const now = this.files.file(this.space, path) ?? null;
+      const now = this.files.file(this.space, path, this.by.account) ?? null;
       ifMatch = now?.hash ?? null;
       out = await this.merged(path, read, data, now?.hash ?? null);
     }

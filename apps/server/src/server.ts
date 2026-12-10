@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { Access } from './access';
 import { createApp } from './app';
 import { Accounts } from './auth';
 import { Blobs } from './blobs';
@@ -50,7 +51,9 @@ export function makeServer(
   const db: Db = openDb(join(config.data, 'scrawl.db'));
   const blobs = new Blobs(join(config.data, 'blobs'));
   const live = new Live(db);
-  const files = new SpaceFiles(db, blobs, now, options.pageSize, (space, seq) => live.changed(space, seq));
+  const files = new SpaceFiles(db, blobs, now, options.pageSize, (space, seq, to) => live.changed(space, seq, to));
+  // Who sees a restricted file or folder (design/permissions.md).
+  const access = new Access(db, files, (people, event) => live.tell(people, event), now);
   const accounts = new Accounts(db, { ownerEmail: config.ownerEmail, startedAt: now() }, now);
   const spaces = new Spaces(db, now);
   const invites = new Invites(db, accounts, spaces, config.url, now);
@@ -78,6 +81,7 @@ export function makeServer(
   // A push service takes an https address or an email as who sends.
   const subject = config.url.startsWith('https://') ? config.url : 'mailto:push@scrawlnotes.com';
   const push = new Push(db, live, chats, vapidKeys(join(config.data, 'vapid.json')), subject, config.url, options.sender, options.later);
+  access.push = push;
   // An agent its owner mentions or answers wakes (design/agent-wake.md).
   const wakes = new Wakes(db, push, live, chats, config.url, now, options.wakeSend, options.later);
   wakes.directs();
@@ -101,6 +105,6 @@ export function makeServer(
   const due = new Due(db, blobs, push, now);
   // The newest version out, which `serve` reads now and each day.
   const updates = new Updates(options.fetchUpdates);
-  const app = createApp({ config, blobs, files, accounts, spaces, live, invites, oauth, chats, push, wakes, calls, meetings, guests, updates, now, ...(options.minSyncLevel !== undefined && { minSyncLevel: options.minSyncLevel }) });
-  return { db, blobs, files, accounts, spaces, live, invites, oauth, chats, push, wakes, calls, meetings, guests, notices, due, updates, app };
+  const app = createApp({ config, blobs, files, access, accounts, spaces, live, invites, oauth, chats, push, wakes, calls, meetings, guests, updates, now, ...(options.minSyncLevel !== undefined && { minSyncLevel: options.minSyncLevel }) });
+  return { db, blobs, files, access, accounts, spaces, live, invites, oauth, chats, push, wakes, calls, meetings, guests, notices, due, updates, app };
 }

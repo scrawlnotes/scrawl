@@ -4,6 +4,7 @@ import { upgradeWebSocket } from '@hono/node-server';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { WebSocket as Socket } from 'ws';
 import { cors } from 'hono/cors';
+import type { Access } from './access';
 import { type Account, type Accounts, Refused } from './auth';
 import { type Blobs, TooLarge } from './blobs';
 import type { Calls } from './calls';
@@ -32,6 +33,7 @@ export interface Parts {
   config: Config;
   blobs: Blobs;
   files: SpaceFiles;
+  access: Access;
   accounts: Accounts;
   spaces: Spaces;
   live: Live;
@@ -83,14 +85,14 @@ function pathIn(c: Context, space: string): string {
 const unquote = (tag: string) => tag.trim().replace(/^W\//, '').replace(/^"|"$/g, '');
 
 export function createApp(parts: Parts) {
-  const { config, blobs, files, accounts, spaces, live, invites, oauth, chats, push, calls, meetings, guests, updates, minSyncLevel = MIN_SYNC_LEVEL } = parts;
+  const { config, blobs, files, access, accounts, spaces, live, invites, oauth, chats, push, calls, meetings, guests, updates, minSyncLevel = MIN_SYNC_LEVEL } = parts;
   const app = new Hono<Env>();
 
   app.use(
     '/api/*',
     cors({
       origin: '*',
-      allowHeaders: ['Authorization', 'Content-Type', 'If-Match', 'If-None-Match', 'Scrawl-Sync'],
+      allowHeaders: ['Authorization', 'Content-Type', 'If-Match', 'If-None-Match', 'Scrawl-Sync', 'Scrawl-Access'],
       allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       exposeHeaders: ['ETag'],
       maxAge: 86400,
@@ -127,8 +129,10 @@ export function createApp(parts: Parts) {
 
   // `personal`: it keeps personal spaces, so the app offers it for one (design/spaces.md); `chat`:
   // it has messaging, so the app shows Chat (design/chat.md, 1.2); `maxFileMb`: the largest file it
-  // takes, which a message's file is weighed against before it is sent (design/chat.md, 4).
-  app.get('/api/v1/server', (c) => c.json({ version: VERSION, new: accounts.isNew(), setupOpen: accounts.setupOpen(), personal: true, chat: true, push: true, calls: calls.on, maxFileMb: Math.round(config.maxFileBytes / (1024 * 1024)), ...(updates?.latest && isAfter(updates.latest, VERSION) && { latest: updates.latest }) }));
+  // takes, which a message's file is weighed against before it is sent (design/chat.md, 4);
+  // `access`: files and folders are restricted to some people here, so the app offers Access…
+  // (design/permissions.md 4.7).
+  app.get('/api/v1/server', (c) => c.json({ version: VERSION, new: accounts.isNew(), setupOpen: accounts.setupOpen(), personal: true, chat: true, push: true, access: true, calls: calls.on, maxFileMb: Math.round(config.maxFileBytes / (1024 * 1024)), ...(updates?.latest && isAfter(updates.latest, VERSION) && { latest: updates.latest }) }));
   app.post('/api/v1/setup', async (c) => c.json(await accounts.setUp(await json(c))));
   app.post('/api/v1/sessions', async (c) => c.json(await accounts.signIn(await json(c), addressOf(c))));
 
@@ -383,6 +387,8 @@ export function createApp(parts: Parts) {
   app.post('/api/v1/accounts/:id/reset', (c) => c.json(invites.reset(c.req.param('id'), c.get('account'))));
   // Every shared space and who is in it, for the owner and admins.
   app.get('/api/v1/shared-spaces', (c) => c.json(spaces.shared(c.get('account'))));
+  // What is restricted in the spaces the owner or an admin is in, seen or not: names and lists, for the server's page (design/permissions.md 3.5).
+  app.get('/api/v1/server/restricted', (c) => c.json(access.restricted(c.get('account'))));
   app.get('/api/v1/me', (c) => c.json({ ...c.get('account'), picture: accounts.pictureOf(c.get('account').id), notify: accounts.notifyOf(c.get('account').id) }));
   // The person's picture, as their Profile sets it; whoever shares a space or a conversation with
   // them reads it, the conversations they are in hear that it changed.
@@ -487,7 +493,7 @@ export function createApp(parts: Parts) {
     const cursor = c.req.query('cursor');
     const at = c.req.query('at');
     return c.json(
-      files.changes(c.req.param('id'), cursor === undefined || cursor === '' ? null : Number(cursor), {
+      files.changes(c.req.param('id'), c.get('account').id, cursor === undefined || cursor === '' ? null : Number(cursor), {
         ...(c.req.query('after') !== undefined && { after: c.req.query('after') }),
         ...(at !== undefined && { at: Number(at) }),
       }),
@@ -496,7 +502,7 @@ export function createApp(parts: Parts) {
 
   app.get('/api/v1/spaces/:id/files/*', (c) => {
     const space = c.req.param('id');
-    const file = files.file(space, pathIn(c, space));
+    const file = files.file(space, pathIn(c, space), c.get('account').id);
     if (!file) throw new Refused(404, 'no-file', 'No such file in this space');
     const stream = Readable.toWeb(blobs.open(file.hash)) as ReadableStream<Uint8Array>;
     return c.body(stream, 200, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(file.size), ETag: `"${file.hash}"` });
@@ -508,9 +514,17 @@ export function createApp(parts: Parts) {
     const ifMatch = c.req.header('If-Match');
     const expected = c.req.header('If-None-Match') === '*' ? null : ifMatch ? unquote(ifMatch) : undefined;
     if (expected === undefined) throw new Refused(400, 'no-condition', 'A write needs If-Match or If-None-Match: *');
+    // A new file restricted as it is made: who sees it, by account (design/permissions.md 4.4).
+    const restricted = c.req.header('Scrawl-Access');
+    let list: string[] | undefined;
+    try {
+      list = restricted?.split(',').map((id) => decodeURIComponent(id.trim())).filter(Boolean);
+    } catch {
+      throw new Refused(400, 'bad-people', 'Who sees it: a list of people in the space');
+    }
     const taken = await blobs.take(c.req.raw.body, config.maxFileBytes);
     try {
-      return c.json(files.write(space, path, taken, expected, actor(c)));
+      return c.json(files.write(space, path, taken, expected, actor(c), list));
     } finally {
       rmSync(taken.temp, { force: true });
     }
@@ -533,7 +547,32 @@ export function createApp(parts: Parts) {
 
   app.post('/api/v1/spaces/:id/dirs', syncing, async (c) => {
     const body = await json(c);
-    files.mkdir(c.req.param('id'), typeof body.path === 'string' ? body.path : '', actor(c));
+    files.mkdir(c.req.param('id'), typeof body.path === 'string' ? body.path : '', actor(c), body.access);
+    return c.body(null, 204);
+  });
+
+  // A folder with everything in it, as one change, its restrictions along (design/permissions.md 4.5).
+  app.post('/api/v1/spaces/:id/move-dir', syncing, async (c) => {
+    const body = await json(c);
+    if (typeof body.from !== 'string' || typeof body.to !== 'string') throw new Refused(400, 'bad-path', 'A move needs from and to');
+    files.moveDir(c.req.param('id'), body.from, body.to, actor(c));
+    return c.body(null, 204);
+  });
+
+  // Who sees a file or a folder (design/permissions.md 4.7).
+  const accessPath = (c: Context<Env>) => {
+    const path = c.req.query('path');
+    if (!path) throw new Refused(400, 'bad-path', 'Which file or folder?');
+    return checkPath(path);
+  };
+  app.get('/api/v1/spaces/:id/access', (c) => c.json(access.list(c.req.param('id'), c.get('account'))));
+  app.put('/api/v1/spaces/:id/access', async (c) => {
+    const body = await json(c);
+    if (typeof body.path !== 'string') throw new Refused(400, 'bad-path', 'Which file or folder?');
+    return c.json(access.set(c.req.param('id'), checkPath(body.path), body.people, c.get('account')));
+  });
+  app.delete('/api/v1/spaces/:id/access', (c) => {
+    access.lift(c.req.param('id'), accessPath(c), c.get('account'));
     return c.body(null, 204);
   });
 
