@@ -19575,38 +19575,31 @@ button.ch-q {
 .ch-cmp .rp {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px 6px 12px;
-  border-bottom: 1px solid var(--sl-line);
-  color: var(--sl-dim);
-  font-size: 12px;
-  white-space: nowrap;
+  gap: 6px;
+  padding: 8px 8px 0;
 }
 
-.ch-cmp .rp > .icon {
-  flex: none;
-  width: var(--icon-14);
-  height: var(--icon-14);
-  color: var(--sl-accent);
-}
-
-.ch-cmp .rp .sn {
+/* the quote it will go with, as it will show over the message */
+.ch-cmp .rp .ch-q {
+  flex: 1;
   min-width: 0;
-  overflow: hidden;
-  color: var(--sl-faint);
-  text-overflow: ellipsis;
+  max-width: none;
+  margin: 0;
 }
 
 .ch-cmp .rp .x {
   display: grid;
+  flex: none;
   place-items: center;
-  margin-left: auto;
-  color: var(--sl-faint);
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--sl-dim);
 }
 
-.ch-cmp .rp .x .icon {
-  width: var(--icon-14);
-  height: var(--icon-14);
+.ch-cmp .rp .x:hover {
+  background: var(--sl-sel);
+  color: var(--sl-fg);
 }
 
 .ch-cmp .fmt {

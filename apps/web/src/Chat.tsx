@@ -2310,10 +2310,11 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
         />
       )}
       {replyTo && (
-        <div className="rp">
-          <Icon name="reply" />
-          <span>{t('chat.replying', { name: nameOf(replyTo.author) })}</span>
-          <span className="sn">{quoteText(replyTo.body, replyTo.files[0]?.type ?? null)}</span>
+        <div className="rp" role="group" aria-label={t('chat.replying', { name: nameOf(replyTo.author) })}>
+          <div className="ch-q">
+            <b>{nameOf(replyTo.author)}</b>
+            <span>{quoteText(replyTo.body, replyTo.files[0]?.type ?? null)}</span>
+          </div>
           <button type="button" className="x" aria-label={t('dialog.cancel')} onClick={onCancelReply}>
             <Icon name="close" />
           </button>

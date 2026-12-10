@@ -10686,9 +10686,9 @@ body > .mb-lifted {
   min-height: 52px;
 }
 
-.ch-cmp.chp-box .rp {
-  padding: 8px 10px 8px 14px;
-  font-size: 13.5px;
+.ch-cmp.chp-box .rp .x {
+  width: 44px;
+  height: 44px;
 }
 
 .ch-cmp.chp-box .ch-pop {
