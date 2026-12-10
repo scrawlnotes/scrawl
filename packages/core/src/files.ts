@@ -284,6 +284,38 @@ export async function relinkFileInTrash(fs: VaultFs, from: string, to: string): 
   }
 }
 
+/** The attached files a card links to, lowercased: in its description, its attachments and its comments. */
+function cardFiles(card: Card): Set<string> {
+  const linked = new Set<string>(filesIn(card.description ?? ''));
+  for (const file of card.attachments ?? []) linked.add(file.path.toLowerCase());
+  for (const item of card.timeline) if (item.kind === 'comment') for (const file of filesIn(item.text)) linked.add(file);
+  return linked;
+}
+
+/**
+ * The attached files a note, a record, a board, a task list or a task, a section or a card in the
+ * trash links to, lowercased, by the file's name and its text: who sees an attached file on the
+ * server follows from it (design/permissions.md 4.2), as the Files screen's uses do.
+ */
+export function filesOf(name: string, text: string): Set<string> {
+  const found = new Set<string>();
+  if (!text.includes(ATTACHMENTS)) return found;
+  const lower = name.toLowerCase();
+  const tasks = (list: Task[]) => list.forEach((task) => filesIn(task.description ?? '').forEach((file) => found.add(file)));
+  try {
+    if (lower.endsWith(BOARD_EXT)) for (const card of parseBoard(text).cards) cardFiles(card).forEach((file) => found.add(file));
+    else if (lower.endsWith(TASK_LIST_EXT)) tasks(parseList(text).tasks);
+    else if (pieceKindOf(lower)) {
+      const piece = parsePiece(text);
+      if (piece?.kind === 'card') cardFiles(piece.card).forEach((file) => found.add(file));
+      else if (piece) tasks(piece.tasks);
+    } else if (lower.endsWith('.md')) return filesIn(text);
+  } catch {
+    // A file that cannot be read links to nothing.
+  }
+  return found;
+}
+
 /** Adds what the notes, records and boards at and under `dir` use, by the file used. */
 async function usesUnder(fs: VaultFs, dir: string, entries: Entry[], uses: Map<string, FileUse[]>, inTrash: boolean, noteTitle?: string): Promise<void> {
   const add = (file: string, use: FileUse) => {
@@ -305,10 +337,7 @@ async function usesUnder(fs: VaultFs, dir: string, entries: Entry[], uses: Map<s
       if (!text.includes(ATTACHMENTS)) continue;
       const board = parseBoard(text);
       for (const card of board.cards) {
-        const linked = new Set<string>(filesIn(card.description ?? ''));
-        for (const file of card.attachments ?? []) linked.add(file.path.toLowerCase());
-        for (const item of card.timeline) if (item.kind === 'comment') for (const file of filesIn(item.text)) linked.add(file);
-        for (const file of linked) add(file, { kind: 'card', path: entry.path, title: `${board.prefix}-${card.key}`, card: { id: card.id, title: card.title }, inTrash });
+        for (const file of cardFiles(card)) add(file, { kind: 'card', path: entry.path, title: `${board.prefix}-${card.key}`, card: { id: card.id, title: card.title }, inTrash });
       }
       continue;
     }

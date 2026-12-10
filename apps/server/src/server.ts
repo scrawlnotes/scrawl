@@ -52,6 +52,8 @@ export function makeServer(
   const blobs = new Blobs(join(config.data, 'blobs'));
   const live = new Live(db);
   const files = new SpaceFiles(db, blobs, now, options.pageSize, (space, seq, to) => live.changed(space, seq, to));
+  // What every attached file and item in the trash is used by, from before it was kept (design/permissions.md 4.2).
+  files.fillUses();
   // Who sees a restricted file or folder (design/permissions.md).
   const access = new Access(db, files, (people, event) => live.tell(people, event), now);
   const accounts = new Accounts(db, { ownerEmail: config.ownerEmail, startedAt: now() }, now);

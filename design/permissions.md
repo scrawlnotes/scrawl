@@ -53,6 +53,7 @@ Resim ve PDF gibi ekler space'in en üstündeki ortak `_attachments/` klasörün
 - Ek, onu kullananlardan en az birini görene görünür; çöpteki kullananlar da sayılır. Hem kısıtlı bir notta hem herkese açık bir notta kullanılan ek herkese görünür.
 - Kullanıcının bir şey yapması gerekmez. Ajanın ya da başka bir programın eklediği ek de aynı kurala uyar.
 - Henüz hiçbir yerde kullanılmayan yeni bir ek yalnız yükleyene görünür. Uygulama eki nottan önce gönderir; ek arada bir başkasının cihazına inmemelidir.
+- Files ekranına doğrudan eklenen dosya bir yerde kullanılmaz ama herkesindir: uygulama onu "herkes görür" işaretiyle gönderir. İlk kez bir yerde kullanılınca o da bu kurala girer. (10 Aralık, 3. dilimde eklendi: işaret olmasa Files'a konan dosyayı yalnız koyan görürdü.)
 - Bugün kullanılmayan ekler geçişte herkese açık kalır, kimsenin cihazından bir şey silinmez. Böyle bir ek ilk kez bir yerde kullanılınca bu kurala girer.
 
 ### 2.6 Aynı ad
@@ -130,22 +131,24 @@ entries.seen_by TEXT                        -- yeni sütun: silinen ya da taşı
 hidden        (space_id, account_id, seq INTEGER, path TEXT)   -- bir kişinin görmesi biten yollar
                INDEX (space_id, account_id, seq)
 
-attachment_uses (space_id, attachment_key,   -- _attachments/ altındaki ek
-                 file_key,                   -- onu kullanan not, liste, pano ya da kayıt; '' = geçişte herkese açık bırakılan
-                 PK (space_id, attachment_key, file_key))
+uses          (space_id, key,               -- _attachments/ altındaki ek ya da çöpteki bir öğe
+               by_key,                      -- eki kullanan not, liste, pano, kayıt ya da çöpteki görev ve kart; öğenin geldiği yer; '' = herkes
+               PK (space_id, key, by_key))
 ```
 
 ### 4.2 Görünürlük
 
 `View`, bir kişinin bir space'te neyi gördüğünü söyler: `sees(path)`. Kişi, yolun kendisinin ve üst klasörlerinin `access` satırlarının hepsinde listede olmalıdır (Gruplar gelince, üyesi olduğu bir grupla da). Owner ve Admin için ayrık bir kural yoktur (2.7). Bir space'in kuralları ve grupları azdır; istek başında bir kez okunur.
 
-`_attachments/` altındaki bir ek için `sees`, `attachment_uses`'a bakar (2.5):
+`_attachments/` altındaki bir ek ve çöpteki bir öğe (`.scrawl/trash/` altındaki doğrudan dosya ya da klasör) için `sees`, `uses`'a bakar (2.5). Bu yalnız space'te bir kısıt varken yapılır; kısıt yokken herkes her şeyi görür:
 
 - `file_key`'i boş bir satırı varsa herkes görür.
 - Yoksa kullananlardan birini gören görür.
 - Hiç satırı yoksa yalnız yükleyen (`entries.author_id`) görür.
 
-Sunucu bir not, görev listesi, pano ya da koleksiyon kaydı yazılınca, taşınınca ya da silinince içindeki `_attachments/` linklerini okur ve o dosyanın satırlarını yeniler. Linkleri Files ekranının kullandığı aynı koddan alır (core'daki `usesUnder` ve `filesIn`: notun ve kaydın metni, kartın açıklaması, ekleri ve yorumları, görevin açıklaması); ayrı bir kopya yazılmaz, böylece sonra gelen bir türü Files ekranı tanıdığı an yetki de tanır. Kaçan bir kullanım eki onu kullananların cihazından siler; bu yüzden testler her türü dener (8.1). Yalnız içinde `_attachments` geçen dosyalar okunur. Göçte o an hiçbir yerde kullanılmayan her ek için `file_key`'i boş bir satır yazılır; ek bir yerde kullanılınca bu satır silinir.
+Sunucu bir not, görev listesi, pano ya da koleksiyon kaydı yazılınca, taşınınca ya da silinince içindeki `_attachments/` linklerini okur ve o dosyanın satırlarını yeniler. Linkleri Files ekranının kullandığı aynı koddan alır (core'daki `usesUnder` ve `filesIn`: notun ve kaydın metni, kartın açıklaması, ekleri ve yorumları, görevin açıklaması); ayrı bir kopya yazılmaz, böylece sonra gelen bir türü Files ekranı tanıdığı an yetki de tanır. Kaçan bir kullanım eki onu kullananların cihazından siler; bu yüzden testler her türü dener (8.1). Yalnız içinde `_attachments` geçen dosyalar okunur. Çöpteki görev, bölüm ve kart dosyaları da kullanan sayılır. Göçte o an hiçbir yerde kullanılmayan her ek ve çöp dizininde satırı olmayan her çöp öğesi için `by_key`'i boş bir satır yazılır; ek bir yerde kullanılınca bu satır silinir.
+
+Çöpteki bir öğe, geldiği yeri (`from`) görene görünür; çöp dizini yazılınca her satır `uses`'a öğe ve geldiği yer olarak girer. Bir şey çöpe taşınınca bu satır dizinden önce, taşımayla birlikte yazılır. Bu yüzden öğe çöpe giderken öğenin ya da üst klasörlerinin listesinin bir kopyası öğeye yazılmaz: Finance'ın listesi sonra değişince çöpteki notu da yeni listedekiler görür. Öğenin kendi kısıtı onunla gider. Böylece yeni dosya olarak gönderilen görev, bölüm ve kart ile değişip aynı turda çöpe atılan not da sızmaz: satırı gelene kadar yalnız gönderen görür, satırı önce geldiyse kısıtıyla gelir.
 
 Görünürlüğü değiştiren bir şey olunca (liste, kısıt, taşıma, ekin kullanıldığı yer) etkilenen yollar için kimin gördüğü önce ve sonra hesaplanır:
 
@@ -192,12 +195,20 @@ Bu istek gerekli. Bugün motor bir klasörün adını sunucuda dosya dosya taş�
 - `.scrawl/trash/index.json`: çöpteki her şey, adı ve nereden geldiği (`name`, `from`).
 - `.scrawl/created/<cihaz>.json`: her şeyin ne zaman açıldığı, küçük harfli yollarıyla.
 
-İki yol var; 3. dilimden önce küçük bir denemeyle seçilir (14. bölüm, 6. karar):
+İki yol vardı; 10 Aralık'ta a) seçildi (aşağıda, 14. bölüm 10. karar):
 
 - **a) Kişiye göre süzmek.** Sunucu bu dosyaları her kişiye görmediği satırları çıkararak verir: çöp dizininde `.scrawl/trash/<name>`'i görmediği satırlar, `created`'da yolunu görmediği satırlar. Kişi dosyayı geri yazınca sunucu, onun görmediği satırları sakladığı halden alıp yerine koyar. Etiket, kişinin gördüğü halin özetidir; `If-Match` onunla karşılaştırılır. Kişinin görünürlüğü değişince bu iki dosyanın satırları da yeni `seq` alır ve cihaz yeni halini indirir. Çöp dizini kayıt kayıt birleştiği için (`mergeTrash`) motor bunu bugünkü birleştirmeyle alır. Dosya biçimi değişmez; ama sunucu bir dosyayı kişiye göre yeniden yazar, işin en kırılgan yeri burasıdır.
 - **b) Her kısıtın kendi alanı.** Kısıtlı bir öğenin çöp satırı, açılış zamanı ve ekleri kısıtın kendi klasöründe durur (örneğin `.scrawl/r/<id>/trash/`, `_attachments/r-<id>/`); yol kuralları geri kalanını yapar, sunucu dosya yeniden yazmaz. Ama dosya biçimi üç istemcide ve OneDrive'da değişir, bir öğe kısıtlanınca ekleri taşınıp linkleri yeniden yazılır.
 
-Space'in diğer ortak dosyaları (`people.json`, `labels.json`, `agents.json`, `space.json`) dosya adı taşımaz. `.scrawl/seen/` ve `.scrawl/settings/` Ekim'den sonra geldi; 3. dilimde ad taşıyıp taşımadıklarına bakılır. `favorites.json`, `filters.json`, `quick-notes.json` ve `calendars.json` kişisel space'tedir ve kişinin kendisinindir.
+**Seçilen: a).** Sunucu, kişinin gördüğü hali kendi yazar; dosya biçimi değişmez:
+
+- Çöp dizininde bir satır, kişi `.scrawl/trash/<name>`'i görüyorsa görünür; öğe de geldiği yeri görene görünür (4.2). `created`'da bir satır, kişi yolu görüyorsa görünür. Silinmiş ya da taşınmış kısıtlı bir yolun satırı, o an onu görenlere görünür (`entries.seen_by`). Bu yüzden space'te kısıt kalmasa da böyle bir satır kaldıkça süzme sürer.
+- Kişinin etiketi, gördüğü halin özetidir; bu hal sunucuda blob olarak tutulur, okuma onu verir. Kişi her şeyi görüyorsa dosyanın kendisi ve etiketi verilir.
+- Kişi dosyayı geri yazınca, yazdığından yalnız gördüğü satırlar alınır, görmediği satırlar sunucudaki halden eklenir. `If-Match` kişinin etiketiyle karşılaştırılır.
+- Birinin görmesi değişince (kısıt, liste, taşıma, ekin kullanıldığı yer) bu dosyaların satırları yeni `seq` alır; cihaz kendi halini yeniden alır, motor bunu birleştirir. Çöp dizini `mergeTrash` ile, `created` dosyaları yeni bir birleştirmeyle (`created`) satır satır birleşir.
+- Deneme: iki cihazlı test. Elif'in yeni çöp dizini, sunucuda Deniz'in görmediği satırıyla birleşti; ikisinin satırı da kaldı, Elif'in cihazına Finance'tan bir şey inmedi, Finance'ın listesine eklenince hepsi geldi.
+
+Space'in diğer ortak dosyaları (`people.json`, `labels.json`, `agents.json`, `space.json`) dosya adı taşımaz. `.scrawl/seen/` dosyalarının anahtarları kimliktir (kartın, görevin ve satırın kimliği), ad taşımaz. `.scrawl/settings/` kişisel space'tedir. `favorites.json`, `filters.json`, `quick-notes.json` ve `calendars.json` kişisel space'tedir ve kişinin kendisinindir.
 
 ### 4.7 Yetki istekleri
 
@@ -405,3 +416,4 @@ Taslak Fable'la yeniden incelendi: biri taslağı görmeden sıfırdan tasarlad�
 7. Salt okunur yok kalır. Kullanıcı gerekli olup olmadığını sordu; Claude'un önerisi kalmasıydı, onaylandı. Gerekçe: Scrawl'da katılmak da yazmaktır (yorum, görevi bitirmek, kartı taşımak panonun dosyasına yazar), salt okunur biri yorum bile yazamaz; her cihazda tam kopya olduğu için her ekranda üç istemcide salt okunur hal gerekirdi. "Yanlışlıkla bozulmasın" geçmiş ekranıyla, "müşteri baksın" link olarak paylaşmayla (Sonraya kalanlar) karşılanır.
 8. Owner ve Admin kısıtlı şeyi listede değilse görmez, cihazlarına da inmez. Kullanıcı varsayılanda görmelerini sorun buldu; çözüm Claude'un önerisiydi, onaylandı: sunucunun sayfasında Restricted bölümünde adlarını ve listelerini görürler, oradan kendilerini ekler, listeyi düzenler ya da kısıtı kaldırırlar; kendilerini ekleyince listedekilere bildirim gider (2.7, 3.5). 11. bölümün 7. kararının yerini alır.
 9. Yalnız kendine ayırmak kolay olsun (kullanıcının isteği: "sadece ben erişeyim biraz daha kolay olsun"). Claude'un önerisi, mockup'la onaylandı: Access penceresinde üçüncü seçenek **Only you** (People listesi kalkar), Create, New folder ve New app'te Access satırı bir menü, Only you orada tek tık (3.1, 3.4).
+10. 3. dilimde Claude'un seçtikleri: çöp dizini ve `created` için a) kişiye göre süzmek (4.6). b) üç istemcide ve OneDrive'da biçim değiştirirdi, kısıtlanan öğenin eklerini taşıyıp linklerini yeniden yazardı. Ayrıca kullanılmayan ek yalnız yükleyene görünür kuralı Files'a konan dosyayı da kapsardı; Files'tan eklenen dosya "herkes görür" işaretiyle gider (2.5). Çöpteki öğe geldiği yerin bugünkü listesine bakar, listenin kopyasını almaz (4.2). Tablo, ekle birlikte çöpteki öğeleri de tuttuğu için `attachment_uses` yerine `uses` adını aldı.

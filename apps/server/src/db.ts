@@ -463,6 +463,18 @@ const MIGRATIONS: string[] = [
   CREATE INDEX hidden_seq ON hidden (space_id, account_id, seq);
   ALTER TABLE entries ADD COLUMN seen_by TEXT;
   `,
+  // Who sees an attached file or something in the trash follows from what uses it (design/permissions.md 2.5, 4.2):
+  // key is the file in _attachments/ a note, a list, a board, a record or a piece in the trash links to, or an item in
+  // the trash; by_key is what links to it, or for the item where it came from; '' is everyone. Filled once at start.
+  `
+  CREATE TABLE uses (
+    space_id TEXT NOT NULL,
+    key TEXT NOT NULL,
+    by_key TEXT NOT NULL,
+    PRIMARY KEY (space_id, key, by_key)
+  );
+  CREATE INDEX uses_by ON uses (space_id, by_key);
+  `,
 ];
 
 export function openDb(file: string): Db {

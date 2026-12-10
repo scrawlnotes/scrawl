@@ -1,5 +1,6 @@
-import { isSynced, pathKey as keyOf } from '@scrawlnotes/core';
-import { chainOf, checkList, checkShared, listOver, membersOf, type Rules, rulesOf, seersOf, View } from './access';
+import { readFileSync } from 'node:fs';
+import { BOARD_EXT, CREATED_DIR, EVERYONE, filesOf, isSynced, PIECE_EXTS, pathKey as keyOf, TASK_LIST_EXT } from '@scrawlnotes/core';
+import { chainOf, checkList, checkShared, derived, listOver, membersOf, type Rules, rulesOf, seersOf, TRASH_DIR, TRASH_INDEX, View } from './access';
 import { Refused } from './auth';
 import type { Blobs, Taken } from './blobs';
 import { type Db, transaction } from './db';
@@ -15,6 +16,10 @@ import { type Db, transaction } from './db';
 // restricted away from them is not there for them, and its name is taken. Who stops seeing
 // something hears it in `hidden`; who starts seeing it gets it again, its row numbered anew. A
 // restriction goes with what is moved, and a move never makes something seen by more people.
+// An attached file is seen as what links to it is, an item in the trash as where it came from
+// (design/permissions.md 2.5): the server keeps what uses each in `uses`, from the files' text.
+// The trash's index and the times things were made name every file of the space: each person
+// gets them without what they do not see, and what they write back keeps it (4.6).
 
 /** The file is not as the device last saw it, or not there; nothing was done. */
 export class Conflict extends Error {
@@ -91,6 +96,59 @@ const inside = (key: string) => [`${key}/`, `${key}0`] as const;
 const heard = (row: Pick<Row, 'path' | 'deleted' | 'seen_by'>, account: string, view: View) =>
   row.deleted ? row.seen_by === null || (JSON.parse(row.seen_by) as string[]).includes(account) : view.sees(row.path);
 
+/** Files whose text links to attached files: notes and records, lists, boards, and tasks, sections and cards in the trash. */
+const LINKING = ['.md', BOARD_EXT, TASK_LIST_EXT, ...Object.values(PIECE_EXTS)];
+const linking = (key: string) => LINKING.some((ext) => key.endsWith(ext));
+
+/** The files every device of a space writes names into: the trash's index, and when each thing was made. */
+const shared = (key: string) => key === TRASH_INDEX || (key.startsWith(`${CREATED_DIR}/`) && key.endsWith('.json'));
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function json(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Where a row of the trash's index has its item; null for a row that is not one. */
+const itemOf = (row: unknown) => (isObject(row) && typeof row.name === 'string' && typeof row.from === 'string' ? `${TRASH_DIR}/${row.name}` : null);
+
+/** A shared file as one person is to see it, without the rows of what they do not see; null when they see it all, or it cannot be read. */
+function sift(key: string, text: string, sees: (path: string) => boolean): string | null {
+  const data = json(text);
+  if (key === TRASH_INDEX) {
+    if (!isObject(data) || !Array.isArray(data.items)) return null;
+    const items = data.items.filter((row) => {
+      const at = itemOf(row);
+      return at !== null && sees(at);
+    });
+    return items.length === data.items.length ? null : `${JSON.stringify({ ...data, items }, null, 2)}\n`;
+  }
+  if (!isObject(data)) return null;
+  const times = Object.entries(data).filter(([path]) => sees(path));
+  return times.length === Object.keys(data).length ? null : JSON.stringify(Object.fromEntries(times), null, 1);
+}
+
+/** What a person wrote to a shared file, with the rows of what they do not see as they were: `mine` itself when none are. */
+function mergeBack(key: string, mine: string, kept: string, sees: (path: string) => boolean): string {
+  const [sent, was] = [json(mine), json(kept)];
+  if (key === TRASH_INDEX) {
+    const theirs = isObject(was) && Array.isArray(was.items) ? was.items.filter((row) => !(itemOf(row) && sees(itemOf(row)!))) : [];
+    const own = isObject(sent) && Array.isArray(sent.items) ? sent.items : null;
+    const seen = (own ?? []).filter((row) => itemOf(row) && sees(itemOf(row)!));
+    if (theirs.length === 0 && own && seen.length === own.length) return mine;
+    return `${JSON.stringify({ ...(isObject(sent) ? sent : { version: 1 }), items: [...seen, ...theirs] }, null, 2)}\n`;
+  }
+  const theirs = isObject(was) ? Object.entries(was).filter(([path]) => !sees(path)) : [];
+  const own = isObject(sent) ? Object.entries(sent) : null;
+  const seen = (own ?? []).filter(([path]) => sees(path));
+  if (theirs.length === 0 && own && seen.length === own.length) return mine;
+  return JSON.stringify(Object.fromEntries([...seen, ...theirs]), null, 1);
+}
+
 /** `path` with its first `depth` parts given as `to`: where something inside a moved folder goes. */
 const under = (to: string, path: string, depth: number) => [to, ...path.split('/').slice(depth)].join('/');
 
@@ -114,7 +172,9 @@ export class SpaceFiles {
    */
   changes(space: string, account: string, cursor: number | null, page: { after?: string; at?: number } = {}): ChangesPage {
     const { seq, oldest_seq } = this.db.prepare('SELECT seq, oldest_seq FROM spaces WHERE id = ?').get(space) as { seq: number; oldest_seq: number };
-    const view = new View(rulesOf(this.db, space), account);
+    const rules = rulesOf(this.db, space);
+    const view = new View(rules, account);
+    const seen = (row: Row) => entryOf(this.shown(space, row, account, rules));
     // A page is filled before it is sorted out for the person, and its cursor goes by every row: one may come empty, with more after it.
     if (cursor === null || cursor < oldest_seq) {
       const at = page.at ?? seq;
@@ -126,7 +186,7 @@ export class SpaceFiles {
       // A device takes what an entire listing does not have as deleted, to its trash: what the person no longer sees is said apart, with the first page.
       const hidden = page.after === undefined ? [...new Set(this.hiddenOf(space, account).filter((path) => !view.sees(path)))] : [];
       return {
-        changed: shown.filter((r) => view.sees(r.path)).map(entryOf),
+        changed: shown.filter((r) => view.sees(r.path)).map(seen),
         removed: [],
         ...(hidden.length > 0 && { hidden }),
         cursor: String(at),
@@ -142,7 +202,7 @@ export class SpaceFiles {
       this.db.prepare('SELECT path FROM hidden WHERE space_id = ? AND account_id = ? AND seq > ? AND seq <= ? ORDER BY seq').all(space, account, cursor, upTo) as { path: string }[]
     ).map((row) => row.path);
     return {
-      changed: shown.filter((r) => !r.deleted && view.sees(r.path)).map(entryOf),
+      changed: shown.filter((r) => !r.deleted && view.sees(r.path)).map(seen),
       removed: shown.filter((r) => r.deleted && heard(r, account, view)).map((r) => r.path),
       ...(hidden.length > 0 && { hidden }),
       cursor: String(upTo),
@@ -153,36 +213,57 @@ export class SpaceFiles {
   /** A file there now that the person sees, or undefined; with null, the server's own look, which sees everything. */
   file(space: string, path: string, account: string | null): { path: string; hash: string; size: number } | undefined {
     const row = this.row(space, keyOf(path));
-    if (!row || row.deleted || row.kind !== 'file' || !this.sees(space, row.path, account)) return undefined;
-    return { path: row.path, hash: row.hash!, size: row.size };
+    if (!row || row.deleted || row.kind !== 'file') return undefined;
+    const rules = rulesOf(this.db, space);
+    if (account !== null && !new View(rules, account).sees(row.path)) return undefined;
+    const seen = this.shown(space, row, account, rules);
+    return { path: seen.path, hash: seen.hash!, size: seen.size };
   }
 
   /**
    * Writes what was taken to `path`, while the file there has the tag `ifMatch`, or with null
    * while there is none; its folders are made as needed. A new file may come restricted to
-   * `access`, a list of people, its restriction in the same change (design/permissions.md 4.4).
+   * `access`, a list of people, its restriction in the same change (design/permissions.md 4.4); a
+   * new attached file put in Files, to everyone (`EVERYONE`), as nothing uses it.
    */
   write(space: string, asked: string, taken: Taken, ifMatch: string | null, by: Actor, access?: unknown): Entry {
     const path = checkPath(asked);
     this.blobs.keep(taken);
     let before: string | null = null;
+    let after = taken.hash;
+    const everyone = Array.isArray(access) && access.length === 1 && access[0] === EVERYONE;
     const entry = this.telling(space, () => transaction(this.db, () => {
       const key = keyOf(path);
+      const start = this.seqOf(space);
       const rules = rulesOf(this.db, space);
       this.checkSees(space, rules, path, by.account);
-      const list = access === undefined ? null : this.newList(space, rules, path, access, ifMatch, by.account);
+      const list = access === undefined || everyone ? null : this.newList(space, rules, path, access, ifMatch, by.account);
       const row = this.live(space, key);
       if (row?.kind === 'dir') throw new Conflict(path);
-      if (ifMatch === null ? row !== undefined : row?.hash !== ifMatch) throw new Conflict(path);
+      // A shared file's tag is the one its person has of it.
+      if (ifMatch === null ? row !== undefined : (row && this.shown(space, row, by.account, rules).hash) !== ifMatch) throw new Conflict(path);
       before = row?.hash ?? null;
+      let size = taken.size;
+      if (row && shared(key) && this.sifted(space, rules)) {
+        // What they do not see of it stays as it was (design/permissions.md 4.6).
+        const mine = this.text(taken.hash);
+        const merged = mergeBack(key, mine, this.text(row.hash!), this.seer(space, by.account, rules));
+        if (merged !== mine) {
+          const bytes = Buffer.from(merged);
+          after = this.blobs.keepBytes(bytes);
+          size = bytes.length;
+        }
+      }
       this.makeParents(space, path, by);
-      const written: Row = { key, path, kind: 'file', hash: taken.hash, size: taken.size, seq: this.next(space), deleted: 0, seen_by: null };
+      const written: Row = { key, path, kind: 'file', hash: after, size, seq: this.next(space), deleted: 0, seen_by: null };
       this.put(space, written, by);
       if (list) this.restrict(space, path, list, by.account);
-      this.version(space, 'write', path, null, taken.hash, taken.size, by);
-      return entryOf(written);
+      if (everyone && ifMatch === null && derived(key) && !key.startsWith(TRASH_DIR)) this.reuse(space, [[key, '']], []);
+      this.version(space, 'write', path, null, after, size, by);
+      if (this.use(space, path, after) || list) this.reseen(space, rules, start);
+      return entryOf(shared(key) ? this.shown(space, written, by.account, rulesOf(this.db, space)) : written);
     }));
-    if (before !== taken.hash) this.onWrite(space, path, before, taken.hash, by);
+    if (before !== after) this.onWrite(space, path, before, after, by);
     return entry;
   }
 
@@ -192,6 +273,7 @@ export class SpaceFiles {
     return this.telling(space, () => transaction(this.db, () => {
       const fromKey = keyOf(from);
       const toKey = keyOf(to);
+      const start = this.seqOf(space);
       const rules = rulesOf(this.db, space);
       const row = this.live(space, fromKey);
       if (!row || !new View(rules, by.account).sees(row.path) || row.kind !== 'file' || ifMatch === null || row.hash !== ifMatch) throw new Conflict(from);
@@ -203,7 +285,9 @@ export class SpaceFiles {
       const moved: Row = { ...row, key: toKey, path: to, seq: this.next(space), deleted: 0, seen_by: null };
       this.put(space, moved, by);
       this.version(space, 'move', to, row.path, row.hash, row.size, by);
-      this.carry(space, rules, members, row.path, to, by.account);
+      const used = this.moveUses(space, row.path, to, [[fromKey, toKey]]);
+      const lost = this.carry(space, rules, members, row.path, to, by.account);
+      if (lost || used) this.reseen(space, rules, start, lost);
       return entryOf(moved);
     }));
   }
@@ -219,6 +303,7 @@ export class SpaceFiles {
     this.telling(space, () => transaction(this.db, () => {
       const fromKey = keyOf(from);
       const toKey = keyOf(to);
+      const start = this.seqOf(space);
       const rules = rulesOf(this.db, space);
       const root = this.live(space, fromKey);
       if (!root || root.kind !== 'dir' || !new View(rules, by.account).sees(root.path)) throw new Conflict(from);
@@ -230,14 +315,18 @@ export class SpaceFiles {
       const within = this.db.prepare('SELECT * FROM entries WHERE space_id = ? AND deleted = 0 AND key >= ? AND key < ? ORDER BY key').all(space, low, high) as unknown as Row[];
       const depth = root.path.split('/').length;
       this.makeParents(space, to, by);
+      const keys: [string, string][] = [];
       for (const each of [root, ...within]) {
         const path = under(to, each.path, depth);
         const key = keyOf(path);
+        keys.push([each.key, key]);
         if (key !== each.key) this.put(space, { ...each, seq: this.next(space), deleted: 1, seen_by: this.seenBy(rules, each.path, members) }, by);
         this.put(space, { ...each, key, path, seq: this.next(space), deleted: 0, seen_by: null }, by);
         if (each.kind === 'file') this.version(space, 'move', path, each.path, each.hash, each.size, by);
       }
-      this.carry(space, rules, members, root.path, to, by.account);
+      const used = this.moveUses(space, root.path, to, keys);
+      const lost = this.carry(space, rules, members, root.path, to, by.account);
+      if (lost || used) this.reseen(space, rules, start, lost);
     }));
   }
 
@@ -249,12 +338,14 @@ export class SpaceFiles {
   remove(space: string, path: string, ifMatch: string | null, by: Actor, emptyOnly = false) {
     this.telling(space, () => transaction(this.db, () => {
       const key = keyOf(path);
+      const start = this.seqOf(space);
       const rules = rulesOf(this.db, space);
       const view = new View(rules, by.account);
       const found = this.live(space, key);
       // What the person does not see is not there for them.
       const row = found && view.sees(found.path) ? found : undefined;
       const members = rules.size > 0 ? membersOf(this.db, space) : [];
+      let used = false;
       if (row?.kind === 'dir') {
         const [low, high] = inside(key);
         const within = this.db
@@ -272,7 +363,9 @@ export class SpaceFiles {
           this.put(space, { ...each, seq: this.next(space), deleted: 1, seen_by: this.seenBy(rules, each.path, members) }, by);
           this.unrestrict(space, each.key);
           if (each.kind === 'file') this.version(space, 'remove', each.path, null, each.hash, each.size, by);
+          used = this.unuse(space, each) || used;
         }
+        if (used) this.reseen(space, rules, start);
         return;
       }
       if (!row && emptyOnly) return;
@@ -280,6 +373,7 @@ export class SpaceFiles {
       this.put(space, { ...row, seq: this.next(space), deleted: 1, seen_by: this.seenBy(rules, row.path, members) }, by);
       this.unrestrict(space, row.key);
       this.version(space, 'remove', row.path, null, row.hash, row.size, by);
+      if (this.unuse(space, row)) this.reseen(space, rules, start);
     }));
   }
 
@@ -303,7 +397,10 @@ export class SpaceFiles {
   /** What is at `path` now that the person sees: a file with its tag, or a folder; undefined when nothing is. */
   at(space: string, path: string, account: string | null): Entry | undefined {
     const row = this.live(space, keyOf(path));
-    return row && this.sees(space, row.path, account) ? entryOf(row) : undefined;
+    if (!row) return undefined;
+    const rules = rulesOf(this.db, space);
+    if (account !== null && !new View(rules, account).sees(row.path)) return undefined;
+    return entryOf(this.shown(space, row, account, rules));
   }
 
   /** The entries directly inside `dir` (`''` for the top) that the person sees, as a folder lists them, with when each last changed. */
@@ -311,8 +408,9 @@ export class SpaceFiles {
     const [low, high] = dir ? inside(keyOf(dir)) : ['', '\uffff'];
     const rows = this.db.prepare('SELECT * FROM entries WHERE space_id = ? AND deleted = 0 AND key >= ? AND key < ? ORDER BY key').all(space, low, high) as unknown as (Row & { at: number })[];
     const depth = dir ? dir.split('/').length + 1 : 1;
-    const view = account === null ? null : new View(rulesOf(this.db, space), account);
-    return rows.filter((r) => r.path.split('/').length === depth && (!view || view.sees(r.path))).map((r) => ({ ...entryOf(r), at: r.at }));
+    const rules = rulesOf(this.db, space);
+    const view = account === null ? null : new View(rules, account);
+    return rows.filter((r) => r.path.split('/').length === depth && (!view || view.sees(r.path))).map((r) => ({ ...entryOf(this.shown(space, r, account, rules)), at: r.at }));
   }
 
   /**
@@ -324,7 +422,9 @@ export class SpaceFiles {
   reshape(space: string, path: string, change: () => void): string[] {
     return this.telling(space, () => transaction(this.db, () => {
       const members = membersOf(this.db, space);
-      const before = new Set(seersOf(rulesOf(this.db, space), path, members));
+      const start = this.seqOf(space);
+      const was = rulesOf(this.db, space);
+      const before = new Set(seersOf(was, path, members));
       change();
       const rules = rulesOf(this.db, space);
       const after = new Set(seersOf(rules, path, members));
@@ -332,13 +432,38 @@ export class SpaceFiles {
       const gained = [...after].filter((account) => !before.has(account));
       if (gained.length > 0) {
         const key = keyOf(path);
-        const [low, high] = inside(key);
-        const rows = this.db.prepare('SELECT key FROM entries WHERE space_id = ? AND deleted = 0 AND (key = ? OR (key >= ? AND key < ?)) ORDER BY key').all(space, key, low, high) as { key: string }[];
-        for (const row of rows) this.renumber(space, row.key);
+        this.renumberUnder(space, key);
         for (const account of gained) this.unhide(space, account, key, new View(rules, account));
       }
+      // What its files use, and what is in the trash from it, follow it.
+      this.reseen(space, was, start, gained.length > 0 || [...before].some((account) => !after.has(account)));
       return [...new Set([...before, ...after])];
     }));
+  }
+
+  /**
+   * Once, at start: what every attached file and item in the trash is used by, read from the files
+   * as they are (design/permissions.md 4.2). What nothing uses then stays everyone's, until it is
+   * first used.
+   */
+  fillUses() {
+    if (this.db.prepare("SELECT 1 FROM meta WHERE key = 'uses'").get()) return;
+    transaction(this.db, () => {
+      const files = this.db.prepare("SELECT space_id, key, path, hash FROM entries WHERE deleted = 0 AND kind = 'file' ORDER BY space_id, key").all() as { space_id: string; key: string; path: string; hash: string }[];
+      for (const file of files) {
+        if (!linking(file.key) && file.key !== TRASH_INDEX) continue;
+        try {
+          this.use(file.space_id, file.path, file.hash);
+        } catch {
+          // A file whose content is not here uses nothing.
+        }
+      }
+      const items = this.db
+        .prepare('SELECT space_id, key FROM entries e WHERE deleted = 0 AND ((key > ? AND key < ?) OR (key > ? AND key < ?)) AND NOT EXISTS (SELECT 1 FROM uses u WHERE u.space_id = e.space_id AND u.key = e.key)')
+        .all('_attachments/', '_attachments0', `${TRASH_DIR}/`, `${TRASH_DIR}0`) as { space_id: string; key: string }[];
+      for (const item of items) if (derived(item.key)) this.reuse(item.space_id, [[item.key, '']], []);
+      this.db.prepare("INSERT INTO meta (key, value) VALUES ('uses', '1')").run();
+    });
   }
 
   // ---------- inside ----------
@@ -370,8 +495,147 @@ export class SpaceFiles {
     return [...told];
   }
 
-  private sees(space: string, path: string, account: string | null): boolean {
-    return account === null || new View(rulesOf(this.db, space), account).sees(path);
+  /** A shared file as one person is to see it (design/permissions.md 4.6): its tag is theirs, and its content is kept to be read by it. */
+  private shown(space: string, row: Row, account: string | null, rules: Rules): Row {
+    if (account === null || row.kind !== 'file' || !shared(row.key) || !this.sifted(space, rules)) return row;
+    const text = sift(row.key, this.text(row.hash!), this.seer(space, account, rules));
+    if (text === null) return row;
+    const bytes = Buffer.from(text);
+    return { ...row, hash: this.blobs.keepBytes(bytes), size: bytes.length };
+  }
+
+  /** Whether the files that name things are sifted: while something is restricted, or was when it went. */
+  private sifted(space: string, rules: Rules): boolean {
+    return rules.size > 0 || this.db.prepare('SELECT 1 FROM entries WHERE space_id = ? AND deleted = 1 AND seen_by IS NOT NULL LIMIT 1').get(space) !== undefined;
+  }
+
+  /** Whether a person sees what a shared file names: what is there, or not yet, as they see it now; a restricted item gone, when they saw it. */
+  private seer(space: string, account: string, rules: Rules): (path: string) => boolean {
+    const view = new View(rules, account);
+    const gone = this.db.prepare('SELECT key, seen_by FROM entries WHERE space_id = ? AND deleted = 1 AND seen_by IS NOT NULL').all(space) as { key: string; seen_by: string }[];
+    const sawThen = new Map(gone.map((row) => [row.key, row.seen_by]));
+    return (path) => {
+      const seenBy = sawThen.get(keyOf(path));
+      return seenBy === undefined ? view.sees(path) : (JSON.parse(seenBy) as string[]).includes(account);
+    };
+  }
+
+  private text(hash: string): string {
+    return readFileSync(this.blobs.pathOf(hash), 'utf8');
+  }
+
+  /**
+   * Keeps what the file at `path`, written as `hash` or gone with null, uses: the attached files a
+   * note, a record, a list, a board or a piece in the trash links to, read by the Files screen's
+   * own code; for the trash's index, where each item came from. Gives whether that changed.
+   */
+  private use(space: string, path: string, hash: string | null): boolean {
+    const key = keyOf(path);
+    if (key === TRASH_INDEX) return this.useTrash(space, hash);
+    if (!linking(key)) return false;
+    const now = new Set(hash === null ? [] : [...filesOf(path, this.text(hash))].map((file) => keyOf(file)));
+    // Its attached files only: an item in the trash that came from it says so with the same key.
+    const was = new Set(
+      (this.db.prepare('SELECT key FROM uses WHERE space_id = ? AND by_key = ? AND key > ? AND key < ?').all(space, key, '_attachments/', '_attachments0') as { key: string }[]).map((row) => row.key),
+    );
+    return this.reuse(
+      space,
+      [...now].filter((file) => !was.has(file)).map((file) => [file, key]),
+      [...was].filter((file) => !now.has(file)).map((file) => [file, key]),
+    );
+  }
+
+  /** Where each item in the trash came from, by its index: an item still there keeps where it came from until it leaves. */
+  private useTrash(space: string, hash: string | null): boolean {
+    const now = new Map<string, [string, string]>();
+    const data = hash === null ? undefined : json(this.text(hash));
+    for (const row of isObject(data) && Array.isArray(data.items) ? data.items : []) {
+      const item = itemOf(row);
+      if (item) now.set(`${keyOf(item)}\u0000${keyOf((row as { from: string }).from)}`, [keyOf(item), keyOf((row as { from: string }).from)]);
+    }
+    const was = this.db.prepare("SELECT key, by_key FROM uses WHERE space_id = ? AND key > ? AND key < ? AND by_key <> ''").all(space, `${TRASH_DIR}/`, `${TRASH_DIR}0`) as { key: string; by_key: string }[];
+    const known = new Set(was.map((row) => `${row.key}\u0000${row.by_key}`));
+    return this.reuse(
+      space,
+      [...now].filter(([pair]) => !known.has(pair)).map(([, pair]) => pair),
+      was.filter((row) => !now.has(`${row.key}\u0000${row.by_key}`) && !this.live(space, row.key)).map((row) => [row.key, row.by_key]),
+    );
+  }
+
+  /** Adds and takes away uses, `[key, by_key]`: a first use of a file that everyone saw for being used by nothing ends that. */
+  private reuse(space: string, added: [string, string][], gone: [string, string][]): boolean {
+    for (const [key, by] of gone) this.db.prepare('DELETE FROM uses WHERE space_id = ? AND key = ? AND by_key = ?').run(space, key, by);
+    for (const [key, by] of added) {
+      this.db.prepare('INSERT INTO uses (space_id, key, by_key) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(space, key, by);
+      if (by !== '') this.db.prepare("DELETE FROM uses WHERE space_id = ? AND key = ? AND by_key = ''").run(space, key);
+    }
+    return added.length > 0 || gone.length > 0;
+  }
+
+  /** A file gone: what it used is no longer used by it; an item gone from the trash no longer comes from anywhere. */
+  private unuse(space: string, row: Row): boolean {
+    let changed = row.kind === 'file' && this.use(space, row.path, null);
+    if (derived(row.key) && row.key.startsWith(TRASH_DIR)) changed = this.db.prepare('DELETE FROM uses WHERE space_id = ? AND key = ?').run(space, row.key).changes > 0 || changed;
+    return changed;
+  }
+
+  /**
+   * A move, `keys` the old and new key of each thing moved: what they use is used where they went.
+   * Something moved into the trash comes from where it was, before the index says so; out of it,
+   * it no longer does.
+   */
+  private moveUses(space: string, from: string, to: string, keys: [string, string][]): boolean {
+    let changed = false;
+    for (const [was, now] of keys) {
+      if (was === now) continue;
+      changed = this.db.prepare('UPDATE OR IGNORE uses SET by_key = ? WHERE space_id = ? AND by_key = ?').run(now, space, was).changes > 0 || changed;
+      this.db.prepare('DELETE FROM uses WHERE space_id = ? AND by_key = ?').run(space, was);
+    }
+    const [fromKey, toKey] = [keyOf(from), keyOf(to)];
+    if (fromKey === toKey) return changed;
+    if (derived(fromKey) && fromKey.startsWith(TRASH_DIR)) changed = this.db.prepare('DELETE FROM uses WHERE space_id = ? AND key = ?').run(space, fromKey).changes > 0 || changed;
+    if (derived(toKey) && toKey.startsWith(TRASH_DIR)) changed = this.reuse(space, [[toKey, fromKey]], []) || changed;
+    return changed;
+  }
+
+  /**
+   * After what uses an attached file or an item in the trash changed, or who sees what does:
+   * whoever stopped seeing one of them stops, whoever started gets it again (design/permissions.md
+   * 4.2); and when anyone's sight changed, the files that name things are numbered anew, so that
+   * each device gets them as its person is to see them now (4.6). `start` is the space's number
+   * before the change: what came in it was seen by no one before.
+   */
+  private reseen(space: string, was: Rules, start: number, changed = false) {
+    const rules = rulesOf(this.db, space);
+    if (was.size > 0 || rules.size > 0) {
+      const members = membersOf(this.db, space);
+      for (const key of new Set([...was.keys(), ...rules.keys()])) {
+        const row = derived(key) ? this.live(space, key) : undefined;
+        if (!row) continue;
+        const before = new Set(seersOf(was, row.path, members));
+        const after = new Set(seersOf(rules, row.path, members));
+        for (const account of before) {
+          if (after.has(account) || row.seq > start) continue;
+          this.hide(space, account, row.path);
+          changed = true;
+        }
+        const gained = [...after].filter((account) => !before.has(account));
+        if (gained.length === 0) continue;
+        this.renumberUnder(space, key);
+        for (const account of gained) this.unhide(space, account, key, new View(rules, account));
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    const named = this.db.prepare('SELECT key FROM entries WHERE space_id = ? AND deleted = 0 AND kind = ? AND (key = ? OR (key > ? AND key < ?))').all(space, 'file', TRASH_INDEX, `${CREATED_DIR}/`, `${CREATED_DIR}0`) as { key: string }[];
+    for (const row of named) if (shared(row.key)) this.renumber(space, row.key);
+  }
+
+  /** What is at `key` and in it, each row numbered anew. */
+  private renumberUnder(space: string, key: string) {
+    const [low, high] = inside(key);
+    const rows = this.db.prepare('SELECT key FROM entries WHERE space_id = ? AND deleted = 0 AND (key = ? OR (key >= ? AND key < ?)) ORDER BY key').all(space, key, low, high) as { key: string }[];
+    for (const row of rows) this.renumber(space, row.key);
   }
 
   /** Refuses to write where the person does not see: the name is taken, or no longer theirs (design/permissions.md 4.4). */
@@ -416,8 +680,8 @@ export class SpaceFiles {
    * on all their lists, unless where it went is as narrow already. Whoever saw it and no longer
    * does stops seeing it where it was.
    */
-  private carry(space: string, rules: Rules, members: string[], from: string, to: string, by: string) {
-    if (rules.size === 0) return;
+  private carry(space: string, rules: Rules, members: string[], from: string, to: string, by: string): boolean {
+    if (rules.size === 0) return false;
     const fromKey = keyOf(from);
     const toKey = keyOf(to);
     const before = seersOf(rules, from, members);
@@ -431,7 +695,9 @@ export class SpaceFiles {
     }
     const over = listOver(rules, fromKey);
     const there = listOver(rules, toKey);
-    if (over && !(there && [...there].every((id) => over.has(id)))) {
+    // In the trash it is seen as where it came from is, as that list changes: not as a copy of it.
+    const trashed = derived(toKey) && toKey.startsWith(TRASH_DIR);
+    if (over && !trashed && !(there && [...there].every((id) => over.has(id)))) {
       const mine = rules.get(fromKey);
       const list = mine ? [...mine].filter((id) => over.has(id)) : [...over];
       if (!mine) {
@@ -448,7 +714,9 @@ export class SpaceFiles {
       for (const id of list) on.run(space, toKey, id, by, this.now());
     }
     const after = new Set(seersOf(rulesOf(this.db, space), to, members));
-    for (const account of before) if (!after.has(account)) this.hide(space, account, from);
+    const lost = before.filter((account) => !after.has(account));
+    for (const account of lost) this.hide(space, account, from);
+    return lost.length > 0;
   }
 
   /** The person stops seeing `path`: their devices delete it, with what is in it (design/permissions.md 4.2). */

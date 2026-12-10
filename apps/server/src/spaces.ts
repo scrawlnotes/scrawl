@@ -221,7 +221,7 @@ export class Spaces {
    * versions, its invites, who is in it, its restrictions, and itself. Its rooms go first (Chats.deleteSpace).
    */
   drop(space: string) {
-    for (const table of ['entries', 'versions', 'invites', 'members', 'access', 'access_grants', 'hidden']) this.db.prepare(`DELETE FROM ${table} WHERE space_id = ?`).run(space);
+    for (const table of ['entries', 'versions', 'invites', 'members', 'access', 'access_grants', 'hidden', 'uses']) this.db.prepare(`DELETE FROM ${table} WHERE space_id = ?`).run(space);
     this.db.prepare('DELETE FROM spaces WHERE id = ?').run(space);
   }
 

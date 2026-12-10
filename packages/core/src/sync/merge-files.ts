@@ -1,5 +1,6 @@
 import { diffIndices } from 'node-diff3';
 import { mergeAgents, parseAgents } from '../agents';
+import { CREATED_DIR } from '../created';
 import { mergeWorkedOn } from '../activity';
 import { type Board, BOARD_EXT, type Card, parseBoard, serializeBoard, type TimelineEntry } from '../board';
 import { mergeSeen, parseSeen, SEEN_DIR } from '../mentions';
@@ -19,7 +20,7 @@ import { canonical, mergeFields, mergeOrder, mergeRecords, mergeValue, spreadOrd
 
 // Merging a file changed on both sides, by what kind of file it is. See design/sync.md, section 5.
 
-export type MergeKind = 'text' | 'tasks' | 'board' | 'filters' | 'favorites' | 'calendars' | 'labels' | 'quickNotes' | 'space' | 'me' | 'people' | 'agents' | 'trash' | 'syncLevel' | 'seen';
+export type MergeKind = 'text' | 'tasks' | 'board' | 'filters' | 'favorites' | 'calendars' | 'labels' | 'quickNotes' | 'space' | 'me' | 'people' | 'agents' | 'trash' | 'syncLevel' | 'seen' | 'created';
 
 const TRASH_INDEX = '.scrawl/trash/index.json';
 
@@ -41,6 +42,8 @@ export function mergeKindOf(path: string): MergeKind | null {
   if (lower === '.scrawl/people.json') return 'people';
   if (lower === '.scrawl/agents.json') return 'agents';
   if (lower === TRASH_INDEX) return 'trash';
+  // A device's own times of what was made: on the server, what its person no longer sees leaves it (design/permissions.md 4.6).
+  if (lower.startsWith(`${CREATED_DIR}/`) && lower.endsWith('.json')) return 'created';
   if (lower === LEVEL_FILE) return 'syncLevel';
   // A person's seen mentions: what either device saw (design/mentions.html).
   if (lower.startsWith(`${SEEN_DIR}/`) && lower.endsWith('.json')) return 'seen';
@@ -289,6 +292,22 @@ function mergeTrash(base: string, local: string, remote: string): string {
   return `${JSON.stringify({ version: 1, items }, null, 2)}\n`;
 }
 
+/** When things were made, by path lowercased (core/created.ts), as rows. */
+function parseCreated(text: string): { path: string; at: string }[] {
+  try {
+    const data = JSON.parse(text) as unknown;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return [];
+    return Object.entries(data as Record<string, unknown>).flatMap(([path, at]) => (typeof at === 'string' ? [{ path, at }] : []));
+  } catch {
+    return [];
+  }
+}
+
+function mergeCreated(base: string, local: string, remote: string): string {
+  const rows = mergeRecords(parseCreated(base), parseCreated(local), parseCreated(remote), (row) => row.path, (was, mine, theirs) => mergeFields(was, mine, theirs));
+  return JSON.stringify(Object.fromEntries(rows.map((row) => [row.path, row.at])), null, 1);
+}
+
 const MERGERS: Record<Exclude<MergeKind, 'text'>, (base: string, local: string, remote: string) => string> = {
   tasks: mergeTasks,
   board: mergeBoard,
@@ -305,6 +324,7 @@ const MERGERS: Record<Exclude<MergeKind, 'text'>, (base: string, local: string, 
   people: mergePeople,
   agents: mergeAgents,
   trash: mergeTrash,
+  created: mergeCreated,
   syncLevel: mergeLevels,
   seen: mergeSeen,
 };
@@ -323,6 +343,7 @@ const READERS: Record<Exclude<MergeKind, 'text'>, (text: string) => unknown> = {
   people: parsePeople,
   agents: parseAgents,
   trash: parseTrashIndex,
+  created: parseCreated,
   syncLevel: parseLevel,
   seen: parseSeen,
 };

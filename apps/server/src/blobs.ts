@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statSync, type ReadStream } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync, type ReadStream } from 'node:fs';
 import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -76,6 +76,16 @@ export class Blobs {
     for await (const chunk of createReadStream(path)) digest.update(chunk as Buffer);
     const hash = digest.digest('hex');
     this.keep({ temp: path, hash, size: statSync(path).size });
+    return hash;
+  }
+
+  /** Keeps a few bytes made here, by their digest, which it gives: a file as one person is to see it (files.ts). */
+  keepBytes(bytes: Uint8Array): string {
+    const hash = createHash('sha256').update(bytes).digest('hex');
+    if (existsSync(this.pathOf(hash))) return hash;
+    const temp = join(this.tmp, randomBytes(12).toString('hex'));
+    writeFileSync(temp, bytes);
+    this.keep({ temp, hash, size: bytes.length });
     return hash;
   }
 

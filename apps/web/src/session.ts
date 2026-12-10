@@ -5067,7 +5067,8 @@ export class Session {
   }
 
   /**
-   * Puts files in a space's Files, used by nothing: they stay until they are deleted. A file
+   * Puts files in a space's Files, used by nothing: they stay until they are deleted, and on a
+   * server everyone in the space sees them, as nothing restricted uses them (design/permissions.md 2.5). A file
    * keeps its name; an image pasted from the clipboard, which the browser calls just "image", is
    * named by the moment it came, as one put in a note is. Returns how many came in.
    */
@@ -5079,7 +5080,7 @@ export class Session {
     for (const file of files) {
       try {
         const pasted = file.type.startsWith('image/') && /^image\.\w+$/i.test(file.name);
-        const src = pasted ? await saveAttachment(fs, file) : await saveFile(fs, file);
+        const src = pasted ? await saveAttachment(fs, file, new Date(), { everyone: true }) : await saveFile(fs, file, { everyone: true });
         this.sizes.set(inSpace(space, src), file.size);
         count++;
       } catch {

@@ -1,7 +1,24 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { hrefTo, MemoryFs, readPendingAccess, RemoteOffline, restrictWhenSent, ServerAccount, ServerRemote, SYNC_LEVEL, syncOnce, type SyncDevice } from '@scrawlnotes/core';
+import {
+  hrefTo,
+  markCreated,
+  MemoryFs,
+  readCreated,
+  readPendingAccess,
+  readTrash,
+  RemoteOffline,
+  restrictWhenSent,
+  saveAttachment,
+  saveFile,
+  ServerAccount,
+  ServerRemote,
+  SYNC_LEVEL,
+  syncOnce,
+  trashItem,
+  type SyncDevice,
+} from '@scrawlnotes/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Config } from './config';
 import { makeServer } from './server';
@@ -276,5 +293,46 @@ describe('made restricted', () => {
     expect(s.there('Draft.md')).toBeNull();
     expect(await deniz.readText('Draft.md')).toBe('# Draft');
     expect((await readPendingAccess(deniz)).map((item) => item.path)).toEqual(['Draft.md']);
+  });
+});
+
+describe('what names things and what is attached', () => {
+  it('keeps the trash, the times things were made and the attached files of what someone does not see from their device, and brings them when they see it again', async () => {
+    const s = await start();
+    await acme(s);
+    const [deniz, elif] = [s.fs(DENIZ), s.fs(ELIF)];
+    expect((await s.restrict(DENIZ, 'Finance', [DENIZ])).status).toBe(200);
+    await s.sync(ELIF);
+
+    // Deniz attaches a receipt in Finance, deletes the budget, and his phone keeps when they were made.
+    const receipt = await saveAttachment(deniz, new Blob(['receipt'], { type: 'image/png' }), now());
+    await deniz.writeText('Finance/Payments.md', `# Payments\n\n![](${receipt})\n`);
+    await trashItem(deniz, 'Finance/Budget.md', now());
+    await markCreated(deniz, DENIZ_PHONE.id, { 'Finance/Payments.md': now(), 'Plan.md': now() });
+    // A handbook put in Files: everyone's.
+    const handbook = await saveFile(deniz, new File(['handbook'], 'Handbook.pdf', { type: 'application/pdf' }), { everyone: true });
+    await s.sync(DENIZ);
+
+    // Elif deletes the plan on her laptop: her trash index is new there, and the server's has Deniz's row.
+    await trashItem(elif, 'Plan.md', now());
+    const report = await s.sync(ELIF);
+    expect(report.conflicts).toEqual([]);
+    expect((await readTrash(elif)).map((item) => item.from)).toEqual(['Plan.md']);
+    expect(await s.paths(elif)).not.toEqual(expect.arrayContaining([expect.stringMatching(/finance|budget|\.png$/i)]));
+    expect(await s.paths(elif)).toContain(handbook);
+    expect([...(await readCreated(elif)).keys()]).toEqual(['plan.md']);
+
+    await s.sync(DENIZ);
+    expect((await readTrash(deniz)).map((item) => item.from).sort()).toEqual(['Finance/Budget.md', 'Plan.md']);
+    expect([...(await readCreated(deniz)).keys()].sort()).toEqual(['finance/payments.md', 'plan.md']);
+
+    // On Finance's list, she gets all of it.
+    expect((await s.restrict(DENIZ, 'Finance', [DENIZ, ELIF])).status).toBe(200);
+    await s.sync(ELIF);
+    expect((await readTrash(elif)).map((item) => item.from).sort()).toEqual(['Finance/Budget.md', 'Plan.md']);
+    expect(await s.paths(elif)).toEqual(expect.arrayContaining([receipt, 'Finance/Payments.md']));
+    expect([...(await readCreated(elif)).keys()].sort()).toEqual(['finance/payments.md', 'plan.md']);
+    // Nothing of hers or his was lost on the way: the server's index has both, once.
+    expect((JSON.parse(await (await s.remote(DENIZ).read('.scrawl/trash/index.json')).text()) as { items: unknown[] }).items).toHaveLength(2);
   });
 });

@@ -30,6 +30,7 @@ const READ_ORDER: FolderLook = { group: 'type', by: 'name', dir: 'asc', foldersF
 import { freePath, moveTree, parseStamp, splitName, stamp } from './paths';
 import type { QuickSort } from './quick-notes';
 import { type Piece, PIECE_EXTS, pieceCount, pieceKindOf, pieceTitle, parsePiece, putBackCard, putBackTasks, serializePiece } from './pieces';
+import { EVERYONE, restrictWhenSent } from './sync/access';
 import { awayAt, moveAway, readAway, removeAway } from './sync/away';
 import { keyOf } from './sync/paths';
 import { loadList, loadTasks, parseList, saveList, serializeList, serializeTasks, TASK_LIST_EXT } from './tasks';
@@ -1015,8 +1016,12 @@ function reserve(listed: Set<string>, pick: (taken: Set<string>) => string): str
 }
 
 /** Writes an attachment in parts to a path that `reserve` took, and gives the name back after. */
-async function writeAttachment(fs: VaultFs, path: string, file: Blob, options: PartsOptions): Promise<void> {
+/** How an attached file is put: `everyone`, put in Files, used by nothing, and seen by everyone in the space (design/permissions.md 2.5). */
+type AttachOptions = PartsOptions & { everyone?: boolean };
+
+async function writeAttachment(fs: VaultFs, path: string, file: Blob, { everyone, ...options }: AttachOptions): Promise<void> {
   try {
+    if (everyone) await restrictWhenSent(fs, path, [EVERYONE]);
     await fs.writeBlobInParts(path, file, options);
   } finally {
     writing.delete(path.toLowerCase());
@@ -1024,7 +1029,7 @@ async function writeAttachment(fs: VaultFs, path: string, file: Blob, options: P
 }
 
 /** Stores an image or a recording and returns the source to write into a note. */
-export async function saveAttachment(fs: VaultFs, file: Blob, now = new Date(), options: PartsOptions = {}): Promise<string> {
+export async function saveAttachment(fs: VaultFs, file: Blob, now = new Date(), options: AttachOptions = {}): Promise<string> {
   // `audio/webm;codecs=opus` is a .webm file.
   const subtype = file.type.split(';')[0]!.split('/')[1]?.trim();
   const ext = subtype?.replace('svg+xml', 'svg').replace('jpeg', 'jpg').replace('mpeg', 'mp3') || 'bin';
@@ -1043,7 +1048,7 @@ export async function saveAttachment(fs: VaultFs, file: Blob, now = new Date(), 
  * Stores a file that is not an image under its own name, numbered when the name is taken.
  * Returns its path; written into a link, the path needs `linkAddress` for its spaces.
  */
-export async function saveFile(fs: VaultFs, file: File, options: PartsOptions = {}): Promise<string> {
+export async function saveFile(fs: VaultFs, file: File, options: AttachOptions = {}): Promise<string> {
   // An attached file keeps the name it came with, what a file name does not take made a space.
   const [name, ext] = splitName(file.name.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim() || 'file');
   const path = reserve(await names(fs, ATTACHMENTS), (taken) =>

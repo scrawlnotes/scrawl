@@ -33,11 +33,74 @@ export function chainOf(key: string): string[] {
   return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
 }
 
+/** Where the trash keeps its items, and its index, which is not one. */
+export const TRASH_DIR = '.scrawl/trash';
+export const TRASH_INDEX = `${TRASH_DIR}/index.json`;
+const ATTACHED = '_attachments/';
+
+/**
+ * Whether who sees what is at a key follows from what uses it (design/permissions.md 2.5): an
+ * attached file, or an item in the trash, a folder with what is in it too.
+ */
+export const derived = (key: string) =>
+  (key.startsWith(ATTACHED) && key.length > ATTACHED.length) || (key.startsWith(`${TRASH_DIR}/`) && key !== TRASH_INDEX && !key.slice(TRASH_DIR.length + 1).includes('/'));
+
+/**
+ * A space's restrictions, and while it has any, those that follow from what uses an attached file
+ * or an item in the trash: an attached file is seen by whoever sees something that links to it,
+ * in the trash too; an item in the trash by whoever sees where it came from, and its own
+ * restriction; what nothing uses yet, a file sent before its note, only by whoever sent it.
+ * Without a restriction in the space, everyone sees everything, as before.
+ */
 export function rulesOf(db: Db, space: string): Rules {
   const rules: Rules = new Map();
   for (const { key } of db.prepare('SELECT key FROM access WHERE space_id = ?').all(space) as { key: string }[]) rules.set(key, new Set());
   for (const { key, id } of db.prepare("SELECT key, id FROM access_grants WHERE space_id = ? AND kind = 'person'").all(space) as { key: string; id: string }[]) rules.get(key)?.add(id);
+  if (rules.size > 0) derive(db, space, rules);
   return rules;
+}
+
+// shortcut: worked out on every call, uses × people; keep it by a number bumped on each change if a large space gets slow.
+function derive(db: Db, space: string, rules: Rules) {
+  const stored = new Map(rules);
+  const members = membersOf(db, space);
+  const users = new Map<string, string[]>();
+  for (const { key, by_key } of db.prepare('SELECT key, by_key FROM uses WHERE space_id = ?').all(space) as { key: string; by_key: string }[]) {
+    const list = users.get(key);
+    if (list) list.push(by_key);
+    else users.set(key, [by_key]);
+  }
+  const waiting = new Map<string, string>();
+  const unused = db
+    .prepare(
+      `SELECT key, kind, author_id FROM entries e WHERE space_id = ? AND deleted = 0 AND ((key > ? AND key < ?) OR (key > ? AND key < ?))
+         AND NOT EXISTS (SELECT 1 FROM uses u WHERE u.space_id = e.space_id AND u.key = e.key)`,
+    )
+    .all(space, ATTACHED, '_attachments0', `${TRASH_DIR}/`, `${TRASH_DIR}0`) as { key: string; kind: string; author_id: string }[];
+  for (const row of unused) if (derived(row.key) && (row.kind === 'file' || row.key.startsWith(TRASH_DIR))) waiting.set(row.key, row.author_id);
+  const lists = new Map<string, Set<string> | null>();
+  const seesAt = (account: string, key: string): boolean =>
+    chainOf(key).every((each) => {
+      const list = derived(each) ? listOf(each) : stored.get(each);
+      return !list || list.has(account);
+    });
+  const listOf = (key: string): Set<string> | null => {
+    if (lists.has(key)) return lists.get(key)!;
+    // A loop, which nothing makes, sees nothing.
+    lists.set(key, new Set());
+    const by = users.get(key);
+    let list: Set<string> | null = null;
+    if (by) list = by.includes('') ? null : new Set(members.filter((account) => by.some((each) => seesAt(account, each))));
+    else if (waiting.has(key)) list = new Set([waiting.get(key)!]);
+    const own = stored.get(key);
+    if (own) list = list ? new Set([...list].filter((account) => own.has(account))) : own;
+    lists.set(key, list);
+    return list;
+  };
+  for (const key of new Set([...users.keys(), ...waiting.keys()])) {
+    const list = listOf(key);
+    if (list && !members.every((account) => list.has(account))) rules.set(key, list);
+  }
 }
 
 /** What one person sees in a space: whatever no restriction keeps from them. */

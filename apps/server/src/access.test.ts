@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addCard, addTask, newBoard, serializeBoard, serializeList, ServerAccount, SYNC_LEVEL, updateCard } from '@scrawlnotes/core';
+import { addCard, addComment, addTask, attachToCard, cardPiece, EVERYONE, newBoard, serializeBoard, serializeList, serializePiece, ServerAccount, SYNC_LEVEL, updateCard } from '@scrawlnotes/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ServerFs } from './agentfs';
 import type { Config } from './config';
@@ -412,5 +412,197 @@ describe('what else reads the files', () => {
     // A folder moves whole, its restriction with it.
     await fs(MERT).move('Finance', 'Money');
     expect(((await s.call(DENIZ, 'GET', `/spaces/${ACME}/access`)).body as unknown as { path: string }[]).map((each) => each.path)).toEqual(['Money', 'Sales/Pricing.md']);
+  });
+});
+
+describe('attached files', () => {
+  const image = (name: string) => `![](_attachments/${name})`;
+  const attached = async (s: Started, who: string) => (await s.listing(who)).paths.filter((path) => path.startsWith('_attachments/'));
+  const now = () => new Date(Date.UTC(2026, 11, 10, 10, 0));
+  const deniz = { id: DENIZ, name: 'Deniz Ak' };
+
+  it('are seen as what links to them is, every kind of use: a note, a record, a card and its files and comments, a task', async () => {
+    const s = await start();
+    await acme(s);
+    await s.restrict(DENIZ, 'Finance', [DENIZ, MERT]);
+    const names = ['note.png', 'record.png', 'description.png', 'card.pdf', 'comment.png', 'task.png'];
+    // Sent before what uses them, as the app does: no one else sees them on the way.
+    for (const name of names) expect((await s.write(DENIZ, `_attachments/${name}`, name)).status).toBe(200);
+    expect(await attached(s, MERT)).toEqual([]);
+    expect(await attached(s, DENIZ)).toHaveLength(6);
+
+    await s.write(DENIZ, 'Finance/Invoice.md', `# Invoice\n\n${image('note.png')}\n`);
+    await s.write(DENIZ, 'Finance/Clients/_collection.json', '{"version":1,"fields":[]}');
+    await s.write(DENIZ, 'Finance/Clients/Acme.md', `---\nname: Acme\n---\n${image('record.png')}\n`);
+    let board = addCard(newBoard('Work', 'software', () => 'b1'), { title: 'Pay', description: `See ${image('description.png')}` }, now, deniz, 'card1');
+    board = attachToCard(board, 'card1', [{ path: '_attachments/card.pdf', name: 'card.pdf' }], now, deniz, () => 'f1');
+    board = addComment(board, 'card1', `Paid ${image('comment.png')}`, now, deniz, 'm1');
+    await s.write(DENIZ, 'Finance/Work.board.json', serializeBoard(board));
+    await s.write(DENIZ, 'Finance/Rent.tasks.json', serializeList({ sections: [], tasks: addTask([], { title: 'Pay the rent', description: image('task.png') }, now, 't1', deniz) }));
+
+    expect(await attached(s, MERT)).toEqual(names.map((name) => `_attachments/${name}`).sort());
+    for (const who of [ELIF, KAAN, LENA]) expect(await attached(s, who)).toEqual([]);
+    expect((await s.read(ELIF, '_attachments/note.png')).status).toBe(404);
+    expect((await s.read(MERT, '_attachments/note.png')).status).toBe(200);
+    // A name taken by what they do not see.
+    expect((await s.write(ELIF, '_attachments/note.png', 'mine')).body.error?.code).toBe('taken');
+
+    // Used in a note everyone sees too, it is everyone's; no longer, it is not, and whoever had it hears it once.
+    const cursor = (await s.changes(ELIF)).cursor;
+    await s.write(KAAN, 'Plan.md', `# Plan\n\n${image('note.png')}\n`, { tag: s.tagOf('Plan.md') });
+    const gained = await s.changes(ELIF, cursor);
+    expect(gained.changed.map((entry) => entry.path)).toContain('_attachments/note.png');
+    await s.write(KAAN, 'Plan.md', '# Plan\n', { tag: s.tagOf('Plan.md') });
+    const lost = await s.changes(ELIF, gained.cursor);
+    expect(lost.hidden).toEqual(['_attachments/note.png']);
+    expect(lost.changed.map((entry) => entry.path)).toEqual(['Plan.md']);
+
+    // A card deleted to the trash still uses its files, as the Files screen counts it.
+    await s.write(DENIZ, '.scrawl/trash/2026-12-10 1000 Pay.card.json', serializePiece(cardPiece(board, 'card1')!));
+    expect((await s.write(DENIZ, '.scrawl/trash/index.json', JSON.stringify({ version: 1, items: [{ name: '2026-12-10 1000 Pay.card.json', from: 'Finance/Work.board.json', deleted: now().toISOString() }] }))).status).toBe(200);
+    await s.write(DENIZ, 'Finance/Work.board.json', serializeBoard({ ...board, cards: [] }), { tag: s.tagOf('Finance/Work.board.json') });
+    expect(await attached(s, MERT)).toContain('_attachments/comment.png');
+    expect(await attached(s, ELIF)).toEqual([]);
+  });
+
+  it('follow what uses them when it is restricted, opened, moved or deleted', async () => {
+    const s = await start();
+    await acme(s);
+    await s.restrict(DENIZ, 'Finance', [DENIZ, MERT]);
+    await s.write(KAAN, '_attachments/deal.png', 'deal');
+    await s.write(KAAN, 'Sales/Deals.md', `# Deals\n\n${image('deal.png')}\n`, { tag: s.tagOf('Sales/Deals.md') });
+    expect(await attached(s, ELIF)).toEqual(['_attachments/deal.png']);
+
+    let cursor = (await s.changes(ELIF)).cursor;
+    await s.restrict(KAAN, 'Sales/Deals.md', [KAAN, DENIZ]);
+    let page = await s.changes(ELIF, cursor);
+    expect(page.hidden?.sort()).toEqual(['Sales/Deals.md', '_attachments/deal.png']);
+    expect(await attached(s, DENIZ)).toEqual(['_attachments/deal.png']);
+
+    await s.lift(KAAN, 'Sales/Deals.md');
+    page = await s.changes(ELIF, page.cursor);
+    expect(page.changed.map((entry) => entry.path).sort()).toEqual(['Sales/Deals.md', '_attachments/deal.png']);
+
+    // Moved into Finance, its file goes with it.
+    cursor = page.cursor;
+    expect((await s.call(DENIZ, 'POST', `/spaces/${ACME}/move`, { from: 'Sales/Deals.md', to: 'Finance/Deals.md', ifMatch: s.tagOf('Sales/Deals.md') }, SYNC)).status).toBe(200);
+    page = await s.changes(ELIF, cursor);
+    expect(page.hidden?.sort()).toEqual(['Sales/Deals.md', '_attachments/deal.png']);
+    expect(await attached(s, KAAN)).toEqual([]);
+    expect(await attached(s, MERT)).toEqual(['_attachments/deal.png']);
+
+    // What used it deleted for good: what nothing uses is seen by whoever sent it.
+    await s.call(MERT, 'DELETE', `/spaces/${ACME}/files/${enc('Finance/Deals.md')}`, undefined, { ...SYNC, 'If-Match': `"${s.tagOf('Finance/Deals.md')}"` });
+    expect(await attached(s, MERT)).toEqual([]);
+    expect((await s.read(KAAN, '_attachments/deal.png')).status).toBe(200);
+  });
+
+  it('put in Files are everyone’s; from before, used by nothing, too, until they are first used', async () => {
+    const s = await start();
+    await acme(s);
+    await s.write(KAAN, '_attachments/old.png', 'old');
+    await s.write(KAAN, '_attachments/kept.png', 'kept');
+    await s.write(DENIZ, 'Finance/Old.md', image('kept.png'));
+    // As a server from before attached files were kept by what uses them.
+    s.server.db.exec("DELETE FROM uses; DELETE FROM meta WHERE key = 'uses'");
+    s.server.files.fillUses();
+    await s.restrict(DENIZ, 'Finance', [DENIZ, MERT]);
+    expect(await attached(s, ELIF)).toEqual(['_attachments/old.png']);
+    expect(await attached(s, MERT)).toEqual(['_attachments/kept.png', '_attachments/old.png']);
+
+    expect((await s.write(DENIZ, '_attachments/handbook.pdf', 'handbook', { access: [EVERYONE] })).status).toBe(200);
+    await s.write(DENIZ, '_attachments/pasted.png', 'pasted');
+    expect(await attached(s, ELIF)).toEqual(['_attachments/handbook.pdf', '_attachments/old.png']);
+
+    const cursor = (await s.changes(ELIF)).cursor;
+    await s.write(DENIZ, 'Finance/Old.md', `${image('kept.png')} ${image('old.png')}`, { tag: s.tagOf('Finance/Old.md') });
+    expect((await s.changes(ELIF, cursor)).hidden).toEqual(['_attachments/old.png']);
+  });
+});
+
+describe('the trash and the times things were made', () => {
+  const INDEX = '.scrawl/trash/index.json';
+  const index = (...items: object[]) => `${JSON.stringify({ version: 1, items }, null, 2)}\n`;
+  const names = (body: unknown) => ((body as { items: { name: string }[] }).items ?? []).map((item) => item.name);
+
+  it('shows an item in the trash to whoever sees where it came from, and its row in the index only to them', async () => {
+    const s = await start();
+    await acme(s);
+    await s.restrict(DENIZ, 'Finance', [DENIZ, MERT]);
+    await s.write(KAAN, INDEX, index());
+    // A card deleted from a board in Finance: its file before its row, as a device may send them.
+    const piece = '.scrawl/trash/2026-12-10 1000 Salaries.card.json';
+    await s.write(DENIZ, piece, '{"version":1,"kind":"card","card":{"title":"Salaries"}}');
+    expect((await s.read(MERT, piece)).status).toBe(404);
+    const row = { name: piece.split('/').pop(), from: 'Finance/Work.board.json', deleted: '2026-12-10T10:00:00.000Z', title: 'Salaries', count: 1 };
+    let mine = (await s.read(DENIZ, INDEX)).body;
+    const kept = await s.write(DENIZ, INDEX, index(...(mine as { items: object[] }).items, row), { tag: s.tagOf(INDEX) });
+    expect(kept.status).toBe(200);
+    expect((await s.read(MERT, piece)).status).toBe(200);
+    expect((await s.read(ELIF, piece)).status).toBe(404);
+    expect(names((await s.read(MERT, INDEX)).body)).toEqual([row.name]);
+    expect(names((await s.read(ELIF, INDEX)).body)).toEqual([]);
+
+    // A note changed and deleted on one turn goes up as a new file: its row first, it is restricted as it comes.
+    const note = '.scrawl/trash/2026-12-10 1001 Payments.md';
+    mine = (await s.read(DENIZ, INDEX)).body;
+    const tag = (await s.listing(DENIZ)).pages.flatMap((page) => page.changed).find((entry) => entry.path === INDEX)!;
+    if (tag.kind !== 'file') throw new Error('not a file');
+    expect((await s.write(DENIZ, INDEX, index(...(mine as { items: object[] }).items, { name: note.split('/').pop(), from: 'Finance/Payments.md', deleted: '2026-12-10T10:01:00.000Z' }), { tag: tag.tag })).status).toBe(200);
+    await s.write(DENIZ, note, '# Payments, changed');
+    expect((await s.listing(ELIF)).paths.filter((path) => path.startsWith('.scrawl/trash/'))).toEqual([INDEX]);
+    expect((await s.listing(MERT)).paths.filter((path) => path.startsWith('.scrawl/trash/'))).toEqual([note, piece, INDEX].sort());
+  });
+
+  it('gives each person the index as they see it, by its own tag, and keeps what they do not see when they write it back', async () => {
+    const s = await start();
+    await acme(s);
+    await s.restrict(DENIZ, 'Finance', [DENIZ, MERT]);
+    await s.call(DENIZ, 'POST', `/spaces/${ACME}/move`, { from: 'Finance/Payments.md', to: '.scrawl/trash/2026-12-10 1000 Payments.md', ifMatch: s.tagOf('Finance/Payments.md') }, SYNC);
+    const secret = { name: '2026-12-10 1000 Payments.md', from: 'Finance/Payments.md', deleted: '2026-12-10T10:00:00.000Z' };
+    await s.write(DENIZ, INDEX, index(secret));
+    const tagFor = async (who: string) => {
+      const entry = (await s.listing(who)).pages.flatMap((page) => page.changed).find((each) => each.path === INDEX)!;
+      return entry.kind === 'file' ? entry.tag : '';
+    };
+    const elifs = await tagFor(ELIF);
+    expect(elifs).not.toBe(s.tagOf(INDEX));
+    expect(await tagFor(MERT)).toBe(s.tagOf(INDEX));
+    expect((await s.read(ELIF, INDEX)).body).toEqual({ version: 1, items: [] });
+
+    // Elif deletes the plan: her row goes in, Deniz's stays.
+    await s.call(ELIF, 'POST', `/spaces/${ACME}/move`, { from: 'Plan.md', to: '.scrawl/trash/2026-12-10 1001 Plan.md', ifMatch: s.tagOf('Plan.md') }, SYNC);
+    const plan = { name: '2026-12-10 1001 Plan.md', from: 'Plan.md', deleted: '2026-12-10T10:01:00.000Z' };
+    expect((await s.write(ELIF, INDEX, index(plan), { tag: s.tagOf(INDEX) })).status).toBe(412);
+    const written = await s.write(ELIF, INDEX, index(plan), { tag: elifs });
+    expect(written.status).toBe(200);
+    expect(written.body.tag).toBe(await tagFor(ELIF));
+    expect(names((await s.read(MERT, INDEX)).body)).toEqual([plan.name, secret.name]);
+    expect(names((await s.read(ELIF, INDEX)).body)).toEqual([plan.name]);
+    // A row of what she does not see, written by her, is not taken.
+    const forged = { ...secret, from: 'Plan.md' };
+    await s.write(ELIF, INDEX, index(plan, forged), { tag: await tagFor(ELIF) });
+    expect((await s.read(MERT, INDEX)).body).toEqual({ version: 1, items: [plan, secret] });
+
+    // Put on Finance's list, she gets the index anew, with its row.
+    const cursor = (await s.changes(ELIF)).cursor;
+    await s.restrict(DENIZ, 'Finance', [DENIZ, MERT, ELIF]);
+    const page = await s.changes(ELIF, cursor);
+    expect(page.changed.map((entry) => entry.path)).toEqual(expect.arrayContaining([INDEX, '.scrawl/trash/2026-12-10 1000 Payments.md', 'Finance']));
+    expect(names((await s.read(ELIF, INDEX)).body)).toEqual([plan.name, secret.name]);
+  });
+
+  it('gives the times things were made without those of what the person does not see', async () => {
+    const s = await start();
+    await acme(s);
+    const times = { 'finance/payments.md': '2026-12-01T10:00:00.000Z', 'plan.md': '2026-12-02T10:00:00.000Z' };
+    await s.write(DENIZ, '.scrawl/created/Deniz laptop.json', JSON.stringify(times, null, 1));
+    await s.restrict(DENIZ, 'Finance', [DENIZ, MERT]);
+    expect((await s.read(ELIF, '.scrawl/created/Deniz laptop.json')).body).toEqual({ 'plan.md': times['plan.md'] });
+    expect((await s.read(MERT, '.scrawl/created/Deniz laptop.json')).body).toEqual(times);
+    // What was moved away keeps who saw it where it was.
+    await s.call(DENIZ, 'POST', `/spaces/${ACME}/move`, { from: 'Finance/Payments.md', to: 'Finance/Paid.md', ifMatch: s.tagOf('Finance/Payments.md') }, SYNC);
+    await s.lift(DENIZ, 'Finance');
+    expect((await s.read(ELIF, '.scrawl/created/Deniz laptop.json')).body).toEqual({ 'plan.md': times['plan.md'] });
   });
 });

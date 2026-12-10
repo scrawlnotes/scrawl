@@ -5,6 +5,13 @@ import { keyOf } from './paths';
 // 5.4): a new file or folder goes there with who sees it, in the same change, so that no one else
 // sees it on the way. Kept on the device; only a Scrawl server takes it.
 
+/**
+ * Who sees a file put in Files, used by nothing: everyone in the space, as `people`. An attached
+ * file nothing uses is otherwise seen only by whoever sent it, as it goes before the note that
+ * uses it (design/permissions.md 2.5).
+ */
+export const EVERYONE = '*';
+
 /** Where it is kept: never synced. */
 export const ACCESS_FILE = '.scrawl/sync-access.json';
 /** An entry whose file or folder is not here for this long was given up: one made by that name later is not restricted by it. */
