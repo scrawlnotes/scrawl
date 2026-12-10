@@ -10036,7 +10036,8 @@ body > .mb-lifted {
 }
 
 .chat-conv.phone .ch-q {
-  font-size: 14px;
+  font-size: 16px;
+  line-height: 22px;
 }
 
 .chat-conv.phone .ch-lc {
