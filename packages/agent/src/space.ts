@@ -57,10 +57,11 @@ export interface AgentSpace {
   versioned?: boolean;
   /**
    * Whether what is at `path`, a folder it is in or anything in it is restricted to some people:
-   * it does not go to another space, where everyone would see it (design/permissions.md 1). Only
-   * a server knows; left out where nothing is restricted or it is not known.
+   * moved to another space, everyone there would see it, so the person says yes first
+   * (design/permissions.md 1). A server knows; null where it may be and cannot be told, as a
+   * server's space on a computer; left out where nothing is restricted.
    */
-  restricted?: (path: string) => boolean;
+  restricted?: (path: string) => boolean | null;
 }
 
 /** The person the agent works for: the one signed in, or the owner of the vault. */

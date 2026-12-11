@@ -48,7 +48,7 @@ interface Moved {
   to: string;
 }
 
-export async function moveTool(agent: Agent, args: { space?: string; path: string; folder?: string; name?: string; toSpace?: string }) {
+export async function moveTool(agent: Agent, args: { space?: string; path: string; folder?: string; name?: string; toSpace?: string; confirm?: boolean }) {
   const { space, element } = await pickAcross(agent, args.space, args.path, MOVABLE, 'note, task list, board, keys file, collection or folder');
   // A keys file moves whole: its text never comes to the agent.
   checkOpen(element.path, { keys: true });
@@ -65,7 +65,7 @@ export async function moveTool(agent: Agent, args: { space?: string; path: strin
     if (collections.some((c) => isUnder(folder, c.path))) throw new Refusal(`${folder} is a collection; only its records go in it`, { folder });
     if (!across && (element.kind === 'collection' || element.kind === 'folder') && isUnder(folder, element.path)) throw new Refusal(`A ${element.kind} cannot be moved into itself or a folder inside it`, { path: element.path });
   }
-  if (across) return moveAcross(agent, space, element, into, folder!, name);
+  if (across) return moveAcross(agent, space, element, into, folder!, name, args.confirm === true);
   const from = element.path;
   const fs = space.fs;
   const to = await moveHere(fs, element.kind, from, folder, name);
@@ -94,12 +94,21 @@ async function moveHere(fs: VaultFs, kind: ElementKind, from: string, folder: st
 /**
  * To another space, as the app moves it there: copied into `folder` of `into` with the attached
  * files it links to, then renamed there when `name` is given; the original goes to its own space's
- * trash, where what pointed at it points at it now, as at anything deleted. What is restricted to
- * some people stays in its space, where only they see it (design/permissions.md 1).
+ * trash, where what pointed at it points at it now, as at anything deleted. What is, or may be,
+ * restricted to some people moves to a shared space only once the person says yes (`confirm`):
+ * its restriction does not go with it, and everyone there sees it (design/permissions.md 1).
  */
-async function moveAcross(agent: Agent, space: AgentSpace, element: Element, into: AgentSpace, folder: string, name: string | undefined) {
+async function moveAcross(agent: Agent, space: AgentSpace, element: Element, into: AgentSpace, folder: string, name: string | undefined, confirm: boolean) {
   const from = element.path;
-  if (space.restricted?.(from)) throw new Refusal(`${from} is restricted to some people, or has something in it that is; in ${into.name} everyone would see it, so it stays in ${space.name}. Nothing was moved`, { path: from });
+  // Into the personal space no one else sees it: nothing to ask.
+  const restricted = into.personal || !space.restricted ? false : space.restricted(from);
+  if (restricted !== false && !confirm) {
+    const what = restricted ? `${from} is restricted to some people, or has something in it that is` : `${from} may be restricted to some people: this computer cannot tell`;
+    throw new Refusal(
+      `${what}. Its restriction does not go with it: in ${into.name} everyone there would see it. Ask the person; only when they say yes, call move again with confirm: true. Nothing was moved`,
+      { path: from, toSpace: into.id, ask: true },
+    );
+  }
   let to: string;
   try {
     to = await copyToSpace(space.fs, from, into.fs, folder);

@@ -179,7 +179,7 @@ export class Access {
     return this.restrictions(space).filter((each) => view.sees(each.path));
   }
 
-  /** Whether what is at `path`, a folder it is in or anything in it is restricted: it does not go to another space (design/permissions.md 1). */
+  /** Whether what is at `path`, a folder it is in or anything in it is restricted: moved to another space, everyone there would see it, so the agent asks its person first (design/permissions.md 1). */
   restrictedAt(space: string, path: string): boolean {
     const key = keyOf(path);
     return this.restrictions(space).some((each) => {

@@ -478,7 +478,7 @@ describe('moving', () => {
     expect((await refusal(moveTool(agent, { path: 'Projects', folder: 'Projects' }))).message).toContain('into itself');
   });
 
-  it('moves a note, a keys file and a folder to another space, the original to its own trash, and keeps what is restricted', async () => {
+  it('moves a note, a keys file and a folder to another space, the original to its own trash, and asks before what may be restricted goes', async () => {
     const { fs, note } = await sample();
     const other = new MemoryFs();
     await createFolder(other, 'Notes');
@@ -507,11 +507,19 @@ describe('moving', () => {
     expect((await loadSchema(other, 'CRM/Companies')).fields.length).toBeGreaterThan(0);
     expect(await exists(fs, 'CRM')).toBeNull();
 
-    // What is restricted to some people, or holds something that is, stays in its space.
+    // What is, or may be, restricted moves to a shared space only once the person says yes; to the personal space it moves at once.
     const guarded = agentOf({ ...personal, restricted: (path) => path === 'Plans' }, acme);
-    expect((await refusal(moveTool(guarded, { path: 'Plans', toSpace: 'Acme' }))).message).toContain('restricted');
+    const asked = await refusal(moveTool(guarded, { path: 'Plans', toSpace: 'Acme' }));
+    expect(asked.message).toContain('Ask the person');
+    expect(asked.details).toMatchObject({ path: 'Plans', ask: true });
     expect(await exists(fs, 'Plans')).not.toBeNull();
-    expect((await refusal(moveTool(agent, { path: 'Plans', toSpace: 'Acme', folder: 'Nowhere' }))).message).toContain('in Acme');
+    const unknown = agentOf({ ...personal, restricted: () => null }, { ...acme, restricted: () => null });
+    await fs.writeText('Ideas.md', '# Ideas\n');
+    expect((await refusal(moveTool(unknown, { path: 'Ideas.md', toSpace: 'Acme' }))).message).toContain('cannot tell');
+    expect((await moveTool(unknown, { path: 'Ideas.md', toSpace: 'Acme', confirm: true })).data).toMatchObject({ to: 'Ideas.md', moved: true });
+    expect((await moveTool(unknown, { path: 'Notes/Roadmap.md', toSpace: 'Personal' })).data).toMatchObject({ to: 'Roadmap.md', moved: true });
+    expect((await moveTool(guarded, { path: 'Plans', toSpace: 'Acme', confirm: true })).data).toMatchObject({ kind: 'folder', to: 'Plans', moved: true });
+    expect((await refusal(moveTool(agent, { path: 'Roadmap.md', space: 'Personal', toSpace: 'Acme', folder: 'Nowhere' }))).message).toContain('in Acme');
   });
 });
 

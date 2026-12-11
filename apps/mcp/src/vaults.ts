@@ -41,6 +41,8 @@ export interface FoundVault {
   name: string;
   where: string;
   personal: boolean;
+  /** Its files are a server's: some may be restricted to some people, which the server knows and this computer does not. */
+  onServer?: boolean;
 }
 
 const isDir = async (folder: string) => (await stat(folder).catch(() => null))?.isDirectory() ?? false;
@@ -82,7 +84,7 @@ export async function vaultsFromSettings(host: Host): Promise<FoundVault[] | nul
   for (const entry of readSpaceEntries(settings.spaces)) {
     if (!entry.folder || !(await isDir(entry.folder))) continue;
     const space = await loadSpace(new NodeFs(entry.folder));
-    found.push({ folder: entry.folder, id: entry.id, name: space.name?.trim() || entry.name || basename(entry.folder), where: whereOf(entry), personal: false });
+    found.push({ folder: entry.folder, id: entry.id, name: space.name?.trim() || entry.name || basename(entry.folder), where: whereOf(entry), personal: false, ...(entry.source?.provider === 'server' && { onServer: true }) });
   }
   return found;
 }
@@ -97,7 +99,8 @@ export async function vaultsFromFolders(folders: string[]): Promise<{ found: Fou
       continue;
     }
     const space = await loadSpace(new NodeFs(folder));
-    if (space.id) found.push({ folder, id: space.id, name: space.name?.trim() || basename(folder), where: 'this computer', personal: false });
+    // shortcut: a folder given by hand is not known to be a server's, so a space of its own may be one; ask the app's settings when it matters.
+    if (space.id) found.push({ folder, id: space.id, name: space.name?.trim() || basename(folder), where: 'this computer', personal: false, onServer: true });
     else {
       const first = !found.some((f) => f.personal);
       found.push({ folder, id: first ? 'personal' : `folder:${basename(folder)}`, name: first ? 'Personal' : basename(folder), where: 'this computer', personal: first });
@@ -108,5 +111,13 @@ export async function vaultsFromFolders(folders: string[]): Promise<{ found: Fou
 
 /** The spaces the tools work on, over the vaults found, every name in NFC as the app has it (design/unicode-names.md 3.1). */
 export function spacesOf(found: FoundVault[]): AgentSpace[] {
-  return found.map((vault) => ({ id: vault.id, name: vault.name, where: vault.where, personal: vault.personal, fs: new NfcFs(new NodeFs(vault.folder)) }));
+  return found.map((vault) => ({
+    id: vault.id,
+    name: vault.name,
+    where: vault.where,
+    personal: vault.personal,
+    fs: new NfcFs(new NodeFs(vault.folder)),
+    // What is restricted there only the server knows: moving out of it asks the person first.
+    ...(vault.onServer && { restricted: () => null }),
+  }));
 }

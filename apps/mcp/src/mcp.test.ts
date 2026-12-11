@@ -116,6 +116,8 @@ describe('finding the vaults', () => {
     ]);
     expect(missing).toEqual([join(home, 'Nope')]);
     expect(spacesOf(found).map((s) => s.fs instanceof NfcFs)).toEqual([true, true, true]);
+    // A space of its own may be a server's: what is restricted there this computer cannot tell.
+    expect(spacesOf(found).map((s) => s.restricted?.('Plans'))).toEqual([undefined, null, undefined]);
     expect(parseArgs([a, '--vault', b, '', '--client', 'Claude'])).toEqual({ folders: [a, b], client: 'Claude' });
     expect(() => parseArgs(['--nope'])).toThrow('Unknown option');
     expect(parseArgs(['--help']).help).toBe(true);

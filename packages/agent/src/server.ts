@@ -269,13 +269,14 @@ export function buildServer(agent: Agent): McpServer {
     'move',
     {
       title: 'Move or rename',
-      description: 'Moves a note, a task list, a board, a keys file, a collection or a folder with everything in it into another folder (`folder`), gives it a new name (`name`), or both. Tasks, cards, link fields, rollups and the links of notes that point at it, or at what is in it, point at its new place. With `toSpace` it moves to another space, into `folder` there or its top: it is copied there with the files it links to, and the original goes to the trash of its own space, where the person can restore it; what is restricted to some people does not leave its space. A keys file moves whole; its text stays closed. A name that is taken gets a number. A folder does not go into itself or a folder inside it. Records are not moved: they belong to their collection.',
+      description: 'Moves a note, a task list, a board, a keys file, a collection or a folder with everything in it into another folder (`folder`), gives it a new name (`name`), or both. Tasks, cards, link fields, rollups and the links of notes that point at it, or at what is in it, point at its new place. With `toSpace` it moves to another space, into `folder` there or its top: it is copied there with the files it links to, and the original goes to the trash of its own space, where the person can restore it; what is, or may be, restricted to some people moves to a shared space only when the person says yes: move says so and moves nothing, then you ask them and call it again with confirm: true. A keys file moves whole; its text stays closed. A name that is taken gets a number. A folder does not go into itself or a folder inside it. Records are not moved: they belong to their collection.',
       inputSchema: z.object({
         space,
         path: z.string().describe('What to move, a folder too: its path, or its name when that is enough.'),
         folder: z.string().optional().describe('The folder to move it into; "" for the top of the space.'),
         name: z.string().optional().describe('Its new name, without extension.'),
         toSpace: z.string().optional().describe('Another space to move it to, by its name or id; `folder` is then a folder of that space.'),
+        confirm: z.boolean().optional().describe('true only after the person said yes to moving something that is, or may be, restricted to a shared space, when move asked for it. Never on your own.'),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },
