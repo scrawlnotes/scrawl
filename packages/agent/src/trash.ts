@@ -4,6 +4,7 @@ import {
   fold,
   isCollection,
   keyOf,
+  KEYS_EXT,
   listName,
   loadBoard,
   loadCollection,
@@ -26,7 +27,7 @@ import { pickCard } from './cards';
 import { checkOpen, cleanPath, fileKind, Refusal } from './paths';
 import { type Agent, type AgentSpace, exists, nowOf, pickAcross, pickPath, pickRecord } from './space';
 
-// The trash: a note, a task list, a board, a folder or a collection; with `id`, one task of a list,
+// The trash: a note, a task list, a board, a keys file, a folder or a collection; with `id`, one task of a list,
 // one card of a board or one record of a collection; with `section`, a section of a list with its
 // tasks. Nothing is deleted for good: the person restores it from Trash (design/agent-fixes.md 2).
 
@@ -38,7 +39,8 @@ const restores = 'The person can restore it from Trash.';
 export const TRASH_MANY = 50;
 
 export async function trashTool(agent: Agent, args: { space?: string; path: string; id?: string; ids?: string[]; section?: string }) {
-  const typed = checkOpen(cleanPath(args.path));
+  // A keys file goes whole: its text never comes to the agent.
+  const typed = checkOpen(cleanPath(args.path), { keys: true });
   if (!typed) throw new Refusal('What to trash? Give a path or a name');
   // Without its schema a collection's records are loose notes; the collection goes to the trash whole.
   if (fileKind(typed) === 'schema') {
@@ -57,7 +59,7 @@ export async function trashTool(agent: Agent, args: { space?: string; path: stri
   const kind =
     entry.kind === 'dir'
       ? isCollection(await space.fs.list(path).catch(() => [])) ? 'collection' : 'folder'
-      : path.endsWith(BOARD_EXT) ? 'board' : path.endsWith(TASK_LIST_EXT) ? 'tasks' : isCollection(await space.fs.list(dirname(path)).catch(() => [])) ? 'record' : 'note';
+      : path.endsWith(BOARD_EXT) ? 'board' : path.endsWith(TASK_LIST_EXT) ? 'tasks' : path.endsWith(KEYS_EXT) ? 'keys' : isCollection(await space.fs.list(dirname(path)).catch(() => [])) ? 'record' : 'note';
   return { data: { space: space.id, spaceName: space.name, trashed: path, kind, message: restores } };
 }
 
@@ -67,7 +69,7 @@ async function whereIs(agent: Agent, spaceRef: string | undefined, typed: string
     return await pickPath(agent, spaceRef, typed);
   } catch (error) {
     if (!(error instanceof Refusal) || error.details.candidates) throw error;
-    const { space, element } = await pickAcross(agent, spaceRef, typed, ['note', 'tasks', 'board', 'collection', 'folder'], 'note, list, board, collection or folder');
+    const { space, element } = await pickAcross(agent, spaceRef, typed, ['note', 'tasks', 'board', 'keys', 'collection', 'folder'], 'note, list, board, keys file, collection or folder');
     return { space, path: element.path };
   }
 }

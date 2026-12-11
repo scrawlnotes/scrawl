@@ -12,6 +12,7 @@ import {
   fold,
   isAgent,
   isAgentId,
+  KEYS_EXT,
   lastReminded,
   loadPeople,
   ownerName,
@@ -54,6 +55,12 @@ export interface AgentSpace {
    * space's history, as the app keeps it on a device.
    */
   versioned?: boolean;
+  /**
+   * Whether what is at `path`, a folder it is in or anything in it is restricted to some people:
+   * it does not go to another space, where everyone would see it (design/permissions.md 1). Only
+   * a server knows; left out where nothing is restricted or it is not known.
+   */
+  restricted?: (path: string) => boolean;
 }
 
 /** The person the agent works for: the one signed in, or the owner of the vault. */
@@ -217,7 +224,7 @@ export async function exists(fs: VaultFs, path: string): Promise<Entry | null> {
   return entries.find((e) => e.path === path) ?? null;
 }
 
-const EXT: { [kind in ElementKind]?: string } = { board: BOARD_EXT, tasks: TASK_LIST_EXT, note: '.md' };
+const EXT: { [kind in ElementKind]?: string } = { board: BOARD_EXT, tasks: TASK_LIST_EXT, note: '.md', keys: KEYS_EXT };
 
 /** The name part of a path for an element of `kind`: `Plans/Scrawl.board.json` → `Plans/Scrawl`. */
 function bare(path: string, kind: ElementKind): string {

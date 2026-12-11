@@ -252,7 +252,7 @@ export function buildServer(agent: Agent): McpServer {
     'trash',
     {
       title: 'Trash',
-      description: 'Sends something to the trash, where the person can restore it; nothing is deleted for good. A note, a task list, a board, a folder or a collection by its path or its name (a collection by its folder, not its _collection.json); with `id`, one task of the list, one card of the board (its key like SCR-12) or one record of the collection given as path; with `ids`, many of them at once, up to 50: all go, or none when one is not there; with `section`, a section of the list with its tasks. Trash what should not be there at all, a mistake or a copy; work that is finished or given up is closed instead: a task with save_task done: true, a card with save_card column "done" or "dropped".',
+      description: 'Sends something to the trash, where the person can restore it; nothing is deleted for good. A note, a task list, a board, a keys file, a folder or a collection by its path or its name (a collection by its folder, not its _collection.json); with `id`, one task of the list, one card of the board (its key like SCR-12) or one record of the collection given as path; with `ids`, many of them at once, up to 50: all go, or none when one is not there; with `section`, a section of the list with its tasks. Trash what should not be there at all, a mistake or a copy; work that is finished or given up is closed instead: a task with save_task done: true, a card with save_card column "done" or "dropped".',
       inputSchema: z.object({
         space,
         path: z.string().describe('What to trash, or the list, board or collection that holds it: its path or its name.'),
@@ -269,12 +269,13 @@ export function buildServer(agent: Agent): McpServer {
     'move',
     {
       title: 'Move or rename',
-      description: 'Moves a note, a task list, a board, a collection or a folder with everything in it into another folder (`folder`), gives it a new name (`name`), or both. Tasks, cards, link fields, rollups and the links of notes that point at it, or at what is in it, point at its new place. A name that is taken gets a number. A folder does not go into itself or a folder inside it. Records are not moved: they belong to their collection.',
+      description: 'Moves a note, a task list, a board, a keys file, a collection or a folder with everything in it into another folder (`folder`), gives it a new name (`name`), or both. Tasks, cards, link fields, rollups and the links of notes that point at it, or at what is in it, point at its new place. With `toSpace` it moves to another space, into `folder` there or its top: it is copied there with the files it links to, and the original goes to the trash of its own space, where the person can restore it; what is restricted to some people does not leave its space. A keys file moves whole; its text stays closed. A name that is taken gets a number. A folder does not go into itself or a folder inside it. Records are not moved: they belong to their collection.',
       inputSchema: z.object({
         space,
         path: z.string().describe('What to move, a folder too: its path, or its name when that is enough.'),
         folder: z.string().optional().describe('The folder to move it into; "" for the top of the space.'),
         name: z.string().optional().describe('Its new name, without extension.'),
+        toSpace: z.string().optional().describe('Another space to move it to, by its name or id; `folder` is then a folder of that space.'),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     },

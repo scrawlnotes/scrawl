@@ -1,10 +1,13 @@
 import {
+  AwayFilesError,
   carryCreated,
+  copyToSpace,
   dirname,
   isUnder,
   loadBoard,
   loadList,
   loadSchema,
+  markCreated,
   moveCollection,
   moveFolder,
   moveHistory,
@@ -23,17 +26,20 @@ import {
   saveBoard,
   saveList,
   saveSchema,
+  trashFolder,
+  trashItem,
   type VaultFs,
 } from '@scrawlnotes/core';
 import { checkOpen, cleanPath, Refusal } from './paths';
-import { type Agent, AGENT_DEVICE, type ElementKind, elementsOf, exists, pickAcross } from './space';
+import { type Agent, AGENT_DEVICE, type AgentSpace, type Element, type ElementKind, elementsOf, exists, nowOf, pickAcross, pickSpace } from './space';
 
 // Moving and renaming: a note, a task list, a board, a collection or a folder with everything in
 // it goes into another folder, gets another name, or both; what points at it, and at what is in it
 // (tasks, cards, link fields, rollups, the links of notes), points at it where it is now, as the
-// app does when a person drags or renames.
+// app does when a person drags or renames. To another space it goes as the app sends it there: a
+// copy in that space, with the files it links to, and the original in its own space's trash.
 
-const MOVABLE: ElementKind[] = ['note', 'tasks', 'board', 'collection', 'folder'];
+const MOVABLE: ElementKind[] = ['note', 'tasks', 'board', 'keys', 'collection', 'folder'];
 
 /** One thing that moved: what it is, where it was and where it is. */
 interface Moved {
@@ -42,32 +48,27 @@ interface Moved {
   to: string;
 }
 
-export async function moveTool(agent: Agent, args: { space?: string; path: string; folder?: string; name?: string }) {
-  const { space, element } = await pickAcross(agent, args.space, args.path, MOVABLE, 'note, task list, board, collection or folder');
-  checkOpen(element.path);
-  const folder = args.folder === undefined ? undefined : checkOpen(cleanPath(args.folder));
+export async function moveTool(agent: Agent, args: { space?: string; path: string; folder?: string; name?: string; toSpace?: string }) {
+  const { space, element } = await pickAcross(agent, args.space, args.path, MOVABLE, 'note, task list, board, keys file, collection or folder');
+  // A keys file moves whole: its text never comes to the agent.
+  checkOpen(element.path, { keys: true });
+  const into = args.toSpace?.trim() ? await pickSpace(agent, args.toSpace) : space;
+  const across = into.id !== space.id;
+  // To another space with no folder named, it goes at its top.
+  const folder = args.folder === undefined ? (across ? '' : undefined) : checkOpen(cleanPath(args.folder));
   const name = args.name?.trim();
-  if (folder === undefined && !name) throw new Refusal('Give `folder` to move it, `name` to rename it, or both', { path: element.path });
+  if (folder === undefined && !name) throw new Refusal('Give `folder` to move it, `name` to rename it, `toSpace` to move it to another space, or more than one', { path: element.path });
   if (folder !== undefined) {
-    const entry = await exists(space.fs, folder);
-    if (entry?.kind !== 'dir') throw new Refusal(`No folder at ${folder}; create it first or give one that is there`, { folders: (await elementsOf(space.fs, ['folder'])).map((f) => f.path) });
-    const collections = await elementsOf(space.fs, ['collection']);
+    const entry = await exists(into.fs, folder);
+    if (entry?.kind !== 'dir') throw new Refusal(`No folder at ${folder}${across ? ` in ${into.name}` : ''}; create it first or give one that is there`, { folders: (await elementsOf(into.fs, ['folder'])).map((f) => f.path) });
+    const collections = await elementsOf(into.fs, ['collection']);
     if (collections.some((c) => isUnder(folder, c.path))) throw new Refusal(`${folder} is a collection; only its records go in it`, { folder });
-    if ((element.kind === 'collection' || element.kind === 'folder') && isUnder(folder, element.path)) throw new Refusal(`A ${element.kind} cannot be moved into itself or a folder inside it`, { path: element.path });
+    if (!across && (element.kind === 'collection' || element.kind === 'folder') && isUnder(folder, element.path)) throw new Refusal(`A ${element.kind} cannot be moved into itself or a folder inside it`, { path: element.path });
   }
+  if (across) return moveAcross(agent, space, element, into, folder!, name);
   const from = element.path;
-  let to = from;
   const fs = space.fs;
-  if (element.kind === 'folder') {
-    if (folder !== undefined && folder !== dirname(to)) to = await moveFolder(fs, to, folder);
-    if (name) to = await renameFolder(fs, to, name);
-  } else if (element.kind === 'collection') {
-    if (folder !== undefined && folder !== dirname(to)) to = await moveCollection(fs, to, folder);
-    if (name) to = await renameCollection(fs, to, name);
-  } else {
-    if (folder !== undefined && folder !== dirname(to)) to = await moveItem(fs, to, folder);
-    if (name) to = await renameItem(fs, to, name);
-  }
+  const to = await moveHere(fs, element.kind, from, folder, name);
   let links: string[] = [];
   if (to !== from) {
     // A folder's things moved with it, each where it was under the folder.
@@ -79,6 +80,50 @@ export async function moveTool(agent: Agent, args: { space?: string; path: strin
     await carryCreated(fs, AGENT_DEVICE, from, to).catch(() => undefined);
   }
   return { data: { space: space.id, kind: element.kind, from, to, moved: to !== from, ...(links.length > 0 && { links: `The links of ${links.length === 1 ? 'a note' : `${links.length} notes`} point at it where it is now: ${links.join(', ')}` }) } };
+}
+
+/** Moves into `folder` and renames to `name`, in one space, either when given; returns where it is now. */
+async function moveHere(fs: VaultFs, kind: ElementKind, from: string, folder: string | undefined, name: string | undefined): Promise<string> {
+  let to = from;
+  const [move, rename] = kind === 'folder' ? [moveFolder, renameFolder] : kind === 'collection' ? [moveCollection, renameCollection] : [moveItem, renameItem];
+  if (folder !== undefined && folder !== dirname(to)) to = await move(fs, to, folder);
+  if (name) to = await rename(fs, to, name);
+  return to;
+}
+
+/**
+ * To another space, as the app moves it there: copied into `folder` of `into` with the attached
+ * files it links to, then renamed there when `name` is given; the original goes to its own space's
+ * trash, where what pointed at it points at it now, as at anything deleted. What is restricted to
+ * some people stays in its space, where only they see it (design/permissions.md 1).
+ */
+async function moveAcross(agent: Agent, space: AgentSpace, element: Element, into: AgentSpace, folder: string, name: string | undefined) {
+  const from = element.path;
+  if (space.restricted?.(from)) throw new Refusal(`${from} is restricted to some people, or has something in it that is; in ${into.name} everyone would see it, so it stays in ${space.name}. Nothing was moved`, { path: from });
+  let to: string;
+  try {
+    to = await copyToSpace(space.fs, from, into.fs, folder);
+  } catch (error) {
+    if (!(error instanceof AwayFilesError)) throw error;
+    throw new Refusal(`Files it links to are not on this computer yet: ${error.paths.join(', ')}. The person opens it in the app once, and then it can move. Nothing was moved`, { path: from, away: error.paths });
+  }
+  if (name) to = await moveHere(into.fs, element.kind, to, undefined, name);
+  const now = nowOf(agent);
+  await markCreated(into.fs, AGENT_DEVICE, { [to]: now }).catch(() => undefined);
+  const whole = element.kind === 'collection' || element.kind === 'folder';
+  if (whole) await trashFolder(space.fs, from, now);
+  else await trashItem(space.fs, from, now);
+  return {
+    data: {
+      space: space.id,
+      toSpace: into.id,
+      kind: element.kind,
+      from,
+      to,
+      moved: true,
+      trashed: `The original is in the trash of ${space.name}, where the person can restore it; what pointed at it there points at it in the trash`,
+    },
+  };
 }
 
 /**

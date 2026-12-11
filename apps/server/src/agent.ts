@@ -34,7 +34,7 @@ export function methodsOf(body: string): string[] {
 }
 
 export function agentRoutes(app: Hono<Env>, parts: Parts, addressOf: (c: Context) => string) {
-  const { config, oauth, accounts, spaces, files, blobs, live, chats, wakes } = parts;
+  const { config, oauth, accounts, spaces, files, blobs, live, chats, wakes, access } = parts;
   const now = parts.now;
   const host = new URL(config.url).host;
   const open = cors({ origin: '*', allowHeaders: ['Authorization', 'Content-Type', 'Accept', 'Mcp-Protocol-Version', 'Mcp-Session-Id'], allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'], exposeHeaders: ['WWW-Authenticate', 'Mcp-Session-Id'], maxAge: 86400 });
@@ -210,6 +210,7 @@ export function agentRoutes(app: Hono<Env>, parts: Parts, addressOf: (c: Context
           fs: new ServerFs(files, blobs, space.id, { account: account.id, device }, config.maxFileBytes, reads),
           // The store keeps every version: nothing goes to a history folder, which the server does not take.
           versioned: true,
+          restricted: (path: string) => access.restrictedAt(space.id, path),
         })),
       person: async () => ({ id: account.id, name: account.name }),
       // The server's clock, in the person's time zone when the app told it: their today, not the server's.

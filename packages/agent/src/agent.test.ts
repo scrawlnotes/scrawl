@@ -477,6 +477,42 @@ describe('moving', () => {
     expect((await refusal(moveTool(agent, { path: 'Projects', folder: 'Projects/CRM' }))).message).toContain('into itself');
     expect((await refusal(moveTool(agent, { path: 'Projects', folder: 'Projects' }))).message).toContain('into itself');
   });
+
+  it('moves a note, a keys file and a folder to another space, the original to its own trash, and keeps what is restricted', async () => {
+    const { fs, note } = await sample();
+    const other = new MemoryFs();
+    await createFolder(other, 'Notes');
+    const personal = spaceOf(fs);
+    const acme = spaceOf(other, false, 'Acme');
+    const agent = agentOf(personal, acme);
+
+    const moved = await moveTool(agent, { path: note, toSpace: 'Acme', folder: 'Notes' });
+    expect(moved.data).toMatchObject({ space: 'personal', toSpace: 'sp-k7f3m2qa', kind: 'note', from: note, to: 'Notes/Roadmap.md', moved: true });
+    expect(await other.readText('Notes/Roadmap.md')).toContain('Ship the agent');
+    expect(await exists(fs, note)).toBeNull();
+    expect((await readTrash(fs)).map((t) => t.from)).toEqual([note]);
+
+    // A keys file moves whole and is renamed there; reading it stays closed.
+    await fs.writeText('Plans/Secrets.env', 'API_KEY=x\n');
+    const keys = await moveTool(agent, { path: 'Plans/Secrets.env', toSpace: 'Acme', name: 'Acme keys' });
+    expect(keys.data).toMatchObject({ kind: 'keys', to: 'Acme keys.env' });
+    expect(JSON.stringify(keys)).not.toContain('API_KEY');
+    expect(await other.readText('Acme keys.env')).toBe('API_KEY=x\n');
+    expect((await refusal(readTool(agent, { path: 'Acme keys.env' }))).message).toContain('Keys files');
+    await fs.writeText('Old.env', 'A=1\n');
+    expect((await trashTool(agent, { path: 'Old.env' })).data).toMatchObject({ kind: 'keys', trashed: 'Old.env' });
+
+    // A folder goes with everything in it, at the top of the other space when no folder is named.
+    expect((await moveTool(agent, { path: 'CRM', toSpace: 'Acme' })).data).toMatchObject({ kind: 'folder', to: 'CRM' });
+    expect((await loadSchema(other, 'CRM/Companies')).fields.length).toBeGreaterThan(0);
+    expect(await exists(fs, 'CRM')).toBeNull();
+
+    // What is restricted to some people, or holds something that is, stays in its space.
+    const guarded = agentOf({ ...personal, restricted: (path) => path === 'Plans' }, acme);
+    expect((await refusal(moveTool(guarded, { path: 'Plans', toSpace: 'Acme' }))).message).toContain('restricted');
+    expect(await exists(fs, 'Plans')).not.toBeNull();
+    expect((await refusal(moveTool(agent, { path: 'Plans', toSpace: 'Acme', folder: 'Nowhere' }))).message).toContain('in Acme');
+  });
 });
 
 // What came up when every tool was tried by hand on the server, 19 October (design/agent-fixes.md, 3).

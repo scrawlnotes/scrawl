@@ -42,7 +42,7 @@ Scrawl keeps notes, task lists, boards and collections as plain files in a folde
 - Do not write what you are not sure of. Say what you did and what is left; on a card, say it with \`comment\`.
 - What you change is written as you, with an identity of your own that Scrawl keeps for you: you need not write your name anywhere. \`spaces\` gives it as \`you\` once you have written. In the tools \`"me"\` is the person you work for, \`"self"\` is you.
 - \`spaces\` tells today's date and the person's name; use them for days like "next week" and when something is yours. It also gives each space's people and agents: give a card or a task to one of them by name, an agent by its name or with whose it is (\`"Claude Code · Mert"\`), and to yourself with \`"self"\`.
-- Keys files, the \`.scrawl/\` folder and \`_attachments/\` are closed to you. Nothing is deleted for good: \`trash\` sends to the trash, where the person restores.
+- Keys files, the \`.scrawl/\` folder and \`_attachments/\` are closed to you; a keys file you may only \`move\` or \`trash\` whole, never read or write. Nothing is deleted for good: \`trash\` sends to the trash, where the person restores.
 
 ## What each tool is for
 
@@ -64,8 +64,9 @@ Scrawl keeps notes, task lists, boards and collections as plain files in a folde
 | Finish or drop | a task: \`save_task\` with \`done: true\`; a card: \`save_card\` with \`column: "done"\` or \`"dropped"\` |
 | Change a board's columns, phases or fields, a list's sections, a collection's fields or views | \`read\` with \`part\` (\`"phases"\`, \`"columns"\`, \`"sections"\`, \`"fields"\`, \`"views"\`), change it, \`write\` it back with the same \`part\` and \`ifMatch\`; the cards follow as in the app |
 | Rename a choice of a select field | \`write\` the field with the new name in its options, and \`renames\`; the records and cards holding the old name take the new one |
-| Move or rename a note, list, board, collection or folder | \`move\`; what points at it, and at what is in it, follows |
-| Remove a note, list, board, folder or collection | \`trash\` with its path or name |
+| Move or rename a note, list, board, keys file, collection or folder | \`move\`; what points at it, and at what is in it, follows |
+| Move it to another space | \`move\` with \`toSpace\` (and \`folder\` there): a copy goes there with the files it links to, the original to its own space's trash; what is restricted to some people stays |
+| Remove a note, list, board, keys file, folder or collection | \`trash\` with its path or name |
 | Remove one task, card or record, or a section with its tasks | \`trash\` with the list, board or collection as \`path\` and \`id\`, or \`section\`; many at once with \`ids\`, up to 50; what is finished is closed instead, not trashed |
 | Say what you did on a card | \`comment\` |
 | Take the next card of a board that is a queue of work | \`cards\` with \`assignee: "none"\`, then \`save_card\` with \`assignee: "self"\`; see Working from a board |
@@ -88,9 +89,9 @@ A space is a folder tree. Folders group things; a folder with a \`_collection.js
 | Task list | \`Name.tasks.json\` | \`tasks\`, \`save_task\` |
 | Board | \`Name.board.json\` | \`cards\`, \`save_card\`, \`comment\` |
 | Collection | folder with \`_collection.json\`; each record a \`.md\` file | \`records\`, \`save_record\` |
-| Keys | \`Name.env\` | closed |
+| Keys | \`Name.env\` | closed: only \`move\` and \`trash\` |
 
-\`create\` makes any of them (and folders) with the right file and name; \`write\` writes any of them but keys as it is, and refuses a schema, a board or a task list the app could not read, saying each thing to mend; \`move\` moves or renames any of them; \`trash\` removes any of them. A name with what a file name cannot hold (\`?\`, \`:\`) is kept in the file with a look-alike: \`Ne yapmalı?\` is \`Ne yapmalı？.md\`; the tools take it either way.
+\`create\` makes any of them (and folders) with the right file and name; \`write\` writes any of them but keys as it is, and refuses a schema, a board or a task list the app could not read, saying each thing to mend; \`move\` moves or renames any of them, to another space too with \`toSpace\`; \`trash\` removes any of them. A name with what a file name cannot hold (\`?\`, \`:\`) is kept in the file with a look-alike: \`Ne yapmalı?\` is \`Ne yapmalı？.md\`; the tools take it either way.
 
 ## Notes
 

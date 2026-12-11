@@ -179,6 +179,15 @@ export class Access {
     return this.restrictions(space).filter((each) => view.sees(each.path));
   }
 
+  /** Whether what is at `path`, a folder it is in or anything in it is restricted: it does not go to another space (design/permissions.md 1). */
+  restrictedAt(space: string, path: string): boolean {
+    const key = keyOf(path);
+    return this.restrictions(space).some((each) => {
+      const at = keyOf(each.path);
+      return at === key || key.startsWith(`${at}/`) || at.startsWith(`${key}/`);
+    });
+  }
+
   /** Every restriction in the shared spaces the owner or an admin is in, seen or not: for the server's page. */
   restricted(by: Account): (Restricted & { space: string })[] {
     if (by.role === 'member') throw new Refused(403, 'not-allowed', 'Only the owner and admins see what is restricted on this server');

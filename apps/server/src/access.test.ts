@@ -416,6 +416,9 @@ describe('what else reads the files', () => {
     // A folder moves whole, its restriction with it.
     await fs(MERT).move('Finance', 'Money');
     expect(((await s.call(DENIZ, 'GET', `/spaces/${ACME}/access`)).body as unknown as { path: string }[]).map((each) => each.path)).toEqual(['Money', 'Sales/Pricing.md']);
+    // What is restricted, a folder it is in, or a folder with one in it, does not go to another space.
+    const at = (path: string) => s.server.access.restrictedAt(ACME, path);
+    expect([at('Money'), at('Money/Payments.md'), at('Sales'), at('Sales/Pricing.md'), at('Sales/Deals.md'), at('Plan.md')]).toEqual([true, true, true, true, false, false]);
   });
 });
 

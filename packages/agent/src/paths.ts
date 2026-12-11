@@ -33,18 +33,22 @@ export function cleanPath(raw: string): string {
   return path;
 }
 
-/** Why the agent may not touch a path, or null when it may. Hidden names (`.`, `_`) hold app state and attachments; a schema, a rules file and an app's _app.json are open. */
-export function closedReason(path: string): string | null {
+/**
+ * Why the agent may not touch a path, or null when it may. Hidden names (`.`, `_`) hold app state
+ * and attachments; a schema, a rules file and an app's _app.json are open. A keys file is opened
+ * with `keys` by what moves or trashes it whole, which never gives its text to the agent.
+ */
+export function closedReason(path: string, { keys = false }: { keys?: boolean } = {}): string | null {
   const parts = path.split('/').filter(Boolean);
   const hidden = (part: string, i: number) => (part.startsWith('.') || part.startsWith('_')) && !(i === parts.length - 1 && (part === COLLECTION_FILE || part === RULES_FILE || part === APP_FILE));
   if (parts.some(hidden)) return 'This is Scrawl’s own folder or an attachment; agents do not read or write it';
-  if (path.endsWith(KEYS_EXT)) return 'Keys files hold secrets; agents do not read or write them';
+  if (path.endsWith(KEYS_EXT) && !keys) return 'Keys files hold secrets; agents do not read or write them, only move or trash them';
   return null;
 }
 
 /** Refuses a closed path. */
-export function checkOpen(path: string): string {
-  const why = closedReason(path);
+export function checkOpen(path: string, options?: { keys?: boolean }): string {
+  const why = closedReason(path, options);
   if (why) throw new Refusal(why, { path });
   return path;
 }
