@@ -401,7 +401,7 @@ Bir space kendi içinde eksiksiz bir kök klasördür; bugünkü tek vault, kiş
 
 ## 6. Aşamalar
 
-Takip (17 Ekim): bu tablo ve Scrawl space'indeki **Roadmap** panosu birlikte yürür. Panoda her aşama bir fazdır, her iş ve dilim bir karttır, kullanıcının yapacağı denemeler "deneme" etiketli kartlardır, sonraya kalanlar fazsız Backlog'tadır. Buradaki her takip değişikliği (biten iş, yeni iş, yapılan deneme) panoya da işlenir.
+Takip (17 Ekim): bu tablo ve **Roadmap** panosu (11 Aralık'tan beri Personal space'inde `Scrawl/Roadmap.board.json`; Scrawl space'i silindi) birlikte yürür. Panoda her aşama bir fazdır, her iş ve dilim bir karttır, kullanıcının yapacağı denemeler "deneme" etiketli kartlardır, sonraya kalanlar fazsız Backlog'tadır. Buradaki her takip değişikliği (biten iş, yeni iş, yapılan deneme) panoya da işlenir.
 
 | # | Aşama | Bitti sayılır |
 |---|---|---|

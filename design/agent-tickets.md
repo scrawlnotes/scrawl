@@ -56,7 +56,7 @@ Scrawl'da bilet zaten var: panodaki kart. Anahtarı (ROA-12), kime verildiği, z
 
 ## 2. Kullanıcı gözüyle
 
-Örnekler kullanıcının space'leriyle: Scrawl space'inde Roadmap panosu (ROA), Klinitra'da Roadmap (KLN).
+Örnekler kullanıcının space'leriyle: Personal space'inde Scrawl/Roadmap panosu (ROA), Klinitra'da Roadmap (KLN).
 
 ### 2.1 Kişi ajana iş verir
 
