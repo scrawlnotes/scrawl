@@ -375,26 +375,21 @@ function useLasting(on: boolean, ms: number) {
  * sends one, opens the menu too.
  */
 export function useHold(onHold?: (row: HTMLElement) => void) {
-  const at = useRef<{ x: number; y: number; timer: number; fired: boolean; row: HTMLElement } | null>(null);
+  const at = useRef<{ x: number; y: number; timer: number; fired: boolean } | null>(null);
   if (!onHold) return {};
   const stop = () => {
-    if (!at.current) return;
-    window.clearTimeout(at.current.timer);
-    at.current.row.classList.remove('mb-pressing');
+    if (at.current) window.clearTimeout(at.current.timer);
   };
   return {
     onTouchStart: (event: TouchEvent<HTMLElement>) => {
       const point = event.touches[0]!;
       const row = event.currentTarget;
       stop();
-      row.classList.add('mb-pressing');
       at.current = {
         x: point.clientX,
         y: point.clientY,
         fired: false,
-        row,
         timer: window.setTimeout(() => {
-          row.classList.remove('mb-pressing');
           if (at.current) at.current.fired = true;
           haptic();
           onHold(row);

@@ -1680,6 +1680,9 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
   const columns = useRef<HTMLDivElement>(null);
   // On a phone: the column on screen, the card whose column is being picked, and + typing a card.
   const [onScreen, setOnScreen] = useState(0);
+  /** The board scrolling sideways: it is told which column is on screen once it stops. */
+  const scrollStop = useRef(0);
+  useEffect(() => () => window.clearTimeout(scrollStop.current), []);
   const [statusFor, setStatusFor] = useState<Card | null>(null);
   /** + typing a card: the column it goes in. */
   const [quickAdding, setQuickAdding] = useState<string | null>(null);
@@ -2051,8 +2054,21 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
       <div
         ref={columns}
         className="board"
-        // On a phone the column on screen is the one scrolled to.
-        onScroll={phone ? (event) => setOnScreen(Math.round(event.currentTarget.scrollLeft / step())) : undefined}
+        // On a phone the column on screen is the one scrolled to. While a finger swipes between
+        // columns, only it and its tab change, straight on them: every card of the board is drawn
+        // again once, when it stops, not at each column it passes.
+        onScroll={
+          phone
+            ? (event) => {
+                const box = event.currentTarget;
+                const at = Math.round(box.scrollLeft / step());
+                box.querySelectorAll(':scope > .colm').forEach((column, i) => column.classList.toggle('peek', i !== at));
+                box.closest('.mb-bv')?.querySelectorAll('.mb-ctabs > .mb-ct').forEach((tab, i) => tab.classList.toggle('on', i === at));
+                window.clearTimeout(scrollStop.current);
+                scrollStop.current = window.setTimeout(() => setOnScreen(at), 150);
+              }
+            : undefined
+        }
         onDragOver={onColumnDragOver}
         onDrop={onColumnDrop}
         onDragLeave={(event) => {

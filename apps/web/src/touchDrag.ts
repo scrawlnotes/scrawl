@@ -96,7 +96,6 @@ export function holdToDrag(event: ReactPointerEvent | PointerEvent, drag: HoldTo
   };
 
   const lift = () => {
-    drag.element.classList.remove('mb-pressing');
     lifted = true;
     liftedAt = point;
     const box = drag.element.getBoundingClientRect();
@@ -115,8 +114,6 @@ export function holdToDrag(event: ReactPointerEvent | PointerEvent, drag: HoldTo
     drag.onLift(point.x, point.y);
     frame = requestAnimationFrame(scroll);
   };
-  // It shrinks a little while the finger rests on it, until it lifts (phone.css).
-  drag.element.classList.add('mb-pressing');
   const timer = window.setTimeout(lift, HOLD_MS);
 
   const move = (e: PointerEvent) => {
@@ -162,7 +159,6 @@ export function holdToDrag(event: ReactPointerEvent | PointerEvent, drag: HoldTo
 
   function end() {
     window.clearTimeout(timer);
-    drag.element.classList.remove('mb-pressing');
     cancelAnimationFrame(frame);
     ghost?.remove();
     ghost = null;

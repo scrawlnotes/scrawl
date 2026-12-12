@@ -1003,12 +1003,6 @@ html:has(.phone-app) {
   animation: mb-leave var(--leave-ms) cubic-bezier(0.32, 0.72, 0, 1) forwards;
 }
 
-/* A row a finger rests on shrinks a little, slowly, until its menu opens or it lifts; not one a finger only starts to scroll. */
-.mb-pressing {
-  transform: scale(0.97);
-  transition: transform 260ms cubic-bezier(0.2, 0, 0.2, 1) 200ms;
-}
-
 /* With the keyboard up the sheet sits right on it. */
 .mb-sheet-back.kb .mb-sheet {
   padding-bottom: 0;

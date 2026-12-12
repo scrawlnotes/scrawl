@@ -709,12 +709,10 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
     swallow.current = false;
     // From the screen's edge the finger goes back, as in Mail: the row stays.
     if (backFromEdge(point.clientX)) return;
-    // Where the row cannot be dragged, a finger resting on it opens its actions; it shrinks a little meanwhile.
-    if (!drag) row.current?.classList.add('mb-pressing');
+    // Where the row cannot be dragged, a finger resting on it opens its actions.
     const timer = drag
       ? 0
       : window.setTimeout(() => {
-          row.current?.classList.remove('mb-pressing');
           if (!touch.current || touch.current.way) return;
           touch.current.held = true;
           swallow.current = true;
@@ -732,7 +730,6 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
     if (!at.way && Math.max(Math.abs(x), Math.abs(y)) > TOUCH_SLOP) {
       at.way = Math.abs(x) > Math.abs(y) ? 'across' : 'down';
       window.clearTimeout(at.timer);
-      row.current?.classList.remove('mb-pressing');
     }
     if (at.way !== 'across') return;
     swallow.current = true;
@@ -753,7 +750,6 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
     touch.current = null;
     if (!at) return;
     window.clearTimeout(at.timer);
-    row.current?.classList.remove('mb-pressing');
     if (at.held) {
       event.preventDefault();
       // Nor on the menu now under the finger.
