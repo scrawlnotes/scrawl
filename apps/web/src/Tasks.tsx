@@ -85,7 +85,7 @@ import { AssigneeChip, NameOf, PersonPicker, type SpacePeople, WhoOf } from './P
 import { Empty, liftUntilTouch, suppressClick } from './sheets';
 import { useHold } from './Phone';
 import { holdToDrag, pressOnField } from './touchDrag';
-import { backFromEdge, haptic, rubber, Speed, spring } from './motion';
+import { backFromEdge, haptic, rubber, settle, Speed } from './motion';
 
 /** A task in its list, or a card on its board: something with a day to move. */
 /**
@@ -650,8 +650,8 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
   const row = useRef<HTMLDivElement>(null);
   /** How far a finger has pulled the row, while it does. */
   const [pull, setPull] = useState<number | null>(null);
-  /** How the row settles once let go: a spring at the finger's speed. */
-  const [settle, setSettle] = useState<string | undefined>(undefined);
+  /** How the row settles once let go: at the finger's speed. */
+  const [finish, setFinish] = useState<string | undefined>(undefined);
   /** Pulled left and let go: Date and More stay out. */
   const [opened, setOpened] = useState(false);
   const touch = useRef<{ x: number; y: number; way: 'across' | 'down' | null; from: number; timer: number; held: boolean; speed: Speed; done: boolean } | null>(null);
@@ -765,8 +765,8 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
       const done = pull > DONE_PULL || (speed > ROW_FLICK && pull > DONE_PULL / 2);
       const open = !done && (speed < -ROW_OPEN_FLICK || (speed <= ROW_OPEN_FLICK && pull < -ACTIONS_WIDTH / 2));
       const to = open ? -ACTIONS_WIDTH : 0;
-      const ease = spring(Math.abs(to - pull), to < pull ? -speed : speed);
-      setSettle(`transform ${ease.ms}ms ${ease.easing}`);
+      const ease = settle(Math.abs(to - pull), to < pull ? -speed : speed);
+      setFinish(`transform ${ease.ms}ms ${ease.easing}`);
       if (done) actions.setDone(list, task.id, !task.done);
       setOpened(open);
     }
@@ -904,7 +904,7 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
             {t('tasks.more')}
           </button>
         </span>
-        <div className={pull === null ? 'slide' : 'slide moving'} style={{ ...(offset !== 0 && { transform: `translateX(${offset}px)` }), ...(pull === null && settle !== undefined && { transition: settle }) }}>
+        <div className={pull === null ? 'slide' : 'slide moving'} style={{ ...(offset !== 0 && { transform: `translateX(${offset}px)` }), ...(pull === null && finish !== undefined && { transition: finish }) }}>
           <button
             type="button"
             className={`cb p${task.priority}`}

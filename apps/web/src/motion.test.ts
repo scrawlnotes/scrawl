@@ -1,8 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { rubber, Speed, spring } from './motion';
-
-// Settings › Logs is in the browser's storage.
-vi.mock('./log', () => ({ log: () => undefined }));
+import { describe, expect, it } from 'vitest';
+import { rubber, settle, Speed } from './motion';
 
 describe('motion', () => {
   it('reads how fast the finger went lately, and nothing when it rested', () => {
@@ -14,13 +11,14 @@ describe('motion', () => {
     expect(speed.read(200)).toBe(0);
   });
 
-  it('springs to its end and stays there, quicker at speed', () => {
-    const still = spring(200, 0);
-    const flung = spring(200, 2);
-    expect(still.ms).toBeGreaterThan(300);
-    expect(still.ms).toBeLessThan(700);
-    expect(flung.ms).toBeLessThanOrEqual(still.ms);
-    expect(spring(0.5, 1).ms).toBe(0);
+  it('settles as a page slides, quicker as the finger was, starting at its speed', () => {
+    expect(settle(200, 0).ms).toBe(320);
+    expect(settle(200, -1).ms).toBe(320);
+    // the curve starts at four times its average speed: 4 × 100 px / 200 ms = 2 px/ms
+    expect(settle(100, 2).ms).toBe(200);
+    expect(settle(200, 2).ms).toBe(320);
+    expect(settle(100, 10).ms).toBe(160);
+    expect(settle(0.5, 1).ms).toBe(0);
   });
 
   it('gives less and less past an end, never more than the box', () => {

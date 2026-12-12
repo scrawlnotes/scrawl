@@ -3,7 +3,7 @@ import { Fragment, type KeyboardEvent, type ReactNode, type RefObject, type Touc
 import { createPortal } from 'react-dom';
 import type { MenuHead, MenuItem } from './dialogs';
 import { Icon, type IconName } from './Icon';
-import { measureFrames, Speed, spring, stillMotion } from './motion';
+import { settle, Speed, stillMotion } from './motion';
 
 // The windows and menus of a phone, after the Phone create and Phone menus views of
 // design/mockups.html. A window is a sheet that comes up from the bottom, its buttons at its top,
@@ -179,7 +179,7 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
   const panel = useRef<HTMLDivElement>(null);
   const toastBox = useRef<HTMLDivElement>(null);
   /** The finger on the sheet: where it started, how far down it has pulled the sheet, and how fast. */
-  const touch = useRef<{ y: number; pull: number | null; speed: Speed; frames?: () => void } | null>(null);
+  const touch = useRef<{ y: number; pull: number | null; speed: Speed } | null>(null);
   useLeaving(back, panel);
 
   /** The sheet `pull` pixels down, the page under it lighter as it goes; `ease` animates it there. */
@@ -226,7 +226,6 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
       if (dy < 0) touch.current = null;
       return;
     }
-    at.frames ??= measureFrames('Sheet pull');
     at.pull = Math.max(0, dy);
     at.speed.add(at.pull);
     place(at.pull);
@@ -236,7 +235,6 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
     const at = touch.current;
     touch.current = null;
     if (!at || at.pull === null) return;
-    at.frames?.();
     const speed = at.speed.read();
     // Flicked down, or pulled far enough and not flicked back up: it goes, at the finger's speed.
     if (speed > FLICK || (at.pull > PULL && speed > -FLICK)) {
@@ -245,7 +243,7 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
       window.setTimeout(() => (flung = 0));
       return onClose();
     }
-    place(0, spring(at.pull, -speed));
+    place(0, settle(at.pull, -speed));
   };
 
   return (

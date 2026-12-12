@@ -1,8 +1,5 @@
-import { log } from './log';
-
 // How things move under a finger on a phone, as iOS moves them: how fast the finger went when it let
-// go, a spring that carries on at that speed and settles, a rubber band past an end, a tap of the
-// Taptic Engine, and how smoothly it went (for Settings › Logs).
+// go, a finish that starts at that speed, a rubber band past an end, a tap of the Taptic Engine.
 
 /** How far back the finger's speed is read when it lets go; a finger that rested longer has none. */
 const SPEED_WINDOW_MS = 80;
@@ -25,26 +22,21 @@ export class Speed {
   }
 }
 
-/** How quickly the spring settles: about a page's slide on iOS. */
-const RESPONSE_S = 0.42;
-const OMEGA = (2 * Math.PI) / RESPONSE_S;
-const supportsLinear = typeof CSS !== 'undefined' && CSS.supports('transition-timing-function', 'linear(0, 1)');
+/** How long something let go of takes to settle where it goes: at most a page's slide (phone.css), at least half of it. */
+const SETTLE_MS = 320;
+const SETTLE_MIN_MS = 160;
+/** The curve it settles on, a page's slide's: it starts at four times its average speed. */
+const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
 
 /**
- * A critically damped spring over `distance` pixels, starting at `speed` pixels a millisecond towards
- * its end (negative: away from it), as a CSS easing and how long it lasts. It does not go past its end.
+ * How something let go of goes the `distance` left, at `speed` pixels a millisecond towards where it
+ * goes (negative: away from it): on a page's curve, the quicker as the finger was, so that it starts
+ * at the finger's speed. A curve of the browser's own: an iPhone runs it apart from the page's work.
  */
-export function spring(distance: number, speed: number): { ms: number; easing: string } {
-  if (distance < 1) return { ms: 0, easing: 'linear' };
-  const v = Math.max(-OMEGA, Math.min(OMEGA, (speed * 1000) / distance));
-  const at = (s: number) => 1 - (1 + (OMEGA - v) * s) * Math.exp(-OMEGA * s);
-  let end = 1 / 60;
-  while (end < 1 && 1 - at(end) > 0.002) end += 1 / 60;
-  const ms = Math.round(end * 1000);
-  if (!supportsLinear) return { ms: Math.min(ms, 400), easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
-  const steps = Math.max(8, Math.round(end * 60));
-  const points = Array.from({ length: steps + 1 }, (_, i) => (i === steps ? 1 : Math.round(at((end * i) / steps) * 1000) / 1000));
-  return { ms, easing: `linear(${points.join(', ')})` };
+export function settle(distance: number, speed: number): { ms: number; easing: string } {
+  if (distance < 1) return { ms: 0, easing: EASE };
+  const ms = speed > 0 ? Math.max(SETTLE_MIN_MS, Math.min(SETTLE_MS, (4 * distance) / speed)) : SETTLE_MS;
+  return { ms: Math.round(ms), easing: EASE };
 }
 
 /** How far something moves when pulled `over` pixels past its end, in a box `size` long: less and less, as iOS's rubber band. */
@@ -78,32 +70,9 @@ export function haptic() {
     input.setAttribute('switch', '');
     input.tabIndex = -1;
     tapSwitch.append(input);
+    // Its clicks are the tap's alone: nothing else on the page hears them.
+    for (const each of [tapSwitch, input]) each.addEventListener('click', (event) => event.stopPropagation());
     document.body.append(tapSwitch);
   }
   tapSwitch.click();
-}
-
-/**
- * Counts the frames while something moves under the finger, and when it ends says in Settings ›
- * Logs how smooth it was: frames a second, frames missed, the longest wait between two.
- * shortcut: a measurement for the iPhone (design/mobile.md), taken out once the moves are smooth there.
- */
-export function measureFrames(what: string): () => void {
-  const gaps: number[] = [];
-  let last = 0;
-  let frame = requestAnimationFrame(function tick(now) {
-    if (last) gaps.push(now - last);
-    last = now;
-    frame = requestAnimationFrame(tick);
-  });
-  return () => {
-    cancelAnimationFrame(frame);
-    if (gaps.length < 5) return;
-    const sorted = [...gaps].sort((a, b) => a - b);
-    // A frame's time is the screen's: the quickest gaps, not the usual one, which is slow when most are.
-    const usual = sorted[Math.floor(sorted.length / 10)]!;
-    const missed = gaps.reduce((sum, gap) => sum + Math.max(0, Math.round(gap / usual) - 1), 0);
-    const total = gaps.reduce((sum, gap) => sum + gap, 0);
-    log('info', 'Motion', `${what}: ${Math.round((gaps.length * 1000) / total)} fps, ${missed} missed, longest ${Math.round(sorted[sorted.length - 1]!)} ms`);
-  };
 }

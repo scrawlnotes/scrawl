@@ -4,7 +4,7 @@ import { locale, t } from '@scrawlnotes/i18n';
 import { type FormEvent, Fragment, type MouseEvent, type ReactNode, type TouchEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import type { PhoneUpcomingView } from './PhoneUpcoming';
-import { BACK_EDGE, haptic, measureFrames, Speed, spring } from './motion';
+import { BACK_EDGE, haptic, settle, Speed } from './motion';
 import { Icon, type IconName } from './Icon';
 import { boardOf, CHAT, collectionPathOf, collectionTab, countItems, FILES, filterOf, MENTIONS, folderLabel, folderOf, iconOf, isNote, nameOf, pathOf, seenText, spaceLabel, spaceWhere, tabOf, tasksOf, TRASH, UPCOMING } from './items';
 import type { SpaceView } from './session';
@@ -128,7 +128,7 @@ const middleBack = (page: Page) => MIDDLE_BACK.has(page.kind) || (page.kind === 
 function sideways(target: EventTarget | null, stage: HTMLElement | null): boolean {
   for (let at = target instanceof Element ? target : null; at && at !== stage; at = at.parentElement) {
     if (at.matches('input, textarea, select, [data-sideways]')) return true;
-    if (at.scrollWidth > at.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(at).overflowX)) return true;
+    if (/auto|scroll/.test(getComputedStyle(at).overflowX) && at.scrollWidth > at.clientWidth + 1) return true;
   }
   return false;
 }
@@ -1111,8 +1111,8 @@ export function Phone(props: PhoneProps) {
   // ---------- going back with a swipe from the left edge ----------
 
   // The finger moves the two pages itself, straight on them: React draws nothing until it lets go,
-  // so the pages' insides are not drawn again on every move. Let go, a spring carries on at the
-  // finger's speed: a flick goes back however little it moved, half the way does without one.
+  // so the pages' insides are not drawn again on every move. Let go, they carry on at the finger's
+  // speed: a flick goes back however little it moved, half the way does without one.
   interface Swipe {
     x: number;
     y: number;
@@ -1122,19 +1122,17 @@ export function Phone(props: PhoneProps) {
     top: HTMLElement;
     under: HTMLElement | null;
     width: number;
-    frames?: () => void;
   }
   const swipe = useRef<Swipe | null>(null);
-  /** A page let go of and still settling: no new swipe until it has. */
+  /** Pages let go of and still settling: no new swipe until they have. */
   const settling = useRef(false);
   const placePages = (at: Swipe, x: number, ease?: { ms: number; easing: string }) => {
     const transition = ease ? `transform ${ease.ms}ms ${ease.easing}` : 'none';
     at.top.style.transition = transition;
     at.top.style.transform = `translateX(${x}px)`;
     if (!at.under) return;
-    at.under.style.transition = ease ? `${transition}, --dim ${ease.ms}ms ${ease.easing}` : 'none';
+    at.under.style.transition = transition;
     at.under.style.transform = `translateX(${-30 + (30 * x) / at.width}%)`;
-    at.under.style.setProperty('--dim', String(1 - x / at.width));
   };
   const edgeStart = (event: globalThis.TouchEvent) => {
     const point = event.touches[0]!;
@@ -1156,10 +1154,7 @@ export function Phone(props: PhoneProps) {
     const point = event.touches[0]!;
     const x = point.clientX - at.x;
     const y = point.clientY - at.y;
-    if (!at.way && Math.max(Math.abs(x), Math.abs(y)) > SLOP) {
-      at.way = x > Math.abs(y) ? 'across' : 'down';
-      if (at.way === 'across') at.frames = measureFrames('Swipe back');
-    }
+    if (!at.way && Math.max(Math.abs(x), Math.abs(y)) > SLOP) at.way = x > Math.abs(y) ? 'across' : 'down';
     if (at.way !== 'across') return;
     at.pulled = Math.max(0, x);
     at.speed.add(at.pulled);
@@ -1169,44 +1164,63 @@ export function Phone(props: PhoneProps) {
     const at = swipe.current;
     swipe.current = null;
     if (!at || at.way !== 'across') return;
-    at.frames?.();
     const speed = at.speed.read();
     const back = speed > FLICK || (speed > -FLICK && at.pulled > at.width / 2);
-    const ease = spring(back ? at.width - at.pulled : at.pulled, back ? speed : -speed);
+    const ease = settle(back ? at.width - at.pulled : at.pulled, back ? speed : -speed);
     settling.current = true;
     placePages(at, back ? at.width : 0, ease);
-    window.setTimeout(() => {
-      // The page goes from the stack only now, there already: drawn at once so that it does not come back for a frame.
-      if (back) flushSync(() => pop());
-      for (const page of [at.top, at.under]) {
-        page?.style.removeProperty('transition');
-        page?.style.removeProperty('transform');
-        page?.style.removeProperty('--dim');
-      }
-      settling.current = false;
-    }, ease.ms);
+    const settled = (ms: number) =>
+      window.setTimeout(() => {
+        for (const page of [at.top, at.under]) {
+          page?.style.removeProperty('transition');
+          page?.style.removeProperty('transform');
+        }
+        settling.current = false;
+      }, ms);
+    if (!back) return void settled(ease.ms);
+    // Once the pages are on their way, the one on top leaves the stack, as when it was let go before:
+    // what is under it is ready at once. A page that asks first, a record not saved, comes back.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        flushSync(() => pop());
+        if (at.top.classList.contains('leave')) return void settled(ease.ms);
+        const again = settle(at.width, 0);
+        placePages(at, 0, again);
+        settled(again.ms);
+      }),
+    );
   };
   // Listened to on the stage itself, not through React: an open item's drawing is moved onto its
-  // page from elsewhere in the app, and React's touches on it never come here. While a page is swiped
-  // sideways, what is on it does not scroll up or down under the finger.
+  // page from elsewhere in the app, and React's touches on it never come here. Only a touch that may
+  // go back is followed as it moves, and only until it goes up or down: any other scrolls as the
+  // browser scrolls, without waiting on the page. Sideways, what is on the page does not scroll.
   const edge = useRef({ edgeStart, edgeMove, edgeEnd });
   edge.current = { edgeStart, edgeMove, edgeEnd };
   useEffect(() => {
     const box = stage.current;
     if (!box) return;
-    const start = (event: globalThis.TouchEvent) => edge.current.edgeStart(event);
+    const unfollow = () => document.removeEventListener('touchmove', move, true);
     const move = (event: globalThis.TouchEvent) => {
       edge.current.edgeMove(event);
-      if (swipe.current?.way === 'across' && event.cancelable) event.preventDefault();
+      const way = swipe.current?.way;
+      if (way === 'across') event.cancelable && event.preventDefault();
+      else if (way === 'down' || !swipe.current) unfollow();
     };
-    const end = () => edge.current.edgeEnd();
+    const start = (event: globalThis.TouchEvent) => {
+      unfollow();
+      edge.current.edgeStart(event);
+      if (swipe.current) document.addEventListener('touchmove', move, { capture: true, passive: false });
+    };
+    const end = () => {
+      unfollow();
+      edge.current.edgeEnd();
+    };
     box.addEventListener('touchstart', start, { capture: true, passive: true });
-    box.addEventListener('touchmove', move, { capture: true, passive: false });
     box.addEventListener('touchend', end, true);
     box.addEventListener('touchcancel', end, true);
     return () => {
+      unfollow();
       box.removeEventListener('touchstart', start, true);
-      box.removeEventListener('touchmove', move, true);
       box.removeEventListener('touchend', end, true);
       box.removeEventListener('touchcancel', end, true);
     };
