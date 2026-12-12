@@ -50,29 +50,10 @@ export const backFromEdge = (x: number) => x <= BACK_EDGE && document.querySelec
 /** Whether this device asks for less motion. */
 export const stillMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let tapSwitch: HTMLLabelElement | null = null;
 /**
- * A light tap of the phone's Taptic Engine: when a held row lifts, when a swipe crosses where it acts.
- * An iPhone gives a web page none, but taps when a switch is flipped (iOS 18), so a hidden one is.
+ * A light tap of the phone, when a held row lifts, when a swipe crosses where it acts: where the browser
+ * gives one. An iPhone gives a web page none (its hidden-switch trick needs a tap, and iOS 26.5 closed it).
  */
 export function haptic() {
-  if (navigator.vibrate) {
-    if (navigator.userActivation?.hasBeenActive) navigator.vibrate(10);
-    return;
-  }
-  if (!/iPhone|iPad/.test(navigator.userAgent)) return;
-  if (!tapSwitch) {
-    tapSwitch = document.createElement('label');
-    tapSwitch.setAttribute('aria-hidden', 'true');
-    tapSwitch.style.cssText = 'position:fixed;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;left:-10px;top:0';
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.setAttribute('switch', '');
-    input.tabIndex = -1;
-    tapSwitch.append(input);
-    // Its clicks are the tap's alone: nothing else on the page hears them.
-    for (const each of [tapSwitch, input]) each.addEventListener('click', (event) => event.stopPropagation());
-    document.body.append(tapSwitch);
-  }
-  tapSwitch.click();
+  if (navigator.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate(10);
 }
