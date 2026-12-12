@@ -1,8 +1,9 @@
 import { t } from '@scrawlnotes/i18n';
-import { Fragment, type KeyboardEvent, type ReactNode, type TouchEvent, useEffect, useRef, useState } from 'react';
+import { Fragment, type KeyboardEvent, type ReactNode, type RefObject, type TouchEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { MenuHead, MenuItem } from './dialogs';
 import { Icon, type IconName } from './Icon';
+import { measureFrames, Speed, spring, stillMotion } from './motion';
 
 // The windows and menus of a phone, after the Phone create and Phone menus views of
 // design/mockups.html. A window is a sheet that comes up from the bottom, its buttons at its top,
@@ -11,6 +12,81 @@ import { Icon, type IconName } from './Icon';
 
 /** How far a sheet is pulled down before it closes when let go. */
 const PULL = 90;
+/** How fast a sheet is flicked down, pixels a millisecond, to close however little it was pulled. */
+const FLICK = 0.5;
+/** How dark the page is under a sheet or a menu, as phone.css has it. */
+const DIM = 0.45;
+/** How long a closing sheet or menu takes to go down, at most and at least. */
+const LEAVE_MS = 280;
+const LEAVE_FAST_MS = 140;
+
+/** How fast the last sheet was let go of, pulled down: the copy going down carries on at that speed. */
+let flung = 0;
+
+/** The path of child indexes from `from` down to `to`, inside it. */
+const pathTo = (from: Element, to: Element): number[] => {
+  const path: number[] = [];
+  for (let at: Element | null = to; at && at !== from; at = at.parentElement) path.unshift(Array.prototype.indexOf.call(at.parentElement?.children ?? [], at));
+  return path;
+};
+
+/**
+ * A sheet or a menu that closes goes down off the screen and its dim fades, as on iOS: React takes
+ * the real one away at once, so a copy of it, put where it was, does. Whatever closes it, Cancel, a
+ * choice or the caller, it goes so, without the callers knowing. In React's StrictMode an effect is
+ * undone and done again at once: the copy is put in a moment later, only if it was not.
+ */
+function useLeaving(back: RefObject<HTMLElement | null>, panel: RefObject<HTMLElement | null>) {
+  const alive = useRef(false);
+  useLayoutEffect(() => {
+    alive.current = true;
+    const backNow = back.current;
+    const panelNow = panel.current;
+    const parent = backNow?.parentElement;
+    return () => {
+      alive.current = false;
+      if (!backNow || !panelNow || !parent || !panelNow.isConnected || stillMotion()) return;
+      const box = panelNow.getBoundingClientRect();
+      const nested = backNow.contains(panelNow);
+      const copies = (nested ? [backNow] : [backNow, panelNow]).map((each) => {
+        const copy = each.cloneNode(true) as HTMLElement;
+        // What scrolled, and what was typed, are not copied with it.
+        const from = [each, ...each.querySelectorAll<HTMLElement>('*')];
+        const to = [copy, ...copy.querySelectorAll<HTMLElement>('*')];
+        const scrolled = from.flatMap((element, i) => (element.scrollTop || element.scrollLeft ? [{ copy: to[i]!, top: element.scrollTop, left: element.scrollLeft }] : []));
+        from.forEach((element, i) => {
+          if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) (to[i] as HTMLInputElement).value = element.value;
+        });
+        return { copy, scrolled };
+      });
+      const panelCopy = nested ? (pathTo(backNow, panelNow).reduce<Element | undefined>((at, i) => at?.children[i], copies[0]!.copy) as HTMLElement | undefined) : copies[1]!.copy;
+      const distance = Math.max(0, window.innerHeight - box.top);
+      // Pulled down, it is already that far on its way: it goes from there to below the screen.
+      const pulled = new DOMMatrix(getComputedStyle(panelNow).transform).m42;
+      const ms = Math.round(flung > 0 ? Math.max(LEAVE_FAST_MS, Math.min(LEAVE_MS, distance / Math.max(flung, 1.2))) : LEAVE_MS);
+      flung = 0;
+      queueMicrotask(() => {
+        if (alive.current) return;
+        for (const { copy, scrolled } of copies) {
+          copy.classList.add('mb-leaving');
+          copy.setAttribute('aria-hidden', 'true');
+          copy.inert = true;
+          copy.style.setProperty('--leave-ms', `${ms}ms`);
+          parent.append(copy);
+          for (const each of scrolled) {
+            each.copy.scrollTop = each.top;
+            each.copy.scrollLeft = each.left;
+          }
+        }
+        panelCopy?.classList.add('mb-leaving-panel');
+        panelCopy?.style.setProperty('--leave', `${distance + pulled}px`);
+        window.setTimeout(() => copies.forEach(({ copy }) => copy.remove()), ms + 40);
+      });
+    };
+    // Once: what it leaves is what it was when it went.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+}
 /** When the keyboard is up the window loses at least this much of its height. */
 const KEYBOARD = 120;
 
@@ -99,9 +175,28 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
   children: ReactNode;
 }) {
   const view = useViewport();
+  const back = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const [pull, setPull] = useState<number | null>(null);
-  const touch = useRef<{ y: number } | null>(null);
+  const toastBox = useRef<HTMLDivElement>(null);
+  /** The finger on the sheet: where it started, how far down it has pulled the sheet, and how fast. */
+  const touch = useRef<{ y: number; pull: number | null; speed: Speed; frames?: () => void } | null>(null);
+  useLeaving(back, panel);
+
+  /** The sheet `pull` pixels down, the page under it lighter as it goes; `ease` animates it there. */
+  const place = (pull: number, ease?: { ms: number; easing: string }) => {
+    const sheet = panel.current;
+    if (!sheet) return;
+    const transition = ease ? `transform ${ease.ms}ms ${ease.easing}` : 'none';
+    for (const each of [sheet, toastBox.current]) {
+      if (!each) continue;
+      each.style.transition = transition;
+      each.style.transform = pull ? `translateY(${pull}px)` : '';
+    }
+    if (back.current) {
+      back.current.style.transition = ease ? `background-color ${ease.ms}ms ${ease.easing}` : 'none';
+      back.current.style.backgroundColor = pull ? `rgb(0 0 0 / ${DIM * Math.max(0, 1 - pull / sheet.offsetHeight)})` : '';
+    }
+  };
 
   useEffect(() => {
     // Take the keyboard away from the editor, unless a field inside asked for it itself.
@@ -119,35 +214,49 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
     const top = point.clientY - sheet.getBoundingClientRect().top < 64;
     const scroller = target.closest('.mb-scroll, .choices');
     if (!top && (target.closest('input, textarea, select') || (scroller && scroller.scrollTop > 0) || sheet.scrollTop > 0)) return;
-    touch.current = { y: point.clientY };
+    touch.current = { y: point.clientY, pull: null, speed: new Speed() };
   };
   const move = (event: TouchEvent) => {
     event.stopPropagation();
-    if (!touch.current) return;
-    const dy = event.touches[0]!.clientY - touch.current.y;
-    if (pull === null && dy < 6) {
+    const at = touch.current;
+    if (!at) return;
+    const dy = event.touches[0]!.clientY - at.y;
+    if (at.pull === null && dy < 6) {
       // Moving up, or hardly at all: the sheet scrolls instead.
       if (dy < 0) touch.current = null;
       return;
     }
-    setPull(Math.max(0, dy));
+    at.frames ??= measureFrames('Sheet pull');
+    at.pull = Math.max(0, dy);
+    at.speed.add(at.pull);
+    place(at.pull);
   };
   const end = (event: TouchEvent) => {
     event.stopPropagation();
-    if (pull !== null && pull > PULL) onClose();
+    const at = touch.current;
     touch.current = null;
-    setPull(null);
+    if (!at || at.pull === null) return;
+    at.frames?.();
+    const speed = at.speed.read();
+    // Flicked down, or pulled far enough and not flicked back up: it goes, at the finger's speed.
+    if (speed > FLICK || (at.pull > PULL && speed > -FLICK)) {
+      flung = Math.max(0, speed);
+      // Kept only for this close: one that asks first, and stays, leaves it to no other.
+      window.setTimeout(() => (flung = 0));
+      return onClose();
+    }
+    place(0, spring(at.pull, -speed));
   };
 
-  const pulled = pull ? { transform: `translateY(${pull}px)`, transition: 'none' } : undefined;
   return (
     <div
+      ref={back}
       className={view.keyboard ? 'mb-sheet-back kb' : 'mb-sheet-back'}
       style={{ top: view.top, height: view.height }}
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
       {toast && (
-        <div className="mb-sheet-toast" style={pulled}>
+        <div ref={toastBox} className="mb-sheet-toast">
           {toast}
         </div>
       )}
@@ -158,7 +267,6 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
         aria-modal="true"
         aria-label={label}
         tabIndex={-1}
-        style={pulled}
         onTouchStart={start}
         onTouchMove={move}
         onTouchEnd={end}
@@ -268,6 +376,9 @@ export function ActionSheet({ head, items: all, onClose }: { head?: MenuHead; it
   }
   const danger = items.filter((each) => each.danger);
   if (danger.length > 0) groups.push(danger);
+  const back = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useLeaving(back, panel);
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => event.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -275,8 +386,8 @@ export function ActionSheet({ head, items: all, onClose }: { head?: MenuHead; it
   }, [onClose]);
   return overAll(
     <>
-      <div className="mb-acts-back" onClick={onClose} />
-      <div className="mb-acts" role="menu" aria-label={head?.title} style={place}>
+      <div ref={back} className="mb-acts-back" onClick={onClose} />
+      <div ref={panel} className="mb-acts" role="menu" aria-label={head?.title} style={place}>
         <div className="mb-card">
           {head && (
             <div className="hd">
@@ -343,6 +454,9 @@ export function AskSheet({ title, message, action, danger = true, onConfirm, onC
   onClose: () => void;
 }) {
   const place = useActsPlace();
+  const back = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useLeaving(back, panel);
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => event.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -350,8 +464,8 @@ export function AskSheet({ title, message, action, danger = true, onConfirm, onC
   }, [onClose]);
   return overAll(
     <>
-      <div className="mb-acts-back" onClick={onClose} />
-      <div className="mb-acts" role="alertdialog" aria-label={title} style={place}>
+      <div ref={back} className="mb-acts-back" onClick={onClose} />
+      <div ref={panel} className="mb-acts" role="alertdialog" aria-label={title} style={place}>
         <div className="mb-card">
           <div className="ask">
             <b>{title}</b>

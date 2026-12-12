@@ -1,5 +1,6 @@
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { onPage } from './device';
+import { haptic } from './motion';
 
 // Dragging with a finger, for task rows, section headers and cards, where the browser's own
 // dragging does not reach: held still for a moment, the thing lifts and a copy of it follows the
@@ -95,6 +96,7 @@ export function holdToDrag(event: ReactPointerEvent | PointerEvent, drag: HoldTo
   };
 
   const lift = () => {
+    drag.element.classList.remove('mb-pressing');
     lifted = true;
     liftedAt = point;
     const box = drag.element.getBoundingClientRect();
@@ -109,10 +111,12 @@ export function holdToDrag(event: ReactPointerEvent | PointerEvent, drag: HoldTo
     document.body.append(ghost);
     place();
     // A short buzz where the phone has one; a browser takes it only once the page was touched.
-    if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(10);
+    haptic();
     drag.onLift(point.x, point.y);
     frame = requestAnimationFrame(scroll);
   };
+  // It shrinks a little while the finger rests on it, until it lifts (phone.css).
+  drag.element.classList.add('mb-pressing');
   const timer = window.setTimeout(lift, HOLD_MS);
 
   const move = (e: PointerEvent) => {
@@ -158,6 +162,7 @@ export function holdToDrag(event: ReactPointerEvent | PointerEvent, drag: HoldTo
 
   function end() {
     window.clearTimeout(timer);
+    drag.element.classList.remove('mb-pressing');
     cancelAnimationFrame(frame);
     ghost?.remove();
     ghost = null;

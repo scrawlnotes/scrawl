@@ -2,8 +2,9 @@ import { type ChatInfo, DEFAULT_LOOK, type FolderLook, parseChatLink, type Found
 import { revealCursor } from '@scrawlnotes/editor';
 import { locale, t } from '@scrawlnotes/i18n';
 import { type FormEvent, Fragment, type MouseEvent, type ReactNode, type TouchEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import type { PhoneUpcomingView } from './PhoneUpcoming';
+import { BACK_EDGE, haptic, measureFrames, Speed, spring } from './motion';
 import { Icon, type IconName } from './Icon';
 import { boardOf, CHAT, collectionPathOf, collectionTab, countItems, FILES, filterOf, MENTIONS, folderLabel, folderOf, iconOf, isNote, nameOf, pathOf, seenText, spaceLabel, spaceWhere, tabOf, tasksOf, TRASH, UPCOMING } from './items';
 import type { SpaceView } from './session';
@@ -107,14 +108,30 @@ export interface PhoneChoice {
 
 /** How long a page takes to slide in or out, as the stylesheet has it. */
 const SLIDE_MS = 320;
-/** A swipe back starts this close to the left edge. */
-const EDGE = 24;
+/** How fast a page is flicked, pixels a millisecond, to go back, or to stay, however far it moved. */
+const FLICK = 0.3;
 /** How far a page moves before a finger's move counts as a swipe, either way. */
 const SLOP = 8;
 /** How many of the things opened last Browse shows; the app keeps no more of them open. */
 const RECENT = 10;
 /** How long a finger rests on a row before its menu opens. */
 const HOLD_MS = 450;
+
+/**
+ * The pages a swipe goes back from anywhere on, as on iOS 26: nothing on them moves sideways. On a
+ * task list, a board, a conversation and the rest, rows swipe themselves, and back is from the edge.
+ */
+const MIDDLE_BACK = new Set<PageKind['kind']>(['folder', 'trash', 'files', 'mentions', 'meetings', 'section', 'help', 'helpTopic', 'helpNote', 'space', 'server', 'sync', 'history', 'trashItem', 'version', 'card', 'record', 'labels', 'quickNote', 'chatInfo', 'chatPart', 'chatSearch']);
+const middleBack = (page: Page) => MIDDLE_BACK.has(page.kind) || (page.kind === 'item' && page.id.endsWith('.md'));
+
+/** Whether a touch starts on something that goes sideways itself: a field, or a box scrolling sideways. */
+function sideways(target: EventTarget | null, stage: HTMLElement | null): boolean {
+  for (let at = target instanceof Element ? target : null; at && at !== stage; at = at.parentElement) {
+    if (at.matches('input, textarea, select, [data-sideways]')) return true;
+    if (at.scrollWidth > at.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(at).overflowX)) return true;
+  }
+  return false;
+}
 
 /** Something that happened, shown for a moment; `undo` takes it back; `action` is a button of its own, Share. */
 export interface Notice {
@@ -358,22 +375,28 @@ function useLasting(on: boolean, ms: number) {
  * sends one, opens the menu too.
  */
 export function useHold(onHold?: (row: HTMLElement) => void) {
-  const at = useRef<{ x: number; y: number; timer: number; fired: boolean } | null>(null);
+  const at = useRef<{ x: number; y: number; timer: number; fired: boolean; row: HTMLElement } | null>(null);
   if (!onHold) return {};
   const stop = () => {
-    if (at.current) window.clearTimeout(at.current.timer);
+    if (!at.current) return;
+    window.clearTimeout(at.current.timer);
+    at.current.row.classList.remove('mb-pressing');
   };
   return {
     onTouchStart: (event: TouchEvent<HTMLElement>) => {
       const point = event.touches[0]!;
       const row = event.currentTarget;
       stop();
+      row.classList.add('mb-pressing');
       at.current = {
         x: point.clientX,
         y: point.clientY,
         fired: false,
+        row,
         timer: window.setTimeout(() => {
+          row.classList.remove('mb-pressing');
           if (at.current) at.current.fired = true;
+          haptic();
           onHold(row);
         }, HOLD_MS),
       };
@@ -666,8 +689,6 @@ export function Phone(props: PhoneProps) {
   const [entering, setEntering] = useState<number | null>(null);
   /** A page sliding out, still drawn until it is gone. */
   const [leaving, setLeaving] = useState<{ place: Place; page: Page } | null>(null);
-  /** How far a finger has pulled the page on top to the right, going back. */
-  const [pull, setPull] = useState<number | null>(null);
   // The morning's notification tapped: the Scheduled tab.
   useEffect(() => {
     if (props.todayAsked) setPlace('today');
@@ -1089,27 +1110,107 @@ export function Phone(props: PhoneProps) {
 
   // ---------- going back with a swipe from the left edge ----------
 
-  const swipe = useRef<{ x: number; y: number; way: 'across' | 'down' | null } | null>(null);
-  const edgeStart = (event: TouchEvent) => {
-    const point = event.touches[0]!;
-    if (stack.length < 2 || leaving || point.clientX - (stage.current?.getBoundingClientRect().left ?? 0) > EDGE) return;
-    swipe.current = { x: point.clientX, y: point.clientY, way: null };
+  // The finger moves the two pages itself, straight on them: React draws nothing until it lets go,
+  // so the pages' insides are not drawn again on every move. Let go, a spring carries on at the
+  // finger's speed: a flick goes back however little it moved, half the way does without one.
+  interface Swipe {
+    x: number;
+    y: number;
+    way: 'across' | 'down' | null;
+    pulled: number;
+    speed: Speed;
+    top: HTMLElement;
+    under: HTMLElement | null;
+    width: number;
+    frames?: () => void;
+  }
+  const swipe = useRef<Swipe | null>(null);
+  /** A page let go of and still settling: no new swipe until it has. */
+  const settling = useRef(false);
+  const placePages = (at: Swipe, x: number, ease?: { ms: number; easing: string }) => {
+    const transition = ease ? `transform ${ease.ms}ms ${ease.easing}` : 'none';
+    at.top.style.transition = transition;
+    at.top.style.transform = `translateX(${x}px)`;
+    if (!at.under) return;
+    at.under.style.transition = ease ? `${transition}, --dim ${ease.ms}ms ${ease.easing}` : 'none';
+    at.under.style.transform = `translateX(${-30 + (30 * x) / at.width}%)`;
+    at.under.style.setProperty('--dim', String(1 - x / at.width));
   };
-  const edgeMove = (event: TouchEvent) => {
+  const edgeStart = (event: globalThis.TouchEvent) => {
+    const point = event.touches[0]!;
+    const box = stage.current;
+    if (!box || event.touches.length > 1 || stack.length < 2 || leaving || settling.current) return;
+    // A sheet or a menu over the page is touched, not the page.
+    if (event.target instanceof Element && event.target.closest('.mb-sheet-back, .mb-acts-back, .mb-acts')) return;
+    // From the edge; on some pages anywhere (MIDDLE_BACK).
+    const fromEdge = point.clientX - box.getBoundingClientRect().left <= BACK_EDGE;
+    if (!fromEdge && (!middleBack(stack[stack.length - 1]!) || keyboard || sideways(event.target, box))) return;
+    const top = box.querySelector<HTMLElement>(':scope > .mb-page.top');
+    if (!top) return;
+    const under = box.querySelector<HTMLElement>(':scope > .mb-page.under');
+    swipe.current = { x: point.clientX, y: point.clientY, way: null, pulled: 0, speed: new Speed(), top, under, width: box.clientWidth };
+  };
+  const edgeMove = (event: globalThis.TouchEvent) => {
     const at = swipe.current;
     if (!at) return;
     const point = event.touches[0]!;
     const x = point.clientX - at.x;
     const y = point.clientY - at.y;
-    if (!at.way && Math.max(Math.abs(x), Math.abs(y)) > SLOP) at.way = x > Math.abs(y) ? 'across' : 'down';
-    if (at.way === 'across') setPull(Math.max(0, x));
+    if (!at.way && Math.max(Math.abs(x), Math.abs(y)) > SLOP) {
+      at.way = x > Math.abs(y) ? 'across' : 'down';
+      if (at.way === 'across') at.frames = measureFrames('Swipe back');
+    }
+    if (at.way !== 'across') return;
+    at.pulled = Math.max(0, x);
+    at.speed.add(at.pulled);
+    placePages(at, at.pulled);
   };
   const edgeEnd = () => {
-    const width = stage.current?.clientWidth ?? 375;
-    if (swipe.current?.way === 'across' && pull !== null && pull > width * 0.33) pop();
+    const at = swipe.current;
     swipe.current = null;
-    setPull(null);
+    if (!at || at.way !== 'across') return;
+    at.frames?.();
+    const speed = at.speed.read();
+    const back = speed > FLICK || (speed > -FLICK && at.pulled > at.width / 2);
+    const ease = spring(back ? at.width - at.pulled : at.pulled, back ? speed : -speed);
+    settling.current = true;
+    placePages(at, back ? at.width : 0, ease);
+    window.setTimeout(() => {
+      // The page goes from the stack only now, there already: drawn at once so that it does not come back for a frame.
+      if (back) flushSync(() => pop());
+      for (const page of [at.top, at.under]) {
+        page?.style.removeProperty('transition');
+        page?.style.removeProperty('transform');
+        page?.style.removeProperty('--dim');
+      }
+      settling.current = false;
+    }, ease.ms);
   };
+  // Listened to on the stage itself, not through React: an open item's drawing is moved onto its
+  // page from elsewhere in the app, and React's touches on it never come here. While a page is swiped
+  // sideways, what is on it does not scroll up or down under the finger.
+  const edge = useRef({ edgeStart, edgeMove, edgeEnd });
+  edge.current = { edgeStart, edgeMove, edgeEnd };
+  useEffect(() => {
+    const box = stage.current;
+    if (!box) return;
+    const start = (event: globalThis.TouchEvent) => edge.current.edgeStart(event);
+    const move = (event: globalThis.TouchEvent) => {
+      edge.current.edgeMove(event);
+      if (swipe.current?.way === 'across' && event.cancelable) event.preventDefault();
+    };
+    const end = () => edge.current.edgeEnd();
+    box.addEventListener('touchstart', start, { capture: true, passive: true });
+    box.addEventListener('touchmove', move, { capture: true, passive: false });
+    box.addEventListener('touchend', end, true);
+    box.addEventListener('touchcancel', end, true);
+    return () => {
+      box.removeEventListener('touchstart', start, true);
+      box.removeEventListener('touchmove', move, true);
+      box.removeEventListener('touchend', end, true);
+      box.removeEventListener('touchcancel', end, true);
+    };
+  }, []);
 
   // ---------- the pages ----------
 
@@ -1944,20 +2045,15 @@ export function Phone(props: PhoneProps) {
     // Without the keyboard it is the whole screen, as phone.css has it: an iPhone tells the size it
     // had with the keyboard for a while after it goes, and the page would stay up there till then.
     <div ref={setPhoneFrame} className={['mb', keyboard ? 'keyboard' : '', stripOn || homeOn ? 'strip' : '', top.kind === 'card' ? 'card-page' : '', top.kind === 'chatConv' ? 'chat-page' : '', top.kind === 'labels' ? 'labels-page' : '', choosing ? 'choosing' : ''].filter(Boolean).join(' ')} style={keyboard ? { top: view.top, height: view.height } : undefined}>
-      <div ref={stage} className="mb-stage" onTouchStartCapture={edgeStart} onTouchMoveCapture={edgeMove} onTouchEndCapture={edgeEnd} onTouchCancelCapture={edgeEnd}>
+      <div ref={stage} className="mb-stage">
         {shownPages.map((page, index) => {
           const isLeaving = leaving?.page.key === page.key;
           const onTop = index === stack.length - 1 && !isLeaving;
           // Only the page on top and the one under it are drawn on screen; deeper ones keep their state.
           const depth = isLeaving ? 'leave' : onTop ? 'top' : index === stack.length - 2 ? 'under' : 'deep';
-          const pulled = pull !== null && (onTop || depth === 'under');
-          const width = stage.current?.clientWidth ?? 375;
-          const style = pulled
-            ? { transform: onTop ? `translateX(${pull}px)` : `translateX(${-30 + (30 * pull!) / width}%)`, transition: 'none' }
-            : undefined;
           const classes = ['mb-page', depth, page.key === entering ? 'enter' : ''].filter(Boolean).join(' ');
           return (
-            <section key={page.key} className={classes} style={style} aria-hidden={!onTop}>
+            <section key={page.key} className={classes} aria-hidden={!onTop}>
               {pageOf(page, place, index, shownPages)}
             </section>
           );

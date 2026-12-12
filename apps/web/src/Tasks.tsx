@@ -85,6 +85,7 @@ import { AssigneeChip, NameOf, PersonPicker, type SpacePeople, WhoOf } from './P
 import { Empty, liftUntilTouch, suppressClick } from './sheets';
 import { useHold } from './Phone';
 import { holdToDrag, pressOnField } from './touchDrag';
+import { backFromEdge, haptic, rubber, Speed, spring } from './motion';
 
 /** A task in its list, or a card on its board: something with a day to move. */
 /**
@@ -635,6 +636,9 @@ const ACTIONS_WIDTH = 152;
 const TOUCH_SLOP = 8;
 /** How long a finger rests on a row, where it cannot be dragged, before its actions open. */
 const HOLD_MS = 450;
+/** How fast a row is flicked, pixels a millisecond: right to finish it from halfway, either way to open or close Date and More. */
+const ROW_FLICK = 0.8;
+const ROW_OPEN_FLICK = 0.3;
 
 /**
  * A task on a phone, after the Phone tasks views of design/mockups.html: its box, its name, its
@@ -646,9 +650,11 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
   const row = useRef<HTMLDivElement>(null);
   /** How far a finger has pulled the row, while it does. */
   const [pull, setPull] = useState<number | null>(null);
+  /** How the row settles once let go: a spring at the finger's speed. */
+  const [settle, setSettle] = useState<string | undefined>(undefined);
   /** Pulled left and let go: Date and More stay out. */
   const [opened, setOpened] = useState(false);
-  const touch = useRef<{ x: number; y: number; way: 'across' | 'down' | null; from: number; timer: number; held: boolean } | null>(null);
+  const touch = useRef<{ x: number; y: number; way: 'across' | 'down' | null; from: number; timer: number; held: boolean; speed: Speed; done: boolean } | null>(null);
   /** The tap that ends a pull or a hold is not a tap on the row. */
   const swallow = useRef(false);
 
@@ -701,16 +707,21 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
     if (event.touches.length > 1) return;
     const point = event.touches[0]!;
     swallow.current = false;
-    // Where the row cannot be dragged, a finger resting on it opens its actions.
+    // From the screen's edge the finger goes back, as in Mail: the row stays.
+    if (backFromEdge(point.clientX)) return;
+    // Where the row cannot be dragged, a finger resting on it opens its actions; it shrinks a little meanwhile.
+    if (!drag) row.current?.classList.add('mb-pressing');
     const timer = drag
       ? 0
       : window.setTimeout(() => {
+          row.current?.classList.remove('mb-pressing');
           if (!touch.current || touch.current.way) return;
           touch.current.held = true;
           swallow.current = true;
+          haptic();
           held();
         }, HOLD_MS);
-    touch.current = { x: point.clientX, y: point.clientY, way: null, from: opened ? -ACTIONS_WIDTH : 0, timer, held: false };
+    touch.current = { x: point.clientX, y: point.clientY, way: null, from: opened ? -ACTIONS_WIDTH : 0, timer, held: false, speed: new Speed(), done: false };
   };
   const move = (event: ReactTouchEvent) => {
     const at = touch.current;
@@ -721,26 +732,43 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
     if (!at.way && Math.max(Math.abs(x), Math.abs(y)) > TOUCH_SLOP) {
       at.way = Math.abs(x) > Math.abs(y) ? 'across' : 'down';
       window.clearTimeout(at.timer);
+      row.current?.classList.remove('mb-pressing');
     }
     if (at.way !== 'across') return;
     swallow.current = true;
-    setPull(Math.max(-ACTIONS_WIDTH * 1.4, Math.min(DONE_PULL * 1.6, at.from + x)));
+    // Past where it finishes, or past Date and More, the row comes along less and less.
+    const width = row.current?.clientWidth ?? 375;
+    const wanted = at.from + x;
+    const pulled = wanted > DONE_PULL ? DONE_PULL + rubber(wanted - DONE_PULL, width) : wanted < -ACTIONS_WIDTH ? -ACTIONS_WIDTH - rubber(-ACTIONS_WIDTH - wanted, width) : wanted;
+    // The phone taps as the row crosses where letting go finishes it, either way.
+    if (pulled > DONE_PULL !== at.done) {
+      at.done = pulled > DONE_PULL;
+      haptic();
+    }
+    at.speed.add(pulled);
+    setPull(pulled);
   };
   const end = (event: ReactTouchEvent) => {
     const at = touch.current;
     touch.current = null;
     if (!at) return;
     window.clearTimeout(at.timer);
+    row.current?.classList.remove('mb-pressing');
     if (at.held) {
       event.preventDefault();
       // Nor on the menu now under the finger.
       suppressClick();
     }
     if (at.way === 'across' && pull !== null) {
-      if (pull > DONE_PULL) {
-        setOpened(false);
-        actions.setDone(list, task.id, !task.done);
-      } else setOpened(pull < -ACTIONS_WIDTH / 2);
+      const speed = at.speed.read();
+      // Pulled past where it finishes, or flicked right from halfway there: done. Else a flick opens or closes Date and More.
+      const done = pull > DONE_PULL || (speed > ROW_FLICK && pull > DONE_PULL / 2);
+      const open = !done && (speed < -ROW_OPEN_FLICK || (speed <= ROW_OPEN_FLICK && pull < -ACTIONS_WIDTH / 2));
+      const to = open ? -ACTIONS_WIDTH : 0;
+      const ease = spring(Math.abs(to - pull), to < pull ? -speed : speed);
+      setSettle(`transform ${ease.ms}ms ${ease.easing}`);
+      if (done) actions.setDone(list, task.id, !task.done);
+      setOpened(open);
     }
     setPull(null);
   };
@@ -876,7 +904,7 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
             {t('tasks.more')}
           </button>
         </span>
-        <div className={pull === null ? 'slide' : 'slide moving'} style={offset ? { transform: `translateX(${offset}px)` } : undefined}>
+        <div className={pull === null ? 'slide' : 'slide moving'} style={{ ...(offset !== 0 && { transform: `translateX(${offset}px)` }), ...(pull === null && settle !== undefined && { transition: settle }) }}>
           <button
             type="button"
             className={`cb p${task.priority}`}

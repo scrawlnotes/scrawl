@@ -1,0 +1,256 @@
+# Mobil uygulama: iOS, sonra Android (taslak)
+
+Durum: 10 Aralık 2026. Kod yazılmadı, mockup çizilmedi.
+
+Sohbette kullanıcının verdikleri (10 Aralık):
+
+- Native uygulama, Apple'ın ana ekrandaki web uygulamasına (PWA) koyduğu sınırlar için yapılır. Kullanıcının örnekleri: arama sürerken ekran kapanınca mikrofon kapanmasın, bildirimde Cevapla olsun, arama ekranında hoparlör seçilebilsin; "daha çok var".
+- Apple geliştirici hesabı var.
+- Önce iOS, Android sonra.
+- Bildirimler için aktarıcı ayrı bir Cloudflare Worker'dır; içerik şifreli gider, aktarıcı hiçbir şey saklamaz (4.2). Aktarıcının kendisi ve tasarımı benim önerimdi; kullanıcı "worker olarak olsun" dedi.
+
+Bunların dışındaki her şey benim önerimdir ve onay bekler (11 ve 12). PLAN 29. aşama satırı ve 7. bölümdeki iki madde ("Native iOS'ta bildirim", "Arama ve toplantı") bu belgeyle değişir (13).
+
+## 1. Kapsam
+
+### 1.1 Ne için
+
+PWA bugün telefonda çalışıyor; native uygulama yeni ekran getirmez, iPhone'un web'e kapattığı şeyleri açar:
+
+- **Arama:** ekran kilitlenince ya da uygulamadan çıkınca mikrofon kesilmez; uygulama kapalıyken gelen arama telefon gibi çalar; hoparlör, ahize, AirPods seçilir (3).
+- **Bildirim:** mesaj bildiriminde Reply ve Mark as read (4).
+- **Dışarıdan giriş:** iPhone'un paylaşma menüsünde Scrawl; Siri, Kısayollar ve Action button ile görev ya da not (5).
+- **Uygulama kapalıyken:** ana ekran ve kilit ekranı widget'ı, iPhone aramasında (Spotlight) Scrawl'ın notları (6).
+- **Uygulamanın içi:** klavyenin üstündeki ^ v ✓ çubuğu kalkar, saat şeridi beyaz kalmaz, linkler Safari'de değil uygulamada açılır, kaydırınca titreşim (2).
+
+### 1.2 Ne değişmez
+
+- Ekranlar telefon düzeninin (PLAN 4.9) aynısıdır; web paketi uygulamanın içinde çalışır. Tek istisna arama ekranıdır (3.2).
+- Web uygulaması ve PWA kalır; native kurmayan bugünkü gibi kullanır.
+- Masaüstü uygulaması bu işten etkilenmez; aynı Tauri projesine iOS eklenir (2.1).
+
+## 2. Temel
+
+### 2.1 Tauri iOS, aynı proje
+
+Uygulamanın kendisi Tauri'yle yapılan, App Store'dan inen native bir iOS uygulamasıdır; ekranları içindeki WebView'de çalışan web paketidir. Bu belgede "native ekran" ve "native taraf", bu uygulamanın içine Swift ile yazılan parçalardır (arama ekranı, CallKit, bildirim, widget, paylaşma).
+
+PLAN 5.1 "Capacitor veya Tauri mobile" diyor; 12 Ekim'de sohbette Tauri iOS konuşulmuştu. Önerim Tauri (11'de karar): masaüstünün dosya katmanı (`fs_*`) ve Keychain'i zaten Tauri'de; Capacitor'da bunlar yeniden yazılır. iOS, masaüstünün projesine (`apps/desktop/src-tauri`) eklenir; `lib.rs` zaten `mobile_entry_point` ile başlıyor.
+
+- Masaüstüne özgü parçalar (tepsi, açılışta başlama, güncelleyici, tek pencere, klasör izleme) `#[cfg(desktop)]` altına girer. iOS'a özgü olanlar yeni bir `mobile.rs`'te.
+- iOS ayarları `tauri.ios.conf.json`'da: bundle id `app.scrawlnotes`, en düşük iOS 17.4 (2.6'daki giriş ve etkileşimli widget bunu ister).
+- Swift tarafı yerel bir Tauri eklentisidir (`plugins/scrawl-ios`): CallKit, push numarası, paylaşılanlar, widget, Spotlight, titreşim. Web paketi onu `invoke` ile çağırır.
+- Ek hedefler Xcode projesine `gen/apple/project.yml` (XcodeGen) ile eklenir: bildirim servisi (Notification Service Extension), paylaşma (Share Extension), widget'lar ve Siri (WidgetKit + App Intents). Hepsi aynı App Group'u (`group.app.scrawlnotes`) ve aynı Keychain grubunu paylaşır.
+- Web tarafında `isDesktop` bugün `'__TAURI_INTERNALS__' in window`; iOS'ta da doğru olur. İkiye ayrılır: `isTauri` (gerçek klasör, Keychain) ve `isDesktop` (tepsi, güncelleyici, açılışta başlama, `oauth_listen`).
+
+### 2.2 Dosyalar gerçek bir klasörde
+
+- Space'ler masaüstündeki gibi gerçek klasörlerdir, App Group'un içinde: `Spaces/<id>/`. Web paketi bugünkü `TauriFs`'i ve `fs_*` komutlarını kullanır; telefondaki web'in OPFS'i native'de yoktur.
+- Neden şart: widget, paylaşma, bildirimde cevap ve Siri, WebView'den ayrı küçük programlardır; tarayıcı depolamasını okuyamazlar, App Group'taki dosyaları okurlar.
+- PWA'daki veri native'e taşınamaz: Safari'nin deposuna başka uygulama erişemez. Sync'li space'ler bağlanınca iner. Sync'siz kişisel space için 11'de karar var.
+
+### 2.3 Oturum Keychain'de
+
+Sunucu, OneDrive, Google ve Outlook anahtarları bugün masaüstünde `keyring` ile işletim sisteminde, web'de `localStorage`'da. iOS'ta Keychain'de durur, paylaşılan Keychain grubunda: bildirimde Reply ve CallKit, WebView açılmadan sunucuya bu anahtarla gider.
+
+### 2.4 Linkler uygulamada açılır
+
+- `app.scrawlnotes.com/.well-known/apple-app-site-association` (düz dosya; Worker'a kod eklenmez) ve uygulamada `applinks:app.scrawlnotes.com`.
+- Uygulamada açılanlar: toplantı linki (`/meet#…`), bildirim ve sunucunun Join sayfasındaki Open düğmesi (`/?chat=…`), OneDrive ve Google dönüşleri.
+- Davet linki ekibin kendi alan adındadır (`<sunucu>/join/<kod>`); orası bizim değil. Join sayfası tarayıcıda açılır, sayfadaki Open düğmesi uygulamayı açar (bugünkü gibi).
+
+### 2.5 Ekranın ayrıntıları
+
+- Klavyenin üstündeki ^ v ✓ çubuğu kalkar (WKWebView'in `inputAccessoryView`'i).
+- Saat şeridinin rengini uygulama verir; iOS 26'daki beyaz kalma (WebKit 301994) native'de olmaz.
+- Görev satırını kaydırınca, sürükleyip bırakınca hafif titreşim.
+- Keys açılırken Face ID (11'de karar).
+
+### 2.6 OneDrive, Google ve Outlook'a giriş
+
+Masaüstü bugün tarayıcıyı açıp `localhost`'ta dönüşü bekliyor (`oauth_listen`); iOS'ta bu yok. iOS 17.4'ten beri `ASWebAuthenticationSession` https dönüşünü yakalıyor: web'in dönüş adresleri (`app.scrawlnotes.com/onedrive` ve `/google`) ve anahtar değişimi için Worker'daki `/microsoft` ve `/google` aynen kullanılır. Azure'a ve Google'a yeni dönüş adresi yazmak gerekmez.
+
+### 2.7 Arayüzün güncellenmesi
+
+Masaüstü web paketini içinde taşıyor (`frontendDist: ../../web/dist`). iOS'ta da öyle olursa her web yayını App Store'dan geçer; web günde birkaç kez yayınlanıyor. Önerim (11'de karar):
+
+- Uygulama içindeki paketle açılır.
+- Arka planda `app.scrawlnotes.com/ios/latest.json`'a bakar: `{version, minNative, url, signature}`.
+- Yeni paketi indirir, imzasını masaüstü güncelleyicisinin anahtarıyla (minisign) kontrol eder, Application Support'a açar; bir sonraki açılışta onu kullanır.
+- Paket native'den daha yeni bir şey isterse (`minNative`), içindekiyle devam eder ve App Store'u gösterir.
+- Paket açılışta düşerse bir önceki pakete, o da düşerse içindekine döner.
+- Sayfanın adresi hiç değişmez (Tauri'nin kendi protokolü); yalnız dosyalar nereden okunuyor, o değişir. `localStorage` kaybolmaz.
+
+Apple, indirilen kod uygulamanın amacını değiştirmediği sürece buna izin veriyor; Expo ve Capacitor'ın canlı güncellemeleri buna dayanıyor. Kuralın güncel metnini görmedim, App Store başvurusundan önce okunur.
+
+`SYNC_LEVEL` yükselince sunucu eski sürümü istemiyor; paket web'le aynı gün geldiği için iOS'ta da sorun olmaz. Native kısım değişirse ancak App Store'la gelir.
+
+### 2.8 Hesap silme
+
+Apple, uygulamada hesap açılabiliyorsa uygulamanın içinde silinebilmesini de istiyor (App Review 5.1.1(v)). Sunucuda hesap bugün yalnız Owner ve Admin tarafından siliniyor (`DELETE /api/v1/accounts/:id`). Settings › Account'a kendi hesabını silme eklenir; sunucunun tek Owner'ı silemez, yazı söyler (11'de karar). Web ve masaüstünde de çıkar.
+
+## 3. Aramalar
+
+### 3.1 Ses native tarafta
+
+- WKWebView'de mikrofon arka planda kesiliyor (WebKit 233419). CallKit mikrofonu uygulamaya veriyor; WebView'in sesi ayrı bir süreçte çalıştığı için CallKit'le birlikte çalışmıyor (Apple'ın forumdaki cevabı).
+- Bu yüzden telefonda arama LiveKit'in Swift SDK'sıyla native'dir. Sunucu tarafı değişmez: aynı oda, aynı katılma anahtarı (`design/calls.md` 8.3), anahtarı native Keychain'deki oturumla alır.
+- Web paketi aramayı eklentiye verir (`call.start`, `call.join`); eklenti durumu geri söyler (bağlandı, sustu, bitti). `callStore` iOS'ta LiveKit'i kendisi açmaz, bu olayları gösterir. Yeşil şerit ve konuşmadaki iz bugünkü gibi web'dedir.
+
+### 3.2 Arama ekranı
+
+- Arama ekranı native'dir (SwiftUI), onaylı telefon mockup'ının aynısı (`design/calls.md` 5.2): üstte ad ve süre, ortada ızgara, altta Mute, Camera, Flip camera, Chat, End.
+- Ses çıkışı: arama ekranında iOS'un kendi çıkış düğmesi (`AVRoutePickerView`): iPhone, Speaker, AirPods, araba. Sesli arama ahizeden başlar, telefon kulağa gelince ekran kararır; görüntülü arama hoparlörden başlar.
+- Chat düğmesi native ekranı küçültür, web'deki konuşma açılır; arama sürer, üstte yeşil şerit.
+- Kilit ekranında ve uygulama dışında arama CallKit'in ekranıdır; iOS bunu Dynamic Island'da ve saat şeridinde yeşil gösterir.
+- Bugünkü "Keep Scrawl open during the call" notu native'de çıkmaz.
+
+### 3.3 Gelen arama
+
+- Uygulama kapalıyken çalma PushKit'in VoIP push'uyla gelir (4.2'deki aktarıcıdan). Uygulama push'u açar, kimin aradığını okur, hemen CallKit'e söyler; kilit ekranında telefon gibi çalar.
+- Apple her VoIP push'unun CallKit'e söylenmesini şart koşuyor; söylenmezse uygulamaya VoIP push'u bir daha gelmez. Açılamayan push da söylenir ve hemen bitirilir.
+- Accept: native, Keychain'deki oturumla `POST /api/v1/calls/:id/join` ister ve odaya girer. Decline: `POST /api/v1/calls/:id/decline` (web'in bildirimindeki `/api/v1/push/decline` gerekmez).
+- Başka cihazda açılınca ya da arayan vazgeçince sunucu ikinci bir VoIP push'u gönderir, CallKit çalmayı keser. Bugünkü 10 saniyede bir yeniden çalma push'u native'e gitmez.
+
+## 4. Bildirimler
+
+### 4.1 Ne değişir
+
+- Mesaj bildiriminde Reply (yazı kutusu) ve Mark as read. Cevap, uygulama açılmadan Keychain'deki oturumla gider.
+- Kart ve görev bildirimleri, sabah özeti ve mention bugünkü gibi; dokununca doğru yer açılır.
+- Aynı konuşmanın bildirimleri tek grupta toplanır (`threadIdentifier` = konuşma).
+- Bir cihazda okunan ya da açılan şeyin bildirimi öbür iPhone'da uygulama açılınca kalkar. Anında kalkması sessiz push ister; iOS onu kısıyor (12/6). Henüz gönderilmemiş olan bugünkü gibi hiç gitmez (`design/notifications.md` 19).
+- Aynı telefonda PWA da kuruluysa ikisi ayrı cihazdır, bildirim iki kez gelir. Native ilk açılışta bir kez "Remove Scrawl from your Home Screen" der.
+
+### 4.2 Aktarıcı (Cloudflare Worker)
+
+APNs'in anahtarı uygulamayı yayınlayanda durur, ekiplerin sunucusu tutamaz. Bu yüzden ekibin sunucusu bildirimi `push.scrawlnotes.com`'a yollar, o da Apple'a (Android'de Google'a) iletir.
+
+- Ayrı bir Worker'dır; `app.scrawlnotes.com`'un Worker'ına dokunmaz. Ücretsiz planda günde 100.000 istek ve istek başına 10 ms işlemci; Apple'ı beklerken geçen süre sayılmaz. Sınır aşılırsa fatura çıkmaz, o günün kalanı hata alır (Error 1027).
+- Hiçbir şey yazmaz; yalnız Apple'ın giriş anahtarını (JWT) KV'de tutar. Apple anahtarın 20 dakikadan sık yenilenmesini reddediyor; Worker'ın kopyaları ayrı yaşadığı için ortak yer KV'dir. 50 dakikada bir yenilenir, günde 30 kadar yazma (ücretsiz sınır 1.000).
+- Gizli anahtarlar Worker'ın secret'larında: `APNS_KEY` (.p8), `APNS_KEY_ID`, `APNS_TEAM_ID`; Android gelince `FCM_SERVICE_ACCOUNT`. Repoya girmez.
+- Workers'tan Apple'a HTTP/2 gönderimini henüz denemedim; Workers için yazılmış bir kütüphane düz `fetch()` kullanıyor. Dilimin ilk işi sandbox'a tek push. Olmazsa aktarıcı bizim sunucuda (İlkbyte, Coolify) küçük bir container olur.
+
+### 4.3 Şifreleme
+
+- Telefon kaydolurken bir P-256 anahtar çifti ve 16 baytlık bir sır üretir; gizli yarısı Keychain'de kalır.
+- Sunucu içeriği Web Push'un şifrelemesiyle (RFC 8291, `aes128gcm`) şifreler; bugün `web-push` paketiyle yaptığı iş, aynı kod.
+- Telefonda bildirim servisi (Notification Service Extension) açar, başlığı ve metni koyar. Açamazsa "Scrawl" ve "New notification" görünür.
+- Aktarıcının ve Apple'ın gördüğü: cihaz numarası, türü (mesaj ya da arama), zamanı. Kimden geldiği ve ne yazdığı görünmez.
+- APNs'te bildirim en çok 4 KB, VoIP 5 KB. Sunucu metni şifrelemeden önce kısaltır.
+
+### 4.4 Sunucuda
+
+- Yeni tablo `push_devices`: `token` (anahtar), `platform` (`apns`, `fcm`), `kind` (`alert`, `voip`), `env` (`production`, `sandbox`), `account_id`, `device_id`, `p256dh`, `auth`, `created_at`, `failed_at`. Web aboneliği `push_subscriptions`'ta kalır.
+- `POST /api/v1/push/native`: telefon numaralarını ve açık anahtarını verir; `DELETE` ile çıkar. Cihaz iptal edilince satırları gider.
+- `Push.sender` ikiye ayrılır: web aboneliği `web-push`'la, native cihaz aktarıcıyla. Aktarıcı 410 derse satır silinir (bugünkü 404/410 gibi).
+- `SCRAWL_PUSH_RELAY` ayarı, varsayılanı `https://push.scrawlnotes.com`. README ve Help › Server setup bir cümleyle söyler: iPhone ve Android bildirimleri Scrawl'ın aktarıcısından şifreli geçer.
+
+## 5. Dışarıdan Scrawl'a
+
+### 5.1 Paylaşma menüsü
+
+- Safari'de, Fotoğraflar'da, Files'ta Paylaş › Scrawl küçük bir sheet açar: Quick note, Task (Inbox'a), Send in chat (konuşma seçilir).
+- Paylaşma uzantısı paylaşılanı App Group'ta `Inbox/`'a yazar (metin, link, dosya); uygulama açılınca işler: Quick note ya da görev olur, dosya `_attachments`'a girer, chat'e gönderilir. Uygulama hemen açılmaz.
+- Send in chat için konuşma listesini uygulama son açılışta App Group'a yazar (`share/chats.json`: ad, space, resim).
+
+### 5.2 Siri, Kısayollar, Action button
+
+- App Intents: "Add a task in Scrawl" (Inbox'a; yazı yazınca anlama ile tarih ve saat okunur, Türkçe de) ve "New quick note in Scrawl".
+- Kısayollar uygulamasında ve Action button'da hazır görünür (App Shortcuts).
+- Intent eklenecek şeyi App Group'ta sıraya yazar (`actions.jsonl`); uygulama açılınca uygular. Siri "Added to Inbox" der.
+
+## 6. Uygulama kapalıyken
+
+### 6.1 Widget'lar
+
+- Tasks: bugünün görevleri; küçük, orta, büyük. Görevin yuvarlağına dokununca biter (iOS 17'nin etkileşimli widget'ı).
+- Kilit ekranında bugünün sayısı.
+- Widget dosyaları kendisi okumaz: bugünün hesabı (tekrar, saat, liste) çekirdekte. Uygulama Tasks değişince App Group'a küçük bir özet yazar (`widgets/today.json`) ve widget'ı yeniler. Widget'ta biten görev `actions.jsonl`'a girer, uygulama açılınca işlenir.
+
+### 6.2 Spotlight
+
+Not, görev, kart ve kayıt adlarıyla iPhone aramasında çıkar; dokununca uygulamada açılır. Uygulama eklenen, değişen ve silineni `CSSearchableIndex`'e bildirir. İçerik değil yalnız ad ve yeri girer.
+
+### 6.3 Arka planda sync
+
+iOS uygulamayı ara ara arka planda uyandırır (`BGAppRefreshTask`); ne zaman ve ne kadar, iOS'un kararı. Sync motoru WebView'de çalıştığı için arka planda koşup koşmadığı denenmeden bilinmez. Dilimde önce denenir; olmazsa sonraya kalır.
+
+## 7. App Store
+
+- **İnceleme:** kişisel space sunucusuz çalıştığı için inceleyen hesapsız deneyebilir. Chat ve arama için bizim sunucuda (`scrawl.kaanarslan.dev`) bir deneme hesabı verilir.
+- **Kurallar:** 2.8'deki hesap silme; gizlilik dosyası (`PrivacyInfo.xcprivacy`) ve App Store'daki gizlilik etiketi (başvurudan önce koda bakılarak doldurulur; aktarıcı yalnız iletir); şifreleme beyanı (yalnız standart şifreleme).
+- **Para:** uygulamada satış yok; lisans sunucudadır (PLAN 5.5). App Store'un ödeme kuralına girmez.
+- **Dağıtım:** `ios-v*` etiketi GitHub Actions'ta macOS runner'da derler, App Store Connect API anahtarıyla TestFlight'a yükler. Dahili test (100 kişiye kadar) incelemesiz; App Store'a gönderim elle.
+- **Sürüm numarası:** masaüstüyle aynı, About'taki tek numara (11'de karar).
+
+## 8. Güvenlik
+
+- Aktarıcı açıktır: her Scrawl sunucusu çağırabilir, sunucular kayıtlı değildir. Bir cihaza ancak numarasını bilen yollar; numara yalnız o kişinin sunucusundadır. Kötüye kullanım görülürse Worker'a numara başına sınır eklenir.
+- Uydurma bir bildirim açılamaz, "New notification" olarak görünür; uydurma VoIP push'u CallKit'te hemen biter.
+- Keychain öğeleri `AfterFirstUnlock`: kilitli telefonda bildirim açılabilsin diye. Keys'in değerleri bu kapsamda değil, onlar dosyadır.
+- Universal link'ler yalnız `app.scrawlnotes.com`'dan gelir; başka alan adındaki link Safari'de açılır.
+
+## 9. Android (sonra)
+
+Aynı Tauri projesine Android eklenir; çoğu iş aynıdır. Farklar: bildirim FCM'den (aktarıcı ikisini de taşır, 4.2), arama için `ConnectionService`, widget Glance, paylaşma ve kısayollar Android'in kendi yolları. Android'in tasarımı iOS bitince yazılır.
+
+## 10. Dilimler
+
+1. **Temel:** Tauri iOS, App Group klasörü, Keychain, `isTauri`/`isDesktop` ayrımı, linkler, girişler (2.6), klavye çubuğu, saat şeridi, titreşim, arayüz güncellemesi (2.7), hesap silme, TestFlight ve CI.
+2. **Bildirimler:** aktarıcı Worker'ı (önce sandbox'a tek push), sunucu (`push_devices`, `/push/native`, şifreleme, `SCRAWL_PUSH_RELAY`, ayrı sunucu sürümü), bildirim servisi, Reply ve Mark as read, gruplama.
+3. **Aramalar:** LiveKit Swift SDK, native arama ekranı, ses çıkışı ve ahize, CallKit, VoIP push, başka cihazda açılınca susma.
+4. **Dışarıdan giriş:** paylaşma, Siri ve Kısayollar, Action button.
+5. **Uygulama kapalıyken:** widget'lar, Spotlight, arka planda sync denemesi.
+6. **Yayın:** Help (iPhone uygulaması, bildirimlerin aktarıcıdan geçtiği), ekran görüntüleri, gizlilik etiketi, App Store başvurusu.
+
+Bitti sayılır: App Store'dan kurulan Scrawl'da ekran kilitliyken arama sürüyor ve Speaker seçiliyor; uygulama kapalıyken gelen arama kilit ekranında çalıyor; mesaj bildiriminde Reply ile cevap gidiyor; Safari'den paylaşılan link Quick note oluyor; widget'ta bugünün görevi tiklenince bitiyor ve öbür cihazlarda da bitmiş görünüyor.
+
+## 11. Kararlar (onay bekliyor)
+
+Sohbette numaralı liste olarak sunulur; kullanıcı onaylayınca buraya "onaylı" yazılır.
+
+1. Capacitor değil Tauri; iOS masaüstünün projesine eklenir. Bundle id `app.scrawlnotes`, en düşük iOS 17.4.
+2. Arayüz web'den güncellenir, imzalı paketle (2.7).
+3. PWA'daki veri taşınmaz. Native ilk açılışta bir kez söyler: PWA'da sync'siz kişisel space varsa önce orada OneDrive'a bağlayın, sonra burada aynı klasörü seçin.
+4. Kendi hesabını silme Settings › Account'ta; tek Owner silemez.
+5. Keys Face ID ile açılır; Settings'te, varsayılanı kapalı.
+6. Telefonda arama ekranı native, onaylı mockup'ın aynısı.
+7. Sesli arama ahizeden, görüntülü hoparlörden başlar; çıkış iOS'un düğmesiyle seçilir.
+8. Bildirim düğmeleri yalnız mesajda: Reply ve Mark as read.
+9. Paylaşma: Quick note, Task (Inbox), Send in chat.
+10. Siri: "Add a task in Scrawl" ve "New quick note in Scrawl".
+11. Widget: Tasks (bugün, tiklenebilir) ve kilit ekranında sayı.
+12. Spotlight'ta yalnız adlar.
+13. Arka planda sync önce denenir; olmazsa sonraya.
+14. Native ilk açılışta bir kez "Remove Scrawl from your Home Screen" der (iki kez bildirim gelmesin).
+15. iOS uygulamasının sürüm numarası masaüstüyle aynı.
+
+## 12. Dışarıda bırakılanlar (onay bekliyor)
+
+1. **iPhone'un takvimi (EventKit, iCloud):** yalnız iPhone'da çalışır; entegrasyon kuralı her istemciyi ister.
+2. **Uygulama içi mikrofon ve ses tanıma:** klavyenin diktesi ve Siri yeter.
+3. **Live Activity:** CallKit süren aramayı zaten Dynamic Island'da gösteriyor.
+4. **Telefondan ekran paylaşımı:** ayrı bir yayın uzantısı ister.
+5. **Space'lerin Files uygulamasında görünmesi (File Provider):** büyük bir iş, istek gelirse.
+6. **Sessiz push ile anında sync:** aktarıcının yükünü katlar; iOS da sessiz push'u kısıyor.
+7. **iPad'e özel düzen:** iPad'de uygulama masaüstü düzeniyle açılır (4.9 gibi).
+8. **Apple Watch.**
+
+## 13. PLAN ve Roadmap'te değişecekler
+
+- PLAN 6: 29. aşama satırı bu belgenin dilimleri ve bitti ölçütüyle; şimdiki iş olarak 27'nin önüne.
+- PLAN 5.1 "Mobil (sonra)" satırı: Tauri.
+- PLAN 3 "Mobil" satırı, 4.9 "Kapsam" ve 7'deki "Native iOS'ta bildirim" ile "Arama ve toplantı" maddeleri: aktarıcı ve native arama.
+- PLAN 5.5: bizim çalıştırdığımız tek şey bildirim aktarıcısı; içerik şifreli, hiçbir şey saklanmaz.
+- Roadmap: faz 29 Mobil, her dilim bir kart.
+
+## 14. Kaynaklar
+
+- [Apple: App Review, ortalama 24 saat](https://developer.apple.com/news/?id=uijoypq9)
+- [Apple: APNs'e bağlanmak (HTTP/2)](https://developer.apple.com/documentation/usernotifications/establishing-a-connection-to-apns)
+- [WebKit 233419: WKWebView'de mikrofon arka planda](https://bugs.webkit.org/show_bug.cgi?id=233419)
+- [Apple Forums: CallKit ve WebView'in sesi](https://developer.apple.com/forums/thread/767949)
+- [Cloudflare Workers sınırları](https://developers.cloudflare.com/workers/platform/limits/)
+- [Cloudflare KV sınırları](https://developers.cloudflare.com/kv/platform/limits/)
+- [cloudflare-apns2](https://unpkg.com/@fivesheepco/cloudflare-apns2@13.0.0/README.md)

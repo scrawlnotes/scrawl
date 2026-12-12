@@ -306,6 +306,7 @@ class OneServer {
 
   /** What the server says of itself now, once it is reached after an opening without it. */
   took(maxFileMb: number | null, push: boolean, calls: boolean) {
+    this.unconfirmed = false;
     this.set({ maxFileMb, push, calls });
   }
 
@@ -808,6 +809,18 @@ class ChatStore {
     }
     for (const each of known) {
       if (this.servers.has(each.url) || !(await serverKey(each.url))) continue;
+      // Kept on this device: opened from it at once, so that Chat is there from the first frame; the
+      // server is asked about itself meanwhile, and one signed out of or without messaging closes.
+      const kept = await readKept(each.url);
+      if (kept && (!each.id || kept.me === each.id)) {
+        if (this.servers.has(each.url)) continue;
+        const server = new OneServer(each.url, kept.me, kept.maxFileMb ?? null, kept.push ?? false, kept.calls ?? false, () => this.changed(), true);
+        this.servers.set(each.url, server);
+        void server.start();
+        this.changed();
+        void this.confirm(each.url);
+        continue;
+      }
       const account = new ServerAccount({ url: each.url, token: () => serverKey(each.url) });
       let me = each.id ?? '';
       let maxFileMb: number | null = null;

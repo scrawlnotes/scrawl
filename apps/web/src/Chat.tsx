@@ -40,6 +40,7 @@ import { suppressClick } from './sheets';
 import { ITEM_DRAG_TYPE } from './Sidebar';
 import { clipboardFilesOnDesktop, isDesktop, openUrlOnDesktop } from './storage';
 import { isPhone } from './device';
+import { backFromEdge, haptic } from './motion';
 import { CallButtons, CallCard, callIn } from './calls/CallParts';
 import { ringFromNotice } from './calls/callStore';
 
@@ -1547,6 +1548,8 @@ function usePress(onHold?: (row: HTMLElement, target: EventTarget | null) => voi
     handlers: {
       onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
         if (event.pointerType === 'mouse' && event.button !== 0) return;
+        // From the screen's edge the finger goes back: the message stays.
+        if (event.pointerType === 'touch' && backFromEdge(event.clientX)) return;
         const row = event.currentTarget;
         at.current = {
           x: event.clientX,
@@ -1558,7 +1561,7 @@ function usePress(onHold?: (row: HTMLElement, target: EventTarget | null) => voi
           timer: window.setTimeout(() => {
             if (!at.current) return;
             at.current.fired = true;
-            navigator.vibrate?.(8);
+            haptic();
             onHold(row, event.target);
           }, HOLD_MS),
         };

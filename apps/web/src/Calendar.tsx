@@ -3,6 +3,7 @@ import { locale, t } from '@scrawlnotes/i18n';
 import { type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { hueStyle } from './choices';
 import { Icon } from './Icon';
+import { backFromEdge } from './motion';
 
 // A day or a week of the calendar, after the Calendar mockups (design/calendar.md 3): the days'
 // names, the all-day row, then the hours, scrolled to 07:00, today's column tinted and a line at
@@ -422,7 +423,8 @@ export function PhoneHours({ day, today, boxes, onOpen, onSwipe, onMove, onTarge
     <div
       ref={scroll}
       className="mb-hours"
-      onTouchStart={(event) => (touch.current = { x: event.touches[0]!.clientX, y: event.touches[0]!.clientY })}
+      // From the screen's edge the finger goes back, not to another day.
+      onTouchStart={(event) => (touch.current = backFromEdge(event.touches[0]!.clientX) ? null : { x: event.touches[0]!.clientX, y: event.touches[0]!.clientY })}
       onTouchEnd={(event) => {
         const start = touch.current;
         touch.current = null;
