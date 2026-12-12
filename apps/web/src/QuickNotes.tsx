@@ -27,7 +27,6 @@ export interface QuickActions {
   order: (shown: string[]) => void;
   /** Shows a note's body as the editor reads it, without editing, in `parent`. */
   viewer: (path: string, parent: HTMLElement, body: string) => ScrawlViewer;
-  followLink: (path: string, href: string) => void;
   /** The note in the window on the clipboard, as it is now. */
   copy: (path: string) => boolean;
   moveTo: (path: string) => void;
@@ -233,9 +232,8 @@ function QuickCard({ path, text, spans, pinned, away, dragging, draggable, place
       }}
       onClick={(event) => {
         const target = event.target as HTMLElement;
-        const link = target.closest<HTMLElement>('.cm-sl-link');
-        if (link?.dataset.href) return actions.followLink(path, link.dataset.href);
-        if (target.closest('button, audio, .cm-sl-media, .qn-cardbtn')) return;
+        // A link opens from the card's viewer, not the note.
+        if (target.closest('button, audio, .cm-sl-media, .qn-cardbtn, .cm-sl-link')) return;
         onOpen(path);
       }}
       // A phone's long press is the hold above, which opens the sheet.

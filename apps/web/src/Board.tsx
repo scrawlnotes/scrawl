@@ -993,13 +993,14 @@ function PhaseList({ title, phases, chosen, narrow, anchor, progressOf, onPick, 
       onClose();
     };
     // A click outside closes it; one on its chip toggles it there, and a right-click menu is drawn outside it.
+    // A phone's sheet closes from its own dim: a tap on a row there is not outside it.
     const onDown = (event: globalThis.MouseEvent) => {
       const target = event.target as Element;
       if (box.current?.contains(target) || anchor?.contains(target) || target.closest?.('.menu, .ctx')) return;
       onClose();
     };
     window.addEventListener('keydown', onKey);
-    document.addEventListener('mousedown', onDown);
+    if (!isPhone()) document.addEventListener('mousedown', onDown);
     return () => {
       window.removeEventListener('keydown', onKey);
       document.removeEventListener('mousedown', onDown);

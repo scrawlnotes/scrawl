@@ -3318,7 +3318,6 @@ export function App() {
     sort: (sort) => session.sortQuick(sort),
     order: (shown) => session.orderQuick(shown),
     viewer: (path, parent, body) => session.openViewer(path, parent, body),
-    followLink: (path, href) => void session.followLink(path, href),
     copy: (path) => session.copyQuick(path),
     // What is open of it is written and closed first, so that it is not written back where it was.
     moveTo: (path) => {
@@ -4756,8 +4755,9 @@ export function App() {
               places={places}
               initial={Math.max(inbox, 0)}
               onAdd={(title, place) => {
-                session.addTask(place.list, { title, description: dialog.description, section: place.section });
-                setNotice(t('toTask.added', { list: listLabel(place.list) }));
+                const id = session.addTask(place.list, { title, description: dialog.description, section: place.section });
+                // Away from Chat, where it went: Show opens it there.
+                setShown({ text: t('toTask.added', { list: listLabel(place.list) }), action: { label: t('tasks.show'), run: () => (setShown(null), showTask(place.list, id)) } });
                 setDialog(null);
               }}
               onClose={closeDialog}
@@ -4773,8 +4773,8 @@ export function App() {
             .map((board) => ({ board, label: boardName(board), folder: folderLabel(dirname(board)) }))}
           initial={0}
           onAdd={(title, choice) => {
-            session.addCard(choice.board, { title, description: dialog.description });
-            setNotice(t('toCard.added', { board: boardLabel(choice.board) }));
+            const id = session.addCard(choice.board, { title, description: dialog.description });
+            setShown({ text: t('toCard.added', { board: boardLabel(choice.board) }), action: { label: t('tasks.show'), run: () => (setShown(null), showCard(choice.board, id)) } });
             setDialog(null);
           }}
           onClose={closeDialog}

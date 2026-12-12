@@ -786,6 +786,28 @@ function linkTaps(onLinkTap: (link: LinkTap) => void): Extension {
 }
 
 /**
+ * Markdown only read (a card's description, a comment, Help): a plain click or a tap on a link
+ * follows it, with nothing to ask, as a note's editor asks; Ctrl/Cmd+click still does too.
+ */
+export function readOnlyLinks(options: LivePreviewOptions): Extension {
+  const open = (href: string) => followable(href) && (options.openLink ?? openInBrowser)(href);
+  if (options.touch) return linkTaps(({ href }) => open(href));
+  return [
+    EditorView.domEventHandlers({
+      click(event) {
+        if (event.ctrlKey || event.metaKey || !(event.target instanceof Element)) return false;
+        const href = event.target.closest<HTMLElement>('.cm-sl-link')?.dataset.href;
+        if (!href) return false;
+        open(href);
+        event.preventDefault();
+        return true;
+      },
+    }),
+    EditorView.theme({ '.cm-sl-link-out': { cursor: 'pointer' } }),
+  ];
+}
+
+/**
  * While Ctrl/Cmd is held, links show the hand they can be followed with. The mark goes on the
  * scroller, as the editor sets the classes of its own element anew when it is focused.
  */

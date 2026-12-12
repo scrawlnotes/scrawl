@@ -45,7 +45,7 @@ import { linkPaste } from './links';
 import { cursorBehavior } from './cursor';
 import { wordCount } from './words';
 import { keepDividers, literalInput } from './literal';
-import { livePreview, type LivePreviewOptions, mediaChanged, setSourceMode, sourceMode } from './livePreview';
+import { livePreview, type LivePreviewOptions, mediaChanged, readOnlyLinks, setSourceMode, sourceMode } from './livePreview';
 import { textSelection } from './selection';
 import { type SlashItem, slashMenu } from './slash';
 import { enterTable, tableGrid, tableRanges } from './table';
@@ -336,6 +336,7 @@ export function createViewer(options: LivePreviewOptions & { parent: HTMLElement
     EditorView.lineWrapping,
     markdownSupport,
     livePreview(options),
+    readOnlyLinks(options),
     tableGrid,
     calloutBlocks(),
     foundField,

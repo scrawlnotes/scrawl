@@ -23,18 +23,9 @@ function useHelpNote(host: RefObject<HTMLDivElement | null>, id: string, phone: 
     else if (isHelpPage(to)) go.current(to);
   };
   useEffect(() => {
-    const made = createViewer({ parent: host.current!, doc: '', openLink: follow, ...(phone && { onLinkTap: ({ href }) => follow(href) }) });
+    const made = createViewer({ parent: host.current!, doc: '', openLink: follow, touch: phone });
     viewer.current = made;
-    // The note is only read, so a plain click on a link follows it.
-    const click = (event: MouseEvent) => {
-      const href = event.target instanceof Element ? event.target.closest<HTMLElement>('.cm-sl-link')?.dataset.href : undefined;
-      if (!href || phone) return;
-      event.preventDefault();
-      follow(href);
-    };
-    made.view.dom.addEventListener('click', click);
     return () => {
-      made.view.dom.removeEventListener('click', click);
       made.destroy();
       viewer.current = null;
     };
