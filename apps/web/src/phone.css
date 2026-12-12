@@ -114,10 +114,11 @@ html:has(.phone-app) {
 
 /* ---------- pages ---------- */
 
+/* Clipped, not hidden: nothing can scroll it, as a scrollIntoView did while a page slid in (PhoneBoard.tsx). */
 .mb-stage {
   position: absolute;
   inset: env(safe-area-inset-top) 0 0;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .mb-page {

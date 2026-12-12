@@ -35,8 +35,14 @@ export function ColumnTabs({ columns, counts, current, onPick }: {
           aria-selected={i === current}
           className={i === current ? 'mb-ct on' : 'mb-ct'}
           ref={(element) => {
-            // The tab of the column on screen stays in sight.
-            if (element && i === current) element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            // The tab of the column on screen stays in sight: the strip scrolls, nothing around it. The
+            // browser's scrollIntoView moved the pages too, while the board's slid in from the right.
+            const box = strip.current;
+            if (!element || !box || i !== current) return;
+            const tab = element.getBoundingClientRect();
+            const sight = box.getBoundingClientRect();
+            if (tab.left < sight.left) box.scrollLeft += tab.left - sight.left;
+            else if (tab.right > sight.right) box.scrollLeft += tab.right - sight.right;
           }}
           onClick={() => onPick(i)}
         >
