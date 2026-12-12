@@ -1313,6 +1313,11 @@ function Spaces(values: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'spaceName
             setServerPage(null);
             void syncService.signOutOfServer(onServer.url);
           }}
+          onDeleted={() => {
+            setServerPage(null);
+            for (const space of spaces) if (space.source?.provider === 'server' && space.source.place.url === onServer.url) onRemoveSpace(space.id, true);
+            void syncService.signOutOfServer(onServer.url);
+          }}
         />
         {add}
       </>

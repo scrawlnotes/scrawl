@@ -386,6 +386,12 @@ export class ServerAccount {
     if (!response.ok) throw await errorOf(response);
   }
 
+  /** Deletes this account on the server, for good (design/mobile.md 2.8); the owner's stays. */
+  async deleteAccount(): Promise<void> {
+    const response = await this.client.request('/me', { method: 'DELETE' });
+    if (!response.ok) throw await errorOf(response);
+  }
+
   me(): Promise<ServerAccountInfo> {
     return this.client.json('/me');
   }

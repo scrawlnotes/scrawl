@@ -295,6 +295,27 @@ export class Accounts {
   }
 
   /**
+   * Deletes an account at its own asking (design/mobile.md 2.8), in the caller's transaction: its
+   * email, name, password and picture go and only its id stays, for what the team's files and
+   * history still name; its devices and agents' keys end, it leaves every space. Its email can join
+   * again as someone new. The owner stays: the server is theirs.
+   */
+  erase(account: Account) {
+    if (account.role === 'owner') throw new Refused(409, 'owner', 'The owner’s account stays while the server runs');
+    const now = this.now();
+    const id = account.id;
+    this.db.prepare("UPDATE accounts SET email = ?, name = 'Deleted account', password = '', role = 'member', disabled_at = ? WHERE id = ?").run(`${id}@deleted.invalid`, now, id);
+    this.db.prepare('DELETE FROM agents WHERE device_id IN (SELECT id FROM devices WHERE account_id = ?)').run(id);
+    this.db.prepare("UPDATE devices SET revoked_at = COALESCE(revoked_at, ?), name = '' WHERE account_id = ?").run(now, id);
+    this.db.prepare('DELETE FROM event_subscriptions WHERE agent_id IN (SELECT id FROM agent_identities WHERE account_id = ?)').run(id);
+    this.db.prepare('UPDATE agent_identities SET wake_url = NULL, wake_headers = NULL WHERE account_id = ?').run(id);
+    for (const table of ['members', 'hidden', 'push_subscriptions', 'account_pictures', 'digests', 'oauth_codes', 'invites', 'meeting_invites']) {
+      this.db.prepare(`DELETE FROM ${table} WHERE account_id = ?`).run(id);
+    }
+    this.db.prepare("DELETE FROM access_grants WHERE kind = 'person' AND id = ?").run(id);
+  }
+
+  /**
    * Who an invite brings in: the account with that email, its password checked, or a new member
    * with the person's id. One taken off the server before comes back with the password given now.
    */

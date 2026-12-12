@@ -478,6 +478,60 @@ export class Chats {
     return people;
   }
 
+  /**
+   * Someone deletes their own account (design/mobile.md 2.8): every message they or their agents
+   * sent is deleted as remove does, its place kept; their reactions and uploads go and they leave
+   * every conversation; their personal space on the server goes with its files. `erase` takes the
+   * account itself off, in the same transaction. A file nothing else on the server has leaves the disk.
+   */
+  deleteAccount(by: Account, erase: () => void) {
+    // Who shares a conversation or a space with them hears it, read before they leave both.
+    const people = (
+      this.db
+        .prepare(
+          `SELECT account_id FROM chat_members WHERE chat_id IN (SELECT chat_id FROM chat_members WHERE account_id = ?1)
+           UNION SELECT account_id FROM members WHERE space_id IN (SELECT space_id FROM members WHERE account_id = ?1)`,
+        )
+        .all(by.id) as { account_id: string }[]
+    ).map((row) => row.account_id);
+    const unused = transaction(this.db, () => {
+      const mine = 'SELECT id FROM messages WHERE author_id = ?1 AND guest_id IS NULL AND call_id IS NULL AND deleted_at IS NULL';
+      const hashes = (
+        this.db
+          .prepare(
+            `SELECT hash FROM message_files WHERE message_id IN (${mine}) UNION SELECT thumb FROM message_files WHERE message_id IN (${mine})
+             UNION SELECT play FROM message_files WHERE message_id IN (${mine}) UNION SELECT preview_image FROM messages WHERE id IN (${mine})
+             UNION SELECT hash FROM chat_uploads WHERE account_id = ?1`,
+          )
+          .all(by.id) as { hash: string | null }[]
+      ).flatMap((row) => (row.hash ? [row.hash] : []));
+      const ids = (this.db.prepare(mine).all(by.id) as { id: string }[]).map((row) => row.id);
+      this.db.prepare(`DELETE FROM messages_fts WHERE rowid IN (SELECT rowid FROM messages WHERE id IN (${mine}))`).run(by.id);
+      for (const table of ['message_files', 'mentions', 'reactions']) this.db.prepare(`DELETE FROM ${table} WHERE message_id IN (${mine})`).run(by.id);
+      const gone = this.db.prepare("UPDATE messages SET body = '', mentions_room = 0, deleted_at = ?, rev = ?, preview_url = NULL, preview = NULL, preview_image = NULL, preview_state = NULL WHERE id = ?");
+      // Each its own rev: changes are read a page at a time in rev's order.
+      for (const id of ids) gone.run(this.now(), this.nextRev(), id);
+      const reacted = (this.db.prepare('SELECT DISTINCT message_id FROM reactions WHERE account_id = ?').all(by.id) as { message_id: string }[]).map((row) => row.message_id);
+      this.db.prepare('DELETE FROM reactions WHERE account_id = ?').run(by.id);
+      for (const id of reacted) this.db.prepare('UPDATE messages SET rev = ? WHERE id = ?').run(this.nextRev(), id);
+      this.db.prepare('DELETE FROM chat_uploads WHERE account_id = ?').run(by.id);
+      this.db.prepare('UPDATE chat_members SET left_at = ?, rev = ? WHERE account_id = ? AND left_at IS NULL').run(this.now(), this.nextRev(), by.id);
+      for (const { id: space } of this.db.prepare('SELECT id FROM spaces WHERE personal_of = ?').all(by.id) as { id: string }[]) {
+        hashes.push(
+          ...(
+            this.db.prepare('SELECT hash FROM entries WHERE space_id = ?1 AND hash IS NOT NULL UNION SELECT hash FROM versions WHERE space_id = ?1 AND hash IS NOT NULL').all(space) as { hash: string }[]
+          ).map((row) => row.hash),
+        );
+        for (const room of this.db.prepare('SELECT id FROM chats WHERE space_id = ?').all(space) as { id: string }[]) hashes.push(...this.dropRoom(room.id));
+        this.spaces.drop(space);
+      }
+      erase();
+      return this.unused(hashes);
+    });
+    for (const hash of unused) this.blobs.remove(hash);
+    this.tell(people, { type: 'chat', cursor: this.cursor() });
+  }
+
   /** Takes a room off the server, in the caller's transaction; gives the files its messages had. */
   private dropRoom(id: string): string[] {
     const inRoom = 'SELECT id FROM messages WHERE chat_id = ?';

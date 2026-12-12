@@ -7,7 +7,7 @@ It is for a team that wants what only a server can do.
 ## What it adds
 
 - **Changes in seconds:** what one person changes reaches the others in a second or two, not in a minute.
-- **Accounts:** each person signs in with an email and a password. People join a space with an invite link.
+- **Accounts:** each person signs in with an email and a password. People join a space with an invite link. **Delete account…** on the server's page in **Settings › Spaces** deletes yours there for good: your name, email, password and picture, your personal space on the server and every message you sent in its chat. What you wrote in shared spaces stays with the team. The Owner's account stays while the server runs.
 - **Roles:** the server's **Owner** and **Admins** open spaces and look after the accounts; **Members** see only the spaces they are invited to. In a space, its **Managers** invite and remove people.
 - **Chat:** rooms and direct messages beside your work. See [Chat](chat).
 - **Agents on the web and your phone:** Claude, ChatGPT and Gemini work on the server's spaces. See [Agents](ai-agents).

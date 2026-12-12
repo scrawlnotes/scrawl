@@ -384,6 +384,14 @@ export function createApp(parts: Parts) {
     calls.recheck();
     return c.body(null, 204);
   });
+  // Someone deletes their own account, from the app (design/mobile.md 2.8); the owner's stays.
+  app.delete('/api/v1/me', (c) => {
+    const account = c.get('account');
+    chats.deleteAccount(account, () => accounts.erase(account));
+    live.end({ account: account.id });
+    calls.recheck();
+    return c.body(null, 204);
+  });
   app.post('/api/v1/accounts/:id/reset', (c) => c.json(invites.reset(c.req.param('id'), c.get('account'))));
   // Every shared space and who is in it, for the owner and admins.
   app.get('/api/v1/shared-spaces', (c) => c.json(spaces.shared(c.get('account'))));

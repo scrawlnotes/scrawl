@@ -1,6 +1,6 @@
 # Mobil uygulama: iOS, sonra Android (taslak)
 
-Durum: 10 Aralık 2026. Kod yazılmadı, mockup çizilmedi.
+Durum: 10 Aralık 2026 taslak; 12 Aralık'ta 11'deki 1, 2, 3, 4 ve 15 onaylandı. Kod yazılmadı, mockup çizilmedi.
 
 Sohbette kullanıcının verdikleri (10 Aralık):
 
@@ -72,22 +72,42 @@ Masaüstü bugün tarayıcıyı açıp `localhost`'ta dönüşü bekliyor (`oaut
 
 ### 2.7 Arayüzün güncellenmesi
 
-Masaüstü web paketini içinde taşıyor (`frontendDist: ../../web/dist`). iOS'ta da öyle olursa her web yayını App Store'dan geçer; web günde birkaç kez yayınlanıyor. Önerim (11'de karar):
+Masaüstü web paketini içinde taşıyor (`frontendDist: ../../web/dist`). iOS'ta da öyle olursa her web yayını App Store'dan geçer; web günde birkaç kez yayınlanıyor.
 
-- Uygulama içindeki paketle açılır.
-- Arka planda `app.scrawlnotes.com/ios/latest.json`'a bakar: `{version, minNative, url, signature}`.
-- Yeni paketi indirir, imzasını masaüstü güncelleyicisinin anahtarıyla (minisign) kontrol eder, Application Support'a açar; bir sonraki açılışta onu kullanır.
-- Paket native'den daha yeni bir şey isterse (`minNative`), içindekiyle devam eder ve App Store'u gösterir.
-- Paket açılışta düşerse bir önceki pakete, o da düşerse içindekine döner.
-- Sayfanın adresi hiç değişmez (Tauri'nin kendi protokolü); yalnız dosyalar nereden okunuyor, o değişir. `localStorage` kaybolmaz.
+Apple'ın kuralı (12 Aralık'ta okundu, 14'te kaynaklar):
 
-Apple, indirilen kod uygulamanın amacını değiştirmediği sürece buna izin veriyor; Expo ve Capacitor'ın canlı güncellemeleri buna dayanıyor. Kuralın güncel metnini görmedim, App Store başvurusundan önce okunur.
+- Geliştirici sözleşmesi 3.3.1(B): yorumlanan kod (JavaScript) indirilebilir, yeter ki uygulamanın ana amacını değiştirmesin, imzayı ve sandbox'ı aşmasın, başka uygulamalara mağaza açmasın.
+- App Review 2.5.2: uygulama kendi paketiyle yetinir; özellik ya da işlev ekleyen veya değiştiren kodu indirip çalıştıramaz.
+- Yani indirilen paketle düzeltme gri bölgede; yeni özellik getirmek kuralın açık metnine aykırı. Web'in yayınları çoğunlukla yeni özellik taşıyor.
 
-`SYNC_LEVEL` yükselince sunucu eski sürümü istemiyor; paket web'le aynı gün geldiği için iOS'ta da sorun olmaz. Native kısım değişirse ancak App Store'la gelir.
+Karar (12 Aralık, kullanıcı): her şey App Store'dan.
+
+- Web paketi uygulamanın içindedir; `ios-v*` etiketi TestFlight'a yükler, App Store'a gönderilir. İnceleme ortalama 24 saat; iPhone uygulaması web'in birkaç gün gerisinde kalabilir.
+- Sunucu `SYNC_LEVEL`'ı yükseltmeden önce iOS sürümü yayında olmalı. Eski kalan uygulama sync yerine "Update from the App Store" der.
+- İmzalı paketi web'den indirmek (2.5.2'ye aykırı) seçilmedi.
 
 ### 2.8 Hesap silme
 
-Apple, uygulamada hesap açılabiliyorsa uygulamanın içinde silinebilmesini de istiyor (App Review 5.1.1(v)). Sunucuda hesap bugün yalnız Owner ve Admin tarafından siliniyor (`DELETE /api/v1/accounts/:id`). Settings › Account'a kendi hesabını silme eklenir; sunucunun tek Owner'ı silemez, yazı söyler (11'de karar). Web ve masaüstünde de çıkar.
+Apple, uygulamada hesap açılabiliyorsa uygulamanın içinde silinebilmesini de istiyor (App Review 5.1.1(v)). Davetle sunucuya katılmak uygulamada hesap açmaktır.
+
+Apple'ın kuralı (12 Aralık'ta okundu, "Offering account deletion in your app"):
+
+- Hesabın kaydı ve ona bağlı kişisel veri silinir; yalnız devre dışı bırakmak yetmez.
+- Başkalarıyla paylaşılan içerik (yazı, fotoğraf) da silinecekler arasında sayılıyor; yasa gereği tutulan bir şey varsa kişiye söylenir.
+- Silme uygulamanın içinde başlar, hesap ayarlarında kolay bulunur; onay adımı olabilir, zorlaştırılamaz. Hemen olmak zorunda değil; sürecekse ne kadar süreceği söylenir.
+- Sunucusu müşterinin olan (kendi kurulan) hesaplar için ayrı bir şey yazmıyor.
+
+Owner ya da Admin birini sunucudan çıkarınca (`DELETE /api/v1/accounts/:id`) hesap silinmez: devre dışı kalır, paylaşılan space'lerden çıkar, cihazları kapanır; e-posta, ad, şifre ve kişisel space kalır (davetle dönebilsin diye). Bu olduğu gibi kalır.
+
+Kendi hesabını silmek (12 Aralık, kullanıcının kararı: mesajlar silinir):
+
+- Yeri sunucunun sayfası (Settings › Spaces › sunucu): bilgisayarda Sign out'un altında **Delete account…**, telefonda **Delete Account**. Space silmedeki gibi hesabın e-postası yazılınca çalışır.
+- `DELETE /api/v1/me`: e-posta, ad, şifre ve resim gider; satırda yalnız kimliği kalır (ekibin dosyaları ve geçmişi onu anıyor), adı "Deleted account". Cihazları ve ajanlarının anahtarları biter, ajanlarının webhook'ları silinir, bütün space'lerden çıkar.
+- Chat'te yazdığı her mesajın (ajanlarınınki de) metni ve dosyaları silinir, yeri kalır; tepkileri ve yüklemeleri gider, bütün konuşmalardan çıkar. Misafirin ve aramanın mesajı onun sayılmaz.
+- Sunucudaki kişisel space'i dosyalarıyla gider. Paylaşılan space'lerdeki notlar, görevler, panolar ve yorumlar ekipte kalır.
+- Owner silemez; sayfada "As its owner, your account stays while the server runs." yazar.
+- Silen cihazda sunucunun space'leri kopyalarıyla birlikte kalkar, sunucu listeden çıkar. Aynı e-posta sonra davetle yeni biri olarak gelebilir.
+- Web'de, masaüstünde ve telefonda aynı; Help › Server'da bir cümle.
 
 ## 3. Aramalar
 
@@ -181,7 +201,8 @@ iOS uygulamayı ara ara arka planda uyandırır (`BGAppRefreshTask`); ne zaman v
 - **İnceleme:** kişisel space sunucusuz çalıştığı için inceleyen hesapsız deneyebilir. Chat ve arama için bizim sunucuda (`scrawl.kaanarslan.dev`) bir deneme hesabı verilir.
 - **Kurallar:** 2.8'deki hesap silme; gizlilik dosyası (`PrivacyInfo.xcprivacy`) ve App Store'daki gizlilik etiketi (başvurudan önce koda bakılarak doldurulur; aktarıcı yalnız iletir); şifreleme beyanı (yalnız standart şifreleme).
 - **Para:** uygulamada satış yok; lisans sunucudadır (PLAN 5.5). App Store'un ödeme kuralına girmez.
-- **Dağıtım:** `ios-v*` etiketi GitHub Actions'ta macOS runner'da derler, App Store Connect API anahtarıyla TestFlight'a yükler. Dahili test (100 kişiye kadar) incelemesiz; App Store'a gönderim elle.
+- **Dağıtım:** `ios-v*` etiketi GitHub Actions'ta macOS runner'da derler, App Store Connect API anahtarıyla TestFlight'a yükler. Dahili test (100 kişiye kadar) incelemesiz; App Store'a gönderim elle. Repo açık olduğu için macOS runner ücretsiz.
+- **Xcode:** 28 Nisan 2026'dan beri App Store Connect'e yükleme Xcode 26 ve iOS 26 SDK ister; runner'ın Xcode'u yeter. Mac mini yalnız iPhone'a doğrudan kurup denemek için; Xcode 26.4 macOS Tahoe 26.2 ister, Sequoia 15.6'da en yenisi 26.3.
 - **Sürüm numarası:** masaüstüyle aynı, About'taki tek numara (11'de karar).
 
 ## 8. Güvenlik
@@ -197,7 +218,7 @@ Aynı Tauri projesine Android eklenir; çoğu iş aynıdır. Farklar: bildirim F
 
 ## 10. Dilimler
 
-1. **Temel:** Tauri iOS, App Group klasörü, Keychain, `isTauri`/`isDesktop` ayrımı, linkler, girişler (2.6), klavye çubuğu, saat şeridi, titreşim, arayüz güncellemesi (2.7), hesap silme, TestFlight ve CI.
+1. **Temel:** Tauri iOS, App Group klasörü, Keychain, `isTauri`/`isDesktop` ayrımı, linkler, girişler (2.6), klavye çubuğu, saat şeridi, titreşim, eski sürüm uyarısı (2.7), hesap silme, TestFlight ve CI.
 2. **Bildirimler:** aktarıcı Worker'ı (önce sandbox'a tek push), sunucu (`push_devices`, `/push/native`, şifreleme, `SCRAWL_PUSH_RELAY`, ayrı sunucu sürümü), bildirim servisi, Reply ve Mark as read, gruplama.
 3. **Aramalar:** LiveKit Swift SDK, native arama ekranı, ses çıkışı ve ahize, CallKit, VoIP push, başka cihazda açılınca susma.
 4. **Dışarıdan giriş:** paylaşma, Siri ve Kısayollar, Action button.
@@ -210,10 +231,10 @@ Bitti sayılır: App Store'dan kurulan Scrawl'da ekran kilitliyken arama sürüy
 
 Sohbette numaralı liste olarak sunulur; kullanıcı onaylayınca buraya "onaylı" yazılır.
 
-1. Capacitor değil Tauri; iOS masaüstünün projesine eklenir. Bundle id `app.scrawlnotes`, en düşük iOS 17.4.
-2. Arayüz web'den güncellenir, imzalı paketle (2.7).
-3. PWA'daki veri taşınmaz. Native ilk açılışta bir kez söyler: PWA'da sync'siz kişisel space varsa önce orada OneDrive'a bağlayın, sonra burada aynı klasörü seçin.
-4. Kendi hesabını silme Settings › Account'ta; tek Owner silemez.
+1. Onaylı (12 Aralık): Capacitor değil Tauri; iOS masaüstünün projesine eklenir. Bundle id `app.scrawlnotes`, en düşük iOS 17.4.
+2. Onaylı (12 Aralık): arayüz App Store'dan güncellenir, web'den paket inmez (2.7).
+3. Onaylı (12 Aralık): PWA'daki veri taşınmaz. Native ilk açılışta bir kez söyler: PWA'da sync'siz kişisel space varsa önce orada OneDrive'a bağlayın, sonra burada aynı klasörü seçin.
+4. Onaylı (12 Aralık): kendi hesabını silme sunucunun sayfasında; Owner silemez; chat'teki mesajları silinir, ekibin belgeleri kalır (2.8).
 5. Keys Face ID ile açılır; Settings'te, varsayılanı kapalı.
 6. Telefonda arama ekranı native, onaylı mockup'ın aynısı.
 7. Sesli arama ahizeden, görüntülü hoparlörden başlar; çıkış iOS'un düğmesiyle seçilir.
@@ -224,7 +245,7 @@ Sohbette numaralı liste olarak sunulur; kullanıcı onaylayınca buraya "onayl�
 12. Spotlight'ta yalnız adlar.
 13. Arka planda sync önce denenir; olmazsa sonraya.
 14. Native ilk açılışta bir kez "Remove Scrawl from your Home Screen" der (iki kez bildirim gelmesin).
-15. iOS uygulamasının sürüm numarası masaüstüyle aynı.
+15. Onaylı (12 Aralık): iOS uygulamasının sürüm numarası masaüstüyle aynı.
 
 ## 12. Dışarıda bırakılanlar (onay bekliyor)
 
@@ -248,6 +269,10 @@ Sohbette numaralı liste olarak sunulur; kullanıcı onaylayınca buraya "onayl�
 ## 14. Kaynaklar
 
 - [Apple: App Review, ortalama 24 saat](https://developer.apple.com/news/?id=uijoypq9)
+- [Apple: App Review Guidelines (2.5.2)](https://developer.apple.com/app-store/review/guidelines/)
+- [Apple: Developer Program License Agreement (3.3.1(B))](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/)
+- [Apple: SDK en düşük gereksinimleri](https://developer.apple.com/news/upcoming-requirements/)
+- [Apple: Xcode sürümlerinin sistem gereksinimleri](https://developer.apple.com/xcode/system-requirements)
 - [Apple: APNs'e bağlanmak (HTTP/2)](https://developer.apple.com/documentation/usernotifications/establishing-a-connection-to-apns)
 - [WebKit 233419: WKWebView'de mikrofon arka planda](https://bugs.webkit.org/show_bug.cgi?id=233419)
 - [Apple Forums: CallKit ve WebView'in sesi](https://developer.apple.com/forums/thread/767949)

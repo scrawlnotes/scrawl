@@ -454,6 +454,124 @@ function AskRemove({ title, message, onConfirm, onClose }: { title: string; mess
 }
 
 /**
+ * Deleting one's own account on a server (design/mobile.md 2.8), as deleting a space asks: its
+ * email typed. The server deletes it; then the caller takes the server's spaces off this device.
+ */
+function useDeleteAccount(server: KnownServer, onDeleted: () => void) {
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState('');
+  const ready = !busy && typed.trim().toLowerCase() === server.email.trim().toLowerCase();
+  const run = async () => {
+    if (!ready) return;
+    setBusy(true);
+    setFailed('');
+    try {
+      await serverAccount(server.url).deleteAccount();
+      onDeleted();
+    } catch (error) {
+      setFailed(t('server.notDeletedAccount', { error: serverFailure(error, hostOf(server.url)) }));
+      setBusy(false);
+    }
+  };
+  return { typed, setTyped, ready, failed, run };
+}
+
+function DeleteAccountDialog({ server, onDeleted, onClose }: { server: KnownServer; onDeleted: () => void; onClose: () => void }) {
+  const d = useDeleteAccount(server, onDeleted);
+  const title = t('server.deleteAccountTitle', { host: hostOf(server.url) });
+  // The email in bold where the sentence has it.
+  const [before, after] = t('server.deleteAccountType', { email: '\u0001' }).split('\u0001');
+  return (
+    <Dialog label={title} className="space-delete" onClose={onClose}>
+      <h2>{title}</h2>
+      <p className="confirm">{t('server.deleteAccountText')}</p>
+      <label className="type">
+        <span>
+          {before}
+          <b>{server.email}</b>
+          {after}
+        </span>
+        <input
+          autoFocus
+          value={d.typed}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(event) => d.setTyped(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            void d.run();
+          }}
+        />
+      </label>
+      {d.failed && (
+        <p className="gone" role="alert">
+          <Icon name="warn" />
+          <span>{d.failed}</span>
+        </p>
+      )}
+      <div className="dialog-actions">
+        <button type="button" onClick={onClose}>
+          {t('dialog.cancel')}
+        </button>
+        <button type="button" className="danger" disabled={!d.ready} onClick={() => void d.run()}>
+          {t('server.deleteAccountAction')}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+function DeleteAccountSheet({ server, onDeleted, onClose }: { server: KnownServer; onDeleted: () => void; onClose: () => void }) {
+  const d = useDeleteAccount(server, onDeleted);
+  return (
+    <Sheet label={t('server.deleteAccountAction')} className="mb-create" onClose={onClose}>
+      <div className="mb-sh three">
+        <button type="button" className="cancel" onClick={onClose}>
+          {t('dialog.cancel')}
+        </button>
+        <b>{t('server.deleteAccountAction')}</b>
+        <button type="button" className="ok red" disabled={!d.ready} onClick={() => void d.run()}>
+          {t('phone.deleteAction')}
+        </button>
+      </div>
+      <p className="mb-p sd-p">{t('server.deleteAccountText')}</p>
+      <form
+        className="mb-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void d.run();
+        }}
+      >
+        <div className="mb-group">
+          <label className="mb-fr">
+            <input
+              className="in"
+              type="email"
+              autoFocus
+              enterKeyHint="done"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              aria-label={t('server.deleteAccountType', { email: server.email })}
+              placeholder={t('server.deleteAccountTypePhone', { email: server.email })}
+              value={d.typed}
+              onChange={(event) => d.setTyped(event.target.value)}
+            />
+          </label>
+        </div>
+      </form>
+      {d.failed && (
+        <p className="mb-hint err end" role="alert">
+          {d.failed}
+        </p>
+      )}
+    </Sheet>
+  );
+}
+
+/**
  * What a manager does to someone in the space: make them a manager or a member again, take them
  * out. The server's owner and admins are taken out only by the owner or an admin.
  */
@@ -889,7 +1007,7 @@ export function ServerOut({ url }: { url: string }) {
   ) : null;
 }
 
-export function ServerPage({ server, openAt, onDevice, onAdd, onBack, onSignOut, onAgents, onHelp }: {
+export function ServerPage({ server, openAt, onDevice, onAdd, onBack, onSignOut, onDeleted, onAgents, onHelp }: {
   server: KnownServer;
   /** A space it opens at with its people shown: one just opened there for others. */
   openAt?: string | null;
@@ -899,11 +1017,14 @@ export function ServerPage({ server, openAt, onDevice, onAdd, onBack, onSignOut,
   onAdd: (space: string) => void;
   onBack: () => void;
   onSignOut: () => void;
+  /** The account was deleted on the server: its spaces and the server leave this device. */
+  onDeleted: () => void;
   onAgents?: () => void;
   /** Help's page on running a server, at Updating. */
   onHelp?: () => void;
 }) {
   const p = useServerPage(server);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   // The people whose spaces are shown under them, by id.
   const [opened, setOpened] = useState<string[]>([]);
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; person: ServerPerson } | null>(null);
@@ -957,7 +1078,18 @@ export function ServerPage({ server, openAt, onDevice, onAdd, onBack, onSignOut,
           </div>
         )}
         <p className="st-note">{t('server.signOutText')}</p>
+        {p.role === 'owner' ? (
+          <p className="st-note">{t('server.deleteAccountOwner')}</p>
+        ) : (
+          <div className="st-acts sp-delete">
+            <button type="button" className="danger" onClick={() => setDeletingAccount(true)}>
+              {t('server.deleteAccount')}
+            </button>
+            <small>{t('server.deleteAccountNote')}</small>
+          </div>
+        )}
       </div>
+      {deletingAccount && <DeleteAccountDialog server={server} onDeleted={onDeleted} onClose={() => setDeletingAccount(false)} />}
       {p.error && (
         <p className="srv-err" role="alert">
           <Icon name="warn" />
@@ -1049,8 +1181,17 @@ export function ServerPage({ server, openAt, onDevice, onAdd, onBack, onSignOut,
 }
 
 /** The server's page on a phone: the account and Sign out, and for its owner and admins the people, each with a sheet. */
-export function PhoneServerPage({ server, onDevice, onSignOut, onAgents, onHelp }: { server: KnownServer; onDevice: string[]; onSignOut: () => void; onAgents?: () => void; onHelp?: () => void }) {
+export function PhoneServerPage({ server, onDevice, onSignOut, onDeleted, onAgents, onHelp }: {
+  server: KnownServer;
+  onDevice: string[];
+  onSignOut: () => void;
+  /** The account was deleted on the server: its spaces and the server leave this phone. */
+  onDeleted: () => void;
+  onAgents?: () => void;
+  onHelp?: () => void;
+}) {
   const p = useServerPage(server);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [held, setHeld] = useState<ServerPerson | null>(null);
   const [removing, setRemoving] = useState<ServerPerson | null>(null);
   const [linking, setLinking] = useState<ServerPerson | null>(null);
@@ -1181,6 +1322,21 @@ export function PhoneServerPage({ server, onDevice, onSignOut, onAgents, onHelp 
         </div>
       </div>
       <p className="mb-p">{t('server.signOutText')}</p>
+      {p.role === 'owner' ? (
+        <p className="mb-p">{t('server.deleteAccountOwner')}</p>
+      ) : (
+        <>
+          <div className="mb-form">
+            <div className="mb-group">
+              <button type="button" className="mb-fr red" onClick={() => setDeletingAccount(true)}>
+                {t('server.deleteAccountPhone')}
+              </button>
+            </div>
+          </div>
+          <p className="mb-p">{t('server.deleteAccountNote')}</p>
+        </>
+      )}
+      {deletingAccount && <DeleteAccountSheet server={server} onDeleted={onDeleted} onClose={() => setDeletingAccount(false)} />}
       {held && (
         <ActionSheet
           head={{

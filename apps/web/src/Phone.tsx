@@ -1899,6 +1899,11 @@ export function Phone(props: PhoneProps) {
               pop();
               void syncService.signOutOfServer(server.url);
             }}
+            onDeleted={() => {
+              pop();
+              for (const space of props.spaces) if (space.source?.provider === 'server' && space.source.place.url === server.url) props.settings.values.onRemoveSpace(space.id, true);
+              void syncService.signOutOfServer(server.url);
+            }}
           />
         </PageFrame>
       );

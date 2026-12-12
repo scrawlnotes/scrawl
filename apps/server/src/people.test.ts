@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { RemoteFolderGone, RemoteSignedOut, ServerAccount, ServerRemote } from '@scrawlnotes/core';
+import { ChatClient, RemoteFolderGone, RemoteSignedOut, ServerAccount, ServerRemote } from '@scrawlnotes/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Config } from './config';
 import { makeServer } from './server';
@@ -277,6 +277,41 @@ describe('the people on a server', () => {
     expect((await s.as(fresh.token).me()).email).toBe('mert@example.com');
     expect((await s.as(null).signIn({ email: 'mert@example.com', password: 'a new long password', device: '' })).token).toBeTruthy();
     expect(await refusal(s.as(null).setPassword(codeOf(link), { password: 'another long one', device: '' }))).toMatchObject({ code: 'invite-used' });
+  });
+});
+
+describe('deleting your own account', () => {
+  it('takes who they were, their messages, reactions and personal space; what others wrote and the team’s spaces stay', async () => {
+    const s = await start();
+    const mert = await s.invited(ACME, 'Mert Kaya', 'mert@example.com');
+    await s.as(mert.token).openSpace('sp-mertmine', 'Personal', true);
+    const chat = (token: string) => new ChatClient({ url: URL, token: () => token, fetch: s.fetch });
+    const dm = await chat(s.owner).direct([mert.account.id]);
+    const theirs = await chat(mert.token).send(dm.id, { id: 'msg-mert-01', body: 'something of mine' });
+    const mine = await chat(s.owner).send(dm.id, { id: 'msg-kaan-01', body: 'something of Kaan' });
+    await chat(mert.token).react(mine.id, '👍', true);
+
+    await s.as(mert.token).deleteAccount();
+
+    expect(await refusal(s.as(null).signIn({ email: 'mert@example.com', password: PASSWORD, device: 'Phone' }))).toMatchObject({ status: 401 });
+    expect(await refusal(s.as(mert.token).me())).toBeInstanceOf(RemoteSignedOut);
+    const left = (await chat(s.owner).messages(dm.id)).messages;
+    expect(left.find((each) => each.id === theirs.id)).toMatchObject({ body: '', files: [], reactions: [] });
+    expect(left.find((each) => each.id === mine.id)).toMatchObject({ body: 'something of Kaan', reactions: [] });
+    expect((await s.as(s.owner).people()).map((each) => each.email)).toEqual(['kaan@example.com']);
+    expect((await s.as(s.owner).spaces()).map((each) => each.id)).toEqual([ACME, OTHER]);
+    const row = s.server.db.prepare('SELECT email, name, password FROM accounts WHERE id = ?').get(mert.account.id);
+    expect(row).toEqual({ email: `${mert.account.id}@deleted.invalid`, name: 'Deleted account', password: '' });
+    expect(s.server.db.prepare("SELECT COUNT(*) AS n FROM spaces WHERE id = 'sp-mertmine'").get()).toEqual({ n: 0 });
+    // The same email can come back, as someone new.
+    const back = await s.invited(ACME, 'Mert', 'mert@example.com');
+    expect(back.account.id).not.toBe(mert.account.id);
+  });
+
+  it('is not the owner’s: the server is theirs', async () => {
+    const s = await start();
+    expect(await refusal(s.as(s.owner).deleteAccount())).toMatchObject({ status: 409, code: 'owner' });
+    expect((await s.as(s.owner).me()).email).toBe('kaan@example.com');
   });
 });
 
