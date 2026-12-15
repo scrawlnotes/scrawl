@@ -157,8 +157,13 @@ function handKeyboard(view: EditorView) {
   const field = document.createElement('input');
   field.setAttribute('aria-hidden', 'true');
   field.tabIndex = -1;
-  // 16 px, so that the phone does not zoom in on it.
-  Object.assign(field.style, { position: 'fixed', top: '0', left: '0', width: '1px', height: '1px', padding: '0', border: '0', opacity: '0', fontSize: '16px' });
+  // The keyboard as the editor has it, so that it changes nothing on its way over the field.
+  field.autocomplete = 'off';
+  field.setAttribute('autocapitalize', 'sentences');
+  field.setAttribute('autocorrect', 'on');
+  // At the editor's first line, not the page's top: an iPhone moves the page to what takes the keyboard,
+  // and Chat's box at the foot had it go up and back, opened and sent from. 16 px, so that the phone does not zoom in on it.
+  Object.assign(field.style, { position: 'absolute', top: '0', left: '0', width: '1px', height: '1px', padding: '0', border: '0', opacity: '0', fontSize: '16px' });
   // Inside the editor, so that what holds it does not take the moment for the editor's focus going.
   view.dom.append(field);
   field.focus({ preventScroll: true });
@@ -192,8 +197,12 @@ export function pickFiles({ accept = '', many = false, camera = false }: { accep
   input.click();
 }
 
-/** Focuses an editor; a phone's empty one with the keyboard on a capital. */
-export function focusOnCapital(view: EditorView) {
+/**
+ * Focuses an editor; a phone's empty one with the keyboard on a capital. `tapped`: from a tap elsewhere, as
+ * on Reply, which brings the keyboard up: room is made for it first, as for a tap in the editor.
+ */
+export function focusOnCapital(view: EditorView, tapped = false) {
+  if (tapped && touchViews.has(view) && !keyboardUp()) makeRoom(view, view.state.selection.main.head);
   if (touchViews.has(view) && view.state.doc.length === 0) handKeyboard(view);
   else view.focus();
 }
@@ -216,6 +225,24 @@ const scrollerOf = (dom: Element): Element | null => {
   return null;
 };
 
+/** The event a phone's editor sends when tapped where the keyboard will be, before it comes: the app makes room for it (apps/web's sheets.tsx). */
+export const KEYBOARD_COMING = 'scrawl-keyboard-coming';
+
+/**
+ * Brings the line at `pos`, the one tapped, over where the keyboard will be: scrolled up, or, with
+ * nothing to scroll, as in Chat's box at the foot of the page, by the app ending on the keyboard already.
+ */
+function makeRoom(view: EditorView, pos: number) {
+  const over = document.documentElement.clientHeight * (1 - KEYBOARD_SHARE);
+  const under = (view.coordsAtPos(pos)?.bottom ?? 0) + CURSOR_MARGIN - over;
+  if (under <= 0) return;
+  const scroller = scrollerOf(view.scrollDOM);
+  const before = scroller?.scrollTop ?? 0;
+  // A box all of which the keyboard will cover, as Chat's with many lines in it, brings nothing up by scrolling.
+  if (scroller && scroller.getBoundingClientRect().top < over) scroller.scrollBy(0, under);
+  if ((scroller?.scrollTop ?? 0) - before < under - 1) view.dom.dispatchEvent(new Event(KEYBOARD_COMING, { bubbles: true }));
+}
+
 /**
  * A tap in a phone's editor that brings the keyboard up: the cursor goes where it was tapped, and that
  * line over where the keyboard will be, before the keyboard comes. Left to itself an iPhone pushes the
@@ -224,8 +251,7 @@ const scrollerOf = (dom: Element): Element | null => {
 function tapToWrite(view: EditorView, event: MouseEvent) {
   const pos = view.posAtCoords({ x: event.clientX, y: event.clientY }, false);
   view.dispatch({ selection: { anchor: pos }, userEvent: 'select.pointer' });
-  const under = (view.coordsAtPos(pos)?.bottom ?? event.clientY) + CURSOR_MARGIN - document.documentElement.clientHeight * (1 - KEYBOARD_SHARE);
-  if (under > 0) scrollerOf(view.scrollDOM)?.scrollBy(0, under);
+  makeRoom(view, pos);
   // The editor's own focus scrolls nothing into sight.
   view.focus();
 }
@@ -243,7 +269,10 @@ const capitalsOnTouch = [
       if (view.hasFocus && (view.state.doc.length > 0 || keyboardUp())) return false;
       event.preventDefault();
       if (view.state.doc.length > 0) tapToWrite(view, event);
-      else handKeyboard(view);
+      else {
+        makeRoom(view, 0);
+        handKeyboard(view);
+      }
       return true;
     },
     // Focused from code, whatever called it; the editor's own focus as the field hands it back is let be.

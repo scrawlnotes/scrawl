@@ -1,6 +1,7 @@
+import { KEYBOARD_COMING } from '@scrawlnotes/editor';
 import { t } from '@scrawlnotes/i18n';
 import { Fragment, type KeyboardEvent, type ReactNode, type RefObject, type TouchEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import type { MenuHead, MenuItem } from './dialogs';
 import { Icon, type IconName } from './Icon';
 import { settle, Speed, stillMotion } from './motion';
@@ -132,11 +133,27 @@ export function useAdded() {
 /** Whether something that takes the keyboard is focused: a field, or an editor. */
 export const typingIn = () => document.activeElement?.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])') ?? false;
 
-/** The part of the page the phone shows: the keyboard, when up, is not in it. */
+/** What the phone showed over its keyboard the last time it was up, held upright and on its side. */
+const SEEN_KEY = 'scrawl.overKeyboard';
+const seenOver = (): Record<string, number> => {
+  try {
+    return JSON.parse(localStorage.getItem(SEEN_KEY) ?? '{}') as Record<string, number>;
+  } catch {
+    return {};
+  }
+};
+/** How long a keyboard that was said to come is waited for. */
+const COMING_MS = 1000;
+/** The height left over a keyboard on its way, until it is there. */
+let coming: number | null = null;
+const keyboardOver = (height: number) => document.documentElement.clientHeight - height > KEYBOARD;
+
+/** The part of the page the phone shows: the keyboard, when up or on its way, is not in it. */
 export function useViewport() {
   const read = () => {
     const view = window.visualViewport;
-    return { ...(view ? { top: view.offsetTop, height: view.height } : { top: 0, height: window.innerHeight }), typing: typingIn() };
+    const height = coming ?? view?.height ?? window.innerHeight;
+    return { top: view?.offsetTop ?? 0, height, typing: coming !== null || typingIn() };
   };
   const [box, setBox] = useState(read);
   useEffect(() => {
@@ -146,14 +163,46 @@ export function useViewport() {
       const next = read();
       setBox((prev) => (prev.top === next.top && prev.height === next.height && prev.typing === next.typing ? prev : next));
     };
+    const resized = () => {
+      if (typingIn() && keyboardOver(view.height)) {
+        coming = null;
+        const seen = seenOver();
+        const side = String(document.documentElement.clientWidth);
+        if (seen[side] !== view.height) {
+          try {
+            localStorage.setItem(SEEN_KEY, JSON.stringify({ ...seen, [side]: view.height }));
+          } catch {
+            // No storage: the app makes room once the keyboard is there, as the first time.
+          }
+        }
+      }
+      update();
+    };
+    // Tapped where the keyboard will be: room is made in the tap, else an iPhone pushes the page up for the
+    // cursor and the app brings it back. Once the keyboard is there its own height is taken; not come, none.
+    let timer = 0;
+    const comes = () => {
+      const height = seenOver()[document.documentElement.clientWidth];
+      if (!height || !keyboardOver(height)) return;
+      coming = height;
+      flushSync(update);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        coming = null;
+        update();
+      }, COMING_MS);
+    };
+    document.addEventListener(KEYBOARD_COMING, comes);
     // After the focus has moved: going from one field to the next leaves nothing focused for a moment.
     const moved = () => window.setTimeout(update);
-    view.addEventListener('resize', update);
+    view.addEventListener('resize', resized);
     view.addEventListener('scroll', update);
     document.addEventListener('focusin', moved);
     document.addEventListener('focusout', moved);
     return () => {
-      view.removeEventListener('resize', update);
+      window.clearTimeout(timer);
+      document.removeEventListener(KEYBOARD_COMING, comes);
+      view.removeEventListener('resize', resized);
       view.removeEventListener('scroll', update);
       document.removeEventListener('focusin', moved);
       document.removeEventListener('focusout', moved);
@@ -162,7 +211,7 @@ export function useViewport() {
   // The page's height, not the window's: on the Home Screen an iPhone scrolled over a box at the
   // foot says the window is only as tall as what shows, while the page keeps its own. And only
   // while something is typed in: put away by its ✓, an iPhone tells the short size for seconds more.
-  return { top: box.top, height: box.height, keyboard: box.typing && document.documentElement.clientHeight - box.height > KEYBOARD };
+  return { top: box.top, height: box.height, keyboard: box.typing && keyboardOver(box.height) };
 }
 
 /**

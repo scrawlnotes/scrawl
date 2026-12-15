@@ -773,3 +773,109 @@ test('on a phone a call’s Join keeps its small icon, the calls’ styles over 
   });
   expect(width).toBe('13px');
 });
+
+// An iPhone moves the page to what takes the keyboard. Chat's box is at the page's foot, where the keyboard
+// comes, and the field that starts it on a capital was at its top: the screen went up and back, opened and sent from.
+test('on a phone Chat’s box is over the keyboard as it is tapped, and sending moves nothing', async ({ app, phone }) => {
+  test.skip(!phone);
+  const space = await spaceWithInvite('Still');
+  await joinSpace(app, space.link, person('Ada'), phone);
+  await phoneChat(app);
+  const box = app.getByRole('textbox', { name: 'Message #general' });
+  const pill = app.locator('.chp-row');
+  const height = app.viewportSize()!.height;
+  const over = Math.round(height * 0.54);
+  const keyboard = (seen: number) =>
+    app.evaluate((seen) => {
+      Object.defineProperty(window.visualViewport, 'height', { configurable: true, value: seen });
+      window.visualViewport!.dispatchEvent(new Event('resize'));
+    }, seen);
+  const foot = () => pill.evaluate((each) => each.getBoundingClientRect().bottom);
+  const close = async () => {
+    await box.blur();
+    await keyboard(height);
+    await expect(app.locator('.mb.keyboard')).toHaveCount(0);
+  };
+
+  // The first time the phone's keyboard is not known yet: room is made once it is there.
+  await box.tap();
+  await expect(box).toBeFocused();
+  await keyboard(over);
+  await expect.poll(foot).toBeLessThan(over);
+  await close();
+  expect(await foot()).toBeGreaterThan(over);
+
+  // Where the keyboard goes each time something takes it, and where the box is then.
+  await app.evaluate(() => {
+    const taken: { under: number; off: number }[] = ((window as any).__taken = []);
+    document.addEventListener('focusin', (event) => {
+      if (!(event.target as Element).matches('input, [contenteditable]')) return;
+      const at = (event.target as Element).getBoundingClientRect();
+      const row = document.querySelector('.chp-row')!.getBoundingClientRect();
+      taken.push({ under: at.bottom, off: Math.max(row.top - at.top, at.bottom - row.bottom) });
+    });
+  });
+  const taken = () => app.evaluate(() => (window as any).__taken.splice(0) as { under: number; off: number }[]);
+
+  await box.tap();
+  await expect(box).toBeFocused();
+  const opened = await taken();
+  expect(opened.length).toBeGreaterThan(0);
+  for (const each of opened) {
+    expect(each.under).toBeLessThan(over);
+    expect(each.off).toBeLessThanOrEqual(0);
+  }
+  const at = await foot();
+  await keyboard(over);
+  expect(Math.abs((await foot()) - at)).toBeLessThan(1);
+
+  await app.keyboard.type('Hello');
+  await app.getByRole('button', { name: 'Send', exact: true }).tap();
+  await expect(app.getByText('Hello', { exact: true })).toBeVisible();
+  await expect(box).toBeFocused();
+  for (const each of await taken()) expect(each.off).toBeLessThanOrEqual(0);
+  expect(Math.abs((await foot()) - at)).toBeLessThan(1);
+
+  // Reply, with the keyboard down: the same, its quote over the box.
+  await close();
+  await taken();
+  // Held and swiped by its name: on its words Chromium takes a swipe for a scroll of its own.
+  const message = (await app.locator('.ch-m', { hasText: 'Hello' }).boundingBox())!;
+  const from = { x: message.x + 90, y: message.y + 12 };
+  const cdp = await app.context().newCDPSession(app);
+  const touch = (type: string, at?: { x: number; y: number }) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
+  const quote = app.getByRole('group', { name: /^Replying to/ });
+  const fromMenu = async () => {
+    await touch('touchStart', from);
+    await app.waitForTimeout(900);
+    await touch('touchEnd');
+    // The tap that ends a hold is kept from what is under the finger for a moment.
+    await app.waitForTimeout(400);
+    await app.locator('.chp-hold-layer').getByRole('button', { name: 'Reply', exact: true }).tap();
+  };
+  const swiped = async () => {
+    await touch('touchStart', from);
+    for (let x = 10; x <= 120; x += 10) await touch('touchMove', { x: from.x + x, y: from.y });
+    await touch('touchEnd');
+  };
+  for (const reply of [fromMenu, swiped]) {
+    await reply();
+    await expect(quote).toBeVisible();
+    await expect(box).toBeFocused();
+    const replied = await taken();
+    expect(replied.length).toBeGreaterThan(0);
+    for (const each of replied) {
+      expect(each.under).toBeLessThan(over);
+      expect(each.off).toBeLessThanOrEqual(0);
+    }
+    await keyboard(over);
+    expect(Math.abs((await foot()) - at)).toBeLessThan(1);
+    await quote.getByRole('button', { name: 'Cancel' }).tap();
+    await close();
+    await taken();
+  }
+
+  // Tapped with no keyboard coming, as with one of its own connected: the page takes its whole height back.
+  await box.tap();
+  await expect.poll(foot, { timeout: 3000 }).toBeGreaterThan(over);
+});

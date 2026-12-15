@@ -2241,7 +2241,8 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
   }, []);
 
   useEffect(() => {
-    if (replyTo && editor.current) focusOnCapital(editor.current.view);
+    // Still in the tap on Reply, but once React is done: room is made for the keyboard at once, which it cannot do in an effect.
+    if (replyTo) queueMicrotask(() => editor.current && focusOnCapital(editor.current.view, true));
   }, [replyTo?.id]);
 
   /** @ where the cursor is, apart from a word before it: the mention list opens. */
@@ -2373,7 +2374,7 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
           className={`chp-row${open && !hold ? ' open' : ''}`}
           // The pill tapped: the box is focused here, on a capital, not by the tap.
           onMouseDown={(event) => !open && !(event.target as Element).closest('button') && event.preventDefault()}
-          onClick={(event) => !open && !(event.target as Element).closest('button') && editor.current && focusOnCapital(editor.current.view)}
+          onClick={(event) => !open && !(event.target as Element).closest('button') && editor.current && focusOnCapital(editor.current.view, true)}
         >
           <Tray going={going} onRemove={remove} />
           {!open && !hold && (
