@@ -35,7 +35,7 @@ function places(): string {
   return [
     `focus ${nameOf(focused)}`,
     `view ${at(view?.height)}+${at(view?.offsetTop)} page ${at(view?.pageTop)}`,
-    `window ${window.innerHeight}+${at(window.scrollY)}`,
+    `window ${window.innerHeight}+${at(window.scrollY)} page ${document.documentElement.clientHeight}`,
     `app ${rect(document.querySelector('.mb'))}${document.querySelector('.mb.keyboard') ? ' kb' : ''}`,
     `field ${rect(editor)}`,
     `box ${rect(document.querySelector('.mb-page.top .chp-row'))}`,

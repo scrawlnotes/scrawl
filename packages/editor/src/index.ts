@@ -207,11 +207,22 @@ export function focusOnCapital(view: EditorView, tapped = false) {
   else view.focus();
 }
 
-/** Whether a phone's keyboard is up: the page then sees less of the window (as apps/web's sheets.tsx). */
-const keyboardUp = () => {
-  const seen = window.visualViewport;
-  return seen !== null && document.documentElement.clientHeight - seen.height > 120;
-};
+// shortcut: a page first seen at a width with the keyboard up, as a phone turned while writing, counts as whole
+// until the keyboard goes; worth more only if someone turns a phone while writing.
+const tallest = new Map<number, number>();
+
+/** The page's height with no keyboard up. From iOS 27.3 on the page itself ends on the keyboard, so it is the tallest seen at this width. */
+export function pageHeight(): number {
+  const { clientWidth, clientHeight } = document.documentElement;
+  const height = Math.max(tallest.get(clientWidth) ?? 0, clientHeight);
+  tallest.set(clientWidth, height);
+  return height;
+}
+
+/** Whether a page that shows `height` has a phone's keyboard under it: it takes at least this much. */
+export const keyboardOver = (height: number) => pageHeight() - height > 120;
+
+const keyboardUp = () => window.visualViewport !== null && keyboardOver(window.visualViewport.height);
 
 // shortcut: half the screen stands for the keyboard, a little more than one held upright takes; on its
 // side it takes more, and revealCursor brings the cursor the rest of the way once the keyboard is up.
@@ -233,7 +244,7 @@ export const KEYBOARD_COMING = 'scrawl-keyboard-coming';
  * nothing to scroll, as in Chat's box at the foot of the page, by the app ending on the keyboard already.
  */
 function makeRoom(view: EditorView, pos: number) {
-  const over = document.documentElement.clientHeight * (1 - KEYBOARD_SHARE);
+  const over = pageHeight() * (1 - KEYBOARD_SHARE);
   const under = (view.coordsAtPos(pos)?.bottom ?? 0) + CURSOR_MARGIN - over;
   if (under <= 0) return;
   const scroller = scrollerOf(view.scrollDOM);

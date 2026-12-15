@@ -111,6 +111,13 @@ export const saveNumbers = (numbers: Numbers) => write(NUMBERS, numbers === 'bro
 /** Writes numbers from now on as this device keeps it. */
 export const applyNumbers = (numbers: Numbers = loadNumbers()) => setNumberLocale(numbers === 'browser' ? undefined : numbers);
 
+// The page ends on the keyboard, as `index.html` has it too: left as tall as before, an iPhone moves it up to show
+// the cursor and the app brings it back. Known from iOS 27.3 on; a phone before that takes no notice.
+const VIEWPORT = 'viewport-fit=cover, interactive-widget=resizes-content';
+
+/** Whether a phone is on its side: its screen's word, as a page cut short by the keyboard can be wider than tall. */
+const onItsSide = () => screen.orientation?.type.startsWith('landscape') ?? window.matchMedia('(orientation: landscape)').matches;
+
 /**
  * Draws the whole app larger or smaller, everything in step. A phone is told it is narrower than
  * it is, so that its browser scales everything up to fill it, the way it does any page; turned
@@ -123,12 +130,11 @@ export function applySize() {
   document.documentElement.classList.toggle('is-phone', phone);
   if (phone) {
     document.documentElement.style.zoom = '';
-    const sideways = window.matchMedia('(orientation: landscape)').matches;
-    const across = sideways ? Math.max(window.screen.width, window.screen.height) : Math.min(window.screen.width, window.screen.height);
-    viewport?.setAttribute('content', scale === 1 ? 'width=device-width, initial-scale=1.0, viewport-fit=cover' : `width=${Math.round(across / scale)}, viewport-fit=cover`);
+    const across = onItsSide() ? Math.max(window.screen.width, window.screen.height) : Math.min(window.screen.width, window.screen.height);
+    viewport?.setAttribute('content', scale === 1 ? `width=device-width, initial-scale=1.0, ${VIEWPORT}` : `width=${Math.round(across / scale)}, ${VIEWPORT}`);
     return;
   }
-  viewport?.setAttribute('content', 'width=device-width, initial-scale=1.0, viewport-fit=cover');
+  viewport?.setAttribute('content', `width=device-width, initial-scale=1.0, ${VIEWPORT}`);
   document.documentElement.style.zoom = scale === 1 ? '' : String(scale);
 }
 

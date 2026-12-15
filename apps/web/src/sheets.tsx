@@ -1,4 +1,4 @@
-import { KEYBOARD_COMING } from '@scrawlnotes/editor';
+import { KEYBOARD_COMING, keyboardOver } from '@scrawlnotes/editor';
 import { t } from '@scrawlnotes/i18n';
 import { Fragment, type KeyboardEvent, type ReactNode, type RefObject, type TouchEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
@@ -91,9 +91,6 @@ function useLeaving(back: RefObject<HTMLElement | null>, panel: RefObject<HTMLEl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 }
-/** When the keyboard is up the window loses at least this much of its height. */
-const KEYBOARD = 120;
-
 /** How long a quick add sheet says what it added last. */
 const ADDED_MS = 4000;
 
@@ -146,7 +143,6 @@ const seenOver = (): Record<string, number> => {
 const COMING_MS = 1000;
 /** The height left over a keyboard on its way, until it is there. */
 let coming: number | null = null;
-const keyboardOver = (height: number) => document.documentElement.clientHeight - height > KEYBOARD;
 
 /** The part of the page the phone shows: the keyboard, when up or on its way, is not in it. */
 export function useViewport() {
@@ -211,7 +207,9 @@ export function useViewport() {
   // The page's height, not the window's: on the Home Screen an iPhone scrolled over a box at the
   // foot says the window is only as tall as what shows, while the page keeps its own. And only
   // while something is typed in: put away by its ✓, an iPhone tells the short size for seconds more.
-  return { top: box.top, height: box.height, keyboard: box.typing && keyboardOver(box.height) };
+  // Asked each time, typing or not: so the page's whole height is seen before a keyboard cuts it.
+  const over = keyboardOver(box.height);
+  return { top: box.top, height: box.height, keyboard: box.typing && over };
 }
 
 /**

@@ -728,6 +728,8 @@ test('on a phone a photo opened and a message held are over the whole screen, th
   await phoneTeam(app, second, 'Photos');
   await phoneChat(app);
   await app.getByRole('textbox', { name: 'Message #general' }).click();
+  // A hidden field has the keyboard for a moment first.
+  await expect(app.getByRole('textbox', { name: 'Message #general' })).toBeFocused();
   await app.keyboard.type('Hold me');
   await app.getByRole('button', { name: 'Send', exact: true }).click();
   const message = app.locator('.ch-m', { hasText: 'Hold me' });
@@ -776,6 +778,25 @@ test('on a phone a call’s Join keeps its small icon, the calls’ styles over 
 
 // An iPhone moves the page to what takes the keyboard. Chat's box is at the page's foot, where the keyboard
 // comes, and the field that starts it on a capital was at its top: the screen went up and back, opened and sent from.
+// From iOS 27.3 on the page itself ends on the keyboard, as the viewport tag asks: an iPhone then has nothing to
+// move up for the cursor. The app still knows the keyboard by it, and is not taken for turned on its side.
+test('on a phone the page ends on the keyboard, and the app knows it is up', async ({ app, phone }) => {
+  test.skip(!phone);
+  await createNote(app, phone, 'Short');
+  const tag = () => app.locator('meta[name="viewport"]').getAttribute('content');
+  expect(await tag()).toContain('interactive-widget=resizes-content');
+  const { width, height } = app.viewportSize()!;
+  await editor(app).tap();
+  await expect(editor(app)).toBeFocused();
+  const before = await tag();
+  await app.setViewportSize({ width, height: width - 40 });
+  await expect(app.locator('.mb.keyboard')).toBeVisible();
+  expect(await app.locator('.mb').evaluate((each) => Math.round(each.getBoundingClientRect().bottom))).toBe(width - 40);
+  expect(await tag()).toBe(before);
+  await app.setViewportSize({ width, height });
+  await expect(app.locator('.mb.keyboard')).toHaveCount(0);
+});
+
 test('on a phone Chat’s box is over the keyboard as it is tapped, and sending moves nothing', async ({ app, phone }) => {
   test.skip(!phone);
   const space = await spaceWithInvite('Still');
