@@ -37,16 +37,30 @@ interface Source {
   read: () => Promise<Blob>;
 }
 
+/** Maximum cached avatar object URLs before oldest entries are evicted and revoked. */
+const MAX_PICTURES = 200;
+
 /** The pictures read, by key: an address to show them at. */
 const read = new Map<string, Promise<string>>();
 
 const load = (source: Source) => {
   let url = read.get(source.key);
-  if (!url) {
-    url = source.read().then((blob) => URL.createObjectURL(blob));
-    // One that could not be read is tried again the next time it is asked for.
-    url.catch(() => read.delete(source.key));
+  if (url) {
+    // Refresh LRU order.
+    read.delete(source.key);
     read.set(source.key, url);
+    return url;
+  }
+  url = source.read().then((blob) => URL.createObjectURL(blob));
+  // One that could not be read is tried again the next time it is asked for.
+  url.catch(() => read.delete(source.key));
+  read.set(source.key, url);
+  while (read.size > MAX_PICTURES) {
+    const oldest = read.keys().next().value;
+    if (oldest === undefined) break;
+    const evicted = read.get(oldest);
+    read.delete(oldest);
+    void evicted?.then((href) => URL.revokeObjectURL(href)).catch(() => undefined);
   }
   return url;
 };
@@ -58,22 +72,28 @@ function sourcesNow(): Map<string, Source> {
   const chat = store.read();
   const snapshot = session?.getSnapshot();
   if (index && index.chat === chat && index.spaces === snapshot?.spaces && index.me === snapshot?.me) return index.sources;
+  const prev = index?.sources;
   const sources = new Map<string, Source>();
+  const put = (id: string, key: string, readFn: () => Promise<Blob>) => {
+    // Preserve Source object identity when key is unchanged so useSyncExternalStore skips avatar re-renders.
+    const kept = prev?.get(id);
+    sources.set(id, kept && kept.key === key ? kept : { key, read: readFn });
+  };
   // Spaces first, servers over them, the person's own over all: what is nearer is newer.
   for (const space of snapshot?.spaces ?? []) {
     for (const person of space.people) {
-      if (person.picture && !isAgentId(person.id)) sources.set(person.id, { key: `${space.id} ${person.id} ${person.picture}`, read: () => session!.readSpaceFile(space.id, pictureFile(person.id)) });
+      if (person.picture && !isAgentId(person.id)) put(person.id, `${space.id} ${person.id} ${person.picture}`, () => session!.readSpaceFile(space.id, pictureFile(person.id)));
     }
   }
   for (const server of chat.servers) {
     for (const each of server.chats) {
       for (const person of each.members) {
-        if (person.picture) sources.set(person.id, { key: `${server.url} ${person.id} ${person.picture}`, read: () => serverAccount(server.url).picture(person.id, person.picture) });
+        if (person.picture) put(person.id, `${server.url} ${person.id} ${person.picture}`, () => serverAccount(server.url).picture(person.id, person.picture));
       }
     }
   }
   const me = snapshot?.me;
-  if (me?.picture) sources.set(me.id, { key: `me ${me.picture}`, read: () => session!.readPersonalFile(MY_PICTURE) });
+  if (me?.picture) put(me.id, `me ${me.picture}`, () => session!.readPersonalFile(MY_PICTURE));
   index = { chat, spaces: snapshot?.spaces, me: snapshot?.me, sources };
   return sources;
 }

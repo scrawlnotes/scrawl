@@ -84,32 +84,68 @@ export type FileSort = { key: 'added' | 'size' | 'name'; dir: 'asc' | 'desc' };
 const NEWEST: FileSort = { key: 'added', dir: 'desc' };
 
 function sorted(files: FileRow[], sort: FileSort): FileRow[] {
-  const by = (a: FileRow, b: FileRow) =>
-    sort.key === 'size' ? a.size - b.size : sort.key === 'name' ? fileTitle(a).localeCompare(fileTitle(b), undefined, { numeric: true }) : (a.added ?? 0) - (b.added ?? 0);
+  if (sort.key === 'name') {
+    const titles = new Map(files.map((file) => [file.path, fileTitle(file)]));
+    const collator = new Intl.Collator(undefined, { numeric: true });
+    return [...files].sort((a, b) => {
+      const cmp = collator.compare(titles.get(a.path) ?? '', titles.get(b.path) ?? '');
+      return sort.dir === 'asc' ? cmp : -cmp;
+    });
+  }
+  const by = (a: FileRow, b: FileRow) => (sort.key === 'size' ? a.size - b.size : (a.added ?? 0) - (b.added ?? 0));
   return [...files].sort((a, b) => (sort.dir === 'asc' ? by(a, b) : by(b, a)));
+}
+
+/** Shared IntersectionObserver so thumbnail lists do not allocate one observer per row. */
+const visibleHandlers = new WeakMap<Element, () => void>();
+let sharedObserver: IntersectionObserver | null = null;
+export function observeVisible(element: Element, onVisible: () => void): () => void {
+  if (typeof IntersectionObserver === 'undefined') {
+    onVisible();
+    return () => undefined;
+  }
+  if (!sharedObserver) {
+    sharedObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const handler = visibleHandlers.get(entry.target);
+          visibleHandlers.delete(entry.target);
+          sharedObserver?.unobserve(entry.target);
+          handler?.();
+        }
+      },
+      { rootMargin: '150px' },
+    );
+  }
+  visibleHandlers.set(element, onVisible);
+  sharedObserver.observe(element);
+  return () => {
+    visibleHandlers.delete(element);
+    sharedObserver?.unobserve(element);
+  };
 }
 
 /** A file's small picture: the image itself once its row is in sight, or its kind with its extension. */
 export function Thumb({ file, image, className }: { file: FileRow; image: (path: string) => string | Promise<string>; className: string }) {
   const kind = kindOf(file);
   const holder = useRef<HTMLSpanElement>(null);
+  const imageRef = useRef(image);
+  imageRef.current = image;
   const [src, setSrc] = useState<string | null>(null);
   // An image read again (deleted and brought back, say) has a new address: one that no longer loads is asked for once more.
   const [tries, setTries] = useState(0);
   useEffect(() => {
     if (kind !== 'image' || file.away || !holder.current) return;
     let live = true;
-    const watch = new IntersectionObserver((seen) => {
-      if (!seen.some((each) => each.isIntersecting)) return;
-      watch.disconnect();
-      void Promise.resolve(image(file.path)).then((url) => live && setSrc(url), () => undefined);
+    const stop = observeVisible(holder.current, () => {
+      void Promise.resolve(imageRef.current(file.path)).then((url) => live && setSrc(url), () => undefined);
     });
-    watch.observe(holder.current);
     return () => {
       live = false;
-      watch.disconnect();
+      stop();
     };
-  }, [file.path, file.away, kind, image, tries]);
+  }, [file.path, file.away, kind, tries]);
   const ext = file.name.includes('.') ? file.name.slice(file.name.lastIndexOf('.') + 1).toUpperCase().slice(0, 4) : '';
   return (
     <span ref={holder} className={`${className}${src ? '' : ' doc'}`} aria-hidden="true">
@@ -118,6 +154,8 @@ export function Thumb({ file, image, className }: { file: FileRow; image: (path:
           src={src}
           alt=""
           draggable={false}
+          loading="lazy"
+          decoding="async"
           onError={() => {
             setSrc(null);
             if (tries < 2) setTries(tries + 1);
@@ -351,22 +389,24 @@ export function FilesView({ files, today, spaces, choice, actions, downloads, on
   };
   // A paste while Files is shown puts what was copied in it: an image, or files copied in the
   // file manager. One into the search box that brings text is the search's.
+  const onPasteRef = useRef<(event: ClipboardEvent) => void>(() => undefined);
+  onPasteRef.current = (event: ClipboardEvent) => {
+    const list = [...(event.clipboardData?.files ?? [])];
+    if (list.length > 0) {
+      event.preventDefault();
+      putAsked(list, middle());
+      return;
+    }
+    const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
+    if (typing || !actions.clipboardFiles) return;
+    void actions.clipboardFiles().then((found) => putAsked(found, middle()), () => undefined);
+  };
   useEffect(() => {
     if (!onScreen || isPhone()) return;
-    const onPaste = (event: ClipboardEvent) => {
-      const list = [...(event.clipboardData?.files ?? [])];
-      if (list.length > 0) {
-        event.preventDefault();
-        putAsked(list, middle());
-        return;
-      }
-      const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
-      if (typing || !actions.clipboardFiles) return;
-      void actions.clipboardFiles().then((found) => putAsked(found, middle()), () => undefined);
-    };
+    const onPaste = (event: ClipboardEvent) => onPasteRef.current(event);
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  });
+  }, [onScreen]);
   // Files dragged in: into the space of the heading they are dropped under, else the one asked for.
   const dragging = {
     onDragOver: (event: DragEvent<HTMLElement>) => {

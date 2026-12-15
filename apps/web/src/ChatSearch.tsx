@@ -94,7 +94,7 @@ export function SearchFilters({ filters, onFilters, servers, menu, className }: 
 /** A photo's or a video's small picture beside a message found. */
 function HitThumb({ url, file }: { url: string; file: ChatFile }) {
   const shown = useFileUrl(url, file.thumb ?? (isImage(file) ? file.hash : undefined), file.thumb ? 'image/webp' : file.type);
-  return <span className="ch-th">{shown ? <img src={shown} alt="" draggable={false} /> : <span className="ch-wait" />}</span>;
+  return <span className="ch-th">{shown ? <img src={shown} alt="" draggable={false} loading="lazy" decoding="async" /> : <span className="ch-wait" />}</span>;
 }
 
 /** Who wrote it, where, when; its words with those typed marked, and the names of its files that have them. */

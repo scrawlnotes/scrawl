@@ -10,14 +10,13 @@ import '@fontsource/jetbrains-mono/700.css';
 // Bold in a note in dark mode.
 import '@fontsource/jetbrains-mono/800.css';
 import './styles.css';
-import './phone.css';
 import './calls/calls.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { backFromRenewing, prepareSignIn } from './cloud';
 import { startDesktopUpdates } from './desktopUpdate';
-import { applyLanguage, applyNumbers, applySize, applyTheme, keepTyping, loadMode, loadTheme, onTurn, shadeOfMode, systemShade } from './device';
+import { applyLanguage, applyNumbers, applySize, applyTheme, isPhone, keepTyping, loadMode, loadTheme, onTurn, shadeOfMode, systemShade } from './device';
 import { openingBegins } from './opening';
 import { prepareCalendars } from './calendars';
 import { startWebApp } from './pwa';
@@ -41,11 +40,14 @@ keepTyping();
 // which case the page leaves before anything is drawn. Then a new version that waits on the
 // device is gone over to, before the app draws and syncs anything (design/sync-gate.md 2).
 // Outlook's and Google's sign-ins are their own and are taken first, so that OneDrive's does not take their return.
+// Load 12k lines of phone.css only on phone devices so desktop/web never parses mobile CSS.
+const phoneStyles = isPhone() ? import('./phone.css') : Promise.resolve();
 const connection = keptConnection();
 void prepareCalendars()
   .then((stay) => stay && prepareSignIn(connection && connection.account.email))
   .then(async (stay) => {
     if (!stay || !(await startWebApp())) return;
+    await phoneStyles;
     createRoot(document.getElementById('root')!).render(
       <StrictMode>
         <App />

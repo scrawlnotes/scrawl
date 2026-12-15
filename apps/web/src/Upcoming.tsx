@@ -230,7 +230,11 @@ export function datedByDay(lists: Record<string, Task[]>, boards: Record<string,
   const tasks = [...due.overdue, ...due.today, ...dueUpcoming(lists, today).flatMap((d) => d.tasks)];
   const cards = dueCards(boards);
   const byDay = new Map<string, Entry[]>();
-  const put = (day: string, entry: Entry) => byDay.set(day, [...(byDay.get(day) ?? []), entry]);
+  const put = (day: string, entry: Entry) => {
+    const bucket = byDay.get(day);
+    if (bucket) bucket.push(entry);
+    else byDay.set(day, [entry]);
+  };
   for (const each of tasks) put(each.task.due!, each);
   for (const each of cards) put(each.card.due!, each);
   for (const each of subtasks) put(each.subtask.due!, each);
@@ -252,7 +256,13 @@ export function repeatsAhead(lists: Record<string, Task[]>, today: string, from:
   for (const [list, tasks] of Object.entries(lists)) {
     for (const task of tasks) {
       const rule = !task.done && task.due && task.recurrence ? parseRepeat(task.recurrence) : null;
-      if (rule) for (const day of repeatsBetween(rule, task.due!, start, to)) byDay.set(day, [...(byDay.get(day) ?? []), { list, task, day }]);
+      if (rule) {
+        for (const day of repeatsBetween(rule, task.due!, start, to)) {
+          const bucket = byDay.get(day);
+          if (bucket) bucket.push({ list, task, day });
+          else byDay.set(day, [{ list, task, day }]);
+        }
+      }
     }
   }
   return byDay;

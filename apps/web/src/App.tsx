@@ -1,7 +1,6 @@
 import { locale, type MessageKey, t } from '@scrawlnotes/i18n';
 import {
   aboutName,
-  APP_TEMPLATES,
   type NewTask,
   linesBlocks,
   linkedRecords,
@@ -131,7 +130,7 @@ import {
   withSubtasks,
 } from '@scrawlnotes/core';
 import { type EditorStats, type EditorView, type LinkTap, sizeText } from '@scrawlnotes/editor';
-import { type DragEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type DragEvent, lazy, type MouseEvent, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AskDialog,
@@ -172,7 +171,7 @@ import { Icon, type IconName, isIconName } from './Icon';
 import { type KeysActions, KeysView } from './Keys';
 import { type CollectionActions, CollectionView, RecordDialog, recordDeleteText } from './Collection';
 import { PhoneNewRecord, PhoneRecordPage } from './PhoneCollection';
-import { ImportDialog } from './Import';
+const ImportDialog = lazy(() => import('./Import').then((m) => ({ default: m.ImportDialog })));
 import { isSpreadsheet, readSheets, type Sheet, writeSheet } from './spreadsheet';
 import { folderLabel, setSpaceNames,
   boardLabel,
@@ -219,7 +218,7 @@ import { folderLabel, setSpaceNames,
 } from './items';
 import { PhoneQuickNote, type QuickActions, QuickNotes, quickSortItems, QuickWindow } from './QuickNotes';
 import { choiceHref, type LinkChoice, linkChoices } from './linkChoices';
-import { addedCounts, counts as appCounts, editCounts, NewAppDialog } from './AppWizard';
+const NewAppDialog = lazy(() => import('./AppWizard').then((m) => ({ default: m.NewAppDialog })));
 import {
   applyNumbers,
   applySize,
@@ -244,7 +243,7 @@ import {
   systemShade,
 } from './device';
 import { type Notice, Phone } from './Phone';
-import { PhoneCreate } from './PhoneCreate';
+const PhoneCreate = lazy(() => import('./PhoneCreate').then((m) => ({ default: m.PhoneCreate })));
 import { PeopleSheet } from './PhoneSpaces';
 import { type ButtonRun, type FileRow, type RuleEvent, Session, type SpaceView } from './session';
 import { RemoveSpaceDialog, type Section as SettingsSection, Settings, type SettingsValues } from './Settings';
@@ -253,7 +252,7 @@ import { setCalendarChoice } from './calendars';
 import { writeBack } from './calendarBack';
 import { calendarTargetName, forceScrawl, setCalendarBack, setCalendarWork, setSyncChoice } from './calendarSync';
 import { calendarWork } from './calendarWork';
-import { Help } from './Help';
+const Help = lazy(() => import('./Help').then((m) => ({ default: m.Help })));
 import { StartPage } from './StartPage';
 import { type SpaceSyncView, SyncService } from './sync';
 import { reloadIntoUpdate, subscribeUpdate, updateReady } from './pwa';
@@ -264,7 +263,7 @@ import { startWatching } from './watch';
 import { ConnectServerDialog, ConnectServerSheet } from './ServerConnect';
 import { BootGoes, LoadingView, Spin, stillOpening } from './Loading';
 import { AppView, PhoneAppHome } from './AppView';
-import { AppMenuDialog } from './AppMenuDialog';
+const AppMenuDialog = lazy(() => import('./AppMenuDialog').then((m) => ({ default: m.AppMenuDialog })));
 import { openingDrawn, openingFailed } from './opening';
 import { hostOf, pendingJoin, useServerUpdates } from './servers';
 import { accessIn, loadAccess, restrictionOf, serverPlaceOf, useAccessLists } from './access';
@@ -810,8 +809,16 @@ export function App() {
   }, [filesOnScreen, fileCount, trash, tree, filesRead, fileVersion]);
 
   useEffect(() => {
-    // Coming back to the window: another program may have changed the notes in the meantime.
-    const onFocus = () => void session.rescan();
+    // Coming back to the window on desktop: another program may have changed the notes in the meantime.
+    // On web/mobile OPFS no external process can modify files, and sync already handles remote updates on focus.
+    if (!isDesktop) return;
+    let last = 0;
+    const onFocus = () => {
+      const now = Date.now();
+      if (now - last < 3000) return;
+      last = now;
+      void session.rescan();
+    };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [session]);
@@ -1968,9 +1975,16 @@ export function App() {
   const [chipPick, setChipPick] = useState<{ url: string; done: (chip: string | null) => void } | null>(null);
   const searchOn = phone ? searchShown : searching || chipPick !== null;
   useEffect(() => {
-    if (!searchOn || !ready) return;
+    if (!searchOn || !ready) {
+      if (!searchOn) setSearchRead(null);
+      return;
+    }
     let current = true;
-    void Promise.all([session.noteTexts(), session.files()]).then(([texts, files]) => current && setSearchRead({ texts, files }));
+    void session.noteTexts().then(async (texts) => {
+      if (!current) return;
+      const files = await session.files(texts);
+      if (current) setSearchRead({ texts, files });
+    });
     return () => {
       current = false;
     };
@@ -2104,7 +2118,7 @@ export function App() {
     if (taskSheet) tellOpened(taskSheet.list, taskSheet.id);
   }, [taskSheet?.list, taskSheet?.id]);
   // The spaces with rooms in Chat: a chip's state changes with them, not with every message.
-  const chatSpaces = [...new Set(chat.servers.flatMap((server) => server.chats.map((each) => each.space)))].sort().join(' ');
+  const chatSpaces = useMemo(() => [...new Set(chat.servers.flatMap((server) => server.chats.map((each) => each.space)))].sort().join(' '), [chat.servers]);
   const chatLinks = useMemo<ChatLinks>(
     () => ({
       open: (href) => {
@@ -2306,20 +2320,29 @@ export function App() {
     ] as const;
   }, [tasks, boards, me]);
   // The open subtasks with a day of every card and record, by day then priority, for Today and Upcoming.
-  const dueSubtasksNow: DueSubtask[] = [...dueCardSubtasks(myBoards), ...dueRecordSubtasks(collections)].sort(
-    (a, b) => a.subtask.due!.localeCompare(b.subtask.due!) || a.subtask.priority - b.subtask.priority,
+  const dueSubtasksNow: DueSubtask[] = useMemo(
+    () =>
+      [...dueCardSubtasks(myBoards), ...dueRecordSubtasks(collections)].sort(
+        (a, b) => a.subtask.due!.localeCompare(b.subtask.due!) || a.subtask.priority - b.subtask.priority,
+      ),
+    [myBoards, collections],
   );
-  // The records the calendars that show in Today and Upcoming bring there; only their collections are worked out.
-  const dueRecordsNow = useMemo(() => {
+  // Pre-compute collections that expose upcoming calendar views once and share between Today/Upcoming and outside calendar sync.
+  const calendarCollections = useMemo(() => {
     const all = Object.values(collections);
     const shown = all.filter((c) => c.schema.views?.some((v) => v.kind === 'calendar' && v.calendar?.upcoming));
-    // A program's days two weeks on; what closes one is looked for among every collection; of a shared space, one given to another is theirs.
-    return dueRecords(
-      shown.map((c) => withComputed(c, all, boards, today)),
-      today,
-      { all, until: addDays(today, 13), me: me?.name || undefined },
-    );
-  }, [collections, boards, today, me]);
+    return { all, shown, computed: shown.map((c) => withComputed(c, all, boards, today)) };
+  }, [collections, boards, today]);
+  // The records the calendars that show in Today and Upcoming bring there; only their collections are worked out.
+  const dueRecordsNow = useMemo(
+    () =>
+      dueRecords(calendarCollections.computed, today, {
+        all: calendarCollections.all,
+        until: addDays(today, 13),
+        me: me?.name || undefined,
+      }),
+    [calendarCollections, today, me],
+  );
   // A calendar's button that presses itself (design/more-apps.md 4.1): a recurring one paid
   // automatically, its day come or gone by, pressed once as the app finds it so; what it wrote is
   // said with Undo. One that stops stays in Today with its button.
@@ -2363,19 +2386,35 @@ export function App() {
     return found;
   }, [tree, spaces]);
   useEffect(() => {
-    for (const path of appFolders) void session.appAt(path).then((file) => setAppFiles((was) => ({ ...was, [path]: file })));
+    if (appFolders.length === 0) return;
+    let live = true;
+    void Promise.all(appFolders.map(async (path) => [path, await session.appAt(path)] as const)).then((entries) => {
+      if (!live) return;
+      setAppFiles((was) => {
+        let changed = false;
+        const next = { ...was };
+        for (const [path, file] of entries) {
+          if (next[path] !== file) {
+            next[path] = file;
+            changed = true;
+          }
+        }
+        return changed ? next : was;
+      });
+    });
+    return () => {
+      live = false;
+    };
   }, [session, appFolders]);
   // The person's dated work to the outside calendar (design/outlook-calendar.md 12): from yesterday,
   // as far as Upcoming looks, once the spaces are read; the sync takes it a few seconds after a change.
   useEffect(() => {
     if (!ready) return;
-    const all = Object.values(collections);
-    const shown = all.filter((c) => c.schema.views?.some((v) => v.kind === 'calendar' && v.calendar?.upcoming));
-    const records = dueRecords(
-      shown.map((c) => withComputed(c, all, boards, today)),
-      addDays(today, -1),
-      { all, until: addDays(today, 62), me: me?.name || undefined },
-    );
+    const records = dueRecords(calendarCollections.computed, addDays(today, -1), {
+      all: calendarCollections.all,
+      until: addDays(today, 62),
+      me: me?.name || undefined,
+    });
     const recordSubtasks = dueRecordSubtasks(collections).filter((each) => !me || !spaceOf(each.collection) || isMyWork(each.subtask, me.id));
     const placeOf = (path: string) => {
       const space = spaceOf(path);
@@ -2384,9 +2423,9 @@ export function App() {
       return `${where} › ${name}`;
     };
     const wanted = calendarWork({ tasks: myTasks, boards: myBoards, records, recordSubtasks, apps: appFolders, placeOf }, calendarChoice, today);
-    const outside = shown.some((c) => !appFolders.some((app) => c.dir === app || c.dir.startsWith(`${app}/`)));
+    const outside = calendarCollections.shown.some((c) => !appFolders.some((app) => c.dir === app || c.dir.startsWith(`${app}/`)));
     setCalendarWork(wanted, { apps: appFolders.map((path) => ({ path, name: appFiles[path]?.name ?? path.split('/').pop()! })), collections: outside });
-  }, [ready, collections, boards, today, me, myTasks, myBoards, appFolders, appFiles, spaces, calendarChoice, session]);
+  }, [ready, collections, calendarCollections, today, me, myTasks, myBoards, appFolders, appFiles, spaces, calendarChoice, session]);
   // What the calendar changed comes back (design/outlook-calendar.md 2.3): written as the person, said
   // once with Undo; undone, Scrawl's goes over the calendar's at the next turn.
   const backNow = useRef({ tasks, boards, collections, calendarChoice });
@@ -2402,13 +2441,17 @@ export function App() {
       return { skipped: result.skipped };
     });
   }, [session]);
-  const appIcons = Object.fromEntries(
-    appFolders.flatMap((path) => {
-      const file = appFiles[path];
-      const icon = file ? appIcon(file) : 'app';
-      return [[path, isIconName(icon) ? icon : 'app']];
-    }),
-  ) as Record<string, IconName>;
+  const appIcons = useMemo(
+    () =>
+      Object.fromEntries(
+        appFolders.flatMap((path) => {
+          const file = appFiles[path];
+          const icon = file ? appIcon(file) : 'app';
+          return [[path, isIconName(icon) ? icon : 'app']];
+        }),
+      ) as Record<string, IconName>,
+    [appFolders, appFiles],
+  );
   const tabIcon = (id: string) => appIcons[appPathOf(id) ?? ''] ?? iconOf(id);
   /** Changes the subtasks of a card or a record, from the list as it is now. */
   const changeSubtasksOf = (ref: SubtaskRef, change: (list: Subtask[]) => Subtask[]) =>
@@ -2586,7 +2629,7 @@ export function App() {
       setNotice(t('error.clipboard'));
     }
   };
-  const collectionActions: CollectionActions = {
+  const collectionActionsRaw: CollectionActions = {
     addRecord: (dir, input, form) => session.addRecord(dir, input, form),
     updateRecord: (dir, id, patch, form) => session.updateRecord(dir, id, patch, form),
     planChange: (dir, id, values, old, field) => session.planChange(dir, id, values, old, field),
@@ -2648,6 +2691,35 @@ export function App() {
     editor: (home, parent, doc, onChange) => session.openEditor(home, parent, doc, onChange),
     attach: descriptionHost.attach,
   };
+  const collectionActionsRef = useRef(collectionActionsRaw);
+  collectionActionsRef.current = collectionActionsRaw;
+  // Keep collectionActions reference stable across unrelated App renders so all 29 useMemos in
+  // Collection.tsx hit cache, while still invalidating whenever collections, boards, or tasks change.
+  const collectionActions = useMemo<CollectionActions>(() => {
+    const cache = new Map<PropertyKey, unknown>();
+    return new Proxy({} as CollectionActions, {
+      get(_target, prop) {
+        const current = collectionActionsRef.current[prop as keyof CollectionActions];
+        if (typeof current !== 'function') return current;
+        let fn = cache.get(prop);
+        if (!fn) {
+          fn = (...args: unknown[]) => (collectionActionsRef.current[prop as keyof CollectionActions] as (...a: unknown[]) => unknown)(...args);
+          cache.set(prop, fn);
+        }
+        return fn;
+      },
+      has(_target, prop) {
+        return prop in collectionActionsRef.current;
+      },
+      ownKeys() {
+        return Reflect.ownKeys(collectionActionsRef.current);
+      },
+      getOwnPropertyDescriptor(_target, prop) {
+        return Reflect.getOwnPropertyDescriptor(collectionActionsRef.current, prop);
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [collections, boards, tasks, phone]);
   // A deal moved to Lost is asked why first (Board.dropAsks, design/scrawl-apps.md 3.1); any other move is made at once.
   const [dropping, setDropping] = useState<{ board: string; id: string; place: { column: string; after: string | null }; field: Field; title: string; column: string } | null>(null);
   const moveOrAsk = (board: string, id: string, place: { column: string; after: string | null }) => {
@@ -2788,28 +2860,41 @@ export function App() {
       downloads={downloads}
     />
   );
-  const dueNow = dueToday(myTasks, today);
-  // Scheduled counts what is late and due today, and apart what is due after it: neither counts what the other does.
-  const cardDays = [...dueCards(myBoards).map((d) => d.card.due!), ...dueSubtasksNow.map((d) => d.subtask.due!)];
-  const dueCardsNow = cardDays.filter((day) => day <= today).length;
-  const dueLater = dueUpcoming(myTasks, today).reduce((sum, d) => sum + d.tasks.length, 0) + cardDays.length - dueCardsNow;
-  // The calendars' records count under the day each is listed: today's, late ones and those going on now, the rest after.
-  const recordDays = dueRecordsNow.map((d) => (d.late ? today : (d.day ?? dayInToday(d, today))));
-  const recordsNow = recordDays.filter((day) => day <= today).length;
-  // Now's number turns red when something is late, as a late day does.
-  const scheduledNow = {
-    count: dueNow.overdue.length + dueNow.today.length + dueCardsNow + recordsNow,
-    late: dueNow.overdue.length > 0 || cardDays.some((day) => day < today) || dueRecordsNow.some((d) => d.late),
-  };
-  const counts: Record<string, number> = { [UPCOMING]: dueLater + recordDays.length - recordsNow, [TRASH]: trash.length, [FILES]: fileCount, [MENTIONS]: mentions.filter((m) => m.fresh).length, [CHAT]: chat.alerts, [QUICK]: quick.length };
-  for (const [list, listTasks] of Object.entries(tasks)) counts[tasksOf(list)] = openCount(listTasks);
-  for (const [path, board] of Object.entries(boards)) counts[boardOf(path)] = openCardCount(board);
-  for (const [dir, collection] of Object.entries(collections)) counts[collectionTab(dir)] = collection.records.length;
   /** How many open tasks and unfinished cards a filter page shows. */
-  const shownBy = (asked: FilterChoices) =>
-    filterTasks(asked, tasks, today, me?.id).reduce((sum, group) => sum + group.tasks.length, 0) +
-    filterCards(asked, boards, today, me?.id).reduce((sum, group) => sum + group.cards.length, 0);
-  for (const filter of filters) counts[filterTab(filter.id)] = shownBy(filter);
+  const shownBy = useCallback(
+    (asked: FilterChoices) =>
+      filterTasks(asked, tasks, today, me?.id).reduce((sum, group) => sum + group.tasks.length, 0) +
+      filterCards(asked, boards, today, me?.id).reduce((sum, group) => sum + group.cards.length, 0),
+    [tasks, boards, today, me?.id],
+  );
+  const { scheduledNow, counts } = useMemo(() => {
+    const dueNow = dueToday(myTasks, today);
+    // Scheduled counts what is late and due today, and apart what is due after it: neither counts what the other does.
+    const cardDays = [...dueCards(myBoards).map((d) => d.card.due!), ...dueSubtasksNow.map((d) => d.subtask.due!)];
+    const dueCardsNow = cardDays.filter((day) => day <= today).length;
+    const dueLater = dueUpcoming(myTasks, today).reduce((sum, d) => sum + d.tasks.length, 0) + cardDays.length - dueCardsNow;
+    // The calendars' records count under the day each is listed: today's, late ones and those going on now, the rest after.
+    const recordDays = dueRecordsNow.map((d) => (d.late ? today : (d.day ?? dayInToday(d, today))));
+    const recordsNow = recordDays.filter((day) => day <= today).length;
+    // Now's number turns red when something is late, as a late day does.
+    const nextScheduledNow = {
+      count: dueNow.overdue.length + dueNow.today.length + dueCardsNow + recordsNow,
+      late: dueNow.overdue.length > 0 || cardDays.some((day) => day < today) || dueRecordsNow.some((d) => d.late),
+    };
+    const nextCounts: Record<string, number> = {
+      [UPCOMING]: dueLater + recordDays.length - recordsNow,
+      [TRASH]: trash.length,
+      [FILES]: fileCount,
+      [MENTIONS]: mentions.filter((m) => m.fresh).length,
+      [CHAT]: chat.alerts,
+      [QUICK]: quick.length,
+    };
+    for (const [listPath, listTasks] of Object.entries(tasks)) nextCounts[tasksOf(listPath)] = openCount(listTasks);
+    for (const [bPath, b] of Object.entries(boards)) nextCounts[boardOf(bPath)] = openCardCount(b);
+    for (const [dir, col] of Object.entries(collections)) nextCounts[collectionTab(dir)] = col.records.length;
+    for (const filter of filters) nextCounts[filterTab(filter.id)] = shownBy(filter);
+    return { scheduledNow: nextScheduledNow, counts: nextCounts };
+  }, [myTasks, myBoards, dueSubtasksNow, dueRecordsNow, today, trash.length, fileCount, mentions, chat.alerts, quick.length, tasks, boards, collections, filters, shownBy]);
   const list = active ? listOf(active) : null;
   const boardPath = active ? boardPathOf(active) : null;
   const board = boardPath !== null ? boards[boardPath] : undefined;
@@ -3183,48 +3268,52 @@ export function App() {
    * filter deleted, a label nothing has, a space not on this device, is left out, and comes back
    * with it.
    */
-  const favoriteRows: FavoriteRow[] = favorites.flatMap((favorite): FavoriteRow[] => {
-    const key = favoriteKey(favorite);
-    if ('filter' in favorite) {
-      const filter = filters.find((each) => each.id === favorite.filter);
-      const tab = filterTab(favorite.filter);
-      return filter ? [{ key, tab, name: filter.name, icon: 'filter', count: counts[tab] ?? 0 }] : [];
-    }
-    if ('chat' in favorite) {
-      // A conversation: while its server's are in and it is still this person's.
-      const found = chat.servers.find((each) => each.url === favorite.server)?.chats.find((each) => each.id === favorite.chat && each.archived === null);
-      if (!found) return [];
-      const server = chat.servers.find((each) => each.url === favorite.server)!;
-      return [
-        {
-          key,
-          tab: '',
-          name: titleOf(found, server.me),
-          icon: found.kind === 'direct' ? 'person' : found.kind === 'private' ? 'lock' : 'hash',
-          ...(found.spaceName && { space: found.spaceName }),
-          count: found.alerts,
-          open: () => openScrawl.current(chatLink(favorite.server, favorite.chat, '')),
-        },
-      ];
-    }
-    if ('label' in favorite) {
-      const where = spaceOf(favorite.space ?? '');
-      if (where && !spaces.some((each) => each.id === where)) return [];
-      const use = labelsApi.of(inSpace(where, '')).find((each) => sameLabel(each.name, favorite.label));
-      if (!use) return [];
-      const label = labelIn(where, use.name);
-      const count = shownBy({ ...EVERYTHING, labels: [use.name], folders: [inSpace(where, '')] });
-      return [{ key, tab: labelTab(label), name: use.name, icon: 'tag', dot: <LabelDot path={label} name={use.name} />, ...(where && { space: spaceLabel(where) }), count }];
-    }
-    const here = (path: string) => path in titles || path in tasks || path in boards || path in keyFiles || path in collections;
-    // Starred on another device, its path may be written in another Unicode form than this one's (an iPhone's NFD).
-    const wanted = favorite.item.normalize('NFC');
-    const path = here(favorite.item) ? favorite.item : [titles, tasks, boards, keyFiles, collections].flatMap(Object.keys).find((each) => each.normalize('NFC') === wanted);
-    if (path === undefined) return [];
-    const tab = path in collections ? collectionTab(path) : tabOf(path);
-    const where = spaceOf(path);
-    return [{ key, tab, name: nameOf(tab, tabTitles, filters), icon: iconOf(tab), ...(where && { space: spaceLabel(where) }), count: counts[tab] ?? 0 }];
-  });
+  const favoriteRows: FavoriteRow[] = useMemo(
+    () =>
+      favorites.flatMap((favorite): FavoriteRow[] => {
+        const key = favoriteKey(favorite);
+        if ('filter' in favorite) {
+          const filter = filters.find((each) => each.id === favorite.filter);
+          const tab = filterTab(favorite.filter);
+          return filter ? [{ key, tab, name: filter.name, icon: 'filter', count: counts[tab] ?? 0 }] : [];
+        }
+        if ('chat' in favorite) {
+          // A conversation: while its server's are in and it is still this person's.
+          const server = chat.servers.find((each) => each.url === favorite.server);
+          const found = server?.chats.find((each) => each.id === favorite.chat && each.archived === null);
+          if (!found || !server) return [];
+          return [
+            {
+              key,
+              tab: '',
+              name: titleOf(found, server.me),
+              icon: found.kind === 'direct' ? 'person' : found.kind === 'private' ? 'lock' : 'hash',
+              ...(found.spaceName && { space: found.spaceName }),
+              count: found.alerts,
+              open: () => openScrawl.current(chatLink(favorite.server, favorite.chat, '')),
+            },
+          ];
+        }
+        if ('label' in favorite) {
+          const where = spaceOf(favorite.space ?? '');
+          if (where && !spaces.some((each) => each.id === where)) return [];
+          const use = labelsApi.of(inSpace(where, '')).find((each) => sameLabel(each.name, favorite.label));
+          if (!use) return [];
+          const label = labelIn(where, use.name);
+          const count = shownBy({ ...EVERYTHING, labels: [use.name], folders: [inSpace(where, '')] });
+          return [{ key, tab: labelTab(label), name: use.name, icon: 'tag', dot: <LabelDot path={label} name={use.name} />, ...(where && { space: spaceLabel(where) }), count }];
+        }
+        const here = (path: string) => path in titles || path in tasks || path in boards || path in keyFiles || path in collections;
+        // Starred on another device, its path may be written in another Unicode form than this one's (an iPhone's NFD).
+        const wanted = favorite.item.normalize('NFC');
+        const path = here(favorite.item) ? favorite.item : [titles, tasks, boards, keyFiles, collections].flatMap(Object.keys).find((each) => each.normalize('NFC') === wanted);
+        if (path === undefined) return [];
+        const tab = path in collections ? collectionTab(path) : tabOf(path);
+        const where = spaceOf(path);
+        return [{ key, tab, name: nameOf(tab, tabTitles, filters), icon: iconOf(tab), ...(where && { space: spaceLabel(where) }), count: counts[tab] ?? 0 }];
+      }),
+    [favorites, filters, counts, chat.servers, spaces, labelsApi, shownBy, titles, tasks, boards, keyFiles, collections, tabTitles],
+  );
   /** A favorite's menu in the sidebar: its item's or its filter's, a label's Remove from favorites; its row stays marked. */
   const favoriteMenu = (event: MouseEvent, row: FavoriteRow) => {
     const filter = filters.find((each) => each.id === filterOf(row.tab));
@@ -4303,18 +4392,20 @@ export function App() {
       )}
 
       {showNew && phone && (
-        <PhoneCreate
-          key={dialog?.kind === 'new' ? `${dialog.start ?? ''}:${dialog.folder ?? ''}` : ''}
-          start={(dialog?.kind === 'new' && dialog.start) || null}
-          folders={everyFolder(tree, spaces)}
-          folder={createIn}
-          collections={Object.keys(collections)}
-          modules={newModules}
-          onCreate={create}
-          onApp={() => setDialog({ kind: 'newApp', folder: createIn })}
-          onQuick={newQuick}
-          onClose={closeDialog}
-        />
+        <Suspense fallback={null}>
+          <PhoneCreate
+            key={dialog?.kind === 'new' ? `${dialog.start ?? ''}:${dialog.folder ?? ''}` : ''}
+            start={(dialog?.kind === 'new' && dialog.start) || null}
+            folders={everyFolder(tree, spaces)}
+            folder={createIn}
+            collections={Object.keys(collections)}
+            modules={newModules}
+            onCreate={create}
+            onApp={() => setDialog({ kind: 'newApp', folder: createIn })}
+            onQuick={newQuick}
+            onClose={closeDialog}
+          />
+        </Suspense>
       )}
       {showNew && !phone && (
         <NewDialog
@@ -4333,89 +4424,100 @@ export function App() {
         />
       )}
       {dialog?.kind === 'editMenu' && editMenu && (
-        <AppMenuDialog
-          name={appFiles[dialog.folder]?.name ?? folderLabel(dialog.folder)}
-          start={editMenu}
-          templates={(() => {
-            const file = appFiles[dialog.folder]!;
-            return file.menu && file.templates.length > 0 ? menuEditOf({ ...file, menu: undefined }, dialog.folder, piecesIn(dialog.folder), appLines) : null;
-          })()}
-          pieces={piecesIn(dialog.folder).filter((p) => (p.kind === 'collection' || p.kind === 'board') && !appLines.has(p.path))}
-          lines={[...appLines].filter(([path]) => isUnder(path, dialog.folder)).map(([path, owner]) => ({ path, name: collectionName(path), owner: collectionName(owner) }))}
-          views={(path) => (collections[path]?.schema.views ?? []).map((v) => ({ id: v.id, name: v.name }))}
-          phone={phone}
-          onMenu={(event, items) => openMenu(event, items)}
-          onSave={async ({ edit, renames }) => {
-            const folder = dialog.folder;
-            const done = await session.saveAppMenu(folder, edit, renames);
-            if ('error' in done) return done.error;
-            setDialog(null);
-            void session.appAt(folder).then((file) => setAppFiles((was) => ({ ...was, [folder]: file })));
-            // The screen open, renamed, is open still.
-            const look = appLooks[folder];
-            const open = look?.screen?.split('#')[0];
-            const now = open !== undefined ? done.moved.get(open) : undefined;
-            if (look && now) session.lookAtApp(folder, { ...look, screen: look.screen!.replace(open!, now) });
-            setShown({
-              text: t('appMenu.saved'),
-              undo: () => void done.undo().then(() => session.appAt(folder).then((file) => setAppFiles((was) => ({ ...was, [folder]: file })))),
-              toast: true,
-            });
-            return null;
-          }}
-          onClose={closeDialog}
-        />
+        <Suspense fallback={null}>
+          <AppMenuDialog
+            name={appFiles[dialog.folder]?.name ?? folderLabel(dialog.folder)}
+            start={editMenu}
+            templates={(() => {
+              const file = appFiles[dialog.folder]!;
+              return file.menu && file.templates.length > 0 ? menuEditOf({ ...file, menu: undefined }, dialog.folder, piecesIn(dialog.folder), appLines) : null;
+            })()}
+            pieces={piecesIn(dialog.folder).filter((p) => (p.kind === 'collection' || p.kind === 'board') && !appLines.has(p.path))}
+            lines={[...appLines].filter(([path]) => isUnder(path, dialog.folder)).map(([path, owner]) => ({ path, name: collectionName(path), owner: collectionName(owner) }))}
+            views={(path) => (collections[path]?.schema.views ?? []).map((v) => ({ id: v.id, name: v.name }))}
+            phone={phone}
+            onMenu={(event, items) => openMenu(event, items)}
+            onSave={async ({ edit, renames }) => {
+              const folder = dialog.folder;
+              const done = await session.saveAppMenu(folder, edit, renames);
+              if ('error' in done) return done.error;
+              setDialog(null);
+              void session.appAt(folder).then((file) => setAppFiles((was) => ({ ...was, [folder]: file })));
+              // The screen open, renamed, is open still.
+              const look = appLooks[folder];
+              const open = look?.screen?.split('#')[0];
+              const now = open !== undefined ? done.moved.get(open) : undefined;
+              if (look && now) session.lookAtApp(folder, { ...look, screen: look.screen!.replace(open!, now) });
+              setShown({
+                text: t('appMenu.saved'),
+                undo: () => void done.undo().then(() => session.appAt(folder).then((file) => setAppFiles((was) => ({ ...was, [folder]: file })))),
+                toast: true,
+              });
+              return null;
+            }}
+            onClose={closeDialog}
+          />
+        </Suspense>
       )}
       {dialog?.kind === 'addToApp' && (
-        <NewAppDialog
-          folders={everyFolder(tree, spaces)}
-          folder={dialog.folder}
-          adding={dialog.app}
-          onPlan={(input) => session.planAddToApp(dialog.folder, input.templates, input.currencies)}
-          onCreate={async (plan) => {
-            const done = await session.installAddToApp(plan, dialog.folder);
-            if ('error' in done) return done.error;
-            setDialog(null);
-            const added = plan.templates.map((s) => s.title);
-            setShown({ text: t('apps.added', { templates: new Intl.ListFormat(locale(), { type: 'conjunction' }).format(added), name: plan.app.name, what: addedCounts(plan) }), undo: () => void done.undo(), toast: true });
-            return null;
-          }}
-          onClose={closeDialog}
-        />
+        <Suspense fallback={null}>
+          <NewAppDialog
+            folders={everyFolder(tree, spaces)}
+            folder={dialog.folder}
+            adding={dialog.app}
+            onPlan={(input) => session.planAddToApp(dialog.folder, input.templates, input.currencies)}
+            onCreate={async (plan) => {
+              const done = await session.installAddToApp(plan, dialog.folder);
+              if ('error' in done) return done.error;
+              setDialog(null);
+              const added = plan.templates.map((s) => s.title);
+              const { addedCounts } = await import('./AppWizard');
+              setShown({ text: t('apps.added', { templates: new Intl.ListFormat(locale(), { type: 'conjunction' }).format(added), name: plan.app.name, what: addedCounts(plan) }), undo: () => void done.undo(), toast: true });
+              return null;
+            }}
+            onClose={closeDialog}
+          />
+        </Suspense>
       )}
       {dialog?.kind === 'editApp' && (
-        <NewAppDialog
-          folders={everyFolder(tree, spaces)}
-          folder={dialog.folder}
-          editing={dialog.app}
-          onPlan={(input, place) => session.planEditApp(dialog.folder, input, place)}
-          onCreate={async (plan, place) => {
-            const done = await session.installEditApp(plan, dialog.folder, place);
-            if ('error' in done) return done.error;
-            setDialog(null);
-            setShown({ text: t('apps.edited', { name: plan.app.name, what: editCounts(plan) }), undo: () => void done.undo(), toast: true });
-            return null;
-          }}
-          onClose={closeDialog}
-        />
+        <Suspense fallback={null}>
+          <NewAppDialog
+            folders={everyFolder(tree, spaces)}
+            folder={dialog.folder}
+            editing={dialog.app}
+            onPlan={(input, place) => session.planEditApp(dialog.folder, input, place)}
+            onCreate={async (plan, place) => {
+              const done = await session.installEditApp(plan, dialog.folder, place);
+              if ('error' in done) return done.error;
+              setDialog(null);
+              const { editCounts } = await import('./AppWizard');
+              setShown({ text: t('apps.edited', { name: plan.app.name, what: editCounts(plan) }), undo: () => void done.undo(), toast: true });
+              return null;
+            }}
+            onClose={closeDialog}
+          />
+        </Suspense>
       )}
       {dialog?.kind === 'newApp' && (
-        <NewAppDialog
-          folders={everyFolder(tree, spaces)}
-          folder={dialog.folder}
-          onPlan={(input, place) => session.planNewApp(input, place)}
-          toCalendar={calendarChoice.sync ? calendarTargetName(calendarChoice) : undefined}
-          onCreate={async (plan, place, synced, access) => {
-            const done = await session.installNewApp(plan, place, access ?? undefined);
-            if ('error' in done) return done.error;
-            // Its things go to the connected calendar too: the choice is the person's, not the app's.
-            if (synced) session.chooseCalendars({ ...calendarChoice, goes: { ...calendarChoice.goes, apps: { ...calendarChoice.goes.apps, [plan.folder]: true } } });
-            setDialog(null);
-            setShown({ text: t('apps.setUp', { name: plan.app.name, what: appCounts(plan) }), undo: () => void done.undo(), toast: true });
-            return null;
-          }}
-          onClose={closeDialog}
-        />
+        <Suspense fallback={null}>
+          <NewAppDialog
+            folders={everyFolder(tree, spaces)}
+            folder={dialog.folder}
+            onPlan={(input, place) => session.planNewApp(input, place)}
+            toCalendar={calendarChoice.sync ? calendarTargetName(calendarChoice) : undefined}
+            onCreate={async (plan, place, synced, access) => {
+              const done = await session.installNewApp(plan, place, access ?? undefined);
+              if ('error' in done) return done.error;
+              // Its things go to the connected calendar too: the choice is the person's, not the app's.
+              if (synced) session.chooseCalendars({ ...calendarChoice, goes: { ...calendarChoice.goes, apps: { ...calendarChoice.goes.apps, [plan.folder]: true } } });
+              setDialog(null);
+              const { counts: appCounts } = await import('./AppWizard');
+              setShown({ text: t('apps.setUp', { name: plan.app.name, what: appCounts(plan) }), undo: () => void done.undo(), toast: true });
+              return null;
+            }}
+            onClose={closeDialog}
+          />
+        </Suspense>
       )}
       {update && <UpdateDialog onReload={goToUpdate} />}
       {home.steps && (
@@ -4451,22 +4553,24 @@ export function App() {
       )}
       <input ref={importInput} type="file" accept={IMPORTABLE} hidden onChange={(event) => event.target.files?.[0] && void readImport(event.target.files[0])} />
       {importing && collections[importing.dir] && (
-        <ImportDialog
-          collection={collections[importing.dir]!}
-          fileName={importing.fileName}
-          header={importing.header}
-          rows={importing.rows}
-          sheets={importing.sheets?.map((s) => ({ name: s.name, rows: s.rows.length }))}
-          sheet={importing.sheet}
-          onPickSheet={(i) => {
-            const picked = importing.sheets?.[i];
-            if (picked) setImporting({ ...importing, sheet: i, header: picked.header, rows: picked.rows });
-          }}
-          targets={Object.fromEntries(Object.entries(collections).map(([dir, c]) => [dir, c.records]))}
-          onChooseFile={() => chooseImport(importing.dir)}
-          onImport={(plan) => session.importRecords(importing.dir, plan)}
-          onClose={() => setImporting(null)}
-        />
+        <Suspense fallback={null}>
+          <ImportDialog
+            collection={collections[importing.dir]!}
+            fileName={importing.fileName}
+            header={importing.header}
+            rows={importing.rows}
+            sheets={importing.sheets?.map((s) => ({ name: s.name, rows: s.rows.length }))}
+            sheet={importing.sheet}
+            onPickSheet={(i) => {
+              const picked = importing.sheets?.[i];
+              if (picked) setImporting({ ...importing, sheet: i, header: picked.header, rows: picked.rows });
+            }}
+            targets={Object.fromEntries(Object.entries(collections).map(([dir, c]) => [dir, c.records]))}
+            onChooseFile={() => chooseImport(importing.dir)}
+            onImport={(plan) => session.importRecords(importing.dir, plan)}
+            onClose={() => setImporting(null)}
+          />
+        </Suspense>
       )}
       {recordNew && collections[recordNew.dir] && (
         <RecordDialog collection={collections[recordNew.dir]!} record={null} values={recordNew.values} today={today} actions={collectionActions} onClose={() => setRecordNew(null)} />
@@ -4491,7 +4595,11 @@ export function App() {
         />
       )}
       {/* On a phone Help is pages in Browse. */}
-      {dialog?.kind === 'help' && !phone && <Help onClose={() => (dialog.back ? setDialog({ kind: 'settings', section: dialog.back }) : closeDialog())} page={dialog.page} heading={dialog.heading} />}
+      {dialog?.kind === 'help' && !phone && (
+        <Suspense fallback={null}>
+          <Help onClose={() => (dialog.back ? setDialog({ kind: 'settings', section: dialog.back }) : closeDialog())} page={dialog.page} heading={dialog.heading} />
+        </Suspense>
+      )}
       {searching && !phone && <SearchWindow things={searchThings} actions={searchActions} onPick={openFound} onPickMessage={openHit} onClose={() => setSearching(false)} still={still} />}
       {chipPick && !phone && (
         <SearchWindow

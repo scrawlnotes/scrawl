@@ -35,7 +35,9 @@ export type Viewer = (parent: HTMLElement, doc: string) => ScrawlViewer;
 export function MarkdownView({ text, viewer }: { text: string; viewer: Viewer }) {
   const host = useRef<HTMLDivElement>(null);
   const shown = useRef<ScrawlViewer | null>(null);
+  const lastText = useRef(text);
   useEffect(() => {
+    lastText.current = text;
     shown.current = viewer(host.current!, text);
     return () => {
       shown.current?.destroy();
@@ -45,6 +47,8 @@ export function MarkdownView({ text, viewer }: { text: string; viewer: Viewer })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
+    if (lastText.current === text) return;
+    lastText.current = text;
     shown.current?.show(text);
   }, [text]);
   return <div className="md-view" ref={host} />;

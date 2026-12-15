@@ -88,12 +88,10 @@ export async function checkForWebUpdate(again = 1) {
   });
 }
 
-/** How long the page waits, as it opens, for its service worker before it is drawn all the same. */
-const REGISTER_MS = 3000;
 /** How long the page waits to go over to a version found waiting before it is drawn as it is. */
-const TAKE_OVER_MS = 3000;
+const TAKE_OVER_MS = 2500;
 /** How long the first turn of syncing waits for a new version coming down as the app opens (design/sync-gate.md 2). */
-const OPENING_WAIT_MS = 60_000;
+const OPENING_WAIT_MS = 15_000;
 
 /** Resolves with what `promise` gives, or with null after `ms`. */
 const within = <T>(promise: Promise<T>, ms: number) => Promise.race([promise, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
@@ -112,15 +110,10 @@ export async function startWebApp(): Promise<boolean> {
   void navigator.storage?.persist?.().catch(() => undefined);
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return true;
   for (const kind of ['keydown', 'pointerdown'] as const) window.addEventListener(kind, () => (touched = true), { capture: true, once: true });
-  const registering = navigator.serviceWorker.register('/sw.js');
-  const kept = await within(registering, REGISTER_MS).catch(() => null);
-  if (!kept) {
-    // Kept late, it still looks for new versions from now on, and Check for updates works; else neither did all session.
-    void registering.then(watch).catch(() => undefined);
-    return true;
-  }
-  registration = kept;
-  const ready = waitingAtOpen(kept, navigator.serviceWorker.controller !== null) as ServiceWorker | null;
+  // Fast local check: only block mount when a newer worker is ALREADY waiting to take over.
+  const existing = await navigator.serviceWorker.getRegistration('/sw.js').catch(() => undefined);
+  const ready = existing ? (waitingAtOpen(existing, navigator.serviceWorker.controller !== null) as ServiceWorker | null) : null;
+  if (existing) registration = existing;
   // Back from Microsoft, its code becomes the key first: a reload cuts that off, and the code is
   // good once. Should that take long, the page opens as it is and the new version waits.
   if (ready && (await within(signInSettled().then(() => true), TAKE_OVER_MS))) {
@@ -135,7 +128,11 @@ export async function startWebApp(): Promise<boolean> {
     });
     if (going) return false;
   }
-  watch(kept);
+  // Register/refresh the service worker in the background so cold boot never stalls React mount.
+  void navigator.serviceWorker
+    .register('/sw.js')
+    .then(watch)
+    .catch(() => undefined);
   return true;
 }
 
