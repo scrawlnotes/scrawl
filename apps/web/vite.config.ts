@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
@@ -25,25 +25,29 @@ function serviceWorker(): Plugin {
   return {
     name: 'scrawl-service-worker',
     apply: 'build',
-    generateBundle(_, bundle) {
-      const publicDir = here('./public');
+    writeBundle(options) {
+      const outDir = options.dir ?? here('./dist');
+      // Built from files actually written to `outDir` so Vite-stripped empty CSS chunks (e.g. `phone-*.js`) never enter FILES.
       // `_headers` is read by the host, not served; `.woff` is an unused fallback beside `.woff2`.
-      const names = [
-        ...Object.keys(bundle).filter((name) => !name.endsWith('.map') && !name.endsWith('.woff')),
-        ...filesIn(publicDir).filter((name) => name !== '_headers'),
-      ].sort();
+      const names = filesIn(outDir)
+        .filter((name) => name !== 'sw.js' && name !== '_headers' && !name.endsWith('.map') && !name.endsWith('.woff'))
+        .sort();
       const hash = createHash('sha256');
       for (const name of names) {
         hash.update(name);
-        const item = bundle[name];
-        if (!item) hash.update(readFileSync(join(publicDir, name)));
-        else hash.update(item.type === 'chunk' ? item.code : item.source);
+        hash.update(readFileSync(join(outDir, name)));
       }
       const files = ['/', ...names.filter((name) => name !== 'index.html').map((name) => `/${name}`)];
+      for (const file of files) {
+        const onDisk = join(outDir, file === '/' ? 'index.html' : file.slice(1));
+        if (!existsSync(onDisk) || !statSync(onDisk).isFile()) {
+          throw new Error(`Service worker precache lists missing file: ${file}`);
+        }
+      }
       const source = readFileSync(here('./sw/sw.js'), 'utf8')
         .replace('__VERSION__', hash.digest('hex').slice(0, 12))
         .replace('__FILES__', JSON.stringify(files));
-      this.emitFile({ type: 'asset', fileName: 'sw.js', source });
+      writeFileSync(join(outDir, 'sw.js'), source);
     },
   };
 }

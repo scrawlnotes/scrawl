@@ -301,6 +301,7 @@ class OneServer {
     this.live = null;
     for (const pending of this.urls.values()) void pending.then((href) => URL.revokeObjectURL(href)).catch(() => undefined);
     this.urls.clear();
+    this.pinnedUrls.clear();
   }
 
   wake() {
@@ -729,11 +730,38 @@ class OneServer {
   }
 
   private urls = new Map<string, Promise<string>>();
+  /** Reference count of blob URLs currently displayed on screen; pinned entries are never revoked by LRU eviction. */
+  private pinnedUrls = new Map<string, number>();
   private static readonly MAX_URLS = 80;
+
+  /** Keeps a file's object URL alive while mounted on screen; call the returned disposer on unmount. */
+  pinFileUrl(hash: string): () => void {
+    this.pinnedUrls.set(hash, (this.pinnedUrls.get(hash) ?? 0) + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const next = (this.pinnedUrls.get(hash) ?? 1) - 1;
+      if (next <= 0) this.pinnedUrls.delete(hash);
+      else this.pinnedUrls.set(hash, next);
+      this.trimUrls();
+    };
+  }
+
+  private trimUrls(keep?: string) {
+    if (this.urls.size <= OneServer.MAX_URLS) return;
+    for (const hash of [...this.urls.keys()]) {
+      if (this.urls.size <= OneServer.MAX_URLS) break;
+      if (hash === keep || (this.pinnedUrls.get(hash) ?? 0) > 0) continue;
+      const evicted = this.urls.get(hash);
+      this.urls.delete(hash);
+      void evicted?.then((href) => URL.revokeObjectURL(href)).catch(() => undefined);
+    }
+  }
 
   /**
    * A file of a message as an address the page shows: kept on the device once read, by its
-   * digest, so that it is read from the server once, with LRU eviction to bound memory.
+   * digest, so that it is read from the server once, with LRU eviction of unpinned entries.
    */
   fileUrl(hash: string, type = ''): Promise<string> {
     let url = this.urls.get(hash);
@@ -745,13 +773,7 @@ class OneServer {
     url = this.fileBlob(hash, type).then((blob) => URL.createObjectURL(blob));
     url.catch(() => this.urls.delete(hash));
     this.urls.set(hash, url);
-    while (this.urls.size > OneServer.MAX_URLS) {
-      const oldest = this.urls.keys().next().value;
-      if (oldest === undefined) break;
-      const evicted = this.urls.get(oldest);
-      this.urls.delete(oldest);
-      void evicted?.then((href) => URL.revokeObjectURL(href)).catch(() => undefined);
-    }
+    this.trimUrls(hash);
     return url;
   }
 

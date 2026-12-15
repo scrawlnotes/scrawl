@@ -38,12 +38,16 @@ export function reportChunkError(): void {
   for (const listener of listeners) listener();
 }
 
-/** Catches Vite preload failures (e.g. stale CSS/JS after a web deploy) without auto-reloading over open forms. */
+/**
+ * Reports Vite preload failures (e.g. stale CSS/JS after a web deploy) without auto-reloading over
+ * open forms. Intentionally does NOT call `event.preventDefault()`, because Vite's `__vitePreload`
+ * resolves `import()` to `undefined` when prevented, turning the chunk error into an unrecognized
+ * property-read crash instead of propagating the real error to `LazyBoundary`.
+ */
 export function installChunkErrorListener(): void {
   if (listenerInstalled || typeof window === 'undefined') return;
   listenerInstalled = true;
-  window.addEventListener('vite:preloadError', (event) => {
-    event.preventDefault();
+  window.addEventListener('vite:preloadError', () => {
     reportChunkError();
   });
 }

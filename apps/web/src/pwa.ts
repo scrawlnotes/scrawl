@@ -91,7 +91,7 @@ export async function checkForWebUpdate(again = 1) {
 /** How long the page waits to go over to a version found waiting before it is drawn as it is. */
 const TAKE_OVER_MS = 2500;
 /** How long the first turn of syncing waits for a new version coming down as the app opens (design/sync-gate.md 2). */
-const OPENING_WAIT_MS = 15_000;
+const OPENING_WAIT_MS = 60_000;
 
 /** Resolves with what `promise` gives, or with null after `ms`. */
 const within = <T>(promise: Promise<T>, ms: number) => Promise.race([promise, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);

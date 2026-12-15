@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import swTemplate from '../sw/sw.js?raw';
-import { isChunkError } from './LazyBoundary';
+import { installChunkErrorListener, isChunkError, LazyBoundary, subscribeChunkError } from './LazyBoundary';
 
 type Listener = (event: unknown) => void;
 
@@ -172,12 +172,58 @@ describe('service worker (sw.js)', () => {
   });
 });
 
-describe('isChunkError', () => {
+describe('isChunkError & vite:preloadError', () => {
   it('recognizes stale/missing chunk errors across browsers and ignores unrelated errors', () => {
     expect(isChunkError(new TypeError('Failed to fetch dynamically imported module: https://app.scrawlnotes.com/assets/Help-123.js'))).toBe(true);
     expect(isChunkError(new TypeError('Importing a module script failed.'))).toBe(true);
     expect(isChunkError(new Error('Unable to preload CSS for /assets/Fields-123.css'))).toBe(true);
     expect(isChunkError(new Error('Refused to execute script because of strict MIME type checking'))).toBe(true);
     expect(isChunkError(new Error('Cannot read properties of undefined'))).toBe(false);
+  });
+
+  it('does not preventDefault vite:preloadError so __vitePreload re-throws the real chunk error to LazyBoundary', async () => {
+    // Minimal window stub for Node vitest environment mirroring Vite's compiled __vitePreload helper.
+    const listeners = new Map<string, ((event: Event) => void)[]>();
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    (globalThis as { window: unknown }).window = {
+      addEventListener: (type: string, fn: (event: Event) => void) => {
+        const list = listeners.get(type) ?? [];
+        list.push(fn);
+        listeners.set(type, list);
+      },
+      dispatchEvent: (event: Event) => {
+        for (const fn of listeners.get(event.type) ?? []) fn(event);
+        return !event.defaultPrevented;
+      },
+      location: { reload: () => undefined },
+    };
+    let reported = 0;
+    const off = subscribeChunkError(() => reported++);
+    try {
+      installChunkErrorListener();
+      // Exact behavior of Vite's compiled __vitePreload catch handler:
+      const vitePreloadCatch = (err: unknown) => {
+        const event = new Event('vite:preloadError', { cancelable: true }) as Event & { payload?: unknown };
+        event.payload = err;
+        (globalThis as unknown as { window: { dispatchEvent: (e: Event) => boolean } }).window.dispatchEvent(event);
+        if (!event.defaultPrevented) throw err;
+      };
+      const missingErr = new TypeError('Failed to fetch dynamically imported module: https://app.scrawlnotes.com/assets/Help-missing.js');
+      let caught: unknown = null;
+      await Promise.reject(missingErr)
+        .catch(vitePreloadCatch)
+        .then((mod) => (mod as unknown as { Help: unknown }).Help)
+        .catch((err) => {
+          caught = err;
+        });
+
+      expect(reported).toBe(1);
+      // Must propagate the real chunk error (NOT TypeError reading property of undefined).
+      expect(caught).toBe(missingErr);
+      expect(LazyBoundary.getDerivedStateFromError(caught)).toEqual({ chunkFailed: true, fatal: null });
+    } finally {
+      off();
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
   });
 });

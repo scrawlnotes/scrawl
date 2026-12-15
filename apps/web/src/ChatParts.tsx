@@ -23,13 +23,15 @@ export function useFileUrl(url: string, hash: string | undefined, type = ''): st
   useEffect(() => {
     if (!hash) return;
     let live = true;
-    void store
-      .server(url)
+    const server = store.server(url);
+    const unpin = server?.pinFileUrl(hash);
+    void server
       ?.fileUrl(hash, type)
       .then((address) => live && setShown({ hash, address }))
       .catch(() => undefined);
     return () => {
       live = false;
+      unpin?.();
     };
   }, [url, hash]);
   return shown && shown.hash === hash ? shown.address : null;
@@ -343,6 +345,11 @@ function VideoBox({ url, file }: { url: string; file: ChatFile }) {
       .then((address) => setSource({ hash, address }), () => undefined)
       .finally(() => setLoading(false));
   };
+  // Keep the playing video's blob URL pinned while this player is mounted.
+  useEffect(() => {
+    if (!source) return;
+    return store.server(url)?.pinFileUrl(source.hash);
+  }, [url, source?.hash]);
   // The copy came while this computer waited for it: it plays.
   useEffect(() => {
     if (failed === file.hash && file.play && source?.hash !== file.play) start(file.play);
@@ -414,14 +421,25 @@ export function AudioPlayer({ url, file }: { url: string; file: ChatFile }) {
   const [speed, setSpeed] = useState(1);
   const [length, setLength] = useState(file.duration ?? 0);
   const bars = barsOf(file.hash, 30);
-  useEffect(() => () => audio.current?.pause(), []);
+  const unpinAudio = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      audio.current?.pause();
+      unpinAudio.current?.();
+      unpinAudio.current = null;
+    },
+    [],
+  );
   const ready = async (): Promise<HTMLAudioElement | null> => {
     if (audio.current) return audio.current;
-    const address = await store
-      .server(url)
-      ?.fileUrl(file.hash, file.type)
-      .catch(() => undefined);
-    if (!address) return null;
+    const server = store.server(url);
+    const unpin = server?.pinFileUrl(file.hash) ?? null;
+    const address = await server?.fileUrl(file.hash, file.type).catch(() => undefined);
+    if (!address) {
+      unpin?.();
+      return null;
+    }
+    unpinAudio.current = unpin;
     const made = new Audio(address);
     made.playbackRate = speed;
     made.ontimeupdate = () => setAt(made.currentTime);
@@ -528,11 +546,11 @@ export function FileRow({ url, file }: { url: string; file: ChatFile }) {
   const viewable = !isDesktop && (file.type === 'application/pdf' || file.type.startsWith('text/'));
   const open = async () => {
     if (!viewable) return void saveChatFile(url, file);
-    const address = await store
+    const blob = await store
       .server(url)
-      ?.fileUrl(file.hash, file.type)
+      ?.fileBlob(file.hash, file.type)
       .catch(() => undefined);
-    if (address) window.open(address, '_blank', 'noopener');
+    if (blob) window.open(URL.createObjectURL(blob), '_blank', 'noopener');
   };
   return (
     <div className="ch-file">

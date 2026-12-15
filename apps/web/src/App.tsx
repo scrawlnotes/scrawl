@@ -834,16 +834,8 @@ export function App() {
   }, [filesOnScreen, fileCount, trash, tree, filesRead, fileVersion]);
 
   useEffect(() => {
-    // Coming back to the window on desktop: another program may have changed the notes in the meantime.
-    // On web/mobile OPFS no external process can modify files, and sync already handles remote updates on focus.
-    if (!isDesktop) return;
-    let last = 0;
-    const onFocus = () => {
-      const now = Date.now();
-      if (now - last < 3000) return;
-      last = now;
-      void session.rescan();
-    };
+    // Coming back to the window: another program on desktop, or a second browser tab sharing OPFS on web, may have changed files.
+    const onFocus = () => void session.rescan();
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [session]);

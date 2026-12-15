@@ -42,6 +42,19 @@ const MAX_PICTURES = 200;
 
 /** The pictures read, by key: an address to show them at. */
 const read = new Map<string, Promise<string>>();
+/** Reference count of avatar object URLs currently mounted on screen; pinned entries are never revoked. */
+const pinned = new Map<string, number>();
+
+const trimPictures = (keep?: string) => {
+  if (read.size <= MAX_PICTURES) return;
+  for (const key of [...read.keys()]) {
+    if (read.size <= MAX_PICTURES) break;
+    if (key === keep || (pinned.get(key) ?? 0) > 0) continue;
+    const evicted = read.get(key);
+    read.delete(key);
+    void evicted?.then((href) => URL.revokeObjectURL(href)).catch(() => undefined);
+  }
+};
 
 const load = (source: Source) => {
   let url = read.get(source.key);
@@ -55,13 +68,7 @@ const load = (source: Source) => {
   // One that could not be read is tried again the next time it is asked for.
   url.catch(() => read.delete(source.key));
   read.set(source.key, url);
-  while (read.size > MAX_PICTURES) {
-    const oldest = read.keys().next().value;
-    if (oldest === undefined) break;
-    const evicted = read.get(oldest);
-    read.delete(oldest);
-    void evicted?.then((href) => URL.revokeObjectURL(href)).catch(() => undefined);
-  }
+  trimPictures(source.key);
   return url;
 };
 
@@ -114,11 +121,17 @@ export function usePicture(id: string | undefined): string | null {
   useEffect(() => {
     if (!source) return;
     let live = true;
+    const key = source.key;
+    pinned.set(key, (pinned.get(key) ?? 0) + 1);
     load(source)
-      .then((url) => live && setShown({ key: source.key, url }))
+      .then((url) => live && setShown({ key, url }))
       .catch(() => undefined);
     return () => {
       live = false;
+      const next = (pinned.get(key) ?? 1) - 1;
+      if (next <= 0) pinned.delete(key);
+      else pinned.set(key, next);
+      trimPictures();
     };
   }, [source?.key]);
   return source && shown?.key === source.key ? shown.url : null;

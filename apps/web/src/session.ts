@@ -436,6 +436,19 @@ function forgetUnsaved() {
   }
 }
 
+/** Object URLs currently referenced by mounted media elements on screen, so LRU eviction never revokes them. */
+function activeBlobUrls(): Set<string> {
+  const shown = new Set<string>();
+  if (typeof document === 'undefined') return shown;
+  for (const el of document.querySelectorAll<HTMLElement>('img[src^="blob:"], video[src^="blob:"], audio[src^="blob:"], source[src^="blob:"], video[poster^="blob:"]')) {
+    const src = el.getAttribute('src');
+    if (src?.startsWith('blob:')) shown.add(src);
+    const poster = el.getAttribute('poster');
+    if (poster?.startsWith('blob:')) shown.add(poster);
+  }
+  return shown;
+}
+
 /** What a link inside a space points at, by its path in the app: an item of the tree, or an attached file. */
 export interface LinkTarget {
   kind: TreeNode['kind'] | 'file';
@@ -970,9 +983,12 @@ export class Session {
   /** Maximum cached object URLs in browser mode before oldest entries are evicted and revoked. */
   private static readonly MAX_MEDIA_URLS = 120;
   private workspaceTimer = 0;
+  private workspaceWrite: Promise<void> = Promise.resolve();
 
   /** Browser only: addresses of attached images read so far, by their path. */
   private readonly images = new Map<string, Promise<string>>();
+  /** Browser only: resolved object URLs for `images`, kept in LRU order for synchronous eviction checks. */
+  private readonly imageUrls = new Map<string, string>();
   /** The size of each attached file, by its path. */
   private readonly sizes = new Map<string, number>();
   /** Addresses of attached files the browser was asked to play or show, by their path. */
@@ -1948,16 +1964,13 @@ export class Session {
     this.run++;
     if (this.opening) window.clearTimeout(this.opening.timer);
     this.opening = null;
-    if (this.workspaceTimer) {
-      window.clearTimeout(this.workspaceTimer);
-      this.workspaceTimer = 0;
-      this.writeWorkspaceNow();
-    }
+    void this.flushWorkspace();
     this.stopRecording();
     window.removeEventListener('pagehide', this.goingAway);
     document.removeEventListener('visibilitychange', this.hidden);
     for (const pending of this.images.values()) void pending.then((href) => URL.revokeObjectURL(href)).catch(() => undefined);
     this.images.clear();
+    this.imageUrls.clear();
     for (const href of this.media.values()) URL.revokeObjectURL(href);
     this.media.clear();
     if (!this.editor) return;
@@ -2015,12 +2028,16 @@ export class Session {
         // No storage: the write below is all there is.
       }
     }
+    void this.flushWorkspace();
     void this.flush();
   };
 
   /** Out of sight, as a phone's app put away: written now, not in 400 ms, as it may not run again. */
   private hidden = () => {
-    if (document.visibilityState === 'hidden') void this.flush();
+    if (document.visibilityState === 'hidden') {
+      void this.flushWorkspace();
+      void this.flush();
+    }
   };
 
   /** Notes kept as the page went away last time are written before anything is read. */
@@ -2128,6 +2145,7 @@ export class Session {
     for (const path of paths) {
       void this.images.get(path)?.then((url) => URL.revokeObjectURL(url), () => undefined);
       this.images.delete(path);
+      this.imageUrls.delete(path);
       const url = this.media.get(path);
       if (url) URL.revokeObjectURL(url);
       this.media.delete(path);
@@ -2247,12 +2265,14 @@ export class Session {
     const blob = await this.fs.readBlob(path);
     url = URL.createObjectURL(new Blob([blob], { type: typeOf(path) }));
     this.media.set(path, url);
-    while (this.media.size > Session.MAX_MEDIA_URLS) {
-      const oldest = this.media.keys().next().value;
-      if (oldest === undefined) break;
-      const evicted = this.media.get(oldest);
-      this.media.delete(oldest);
-      if (evicted) URL.revokeObjectURL(evicted);
+    if (this.media.size > Session.MAX_MEDIA_URLS) {
+      const shown = activeBlobUrls();
+      for (const [key, href] of [...this.media]) {
+        if (this.media.size <= Session.MAX_MEDIA_URLS) break;
+        if (key === path || shown.has(href)) continue;
+        this.media.delete(key);
+        URL.revokeObjectURL(href);
+      }
     }
     return url;
   }
@@ -2272,8 +2292,9 @@ export class Session {
   /** Opens a file attached at `home`: on desktop with the program the system uses for it, in the browser in a new tab. */
   private async openFile(home: string, src: string) {
     try {
-      if (isDesktop) await openFileOnDesktop(this.attached(home, src));
-      else window.open(await this.mediaUrl(home, src), '_blank', 'noopener');
+      const path = this.attached(home, src);
+      if (isDesktop) await openFileOnDesktop(path);
+      else window.open(URL.createObjectURL(new Blob([await this.fs.readBlob(path)], { type: typeOf(path) })), '_blank', 'noopener');
     } catch {
       // A file that is gone or cannot be opened simply does not open.
     }
@@ -2399,7 +2420,12 @@ export class Session {
         const src = copy.image ? await saveAttachment(fs, file, new Date(), options) : await saveFile(fs, file, options);
         this.sizes.set(this.attached(home, src), file.size);
         // In the browser the copied file is at hand, so the image need not be read back.
-        if (copy.image && !isDesktop) this.images.set(this.attached(home, src), Promise.resolve(URL.createObjectURL(file)));
+        if (copy.image && !isDesktop) {
+          const attached = this.attached(home, src);
+          const href = URL.createObjectURL(file);
+          this.images.set(attached, Promise.resolve(href));
+          this.imageUrls.set(attached, href);
+        }
         const markdown = copy.image ? `![](${src})` : `[${linkText(file.name)}](${linkAddress(src)})`;
         this.applyTo(
           target,
@@ -2562,18 +2588,33 @@ export class Session {
     if (url) {
       this.images.delete(path);
       this.images.set(path, url);
+      const href = this.imageUrls.get(path);
+      if (href !== undefined) {
+        this.imageUrls.delete(path);
+        this.imageUrls.set(path, href);
+      }
       return url;
     }
-    url = this.fs.readBlob(path).then((blob) => URL.createObjectURL(blob));
+    url = this.fs.readBlob(path).then((blob) => {
+      const href = URL.createObjectURL(blob);
+      if (this.images.get(path) === url) this.imageUrls.set(path, href);
+      return href;
+    });
     // An image that could not be read is tried again the next time.
-    url.catch(() => this.images.delete(path));
+    url.catch(() => {
+      this.images.delete(path);
+      this.imageUrls.delete(path);
+    });
     this.images.set(path, url);
-    while (this.images.size > Session.MAX_MEDIA_URLS) {
-      const oldest = this.images.keys().next().value;
-      if (oldest === undefined) break;
-      const evicted = this.images.get(oldest);
-      this.images.delete(oldest);
-      void evicted?.then((href) => URL.revokeObjectURL(href)).catch(() => undefined);
+    if (this.images.size > Session.MAX_MEDIA_URLS) {
+      const shown = activeBlobUrls();
+      for (const [key, href] of [...this.imageUrls]) {
+        if (this.images.size <= Session.MAX_MEDIA_URLS) break;
+        if (key === path || shown.has(href)) continue;
+        this.images.delete(key);
+        this.imageUrls.delete(key);
+        URL.revokeObjectURL(href);
+      }
     }
     return url;
   }
@@ -2609,11 +2650,18 @@ export class Session {
     window.clearTimeout(this.workspaceTimer);
     this.workspaceTimer = window.setTimeout(() => {
       this.workspaceTimer = 0;
-      this.writeWorkspaceNow();
+      void this.writeWorkspaceNow();
     }, 250);
   }
 
-  private writeWorkspaceNow() {
+  private flushWorkspace(): Promise<void> {
+    if (!this.workspaceTimer) return this.workspaceWrite;
+    window.clearTimeout(this.workspaceTimer);
+    this.workspaceTimer = 0;
+    return this.writeWorkspaceNow();
+  }
+
+  private writeWorkspaceNow(): Promise<void> {
     const { tabs, active, reading, tasks, boards, boardLooks, listLooks, tasksLook, labelLooks, keys, keysLooks, collections, collectionLooks, folderLooks, appLooks } = this.snapshot;
     // Lists, boards, keys files and collections that are gone are forgotten; while the spaces are
     // still read, one not read yet is not gone: the opening forgets those once it has them all.
@@ -2627,7 +2675,7 @@ export class Session {
         return there(path, tasks) && Object.keys(kept).length > 0 ? [[path, kept]] : [];
       }),
     );
-    void saveWorkspace(this.personal, {
+    const next = saveWorkspace(this.personal, {
       tabs,
       active,
       boards: Object.fromEntries(
@@ -2648,7 +2696,9 @@ export class Session {
       ...(Object.keys(folderLooks).length > 0 && { folders: folderLooks }),
       ...(this.snapshot.quickSort !== 'custom' && { quickSort: this.snapshot.quickSort }),
       ...(Object.keys(appLooks).length > 0 && { apps: appLooks }),
-    });
+    }).catch(() => undefined);
+    this.workspaceWrite = next;
+    return next;
   }
 
   /**
@@ -3115,8 +3165,9 @@ export class Session {
     await this.refreshTree(only);
   }
 
-  /** Writes every unsaved note, task list, board and keys file. */
+  /** Writes every unsaved note, task list, board, keys file, and deferred workspace state. */
   private async settle() {
+    await this.flushWorkspace();
     await this.flush();
     await this.taskWrites;
   }
@@ -4695,7 +4746,12 @@ export class Session {
       const options = { ...(progress && { onProgress: progress }), ...(signal && { signal }) };
       const src = pasted ? await saveAttachment(fs, file, new Date(), options) : await saveFile(fs, file, options);
       this.sizes.set(this.attached(board, src), file.size);
-      if (file.type.startsWith('image/') && !isDesktop) this.images.set(this.attached(board, src), Promise.resolve(URL.createObjectURL(file)));
+      if (file.type.startsWith('image/') && !isDesktop) {
+        const attached = this.attached(board, src);
+        const href = URL.createObjectURL(file);
+        this.images.set(attached, Promise.resolve(href));
+        this.imageUrls.set(attached, href);
+      }
       this.changeBoard(board, (current) => attachToCard(current, id, [{ path: src, name: pasted ? basename(src) : file.name, size: file.size }], undefined, this.by));
       return true;
     } catch {
@@ -5258,7 +5314,7 @@ export class Session {
     try {
       if (this.awayAt(path) && !(await this.download(path))) return;
       if (isDesktop) await openFileOnDesktop(path);
-      else window.open(await this.mediaUrlOf(path), '_blank', 'noopener');
+      else window.open(URL.createObjectURL(new Blob([await this.fs.readBlob(path)], { type: typeOf(path) })), '_blank', 'noopener');
     } catch {
       // A file that is gone or cannot be opened simply does not open.
     }
