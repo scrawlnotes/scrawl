@@ -2,7 +2,6 @@ import { nameMatch, orderQuickNotes, type QuickOrder, type QuickSort, splitQuick
 import { copyText, type ScrawlViewer, visibleText } from '@scrawlnotes/editor';
 import { t } from '@scrawlnotes/i18n';
 import { type CSSProperties, type DragEvent, Fragment, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { Dialog, type MenuHead, type MenuItem } from './dialogs';
 import { Icon } from './Icon';
 import type { QuickOpened } from './session';
@@ -159,11 +158,21 @@ function QuickCard({ path, text, spans, pinned, away, dragging, draggable, place
       setLong(element.scrollHeight > element.clientHeight + 1);
     };
     tell();
-    const watch = new ResizeObserver(() => flushSync(tell));
+    let frame = 0;
+    const watch = new ResizeObserver(() => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        tell();
+      });
+    });
     watch.observe(element);
     // The body grows inside the card, which stops growing at its cut.
     if (host.current) watch.observe(host.current);
-    return () => watch.disconnect();
+    return () => {
+      cancelAnimationFrame(frame);
+      watch.disconnect();
+    };
   }, [path]);
 
   const copy = () => void (copyNote(text, viewer.current) && actions.say(t('quick.copied')));

@@ -535,27 +535,36 @@ interface Wave {
   duration: number;
 }
 
+const MAX_WAVES = 40;
 const waves = new Map<string, Promise<Wave>>();
 
 function waveOf(src: string, url: Promise<string>): Promise<Wave> {
   let wave = waves.get(src);
-  if (!wave) {
-    wave = (async () => {
-      const data = await (await fetch(await url)).arrayBuffer();
-      const buffer = await new OfflineAudioContext(1, 1, 8000).decodeAudioData(data);
-      const samples = buffer.getChannelData(0);
-      const step = Math.max(1, Math.floor(samples.length / BARS));
-      const peaks = Array.from({ length: BARS }, (_, i) => {
-        let peak = 0;
-        for (let j = i * step; j < Math.min(samples.length, (i + 1) * step); j++) peak = Math.max(peak, Math.abs(samples[j]!));
-        return peak;
-      });
-      const loudest = Math.max(...peaks, 0.01);
-      return { peaks: peaks.map((p) => p / loudest), duration: buffer.duration };
-    })();
-    // A recording that cannot be read is tried again the next time it is shown.
-    wave.catch(() => waves.delete(src));
+  if (wave) {
+    waves.delete(src);
     waves.set(src, wave);
+    return wave;
+  }
+  wave = (async () => {
+    const data = await (await fetch(await url)).arrayBuffer();
+    const buffer = await new OfflineAudioContext(1, 1, 8000).decodeAudioData(data);
+    const samples = buffer.getChannelData(0);
+    const step = Math.max(1, Math.floor(samples.length / BARS));
+    const peaks = Array.from({ length: BARS }, (_, i) => {
+      let peak = 0;
+      for (let j = i * step; j < Math.min(samples.length, (i + 1) * step); j++) peak = Math.max(peak, Math.abs(samples[j]!));
+      return peak;
+    });
+    const loudest = Math.max(...peaks, 0.01);
+    return { peaks: peaks.map((p) => p / loudest), duration: buffer.duration };
+  })();
+  // A recording that cannot be read is tried again the next time it is shown.
+  wave.catch(() => waves.delete(src));
+  waves.set(src, wave);
+  while (waves.size > MAX_WAVES) {
+    const oldest = waves.keys().next().value;
+    if (oldest === undefined) break;
+    waves.delete(oldest);
   }
   return wave;
 }
@@ -608,14 +617,27 @@ export class AudioWidget extends ItemWidget {
     let duration = 0;
     let audio: HTMLAudioElement | null = null;
     const url = resolve ? resolve(this.src) : Promise.resolve(this.src);
-    void waveOf(this.src, url).then(
-      (found) => {
-        duration = found.duration;
-        found.peaks.forEach((peak, i) => (bars[i]!.style.height = `${Math.round(3 + peak * 13)}px`));
-        if (!audio) time.textContent = `${this.label} · ${clock(duration)}`;
-      },
-      () => undefined,
-    );
+    const loadWave = () => {
+      void waveOf(this.src, url).then(
+        (found) => {
+          duration = found.duration;
+          found.peaks.forEach((peak, i) => (bars[i]!.style.height = `${Math.round(3 + peak * 13)}px`));
+          if (!audio) time.textContent = `${this.label} · ${clock(duration)}`;
+        },
+        () => undefined,
+      );
+    };
+    // Defer full OfflineAudioContext PCM decode until the player actually enters the viewport.
+    if (waves.has(this.src) || typeof IntersectionObserver === 'undefined') {
+      loadWave();
+    } else {
+      const watch = new IntersectionObserver((entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        watch.disconnect();
+        if (player.isConnected) loadWave();
+      });
+      watch.observe(player);
+    }
     const show = () => {
       if (!audio) return;
       const total = duration || (Number.isFinite(audio.duration) ? audio.duration : 0);

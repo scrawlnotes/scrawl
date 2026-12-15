@@ -25,6 +25,7 @@ import { clock, measure, Recording } from './chatMedia';
 import { Attachments, copyImage, ForwardDialog, type Going, isImage, LinkCard, NotifyBanner, NotifyBell, RecorderBar, saveChatFile, Tray, Uploads } from './ChatParts';
 import { type ChatServer, type ChatSnapshot, draftOf, keepDraft, keepOpen, lastOpen, type Pending, store, type Woke } from './chatStore';
 import { ConfirmDialog, type MenuItem, selectionIn } from './dialogs';
+import { isChunkError, reportChunkError } from './LazyBoundary';
 import { agentChoices } from './mentionChoices';
 import { MentionList, useMentions } from './Mentions';
 import { useWakeable, wakeableKnown } from './wakeable';
@@ -1419,12 +1420,11 @@ const MessageRow = memo(function MessageRow(props: {
     <div
       className={`ch-m${cont ? ' cont' : ''}${props.reacting ? ' hold' : ''}${props.flash ? ' flash' : ''}`}
       data-id={message.id}
-      style={press.style}
       // While edited, a held finger moves the caret and selects, as in any text box.
       {...(props.editing || message.call ? {} : props.onHold ? press.handlers : { onContextMenu: message.deleted ? undefined : (event: MouseEvent) => (event.preventDefault(), props.onMenu(event)) })}
     >
-      {press.pulled > 0 && (
-        <span className="chp-swipe" style={{ opacity: Math.min(1, press.pulled / SWIPE) }}>
+      {props.onHold && (
+        <span ref={press.swipe} className="chp-swipe" style={{ opacity: 0, pointerEvents: 'none' }} aria-hidden="true">
           <Icon name="reply" />
         </span>
       )}
@@ -1534,17 +1534,24 @@ const SWIPE = 56;
  * scrolling. Without `onHold`, nothing.
  */
 function usePress(onHold?: (row: HTMLElement, target: EventTarget | null) => void, onSwipe?: () => void) {
-  const [pulled, setPulled] = useState(0);
-  const at = useRef<{ x: number; y: number; timer: number; fired: boolean; swiping: boolean; row: HTMLElement; target: EventTarget | null } | null>(null);
-  const end = () => {
-    if (at.current) window.clearTimeout(at.current.timer);
-    at.current = null;
-    setPulled(0);
+  const swipe = useRef<HTMLSpanElement>(null);
+  const at = useRef<{ x: number; y: number; pulled: number; timer: number; fired: boolean; swiping: boolean; row: HTMLElement; target: EventTarget | null } | null>(null);
+  const reset = (row?: HTMLElement) => {
+    if (row) {
+      row.style.transform = '';
+      row.style.transition = '';
+    }
+    if (swipe.current) swipe.current.style.opacity = '0';
   };
-  if (!onHold) return { pulled: 0, style: undefined, handlers: {} };
+  const end = () => {
+    const prev = at.current;
+    if (prev) window.clearTimeout(prev.timer);
+    at.current = null;
+    reset(prev?.row);
+  };
+  if (!onHold) return { swipe, handlers: {} };
   return {
-    pulled,
-    style: pulled ? { transform: `translateX(${pulled}px)`, transition: 'none' } : undefined,
+    swipe,
     handlers: {
       onPointerDown: (event: PointerEvent<HTMLDivElement>) => {
         if (event.pointerType === 'mouse' && event.button !== 0) return;
@@ -1554,6 +1561,7 @@ function usePress(onHold?: (row: HTMLElement, target: EventTarget | null) => voi
         at.current = {
           x: event.clientX,
           y: event.clientY,
+          pulled: 0,
           fired: false,
           swiping: false,
           row,
@@ -1576,16 +1584,20 @@ function usePress(onHold?: (row: HTMLElement, target: EventTarget | null) => voi
           if (x < 10 || x < Math.abs(y)) return;
           now.swiping = true;
           window.clearTimeout(now.timer);
+          now.row.style.transition = 'none';
           try {
             now.row.setPointerCapture(event.pointerId);
           } catch {
             // Captured or not, the row follows while the finger stays on it.
           }
         }
-        setPulled(Math.max(0, Math.min(x, 90)));
+        const pulled = Math.max(0, Math.min(x, 90));
+        now.pulled = pulled;
+        now.row.style.transform = pulled ? `translate3d(${pulled}px, 0, 0)` : '';
+        if (swipe.current) swipe.current.style.opacity = String(Math.min(1, pulled / SWIPE));
       },
       onPointerUp: () => {
-        if (at.current?.swiping && pulled >= SWIPE) onSwipe?.();
+        if (at.current?.swiping && at.current.pulled >= SWIPE) onSwipe?.();
         const fired = at.current?.fired;
         end();
         // The tap that ends a hold opens nothing under the finger.
@@ -1805,7 +1817,11 @@ function ReactionPicker({ onPick, onClose, startWide = false }: { onPick: (emoji
   useEffect(() => {
     if (!wide || all) return;
     // The list is loaded the first time it is asked for.
-    void import('emojibase-data/en/compact.json').then((data) => setAll((data.default as Emoji[]).filter((each) => each.group !== undefined && each.group !== 2).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))));
+    void import('emojibase-data/en/compact.json')
+      .then((data) => setAll((data.default as Emoji[]).filter((each) => each.group !== undefined && each.group !== 2).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))))
+      .catch((error) => {
+        if (isChunkError(error)) reportChunkError();
+      });
   }, [wide]);
   const words = find.trim().toLowerCase();
   const found = all?.filter((each) => !words || each.label.toLowerCase().includes(words) || each.tags?.some((tag) => tag.startsWith(words)));
@@ -2093,6 +2109,7 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
   const [hold, setHold] = useState<{ x: number; y: number; dx: number; since: number } | null>(null);
   const holding = useRef<{ recording: Promise<Recording | null>; done: boolean } | null>(null);
   const [locked, setLocked] = useState<Recording | null>(null);
+  const slideHint = useRef<HTMLSpanElement>(null);
   const [, tick] = useState(0);
   useEffect(() => {
     if (!hold) return;
@@ -2139,7 +2156,11 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
         });
         return;
       }
-      setHold({ ...hold, dx: Math.min(0, dx) });
+      const clamped = Math.min(0, dx);
+      if (slideHint.current) {
+        slideHint.current.style.transform = `translate3d(${clamped / 2}px, 0, 0)`;
+        slideHint.current.style.opacity = String(1 + clamped / CANCEL_X);
+      }
     },
     onPointerUp: () => {
       const now = holding.current;
@@ -2365,7 +2386,7 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
             <>
               <span className="rd" />
               <span className="tm">{clock((Date.now() - hold.since) / 1000)}</span>
-              <span className="sl" style={{ transform: `translateX(${hold.dx / 2}px)`, opacity: 1 + hold.dx / CANCEL_X }}>
+              <span ref={slideHint} className="sl">
                 <Icon name="back" />
                 {t('chat.slideToCancel')}
               </span>
@@ -2434,6 +2455,25 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
 /** How many lines a message shows on a phone before it folds. */
 const FOLD_LINES = 12;
 
+/** Batch fold measurements in a single animation frame so opening a chat avoids N synchronous reflows. */
+const foldQueue = new Set<() => void>();
+let foldFrame = 0;
+function scheduleFold(measure: () => void) {
+  foldQueue.add(measure);
+  if (foldFrame) return;
+  foldFrame = requestAnimationFrame(() => {
+    foldFrame = 0;
+    const jobs = [...foldQueue];
+    foldQueue.clear();
+    const writes: (() => void)[] = [];
+    for (const job of jobs) {
+      const apply = (job as () => (() => void) | void)();
+      if (apply) writes.push(apply);
+    }
+    for (const write of writes) write();
+  });
+}
+
 /**
  * On a phone a message longer than twelve lines folds (design/chat.md 25), measured as it is
  * drawn; Show more opens it where it is, and Show less folds it again.
@@ -2441,11 +2481,24 @@ const FOLD_LINES = 12;
 function useFold(body: RefObject<HTMLDivElement | null>, html: string, on: boolean): { className: string; more: ReactNode } {
   const [foldable, setFoldable] = useState(false);
   const [open, setOpen] = useState(false);
-  useLayoutEffect(() => {
+  useEffect(() => {
     const box = body.current;
-    if (!on || !box) return setFoldable(false);
-    const line = parseFloat(getComputedStyle(box).lineHeight) || 22;
-    setFoldable(box.scrollHeight > line * FOLD_LINES + line / 2);
+    if (!on || !box) {
+      setFoldable(false);
+      return;
+    }
+    let live = true;
+    const job = () => {
+      if (!live || !body.current) return;
+      const line = parseFloat(getComputedStyle(body.current).lineHeight) || 22;
+      const tall = body.current.scrollHeight > line * FOLD_LINES + line / 2;
+      return () => live && setFoldable(tall);
+    };
+    scheduleFold(job);
+    return () => {
+      live = false;
+      foldQueue.delete(job);
+    };
   }, [html, on]);
   return {
     className: foldable && !open ? 'bd fold' : 'bd',

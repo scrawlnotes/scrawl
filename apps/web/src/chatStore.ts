@@ -188,20 +188,30 @@ async function writeKept(kept: Kept) {
 // ---------- the drafts and the conversation on screen ----------
 
 const draftKey = (url: string, chat: string) => `scrawl.chatDraft:${url}:${chat}`;
+/** In-memory cache so ChatList never calls synchronous localStorage.getItem during render loops. */
+const draftCache = new Map<string, string>();
 
 /** What was written in a conversation and not sent, on this device. */
 export function draftOf(url: string, chat: string): string {
+  const key = draftKey(url, chat);
+  const cached = draftCache.get(key);
+  if (cached !== undefined) return cached;
   try {
-    return localStorage.getItem(draftKey(url, chat)) ?? '';
+    const value = localStorage.getItem(key) ?? '';
+    draftCache.set(key, value);
+    return value;
   } catch {
     return '';
   }
 }
 
 export function keepDraft(url: string, chat: string, text: string) {
+  const key = draftKey(url, chat);
+  const kept = text.trim() ? text : '';
+  draftCache.set(key, kept);
   try {
-    if (text.trim()) localStorage.setItem(draftKey(url, chat), text);
-    else localStorage.removeItem(draftKey(url, chat));
+    if (kept) localStorage.setItem(key, kept);
+    else localStorage.removeItem(key);
   } catch {
     // Not kept: the draft goes with the conversation.
   }
@@ -286,8 +296,12 @@ class OneServer {
   }
 
   stop() {
+    window.clearTimeout(this.saving);
     this.live?.stop();
     this.live = null;
+    for (const pending of this.urls.values()) void pending.then((href) => URL.revokeObjectURL(href)).catch(() => undefined);
+    this.urls.clear();
+    this.pinnedUrls.clear();
   }
 
   wake() {
@@ -310,9 +324,10 @@ class OneServer {
     this.set({ maxFileMb, push, calls });
   }
 
-  private set(change: Partial<ChatServer>) {
+  private set(change: Partial<ChatServer>, persist = true) {
     this.state = { ...this.state, ...change };
     this.changed();
+    if (!persist) return;
     window.clearTimeout(this.saving);
     this.saving = window.setTimeout(() => this.save(), 800);
   }
@@ -371,17 +386,17 @@ class OneServer {
       const { [event.agent]: _gone, ...others } = this.state.woken[event.message] ?? {};
       // Answered: the answer is under it, and the line goes.
       const lines = state === 'answered' ? others : { ...others, [event.agent]: { name: event.name, state, ...(event.again !== undefined && { again: event.again }) } };
-      this.set({ woken: { ...this.state.woken, [event.message]: lines } });
+      this.set({ woken: { ...this.state.woken, [event.message]: lines } }, false);
     }
     else if (event.type === 'typing') {
       const typing = { ...this.state.typing, [event.chat]: { ...this.state.typing[event.chat], [event.account]: Date.now() + TYPING_MS } };
-      this.set({ typing });
+      this.set({ typing }, false);
       window.setTimeout(() => this.changed(), TYPING_MS + 50);
     } else if (event.type === 'presence') {
       if ('account' in event) {
         const others = this.state.active.filter((each) => each !== event.account);
-        this.set({ active: event.active ? [...others, event.account] : others });
-      } else this.set({ active: event.active });
+        this.set({ active: event.active ? [...others, event.account] : others }, false);
+      } else this.set({ active: event.active }, false);
     }
   }
 
@@ -447,8 +462,11 @@ class OneServer {
     return blob;
   }
 
-  private changeUpload(id: string, key: string, patch: Partial<Upload>) {
-    this.set({ pending: this.state.pending.map((each) => (each.id === id && each.uploads ? { ...each, uploads: each.uploads.map((upload) => (upload.key === key ? { ...upload, ...patch } : upload)) } : each)) });
+  private changeUpload(id: string, key: string, patch: Partial<Upload>, persist = false) {
+    this.set(
+      { pending: this.state.pending.map((each) => (each.id === id && each.uploads ? { ...each, uploads: each.uploads.map((upload) => (upload.key === key ? { ...upload, ...patch } : upload)) } : each)) },
+      persist,
+    );
   }
 
   /**
@@ -481,7 +499,7 @@ class OneServer {
               ...(measured.duration !== undefined && Number.isFinite(measured.duration) && { duration: measured.duration }),
               ...(thumb && { thumb }),
             };
-            this.changeUpload(pending.id, upload.key, { sent: upload.size, file });
+            this.changeUpload(pending.id, upload.key, { sent: upload.size, file }, true);
             break;
           } catch (error) {
             if (stop.signal.aborted) return;
@@ -596,7 +614,7 @@ class OneServer {
 
   /** Reads a room without being in it; null leaves it. The same room given again is taken as it is now: archived, say. */
   visit(chat: ChatInfo | null) {
-    if (this.state.visiting !== chat) this.set({ visiting: chat });
+    if (this.state.visiting !== chat) this.set({ visiting: chat }, false);
   }
 
   /** A change made, then what changed asked for, so that the list shows it before the answer is used. */
@@ -712,18 +730,50 @@ class OneServer {
   }
 
   private urls = new Map<string, Promise<string>>();
+  /** Reference count of blob URLs currently displayed on screen; pinned entries are never revoked by LRU eviction. */
+  private pinnedUrls = new Map<string, number>();
+  private static readonly MAX_URLS = 80;
+
+  /** Keeps a file's object URL alive while mounted on screen; call the returned disposer on unmount. */
+  pinFileUrl(hash: string): () => void {
+    this.pinnedUrls.set(hash, (this.pinnedUrls.get(hash) ?? 0) + 1);
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const next = (this.pinnedUrls.get(hash) ?? 1) - 1;
+      if (next <= 0) this.pinnedUrls.delete(hash);
+      else this.pinnedUrls.set(hash, next);
+      this.trimUrls();
+    };
+  }
+
+  private trimUrls(keep?: string) {
+    if (this.urls.size <= OneServer.MAX_URLS) return;
+    for (const hash of [...this.urls.keys()]) {
+      if (this.urls.size <= OneServer.MAX_URLS) break;
+      if (hash === keep || (this.pinnedUrls.get(hash) ?? 0) > 0) continue;
+      const evicted = this.urls.get(hash);
+      this.urls.delete(hash);
+      void evicted?.then((href) => URL.revokeObjectURL(href)).catch(() => undefined);
+    }
+  }
 
   /**
    * A file of a message as an address the page shows: kept on the device once read, by its
-   * digest, so that it is read from the server once.
+   * digest, so that it is read from the server once, with LRU eviction of unpinned entries.
    */
   fileUrl(hash: string, type = ''): Promise<string> {
     let url = this.urls.get(hash);
-    if (!url) {
-      url = this.fileBlob(hash, type).then((blob) => URL.createObjectURL(blob));
-      url.catch(() => this.urls.delete(hash));
+    if (url) {
+      this.urls.delete(hash);
       this.urls.set(hash, url);
+      return url;
     }
+    url = this.fileBlob(hash, type).then((blob) => URL.createObjectURL(blob));
+    url.catch(() => this.urls.delete(hash));
+    this.urls.set(hash, url);
+    this.trimUrls(hash);
     return url;
   }
 

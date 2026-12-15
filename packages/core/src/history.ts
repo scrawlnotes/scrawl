@@ -1,4 +1,4 @@
-import { join, type VaultFs } from './fs';
+import { type Entry, join, type VaultFs } from './fs';
 import { freePath, moveTree, parseStamp, stamp } from './paths';
 import { dayOf } from './tasks';
 
@@ -24,15 +24,19 @@ export interface Version {
 
 const historyOf = (note: string) => join(HISTORY, note);
 
-/** The versions of a note, the latest first. */
-export async function listVersions(fs: VaultFs, note: string): Promise<Version[]> {
+function versionsOf(entries: Entry[]): Version[] {
   const versions: Version[] = [];
-  for (const entry of await fs.list(historyOf(note))) {
+  for (const entry of entries) {
     const stamped = entry.kind === 'file' && entry.name.endsWith('.md') ? parseStamp(entry.name) : null;
     if (stamped) versions.push({ path: entry.path, time: stamped.time.toISOString() });
   }
   // Two versions in the same second are numbered, and the numbered one is the later.
   return versions.sort((a, b) => b.time.localeCompare(a.time) || b.path.length - a.path.length || b.path.localeCompare(a.path));
+}
+
+/** The versions of a note, the latest first. */
+export async function listVersions(fs: VaultFs, note: string): Promise<Version[]> {
+  return versionsOf(await fs.list(historyOf(note)));
 }
 
 /** The versions that the keeping rules let go: past the last day one per day, and none older than 60 days. */
@@ -90,15 +94,20 @@ export async function moveHistory(fs: VaultFs, from: string, to: string): Promis
  * versions so run out after 60 days. Folders left empty are removed.
  */
 export async function pruneHistory(fs: VaultFs, now = new Date()): Promise<void> {
-  const visit = async (dir: string): Promise<boolean> => {
-    const entries = await fs.list(dir);
-    const versions = await listVersions(fs, dir.slice(HISTORY.length + 1));
-    await prune(fs, versions, now);
-    const gone = new Set(expired(versions, now).map((v) => v.path));
+  const visit = async (dir: string, prelisted?: Entry[]): Promise<boolean> => {
+    const entries = prelisted ?? (await fs.list(dir));
+    const stale = expired(versionsOf(entries), now);
+    if (stale.length > 0) await Promise.all(stale.map((v) => fs.remove(v.path)));
+    const gone = new Set(stale.map((v) => v.path));
     let left = entries.filter((e) => e.kind === 'file' && !gone.has(e.path)).length;
-    for (const entry of entries) if (entry.kind === 'dir' && (await visit(entry.path))) left++;
+    const dirs = entries.filter((e) => e.kind === 'dir');
+    if (dirs.length > 0) {
+      const kept = await Promise.all(dirs.map((entry) => visit(entry.path)));
+      for (const has of kept) if (has) left++;
+    }
     if (left === 0 && dir !== HISTORY) await fs.remove(dir);
     return left > 0;
   };
-  if ((await fs.list(HISTORY)).length > 0) await visit(HISTORY);
+  const top = await fs.list(HISTORY);
+  if (top.length > 0) await visit(HISTORY, top);
 }

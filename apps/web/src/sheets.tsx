@@ -14,8 +14,6 @@ import { settle, Speed, stillMotion } from './motion';
 const PULL = 90;
 /** How fast a sheet is flicked down, pixels a millisecond, to close however little it was pulled. */
 const FLICK = 0.5;
-/** How dark the page is under a sheet or a menu, as phone.css has it. */
-const DIM = 0.45;
 /** How long a closing sheet or menu takes to go down, at most and at least. */
 const LEAVE_MS = 280;
 const LEAVE_FAST_MS = 140;
@@ -50,12 +48,17 @@ function useLeaving(back: RefObject<HTMLElement | null>, panel: RefObject<HTMLEl
       const nested = backNow.contains(panelNow);
       const copies = (nested ? [backNow] : [backNow, panelNow]).map((each) => {
         const copy = each.cloneNode(true) as HTMLElement;
-        // What scrolled, and what was typed, are not copied with it.
-        const from = [each, ...each.querySelectorAll<HTMLElement>('*')];
-        const to = [copy, ...copy.querySelectorAll<HTMLElement>('*')];
-        const scrolled = from.flatMap((element, i) => (element.scrollTop || element.scrollLeft ? [{ copy: to[i]!, top: element.scrollTop, left: element.scrollLeft }] : []));
-        from.forEach((element, i) => {
-          if (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) (to[i] as HTMLInputElement).value = element.value;
+        // Preserve scroll positions and form values without querying every node in the tree.
+        const scrollSelector = '.mb-scroll, .choices, .mb-sheet, .mb-acts, .mb-form';
+        const scrollFrom = [each, ...each.querySelectorAll<HTMLElement>(scrollSelector)];
+        const scrollTo = [copy, ...copy.querySelectorAll<HTMLElement>(scrollSelector)];
+        const scrolled = scrollFrom.flatMap((element, i) =>
+          element.scrollTop || element.scrollLeft ? [{ copy: scrollTo[i]!, top: element.scrollTop, left: element.scrollLeft }] : [],
+        );
+        const inputFrom = each.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
+        const inputTo = copy.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
+        inputFrom.forEach((element, i) => {
+          if (inputTo[i]) inputTo[i]!.value = element.value;
         });
         return { copy, scrolled };
       });
@@ -139,7 +142,10 @@ export function useViewport() {
   useEffect(() => {
     const view = window.visualViewport;
     if (!view) return;
-    const update = () => setBox(read());
+    const update = () => {
+      const next = read();
+      setBox((prev) => (prev.top === next.top && prev.height === next.height && prev.typing === next.typing ? prev : next));
+    };
     // After the focus has moved: going from one field to the next leaves nothing focused for a moment.
     const moved = () => window.setTimeout(update);
     view.addEventListener('resize', update);
@@ -176,25 +182,26 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
 }) {
   const view = useViewport();
   const back = useRef<HTMLDivElement>(null);
+  const dim = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const toastBox = useRef<HTMLDivElement>(null);
-  /** The finger on the sheet: where it started, how far down it has pulled the sheet, and how fast. */
-  const touch = useRef<{ y: number; pull: number | null; speed: Speed } | null>(null);
+  /** The finger on the sheet: where it started, sheet height cached on start, how far down it has pulled, and how fast. */
+  const touch = useRef<{ y: number; height: number; pull: number | null; speed: Speed } | null>(null);
   useLeaving(back, panel);
 
   /** The sheet `pull` pixels down, the page under it lighter as it goes; `ease` animates it there. */
-  const place = (pull: number, ease?: { ms: number; easing: string }) => {
+  const place = (pull: number, height: number, ease?: { ms: number; easing: string }) => {
     const sheet = panel.current;
     if (!sheet) return;
     const transition = ease ? `transform ${ease.ms}ms ${ease.easing}` : 'none';
     for (const each of [sheet, toastBox.current]) {
       if (!each) continue;
       each.style.transition = transition;
-      each.style.transform = pull ? `translateY(${pull}px)` : '';
+      each.style.transform = pull ? `translate3d(0, ${pull}px, 0)` : '';
     }
-    if (back.current) {
-      back.current.style.transition = ease ? `background-color ${ease.ms}ms ${ease.easing}` : 'none';
-      back.current.style.backgroundColor = pull ? `rgb(0 0 0 / ${DIM * Math.max(0, 1 - pull / sheet.offsetHeight)})` : '';
+    if (dim.current) {
+      dim.current.style.transition = ease ? `opacity ${ease.ms}ms ${ease.easing}` : 'none';
+      dim.current.style.opacity = pull ? String(Math.max(0, 1 - pull / Math.max(1, height))) : '';
     }
   };
 
@@ -211,10 +218,11 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
     if (!sheet) return;
     const point = event.touches[0]!;
     const target = event.target as HTMLElement;
-    const top = point.clientY - sheet.getBoundingClientRect().top < 64;
+    const rect = sheet.getBoundingClientRect();
+    const top = point.clientY - rect.top < 64;
     const scroller = target.closest('.mb-scroll, .choices');
     if (!top && (target.closest('input, textarea, select') || (scroller && scroller.scrollTop > 0) || sheet.scrollTop > 0)) return;
-    touch.current = { y: point.clientY, pull: null, speed: new Speed() };
+    touch.current = { y: point.clientY, height: rect.height || sheet.offsetHeight || 1, pull: null, speed: new Speed() };
   };
   const move = (event: TouchEvent) => {
     event.stopPropagation();
@@ -228,7 +236,7 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
     }
     at.pull = Math.max(0, dy);
     at.speed.add(at.pull);
-    place(at.pull);
+    place(at.pull, at.height);
   };
   const end = (event: TouchEvent) => {
     event.stopPropagation();
@@ -243,7 +251,7 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
       window.setTimeout(() => (flung = 0));
       return onClose();
     }
-    place(0, settle(at.pull, -speed));
+    place(0, at.height, settle(at.pull, -speed));
   };
 
   return (
@@ -253,6 +261,7 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
       style={{ top: view.top, height: view.height }}
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
+      <div ref={dim} className="mb-sheet-dim" aria-hidden="true" />
       {toast && (
         <div ref={toastBox} className="mb-sheet-toast">
           {toast}

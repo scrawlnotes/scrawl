@@ -1,6 +1,6 @@
 import { type CalendarChoice, type CalendarProviderId, type ComputerAgent, dayOf, WORKDAY, type Workday, workdayOf, isAgent, isShown, type Me, type MovedMark, newSpaceId, NOTIFY_CHOICES, type NotifyChoices, ownerName, type Person, RemoteSignedOut, rowGoes, type ServerSpace, type SpaceSource } from '@scrawlnotes/core';
 import { languages, locale, type MessageKey, t } from '@scrawlnotes/i18n';
-import { type ChangeEvent, type CSSProperties, Fragment, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type ChangeEvent, type CSSProperties, Fragment, type KeyboardEvent, lazy, type MouseEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ConfirmDialog, ContextMenu, Dialog, type MenuItem } from './dialogs';
 import type { SpaceView } from './session';
 import { chooseLanguage, isPhone, languageTag, type Mode, NUMBER_CHOICES, type Numbers, shadeOfMode, SIZES, type SizeKind, thisSizeKind } from './device';
@@ -13,7 +13,8 @@ import { paletteOf, type Shade, THEMES, type Theme, themeById } from './themes';
 import { ConnectStep, serverFailure, signInWords } from './ServerConnect';
 import { ROLE_WORD, ServerMembers, ServerOut, ServerPage, useSpaceManage } from './ServerPeople';
 import { hostOf, knownServers, type KnownServer, noteRole, pendingJoin, serverAccount, type SignInWhy, signInWhy, tookJoin, useKnownServers } from './servers';
-import { Agents } from './Agents';
+import { LazyBoundary } from './LazyBoundary';
+const Agents = lazy(() => import('./Agents').then((m) => ({ default: m.Agents })));
 import { LogsSection } from './Logs';
 import { checkForUpdates, downloadUpdate, releasePage, useAppVersion, useDesktopUpdate } from './desktopUpdate';
 import { APP_VERSION, checkForWebUpdate, PUBLISHED, subscribeUpdate, webUpdatesOn, webUpdateStatus } from './pwa';
@@ -157,7 +158,7 @@ export function sectionValue(id: Section, { mode, theme, spaceName, me, spaces }
 
 /** What a section has, in the window or on a phone's page. */
 export function SettingsSection({ section, ...values }: SettingsValues & { section: Section }) {
-  return section === 'profile' ? <Profile {...values} /> : section === 'appearance' ? <Appearance {...values} /> : section === 'general' ? <General /> : section === 'notifications' ? <Notifications /> : section === 'calendars' ? <Calendars {...values} /> : section === 'spaces' ? <Spaces {...values} /> : section === 'agents' ? <Agents {...values} /> : section === 'logs' ? <LogsSection /> : section === 'about' ? <About {...values} /> : <Language />;
+  return section === 'profile' ? <Profile {...values} /> : section === 'appearance' ? <Appearance {...values} /> : section === 'general' ? <General /> : section === 'notifications' ? <Notifications /> : section === 'calendars' ? <Calendars {...values} /> : section === 'spaces' ? <Spaces {...values} /> : section === 'agents' ? <LazyBoundary inline><Agents {...values} /></LazyBoundary> : section === 'logs' ? <LogsSection /> : section === 'about' ? <About {...values} /> : <Language />;
 }
 
 /** The source, under both Abouts. */

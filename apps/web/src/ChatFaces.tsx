@@ -55,10 +55,19 @@ export function faceText(name: string | null | undefined): ReactNode {
 /** A person's picture, filling the round it is in, once it is read; what is given, their initial, until then and without one. */
 export function PictureOr({ id, children }: { id: string | undefined; children: ReactNode }) {
   const shown = usePicture(id);
-  return shown ? <img className="face-pic" src={shown} alt="" /> : <>{children}</>;
+  return shown ? <img className="face-pic" src={shown} alt="" loading="lazy" decoding="async" /> : <>{children}</>;
 }
 
-export const timeOf = (at: number) => new Date(at).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
+let cachedTimeLocale = '';
+let cachedTimeFmt: Intl.DateTimeFormat | null = null;
+export const timeOf = (at: number) => {
+  const loc = locale();
+  if (loc !== cachedTimeLocale || !cachedTimeFmt) {
+    cachedTimeLocale = loc;
+    cachedTimeFmt = new Intl.DateTimeFormat(loc, { hour: 'numeric', minute: '2-digit' });
+  }
+  return cachedTimeFmt.format(at);
+};
 
 /** Until when a conversation is muted: 14:30 today, Nov 27 9:00 on another day. */
 export const untilOf = (at: number) => (new Date(at).toDateString() === new Date().toDateString() ? timeOf(at) : `${shortDay(at)} ${timeOf(at)}`);

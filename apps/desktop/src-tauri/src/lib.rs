@@ -70,28 +70,38 @@ fn write_atomic(target: &Path, data: &[u8]) -> Result<(), String> {
     fs::rename(&temporary, target).map_err(message)
 }
 
+async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 /// Entries directly inside `dir`. A missing directory lists as empty.
 #[tauri::command]
 async fn fs_list(root: String, dir: String) -> Result<Vec<Entry>, String> {
-    let entries = match fs::read_dir(resolve(&root, &dir)?) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(message(error)),
-    };
-    let mut out = Vec::new();
-    for entry in entries {
-        let entry = entry.map_err(message)?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let is_dir = entry.file_type().map_err(message)?.is_dir();
-        let metadata = if is_dir { None } else { entry.metadata().ok() };
-        let path = if dir.is_empty() {
-            name.clone()
-        } else {
-            format!("{dir}/{name}")
+    let target = resolve(&root, &dir)?;
+    blocking(move || {
+        let entries = match fs::read_dir(target) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(error) => return Err(message(error)),
         };
-        out.push(entry_of(name, path, is_dir, metadata.as_ref()));
-    }
-    Ok(out)
+        let mut out = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(message)?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let is_dir = entry.file_type().map_err(message)?.is_dir();
+            let metadata = if is_dir { None } else { entry.metadata().ok() };
+            let path = if dir.is_empty() {
+                name.clone()
+            } else {
+                format!("{dir}/{name}")
+            };
+            out.push(entry_of(name, path, is_dir, metadata.as_ref()));
+        }
+        Ok(out)
+    })
+    .await
 }
 
 fn entry_of(name: String, path: String, is_dir: bool, metadata: Option<&fs::Metadata>) -> Entry {
@@ -111,7 +121,8 @@ fn entry_of(name: String, path: String, is_dir: bool, metadata: Option<&fs::Meta
 /// A file's entry as `fs_list` gives it, or nothing when there is no file there.
 #[tauri::command]
 async fn fs_stat(root: String, path: String) -> Result<Option<Entry>, String> {
-    match fs::metadata(resolve(&root, &path)?) {
+    let target = resolve(&root, &path)?;
+    blocking(move || match fs::metadata(target) {
         Ok(metadata) if metadata.is_file() => {
             let name = path.rsplit('/').next().unwrap_or_default().to_string();
             Ok(Some(entry_of(name, path, false, Some(&metadata))))
@@ -119,19 +130,21 @@ async fn fs_stat(root: String, path: String) -> Result<Option<Entry>, String> {
         Ok(_) => Ok(None),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(message(error)),
-    }
+    })
+    .await
 }
 
 #[tauri::command]
 async fn fs_read(root: String, path: String) -> Result<Response, String> {
-    fs::read(resolve(&root, &path)?)
-        .map(Response::new)
-        .map_err(message)
+    let target = resolve(&root, &path)?;
+    let bytes = blocking(move || fs::read(target).map_err(message)).await?;
+    Ok(Response::new(bytes))
 }
 
 #[tauri::command]
 async fn fs_write_text(root: String, path: String, text: String) -> Result<(), String> {
-    write_atomic(&resolve(&root, &path)?, text.as_bytes())
+    let target = resolve(&root, &path)?;
+    blocking(move || write_atomic(&target, text.as_bytes())).await
 }
 
 /// Undoes the percent-encoding that lets a path travel in a header, which must be ASCII.
@@ -170,7 +183,9 @@ async fn fs_write_bytes(request: Request<'_>) -> Result<(), String> {
     };
     let root = header(&request, "x-root")?;
     let path = header(&request, "x-path")?;
-    write_atomic(&resolve(&root, &path)?, data)
+    let target = resolve(&root, &path)?;
+    let data = data.to_vec();
+    blocking(move || write_atomic(&target, &data)).await
 }
 
 /// Writes one part of a large file, sent as raw bytes: the vault, the path and where the part
@@ -188,17 +203,21 @@ async fn fs_write_part(request: Request<'_>) -> Result<(), String> {
         .parse()
         .map_err(|_| "Broken part offset".to_string())?;
     let target = resolve(&root, &path)?;
-    let mut file = if offset == 0 {
-        create_parent(&target)?;
-        fs::File::create(&target).map_err(message)?
-    } else {
-        let file = fs::OpenOptions::new().append(true).open(&target).map_err(message)?;
-        if file.metadata().map_err(message)?.len() != offset {
-            return Err("A part arrived out of order".into());
-        }
-        file
-    };
-    file.write_all(data).map_err(message)
+    let data = data.to_vec();
+    blocking(move || {
+        let mut file = if offset == 0 {
+            create_parent(&target)?;
+            fs::File::create(&target).map_err(message)?
+        } else {
+            let file = fs::OpenOptions::new().append(true).open(&target).map_err(message)?;
+            if file.metadata().map_err(message)?.len() != offset {
+                return Err("A part arrived out of order".into());
+            }
+            file
+        };
+        file.write_all(&data).map_err(message)
+    })
+    .await
 }
 
 /// Opens a file in the vault with the program the system uses for its kind.
@@ -241,24 +260,32 @@ fn is_openable(url: &str) -> bool {
 
 #[tauri::command]
 async fn fs_move(root: String, from: String, to: String) -> Result<(), String> {
+    let source = resolve(&root, &from)?;
     let target = resolve(&root, &to)?;
-    create_parent(&target)?;
-    fs::rename(resolve(&root, &from)?, target).map_err(message)
+    blocking(move || {
+        create_parent(&target)?;
+        fs::rename(source, target).map_err(message)
+    })
+    .await
 }
 
 #[tauri::command]
 async fn fs_remove(root: String, path: String) -> Result<(), String> {
     let target = resolve(&root, &path)?;
-    if target.is_dir() {
-        fs::remove_dir_all(target).map_err(message)
-    } else {
-        fs::remove_file(target).map_err(message)
-    }
+    blocking(move || {
+        if target.is_dir() {
+            fs::remove_dir_all(target).map_err(message)
+        } else {
+            fs::remove_file(target).map_err(message)
+        }
+    })
+    .await
 }
 
 #[tauri::command]
 async fn fs_mkdir(root: String, path: String) -> Result<(), String> {
-    fs::create_dir_all(resolve(&root, &path)?).map_err(message)
+    let target = resolve(&root, &path)?;
+    blocking(move || fs::create_dir_all(target).map_err(message)).await
 }
 
 /// A space beside the personal one: its id, the folder of its copy on this device, and what the
@@ -321,14 +348,17 @@ fn space_folder_name(name: &str) -> Option<String> {
 async fn space_folder_new(app: tauri::AppHandle, name: String) -> Result<String, String> {
     let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let clean = space_folder_name(&name).ok_or("A space needs a name")?;
-    let mut dir = base.join(&clean);
-    let mut n = 2;
-    while dir.exists() {
-        dir = base.join(format!("{clean} {n}"));
-        n += 1;
-    }
-    fs::create_dir_all(&dir).map_err(message)?;
-    Ok(dir.to_string_lossy().into_owned())
+    blocking(move || {
+        let mut dir = base.join(&clean);
+        let mut n = 2;
+        while dir.exists() {
+            dir = base.join(format!("{clean} {n}"));
+            n += 1;
+        }
+        fs::create_dir_all(&dir).map_err(message)?;
+        Ok(dir.to_string_lossy().into_owned())
+    })
+    .await
 }
 
 /// The id a folder's `.scrawl/space.json` gives it, if it has one.
@@ -354,20 +384,24 @@ fn space_copy_folder(folder: &Path, data: &Path, vault: Option<&str>, id: &str) 
 /// list as a space and the app made for it, never another folder of the computer.
 #[tauri::command]
 async fn space_folder_delete(app: tauri::AppHandle, folder: String) -> Result<(), String> {
-    let text = fs::read_to_string(settings_file(&app)?).unwrap_or_default();
-    let settings: Settings = serde_json::from_str(&text).unwrap_or_default();
-    let Some(space) = settings.spaces.iter().find(|s| s.folder.as_deref() == Some(folder.as_str())) else {
-        return Err("Not a space of this device".into());
-    };
+    let settings_path = settings_file(&app)?;
     let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    let path = Path::new(&folder);
-    if !path.is_dir() {
-        return Ok(());
-    }
-    if !space_copy_folder(path, &data, settings.vault.as_deref(), &space.id) {
-        return Err("Only a space's copy that Scrawl made can be deleted".into());
-    }
-    fs::remove_dir_all(path).map_err(message)
+    blocking(move || {
+        let text = fs::read_to_string(settings_path).unwrap_or_default();
+        let settings: Settings = serde_json::from_str(&text).unwrap_or_default();
+        let Some(space) = settings.spaces.iter().find(|s| s.folder.as_deref() == Some(folder.as_str())) else {
+            return Err("Not a space of this device".into());
+        };
+        let path = Path::new(&folder);
+        if !path.is_dir() {
+            return Ok(());
+        }
+        if !space_copy_folder(path, &data, settings.vault.as_deref(), &space.id) {
+            return Err("Only a space's copy that Scrawl made can be deleted".into());
+        }
+        fs::remove_dir_all(path).map_err(message)
+    })
+    .await
 }
 
 fn copy_folder(from: &Path, to: &Path) -> Result<(), String> {
@@ -419,16 +453,22 @@ fn move_folder(from: &Path, to: &Path) -> Result<(), String> {
 /// the settings list as its folder, and nothing else. The settings are saved by the app after.
 #[tauri::command]
 async fn space_folder_move(app: tauri::AppHandle, id: String, to: String) -> Result<(), String> {
-    let text = fs::read_to_string(settings_file(&app)?).unwrap_or_default();
-    let settings: Settings = serde_json::from_str(&text).unwrap_or_default();
-    let from = settings.spaces.iter().find(|s| s.id == id).and_then(|s| s.folder.clone()).ok_or("Not a space of this device")?;
-    move_folder(Path::new(&from), Path::new(&to))
+    let settings_path = settings_file(&app)?;
+    blocking(move || {
+        let text = fs::read_to_string(settings_path).unwrap_or_default();
+        let settings: Settings = serde_json::from_str(&text).unwrap_or_default();
+        let from = settings.spaces.iter().find(|s| s.id == id).and_then(|s| s.folder.clone()).ok_or("Not a space of this device")?;
+        move_folder(Path::new(&from), Path::new(&to))
+    })
+    .await
 }
 
 /// Whether a folder is there: a space whose folder is gone is skipped, not made again.
 #[tauri::command]
 async fn folder_exists(folder: String) -> bool {
-    Path::new(&folder).is_dir()
+    tokio::task::spawn_blocking(move || Path::new(&folder).is_dir())
+        .await
+        .unwrap_or(false)
 }
 
 /// Where the notes go unless another folder is chosen: `Personal` in the app's own data folder
@@ -447,23 +487,29 @@ async fn default_vault_folder(app: tauri::AppHandle) -> Result<String, String> {
 /// is made and remembered, so that nothing is asked at the first start.
 #[tauri::command]
 async fn settings_load(app: tauri::AppHandle) -> Result<Settings, String> {
-    let text = fs::read_to_string(settings_file(&app)?).unwrap_or_default();
-    let mut settings: Settings = serde_json::from_str(&text).unwrap_or_default();
-    if settings.vault.is_none() {
-        let dir = default_vault(&app)?;
-        fs::create_dir_all(&dir).map_err(message)?;
-        settings.vault = Some(dir.to_string_lossy().into_owned());
-        let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-        write_atomic(&settings_file(&app)?, text.as_bytes())?;
-    }
+    let settings_path = settings_file(&app)?;
+    let fallback_dir = default_vault(&app)?;
+    let settings = blocking(move || {
+        let text = fs::read_to_string(&settings_path).unwrap_or_default();
+        let mut settings: Settings = serde_json::from_str(&text).unwrap_or_default();
+        if settings.vault.is_none() {
+            fs::create_dir_all(&fallback_dir).map_err(message)?;
+            settings.vault = Some(fallback_dir.to_string_lossy().into_owned());
+            let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+            write_atomic(&settings_path, text.as_bytes())?;
+        }
+        Ok(settings)
+    })
+    .await?;
     allow_vault(&app, &settings)?;
     Ok(settings)
 }
 
 #[tauri::command]
 async fn settings_save(app: tauri::AppHandle, settings: Settings) -> Result<(), String> {
+    let settings_path = settings_file(&app)?;
     let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-    write_atomic(&settings_file(&app)?, text.as_bytes())?;
+    blocking(move || write_atomic(&settings_path, text.as_bytes())).await?;
     allow_vault(&app, &settings)
 }
 
@@ -493,10 +539,13 @@ async fn boot_color(app: tauri::AppHandle, bg: String) -> Result<(), String> {
     }
     let file = boot_file(&app)?;
     let text = serde_json::to_string(&Boot { bg }).map_err(|e| e.to_string())?;
-    if fs::read_to_string(&file).is_ok_and(|kept| kept == text) {
-        return Ok(());
-    }
-    write_atomic(&file, text.as_bytes())
+    blocking(move || {
+        if fs::read_to_string(&file).is_ok_and(|kept| kept == text) {
+            return Ok(());
+        }
+        write_atomic(&file, text.as_bytes())
+    })
+    .await
 }
 
 /// The page is drawn: a window that waited for it is shown, unless Scrawl started without one.

@@ -6,6 +6,7 @@ import { Face, leadOf, shortDay, titleOf } from './ChatFaces';
 import { clock } from './chatMedia';
 import { type ChatServer, store } from './chatStore';
 import { ConfirmDialog, Dialog, type MenuItem } from './dialogs';
+import { observeVisible } from './Files';
 import { Icon } from './Icon';
 import { ActionSheet } from './sheets';
 import { saveFile } from './storage';
@@ -1162,10 +1163,17 @@ export function Media({ url, items, onJump }: { url: string; items: ChatShared['
 }
 
 export function MediaThumb({ url, file, title, onOpen }: { url: string; file: ChatFile; title: string; onOpen: () => void }) {
-  const shown = useFileUrl(url, file.thumb ?? (isImage(file) ? file.hash : undefined), file.thumb ? 'image/webp' : file.type);
+  const button = useRef<HTMLButtonElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (visible || !button.current) return;
+    return observeVisible(button.current, () => setVisible(true));
+  }, [visible]);
+  const hash = visible ? (file.thumb ?? (isImage(file) ? file.hash : undefined)) : undefined;
+  const shown = useFileUrl(url, hash, file.thumb ? 'image/webp' : file.type);
   return (
-    <button type="button" className="ch-th" title={title} onClick={onOpen}>
-      {shown ? <img src={shown} alt="" draggable={false} /> : <span className="ch-wait" />}
+    <button ref={button} type="button" className="ch-th" title={title} onClick={onOpen}>
+      {shown ? <img src={shown} alt="" draggable={false} loading="lazy" decoding="async" /> : <span className="ch-wait" />}
       {isVideo(file) && (
         <>
           <span className="vd">

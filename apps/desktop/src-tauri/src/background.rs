@@ -359,11 +359,16 @@ pub fn background_get(state: tauri::State<'_, Background>) -> bool {
 }
 
 #[tauri::command]
-pub fn background_set(app: AppHandle, on: bool) -> Result<(), String> {
-    let state = app.state::<Background>();
-    let mut shell = state.shell.lock().unwrap();
-    shell.background = on;
-    save(&app, &shell)
+pub async fn background_set(app: AppHandle, on: bool) -> Result<(), String> {
+    let shell = {
+        let state = app.state::<Background>();
+        let mut shell = state.shell.lock().unwrap();
+        shell.background = on;
+        shell.clone()
+    };
+    tokio::task::spawn_blocking(move || save(&app, &shell))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Whether Scrawl starts in the background when the person signs in to the computer: as the

@@ -1,4 +1,4 @@
-import { BOARD_EXT, type Card, parseBoard, serializeBoard, type TimelineEntry } from './board';
+import { BOARD_EXT, type Board, type Card, parseBoard, serializeBoard, type TimelineEntry } from './board';
 import { isCollection, loadSchema, parseRecord, recordTitle, type Schema } from './collection';
 import { basename, dirname, type Entry, type VaultFs } from './fs';
 import { applyChanges, hrefTo, linksIn, type TextChange } from './links';
@@ -316,80 +316,131 @@ export function filesOf(name: string, text: string): Set<string> {
   return found;
 }
 
-/** Adds what the notes, records and boards at and under `dir` use, by the file used. */
-async function usesUnder(fs: VaultFs, dir: string, entries: Entry[], uses: Map<string, FileUse[]>, inTrash: boolean, noteTitle?: string): Promise<void> {
+/** Already-loaded items for a space, keyed by local path, so `fileUses` and `listFiles` can skip re-reading them. */
+export interface FileUsesKnown {
+  notes?: ReadonlyMap<string, string>;
+  boards?: Readonly<Record<string, Board>>;
+  tasks?: Readonly<Record<string, Task[]>>;
+}
+
+/** Runs `work` over `items` with bounded concurrency, preserving item order in the returned array. */
+async function mapLimited<T, R>(items: readonly T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
+  if (items.length === 0) return [];
+  const out = new Array<R>(items.length);
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < items.length) {
+      const i = cursor++;
+      out[i] = await work(items[i]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+/** Collects `[file, use]` pairs under `dir` in deterministic entry order, reading files with bounded concurrency. */
+async function collectUsesUnder(
+  fs: VaultFs,
+  dir: string,
+  entries: Entry[],
+  inTrash: boolean,
+  known?: FileUsesKnown,
+  noteTitle?: string,
+): Promise<[string, FileUse][]> {
+  // A collection's Markdown files are its records.
+  let schema: Schema | null = null;
+  if (isCollection(entries)) schema = await loadSchema(fs, dir).catch(() => null);
+  const perEntry = await mapLimited(entries, 12, async (entry): Promise<[string, FileUse][]> => {
+    if (entry.kind === 'dir') {
+      if (dir === '' && (entry.name.startsWith('.') || entry.name.startsWith('_'))) return [];
+      return collectUsesUnder(fs, entry.path, await fs.list(entry.path), inTrash, known);
+    }
+    const found: [string, FileUse][] = [];
+    if (entry.name.endsWith(BOARD_EXT)) {
+      let board = !inTrash ? known?.boards?.[entry.path] : undefined;
+      if (!board) {
+        const text = await fs.readText(entry.path);
+        if (!text.includes(ATTACHMENTS)) return found;
+        board = parseBoard(text);
+      }
+      for (const card of board.cards) {
+        for (const file of cardFiles(card)) found.push([file, { kind: 'card', path: entry.path, title: `${board.prefix}-${card.key}`, card: { id: card.id, title: card.title }, inTrash }]);
+      }
+      return found;
+    }
+    if (entry.name.endsWith(TASK_LIST_EXT)) {
+      let tasks = !inTrash ? known?.tasks?.[entry.path] : undefined;
+      if (!tasks) {
+        const text = await fs.readText(entry.path);
+        if (!text.includes(ATTACHMENTS)) return found;
+        tasks = parseList(text).tasks;
+      }
+      for (const task of tasks) {
+        for (const file of filesIn(task.description ?? '')) found.push([file, { kind: 'task', path: entry.path, title: task.title, task: { id: task.id, list: listName(entry.path) }, inTrash }]);
+      }
+      return found;
+    }
+    if (!entry.name.endsWith('.md')) return found;
+    const text = !inTrash && !schema && known?.notes?.has(entry.path) ? known.notes.get(entry.path)! : await fs.readText(entry.path);
+    if (!text.includes(ATTACHMENTS)) return found;
+    const linked = filesIn(text);
+    if (linked.size === 0) return found;
+    const use: FileUse = schema
+      ? { kind: 'record', path: entry.path, title: recordTitle(parseRecord(text, schema, entry.path)), inTrash }
+      : { kind: 'note', path: entry.path, title: noteTitle ?? displayTitle(entry.path, text), inTrash };
+    for (const file of linked) found.push([file, use]);
+    return found;
+  });
+  return perEntry.flat();
+}
+
+/** Where each attached file is used, by its path lowercased: notes, cards and records, and those in the trash. */
+export async function fileUses(fs: VaultFs, known?: FileUsesKnown): Promise<Map<string, FileUse[]>> {
+  const uses = new Map<string, FileUse[]>();
   const add = (file: string, use: FileUse) => {
     const list = uses.get(file);
     if (list) list.push(use);
     else uses.set(file, [use]);
   };
-  // A collection's Markdown files are its records.
-  let schema: Schema | null = null;
-  if (isCollection(entries)) schema = await loadSchema(fs, dir).catch(() => null);
-  for (const entry of entries) {
-    if (entry.kind === 'dir') {
-      if (dir === '' && (entry.name.startsWith('.') || entry.name.startsWith('_'))) continue;
-      await usesUnder(fs, entry.path, await fs.list(entry.path), uses, inTrash);
-      continue;
-    }
-    if (entry.name.endsWith(BOARD_EXT)) {
-      const text = await fs.readText(entry.path);
-      if (!text.includes(ATTACHMENTS)) continue;
-      const board = parseBoard(text);
-      for (const card of board.cards) {
-        for (const file of cardFiles(card)) add(file, { kind: 'card', path: entry.path, title: `${board.prefix}-${card.key}`, card: { id: card.id, title: card.title }, inTrash });
-      }
-      continue;
-    }
-    if (entry.name.endsWith(TASK_LIST_EXT)) {
-      const text = await fs.readText(entry.path);
-      if (!text.includes(ATTACHMENTS)) continue;
-      for (const task of parseList(text).tasks) {
-        for (const file of filesIn(task.description ?? '')) add(file, { kind: 'task', path: entry.path, title: task.title, task: { id: task.id, list: listName(entry.path) }, inTrash });
-      }
-      continue;
-    }
-    if (!entry.name.endsWith('.md')) continue;
-    const text = await fs.readText(entry.path);
-    if (!text.includes(ATTACHMENTS)) continue;
-    const linked = filesIn(text);
-    if (linked.size === 0) continue;
-    const use: FileUse = schema
-      ? { kind: 'record', path: entry.path, title: recordTitle(parseRecord(text, schema, entry.path)), inTrash }
-      : { kind: 'note', path: entry.path, title: noteTitle ?? displayTitle(entry.path, text), inTrash };
-    for (const file of linked) add(file, use);
-  }
-}
-
-/** Where each attached file is used, by its path lowercased: notes, cards and records, and those in the trash. */
-export async function fileUses(fs: VaultFs): Promise<Map<string, FileUse[]>> {
-  const uses = new Map<string, FileUse[]>();
-  await usesUnder(fs, '', await fs.list(''), uses, false);
-  for (const item of await readTrash(fs)) {
-    if (item.kind === 'note') await usesUnder(fs, dirname(item.path), [{ name: basename(item.path), path: item.path, kind: 'file' }], uses, true, item.title);
-    else if (item.kind === 'board' || item.kind === 'tasks') await usesUnder(fs, dirname(item.path), [{ name: basename(item.path), path: item.path, kind: 'file' }], uses, true);
-    else if (item.kind === 'folder' || item.kind === 'collection') await usesUnder(fs, item.path, await fs.list(item.path), uses, true);
-  }
+  const [rootEntries, trash] = await Promise.all([fs.list(''), readTrash(fs)]);
+  const [livePairs, trashPairs] = await Promise.all([
+    collectUsesUnder(fs, '', rootEntries, false, known),
+    mapLimited(trash, 8, async (item): Promise<[string, FileUse][]> => {
+      if (item.kind === 'note') return collectUsesUnder(fs, dirname(item.path), [{ name: basename(item.path), path: item.path, kind: 'file' }], true, undefined, item.title);
+      if (item.kind === 'board' || item.kind === 'tasks') return collectUsesUnder(fs, dirname(item.path), [{ name: basename(item.path), path: item.path, kind: 'file' }], true);
+      if (item.kind === 'folder' || item.kind === 'collection') return collectUsesUnder(fs, item.path, await fs.list(item.path), true);
+      return [];
+    }),
+  ]);
+  for (const [file, use] of livePairs) add(file, use);
+  for (const group of trashPairs) for (const [file, use] of group) add(file, use);
   return uses;
 }
 
 /** Every attached file of the space, here or left on the other side, with where it is used; the latest first. */
-export async function listFiles(fs: VaultFs): Promise<AttachedFile[]> {
-  const uses = await fileUses(fs);
+export async function listFiles(fs: VaultFs, known?: FileUsesKnown): Promise<AttachedFile[]> {
+  const [listed, awayAll] = await Promise.all([fs.list(ATTACHMENTS), readAway(fs)]);
+  const here = listed.filter((entry) => entry.kind === 'file' && !entry.name.startsWith('.') && !entry.name.startsWith('_'));
+  const away = awayAll.filter((file) => dirname(file.path) === ATTACHMENTS);
+  if (here.length === 0 && away.length === 0) return [];
+  const [uses, sizes] = await Promise.all([
+    fileUses(fs, known),
+    Promise.all(here.map((entry) => (entry.size !== undefined ? Promise.resolve(entry.size) : fs.readBlob(entry.path).then((b) => b.size)))),
+  ]);
   const files: AttachedFile[] = [];
   const seen = new Set<string>();
-  const add = (path: string, size: number, modified: number | undefined, away: boolean) => {
+  const add = (path: string, size: number, modified: number | undefined, isAway: boolean) => {
     const name = basename(path);
     const moment = momentOf(name);
     seen.add(path.toLowerCase());
-    files.push({ path, name, size, added: moment ?? modified ?? null, named: moment !== null, away, uses: uses.get(path.toLowerCase()) ?? [] });
+    files.push({ path, name, size, added: moment ?? modified ?? null, named: moment !== null, away: isAway, uses: uses.get(path.toLowerCase()) ?? [] });
   };
-  for (const entry of await fs.list(ATTACHMENTS)) {
-    if (entry.kind !== 'file' || entry.name.startsWith('.') || entry.name.startsWith('_')) continue;
-    add(entry.path, entry.size ?? (await fs.readBlob(entry.path)).size, entry.modified, false);
+  for (let i = 0; i < here.length; i++) {
+    const entry = here[i]!;
+    add(entry.path, sizes[i]!, entry.modified, false);
   }
-  for (const file of await readAway(fs)) {
-    if (dirname(file.path) !== ATTACHMENTS || seen.has(file.path.toLowerCase())) continue;
+  for (const file of away) {
+    if (seen.has(file.path.toLowerCase())) continue;
     add(file.path, file.size, undefined, true);
   }
   return files.sort((a, b) => (b.added ?? 0) - (a.added ?? 0) || a.name.localeCompare(b.name));

@@ -120,6 +120,7 @@ import {
   type CSSProperties,
   Fragment,
   type KeyboardEvent,
+  lazy,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -134,7 +135,8 @@ import { CardPanel, type CardPanelActions } from './CardPanel';
 import { CalendarNav, CalendarViewDialog, calendarStatus, CollectionCalendar, DaysMonth, firstRange, PhoneCollectionCalendar, repeatItems, useCalendarNav } from './CollectionCalendar';
 import { boxKeys, Chip, choiceOptions, hueStyle, LIST_KEYS, MultiPicker, type Option, OptionList, Picker, useEscape } from './choices';
 import { fieldChoices, LabelsField } from './labels';
-import { FieldsDialog } from './Fields';
+import { LazyBoundary } from './LazyBoundary';
+const FieldsDialog = lazy(() => import('./Fields').then((m) => ({ default: m.FieldsDialog })));
 import { isPhone, onPage } from './device';
 import type { MenuHead, MenuItem } from './dialogs';
 import { AttachButton } from './Description';
@@ -3600,7 +3602,11 @@ export function CollectionView({ collection, embedded, screen, today, look, onLo
         />
         {open?.kind === 'new' && <RecordDialog collection={collection} record={null} values={open.values} today={today} actions={actions} onClose={() => setOpen(null)} />}
         {opened && <RecordDialog key={opened.id} collection={collection} record={opened} today={today} actions={actions} onClose={() => setOpen(null)} />}
-        {designing && <FieldsDialog collection={collection} actions={actions} onClose={() => setDesigning(false)} />}
+        {designing && (
+          <LazyBoundary onClose={() => setDesigning(false)}>
+            <FieldsDialog collection={collection} actions={actions} onClose={() => setDesigning(false)} />
+          </LazyBoundary>
+        )}
         {viewing && !filtering && (
           <ViewSheet
             viewName={view ? view.name : t('collection.all')}

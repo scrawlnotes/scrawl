@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
@@ -17,29 +17,39 @@ function filesIn(dir: string, root = dir): string[] {
 
 /**
  * The web app's service worker (`sw/sw.js`), written into the build with its version and the list
- * of the app's files, so that it keeps them all on the device. The version changes whenever a file
- * does, which is what makes a new build wait for the user to reload into it.
+ * of the app's files, so that every screen works completely offline and never fetches stale hashed
+ * chunks after a new deploy. Legacy `.woff` fallbacks are excluded since every browser supporting
+ * Service Workers and OPFS uses `.woff2`.
  */
 function serviceWorker(): Plugin {
   return {
     name: 'scrawl-service-worker',
     apply: 'build',
-    generateBundle(_, bundle) {
-      const publicDir = here('./public');
-      // `_headers` is read by the host, not served: nothing to keep.
-      const names = [...Object.keys(bundle).filter((name) => !name.endsWith('.map')), ...filesIn(publicDir).filter((name) => name !== '_headers')].sort();
-      const hash = createHash('sha256');
+    writeBundle(options) {
+      const outDir = options.dir ?? here('./dist');
+      // Built from files actually written to `outDir` so Vite-stripped empty CSS chunks (e.g. `phone-*.js`) never enter FILES.
+      // `_headers` is read by the host, not served; `.woff` is an unused fallback beside `.woff2`.
+      const names = filesIn(outDir)
+        .filter((name) => name !== 'sw.js' && name !== '_headers' && !name.endsWith('.map') && !name.endsWith('.woff'))
+        .sort();
+      const worker = readFileSync(here('./sw/sw.js'), 'utf8');
+      // The worker's own code counts too: changed alone, it would install into the cache of the version running.
+      const hash = createHash('sha256').update(worker);
       for (const name of names) {
         hash.update(name);
-        const item = bundle[name];
-        if (!item) hash.update(readFileSync(join(publicDir, name)));
-        else hash.update(item.type === 'chunk' ? item.code : item.source);
+        hash.update(readFileSync(join(outDir, name)));
       }
       const files = ['/', ...names.filter((name) => name !== 'index.html').map((name) => `/${name}`)];
-      const source = readFileSync(here('./sw/sw.js'), 'utf8')
+      for (const file of files) {
+        const onDisk = join(outDir, file === '/' ? 'index.html' : file.slice(1));
+        if (!existsSync(onDisk) || !statSync(onDisk).isFile()) {
+          throw new Error(`Service worker precache lists missing file: ${file}`);
+        }
+      }
+      const source = worker
         .replace('__VERSION__', hash.digest('hex').slice(0, 12))
         .replace('__FILES__', JSON.stringify(files));
-      this.emitFile({ type: 'asset', fileName: 'sw.js', source });
+      writeFileSync(join(outDir, 'sw.js'), source);
     },
   };
 }

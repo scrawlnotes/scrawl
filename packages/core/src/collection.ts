@@ -1812,13 +1812,31 @@ async function readIndex(fs: VaultFs, dir: string): Promise<CollectionIndex> {
  * is left as it is. A record file that has not changed since the index was written is read from
  * the index.
  */
+const recordNameOrder = new Intl.Collator(undefined, { numeric: true });
+
 export async function loadCollection(fs: VaultFs, dir: string, ids: () => string = newRecordId, readOnly = false): Promise<Collection> {
-  const schema = await loadSchema(fs, dir);
-  const listed = await fs.list(dir);
-  const entries = listed.filter(isRecordFile).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const [schema, listed, index] = await Promise.all([loadSchema(fs, dir), fs.list(dir), readIndex(fs, dir)]);
+  const entries = listed.filter(isRecordFile).sort((a, b) => recordNameOrder.compare(a.name, b.name));
   const times = listed.filter((file) => file.kind === 'file' && file.modified !== undefined).map((file) => file.modified!);
   const written = times.length > 0 ? { first: Math.min(...times), last: Math.max(...times) } : undefined;
-  const index = await readIndex(fs, dir);
+  const rulesPromise = listed.some((e) => e.kind === 'file' && e.name === RULES_FILE) ? fs.readText(rulesPath(dir)).catch(() => undefined) : Promise.resolve(undefined);
+  const uncached: Entry[] = [];
+  for (const entry of entries) {
+    const known = index[entry.path];
+    if (!(known && entry.modified !== undefined && known.modified === entry.modified && known.size === entry.size)) uncached.push(entry);
+  }
+  const read = new Map<string, string>();
+  if (uncached.length > 0) {
+    const CONCURRENCY = 12;
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < uncached.length) {
+        const entry = uncached[cursor++]!;
+        read.set(entry.path, await fs.readText(entry.path));
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, uncached.length) }, worker));
+  }
   const next: CollectionIndex = {};
   let changed = Object.keys(index).length !== entries.length;
   const records: Record[] = [];
@@ -1829,7 +1847,7 @@ export async function loadCollection(fs: VaultFs, dir: string, ids: () => string
     let body: string;
     if (fresh) ({ front, body } = known);
     else {
-      ({ front, body } = splitFrontMatter(await fs.readText(entry.path)));
+      ({ front, body } = splitFrontMatter(read.get(entry.path)!));
       changed = true;
     }
     const record = recordOf(front, body, schema, entry.path);
@@ -1848,7 +1866,7 @@ export async function loadCollection(fs: VaultFs, dir: string, ids: () => string
     records.push(record);
   }
   if (changed && !readOnly) await fs.writeText(indexPath(dir), JSON.stringify({ version: 1, records: next })).catch(() => undefined);
-  const rules = listed.some((e) => e.kind === 'file' && e.name === RULES_FILE) ? await fs.readText(rulesPath(dir)).catch(() => undefined) : undefined;
+  const rules = await rulesPromise;
   return { dir, schema, records, ...(rules !== undefined && { rules }), ...(written && { written }) };
 }
 

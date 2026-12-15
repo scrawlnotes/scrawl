@@ -2,7 +2,9 @@ import { t } from '@scrawlnotes/i18n';
 import type { CallState } from '@scrawlnotes/core';
 import type { LocalVideoTrack, Participant, Room, Track } from 'livekit-client';
 import { useSyncExternalStore } from 'react';
-import { onIos } from '../device';
+
+// Inlined instead of importing ../device so the standalone /meet guest page never pulls @scrawlnotes/core or Tauri APIs.
+const onIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 // The call this page is in, as LiveKit carries it (design/calls.md 2, 8.10): who is in it and what
 // each sends, the devices, the buttons. Nothing here knows the app's servers or Chat, so a meeting's

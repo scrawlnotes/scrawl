@@ -436,6 +436,19 @@ function forgetUnsaved() {
   }
 }
 
+/** Object URLs currently referenced by mounted media elements on screen, so LRU eviction never revokes them. */
+function activeBlobUrls(): Set<string> {
+  const shown = new Set<string>();
+  if (typeof document === 'undefined') return shown;
+  for (const el of document.querySelectorAll<HTMLElement>('img[src^="blob:"], video[src^="blob:"], audio[src^="blob:"], source[src^="blob:"], video[poster^="blob:"]')) {
+    const src = el.getAttribute('src');
+    if (src?.startsWith('blob:')) shown.add(src);
+    const poster = el.getAttribute('poster');
+    if (poster?.startsWith('blob:')) shown.add(poster);
+  }
+  return shown;
+}
+
 /** What a link inside a space points at, by its path in the app: an item of the tree, or an attached file. */
 export interface LinkTarget {
   kind: TreeNode['kind'] | 'file';
@@ -792,7 +805,13 @@ function saveRecent(recent: Seen[]) {
 
 /** Every link in every collection with the name and code its record has now, where that record is loaded. */
 function freshenAll(collections: Record<string, Collection>): Record<string, Collection> {
-  const lookup = (dir: string, id: string) => collections[dir]?.records.find((r) => r.id === id);
+  const byDir = new Map<string, Map<string, CollectionRecord>>();
+  for (const [dir, collection] of Object.entries(collections)) {
+    const map = new Map<string, CollectionRecord>();
+    for (const record of collection.records) map.set(record.id, record);
+    byDir.set(dir, map);
+  }
+  const lookup = (dir: string, id: string) => byDir.get(dir)?.get(id);
   const out: Record<string, Collection> = {};
   for (const [dir, collection] of Object.entries(collections)) {
     let records = collection.records;
@@ -961,8 +980,13 @@ export class Session {
   private external = false;
   // Attached files are known by their path in the app, their space in front: two spaces may
   // each have an `_attachments/` file of the same name.
+  /** Maximum cached object URLs in browser mode before oldest entries are evicted and revoked. */
+  private static readonly MAX_MEDIA_URLS = 120;
+
   /** Browser only: addresses of attached images read so far, by their path. */
   private readonly images = new Map<string, Promise<string>>();
+  /** Browser only: resolved object URLs for `images`, kept in LRU order for synchronous eviction checks. */
+  private readonly imageUrls = new Map<string, string>();
   /** The size of each attached file, by its path. */
   private readonly sizes = new Map<string, number>();
   /** Addresses of attached files the browser was asked to play or show, by their path. */
@@ -986,6 +1010,14 @@ export class Session {
   getSnapshot = () => this.snapshot;
 
   private set(patch: Partial<Snapshot>) {
+    let changed = false;
+    for (const key of Object.keys(patch) as (keyof Snapshot)[]) {
+      if (!Object.is(this.snapshot[key], patch[key])) {
+        changed = true;
+        break;
+      }
+    }
+    if (!changed) return;
     this.snapshot = { ...this.snapshot, ...patch };
     for (const listener of this.listeners) listener();
   }
@@ -1010,19 +1042,22 @@ export class Session {
     // stays the user's own.
     this.welcomeClosed = workspace.welcomeClosed === true;
     if (!this.welcomeClosed) await this.personal.writeText(WELCOME_NOTE, this.welcomeText());
-    const welcomeHere = await welcomeThere(this.personal);
-    const favorites = await loadFavorites(this.personal);
+    const [welcomeHere, favorites, calendarChoice, quickOrder, space, me, people, labels] = await Promise.all([
+      welcomeThere(this.personal),
+      loadFavorites(this.personal),
+      loadCalendarChoice(this.personal),
+      loadQuickOrder(this.personal),
+      loadSpace(this.personal),
+      startMe(this.personal, this.snapshot.me),
+      Promise.all([...this.opened.values()].map((each) => loadPeople(each.fs))),
+      this.readLabels(() => true),
+    ]);
     // The ready filters given before are taken away once (design/tasks.md 8.3); with a sync connection kept, after its first turn has brought the file.
     const starredFilter = (id: string) => isFavorite(favorites, { filter: id });
-    const filters = (keptConnection() === null && (await clearPresetFilters(this.personal, starredFilter).catch(() => null))) || (await loadFilters(this.personal));
-    const calendarChoice = await loadCalendarChoice(this.personal);
-    const quickOrder = await loadQuickOrder(this.personal);
-    const space = await loadSpace(this.personal);
-    // Nothing is asked at the first start: the name and the email wait for a space where others see them.
-    const me = await startMe(this.personal, this.snapshot.me);
-    const people = await Promise.all([...this.opened.values()].map((each) => loadPeople(each.fs)));
-    const labels = await this.readLabels(() => true);
-    const seen = await this.readSeen(() => true, me?.id);
+    const [filters, seen] = await Promise.all([
+      (keptConnection() === null && (await clearPresetFilters(this.personal, starredFilter).catch(() => null))) || loadFilters(this.personal),
+      this.readSeen(() => true, me?.id),
+    ]);
     if (run !== this.run) return;
 
     this.editor = createEditor({
@@ -1038,7 +1073,44 @@ export class Session {
         // The editor reports as soon as it exists, before any note is in it.
         const { active } = this.snapshot;
         if (!active || !isNote(active)) return;
-        this.set({ stats, format: this.editor ? formatState(this.editor.view.state) : null });
+        const nextFormat = this.editor ? formatState(this.editor.view.state) : null;
+        const prevFormat = this.snapshot.format;
+        const sameFormat =
+          prevFormat === nextFormat ||
+          (prevFormat !== null &&
+            nextFormat !== null &&
+            prevFormat.bold === nextFormat.bold &&
+            prevFormat.italic === nextFormat.italic &&
+            prevFormat.strike === nextFormat.strike &&
+            prevFormat.code === nextFormat.code &&
+            prevFormat.link === nextFormat.link &&
+            prevFormat.heading === nextFormat.heading &&
+            prevFormat.list === nextFormat.list &&
+            prevFormat.ordered === nextFormat.ordered &&
+            prevFormat.quote === nextFormat.quote &&
+            prevFormat.callout === nextFormat.callout &&
+            prevFormat.codeBlock === nextFormat.codeBlock);
+        // On touch devices the status bar is hidden; never re-render App/Phone on every cursor/keystroke col change.
+        if (this.touch) {
+          if (!sameFormat) this.set({ format: nextFormat });
+          return;
+        }
+        const prevStats = this.snapshot.stats;
+        const sameStats =
+          prevStats !== null &&
+          prevStats.line === stats.line &&
+          prevStats.col === stats.col &&
+          prevStats.chars === stats.chars &&
+          prevStats.words === stats.words &&
+          prevStats.selectedChars === stats.selectedChars &&
+          prevStats.selectedWords === stats.selectedWords &&
+          prevStats.selectedLines === stats.selectedLines &&
+          prevStats.cursors === stats.cursors;
+        if (sameStats && sameFormat) return;
+        this.set({
+          ...(sameStats ? {} : { stats }),
+          ...(sameFormat ? {} : { format: nextFormat }),
+        });
       },
       onChange: (doc) => this.changed(doc),
       showMenu: (at, items, about) => this.showMenu?.(at, items, about),
@@ -1893,6 +1965,11 @@ export class Session {
     this.stopRecording();
     window.removeEventListener('pagehide', this.goingAway);
     document.removeEventListener('visibilitychange', this.hidden);
+    for (const pending of this.images.values()) void pending.then((href) => URL.revokeObjectURL(href)).catch(() => undefined);
+    this.images.clear();
+    this.imageUrls.clear();
+    for (const href of this.media.values()) URL.revokeObjectURL(href);
+    this.media.clear();
     if (!this.editor) return;
     void this.flush();
     this.editor.destroy();
@@ -2061,6 +2138,7 @@ export class Session {
     for (const path of paths) {
       void this.images.get(path)?.then((url) => URL.revokeObjectURL(url), () => undefined);
       this.images.delete(path);
+      this.imageUrls.delete(path);
       const url = this.media.get(path);
       if (url) URL.revokeObjectURL(url);
       this.media.delete(path);
@@ -2172,10 +2250,22 @@ export class Session {
   /** An address the browser can play or show an attached file from, by its path in the app. */
   private async mediaUrlOf(path: string): Promise<string> {
     let url = this.media.get(path);
-    if (!url) {
-      const blob = await this.fs.readBlob(path);
-      url = URL.createObjectURL(new Blob([blob], { type: typeOf(path) }));
+    if (url) {
+      this.media.delete(path);
       this.media.set(path, url);
+      return url;
+    }
+    const blob = await this.fs.readBlob(path);
+    url = URL.createObjectURL(new Blob([blob], { type: typeOf(path) }));
+    this.media.set(path, url);
+    if (this.media.size > Session.MAX_MEDIA_URLS) {
+      const shown = activeBlobUrls();
+      for (const [key, href] of [...this.media]) {
+        if (this.media.size <= Session.MAX_MEDIA_URLS) break;
+        if (key === path || shown.has(href)) continue;
+        this.media.delete(key);
+        URL.revokeObjectURL(href);
+      }
     }
     return url;
   }
@@ -2195,8 +2285,9 @@ export class Session {
   /** Opens a file attached at `home`: on desktop with the program the system uses for it, in the browser in a new tab. */
   private async openFile(home: string, src: string) {
     try {
-      if (isDesktop) await openFileOnDesktop(this.attached(home, src));
-      else window.open(await this.mediaUrl(home, src), '_blank', 'noopener');
+      const path = this.attached(home, src);
+      if (isDesktop) await openFileOnDesktop(path);
+      else window.open(URL.createObjectURL(new Blob([await this.fs.readBlob(path)], { type: typeOf(path) })), '_blank', 'noopener');
     } catch {
       // A file that is gone or cannot be opened simply does not open.
     }
@@ -2322,7 +2413,12 @@ export class Session {
         const src = copy.image ? await saveAttachment(fs, file, new Date(), options) : await saveFile(fs, file, options);
         this.sizes.set(this.attached(home, src), file.size);
         // In the browser the copied file is at hand, so the image need not be read back.
-        if (copy.image && !isDesktop) this.images.set(this.attached(home, src), Promise.resolve(URL.createObjectURL(file)));
+        if (copy.image && !isDesktop) {
+          const attached = this.attached(home, src);
+          const href = URL.createObjectURL(file);
+          this.images.set(attached, Promise.resolve(href));
+          this.imageUrls.set(attached, href);
+        }
         const markdown = copy.image ? `![](${src})` : `[${linkText(file.name)}](${linkAddress(src)})`;
         this.applyTo(
           target,
@@ -2482,11 +2578,36 @@ export class Session {
   imageOf = (path: string): string | Promise<string> => {
     if (isDesktop) return fileUrl(path);
     let url = this.images.get(path);
-    if (!url) {
-      url = this.fs.readBlob(path).then((blob) => URL.createObjectURL(blob));
-      // An image that could not be read is tried again the next time.
-      url.catch(() => this.images.delete(path));
+    if (url) {
+      this.images.delete(path);
       this.images.set(path, url);
+      const href = this.imageUrls.get(path);
+      if (href !== undefined) {
+        this.imageUrls.delete(path);
+        this.imageUrls.set(path, href);
+      }
+      return url;
+    }
+    url = this.fs.readBlob(path).then((blob) => {
+      const href = URL.createObjectURL(blob);
+      if (this.images.get(path) === url) this.imageUrls.set(path, href);
+      return href;
+    });
+    // An image that could not be read is tried again the next time.
+    url.catch(() => {
+      this.images.delete(path);
+      this.imageUrls.delete(path);
+    });
+    this.images.set(path, url);
+    if (this.images.size > Session.MAX_MEDIA_URLS) {
+      const shown = activeBlobUrls();
+      for (const [key, href] of [...this.imageUrls]) {
+        if (this.images.size <= Session.MAX_MEDIA_URLS) break;
+        if (key === path || shown.has(href)) continue;
+        this.images.delete(key);
+        this.imageUrls.delete(key);
+        URL.revokeObjectURL(href);
+      }
     }
     return url;
   }
@@ -2627,21 +2748,35 @@ export class Session {
 
   /** Remembers how a board is looked at: as columns or a list, and which phase. */
   lookAtBoard(path: string, look: BoardLook) {
+    const prev = this.snapshot.boardLooks[path];
     this.set({ boardLooks: { ...this.snapshot.boardLooks, [path]: look } });
-    this.saveWorkspace();
+    // Typing in the search box only changes transient `filter.text`, which saveWorkspace strips anyway.
+    const samePersisted =
+      prev !== undefined &&
+      JSON.stringify({ ...prev, filter: prev.filter && { ...prev.filter, text: '' } }) ===
+        JSON.stringify({ ...look, filter: look.filter && { ...look.filter, text: '' } });
+    if (!samePersisted) this.saveWorkspace();
   }
 
   /** Remembers how Tasks is looked at: whose work, what it is filtered by and whether No date is unfolded. */
   lookAtTasks(look: TasksLook) {
+    const prev = this.snapshot.tasksLook;
     this.set({ tasksLook: look });
-    this.saveWorkspace();
+    const samePersisted =
+      JSON.stringify({ ...prev, choices: { ...prev.choices, text: '' } }) ===
+      JSON.stringify({ ...look, choices: { ...look.choices, text: '' } });
+    if (!samePersisted) this.saveWorkspace();
   }
 
   /** Remembers what a label's view is filtered by besides its label, as a list's filter is remembered. */
   lookAtLabel(label: string, filter: PlaceChoices) {
+    const prev = this.snapshot.labelLooks[label];
     const { [label]: _was, ...rest } = this.snapshot.labelLooks;
     this.set({ labelLooks: choosesAnything(filter) ? { ...rest, [label]: filter } : rest });
-    this.saveWorkspace();
+    const samePersisted =
+      prev !== undefined &&
+      JSON.stringify({ ...prev, text: '' }) === JSON.stringify({ ...filter, text: '' });
+    if (!samePersisted) this.saveWorkspace();
   }
 
   /** What a board is filtered by, its other looks kept: from a phone's sheet, which the board does not hold. */
@@ -2659,7 +2794,11 @@ export class Session {
     const now = { ...was, ...look };
     const kept: ListLook = { ...(now.filter && choosesAnything(now.filter) && { filter: now.filter }), ...(now.section !== undefined && { section: now.section }) };
     this.set({ listLooks: Object.keys(kept).length > 0 ? { ...rest, [path]: kept } : rest });
-    this.saveWorkspace();
+    const samePersisted =
+      was !== undefined &&
+      JSON.stringify({ ...was, filter: was.filter && { ...was.filter, text: '' } }) ===
+        JSON.stringify({ ...kept, filter: kept.filter && { ...kept.filter, text: '' } });
+    if (!samePersisted) this.saveWorkspace();
   }
 
   /** Remembers how a keys file is looked at: as a table or as its text. */
@@ -4582,7 +4721,12 @@ export class Session {
       const options = { ...(progress && { onProgress: progress }), ...(signal && { signal }) };
       const src = pasted ? await saveAttachment(fs, file, new Date(), options) : await saveFile(fs, file, options);
       this.sizes.set(this.attached(board, src), file.size);
-      if (file.type.startsWith('image/') && !isDesktop) this.images.set(this.attached(board, src), Promise.resolve(URL.createObjectURL(file)));
+      if (file.type.startsWith('image/') && !isDesktop) {
+        const attached = this.attached(board, src);
+        const href = URL.createObjectURL(file);
+        this.images.set(attached, Promise.resolve(href));
+        this.imageUrls.set(attached, href);
+      }
       this.changeBoard(board, (current) => attachToCard(current, id, [{ path: src, name: pasted ? basename(src) : file.name, size: file.size }], undefined, this.by));
       return true;
     } catch {
@@ -5081,11 +5225,30 @@ export class Session {
    * Every attached file of every space with where it is used, the latest first: paths as the app
    * has them, what was typed and not yet written counted.
    */
-  async files(): Promise<FileRow[]> {
+  async files(knownTexts?: ReadonlyMap<string, string>): Promise<FileRow[]> {
     await this.settle();
+    const { boards, tasks } = this.snapshot;
+    const bySpace = new Map<string | null, { notes?: Map<string, string>; boards: Record<string, Board>; tasks: Record<string, Task[]> }>();
+    const bucket = (space: string | null) => {
+      let item = bySpace.get(space);
+      if (!item) {
+        item = { boards: {}, tasks: {} };
+        bySpace.set(space, item);
+      }
+      return item;
+    };
+    for (const [path, board] of Object.entries(boards)) bucket(spaceOf(path)).boards[localPath(path)] = board;
+    for (const [path, list] of Object.entries(tasks)) bucket(spaceOf(path)).tasks[localPath(path)] = list;
+    if (knownTexts) {
+      for (const [path, text] of knownTexts) {
+        const b = bucket(spaceOf(path));
+        if (!b.notes) b.notes = new Map();
+        b.notes.set(localPath(path), text);
+      }
+    }
     const lists = await Promise.all(
       this.fs.all().map(async ([space, fs]) =>
-        (await listFiles(fs).catch(() => [])).map(
+        (await listFiles(fs, bySpace.get(space)).catch(() => [])).map(
           (file): FileRow => ({ ...file, path: inSpace(space, file.path), space, uses: file.uses.map((use) => ({ ...use, path: inSpace(space, use.path) })) }),
         ),
       ),
@@ -5126,7 +5289,7 @@ export class Session {
     try {
       if (this.awayAt(path) && !(await this.download(path))) return;
       if (isDesktop) await openFileOnDesktop(path);
-      else window.open(await this.mediaUrlOf(path), '_blank', 'noopener');
+      else window.open(URL.createObjectURL(new Blob([await this.fs.readBlob(path)], { type: typeOf(path) })), '_blank', 'noopener');
     } catch {
       // A file that is gone or cannot be opened simply does not open.
     }
@@ -5154,7 +5317,17 @@ export class Session {
     visit(this.snapshot.tree);
     visit(this.snapshot.quick);
     for (const space of this.snapshot.spaces) visit(space.tree);
-    return new Map(await Promise.all(paths.map(async (path) => [path, await this.currentText(path).catch(() => '')] as const)));
+    const out = new Map<string, string>();
+    const CONCURRENCY = 16;
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < paths.length) {
+        const path = paths[cursor++]!;
+        out.set(path, await this.currentText(path).catch(() => ''));
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, paths.length) }, worker));
+    return out;
   }
 
   /** How many attached files a note links to now. */

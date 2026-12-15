@@ -1,6 +1,6 @@
 import { type Board, type Card, columnCards, type Column, type NewCard, type Phase, phaseProgress, type Priority } from '@scrawlnotes/core';
 import { t } from '@scrawlnotes/i18n';
-import { type CSSProperties, type FormEvent, useRef, useState } from 'react';
+import { type CSSProperties, type FormEvent, useLayoutEffect, useRef, useState } from 'react';
 import { LabelSheet } from './labels';
 import { Icon, type IconName } from './Icon';
 import { DateSheet, priorityItems } from './PhoneTasks';
@@ -25,6 +25,17 @@ export function ColumnTabs({ columns, counts, current, onPick }: {
   onPick: (index: number) => void;
 }) {
   const strip = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // The tab of the column on screen stays in sight: the strip scrolls, nothing around it. The
+    // browser's scrollIntoView moved the pages too, while the board's slid in from the right.
+    const box = strip.current;
+    const element = box?.children[current] as HTMLElement | undefined;
+    if (!element || !box) return;
+    const tab = element.getBoundingClientRect();
+    const sight = box.getBoundingClientRect();
+    if (tab.left < sight.left) box.scrollLeft += tab.left - sight.left;
+    else if (tab.right > sight.right) box.scrollLeft += tab.right - sight.right;
+  }, [current]);
   return (
     <div ref={strip} className="mb-ctabs" role="tablist">
       {columns.map((column, i) => (
@@ -34,16 +45,6 @@ export function ColumnTabs({ columns, counts, current, onPick }: {
           role="tab"
           aria-selected={i === current}
           className={i === current ? 'mb-ct on' : 'mb-ct'}
-          ref={(element) => {
-            // The tab of the column on screen stays in sight: the strip scrolls, nothing around it. The
-            // browser's scrollIntoView moved the pages too, while the board's slid in from the right.
-            const box = strip.current;
-            if (!element || !box || i !== current) return;
-            const tab = element.getBoundingClientRect();
-            const sight = box.getBoundingClientRect();
-            if (tab.left < sight.left) box.scrollLeft += tab.left - sight.left;
-            else if (tab.right > sight.right) box.scrollLeft += tab.right - sight.right;
-          }}
           onClick={() => onPick(i)}
         >
           <KindMark kind={column.kind} />

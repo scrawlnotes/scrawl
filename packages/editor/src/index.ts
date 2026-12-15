@@ -394,15 +394,36 @@ export const addTable = (view: EditorView): boolean => {
 };
 
 export function createEditor(options: ScrawlEditorOptions): ScrawlEditor {
-  // The note's length is recounted only when its text or the view mode changes, not on every cursor move.
+  // The note's length is recounted only when its text or view mode changes, and debounced during
+  // active typing so long notes never walk the entire syntax tree synchronously on every keystroke.
   let counted: { doc: unknown; source: boolean; chars: number; words: number } | null = null;
-  const stats = (state: EditorState) => {
+  let countTimer = 0;
+  const recount = (state: EditorState) => {
     const source = state.field(sourceMode);
     if (counted?.doc !== state.doc || counted.source !== source) {
       const text = visibleText(state, 0, state.doc.length);
       counted = { doc: state.doc, source, chars: text.length, words: wordCount(text) };
     }
-    return statsOf(state, counted.chars, counted.words);
+    return counted;
+  };
+  const stats = (state: EditorState, deferCount = false) => {
+    if (options.touch) {
+      // Touch UI hides the desktop status bar; skip full-document visibleText/wordCount walks.
+      const main = state.selection.main;
+      const line = state.doc.lineAt(main.head);
+      return { line: line.number, col: main.head - line.from + 1, chars: 0, words: 0, selectedChars: 0, selectedWords: 0, selectedLines: 1, cursors: state.selection.ranges.length };
+    }
+    const source = state.field(sourceMode);
+    if (deferCount && counted && counted.source === source && counted.doc !== state.doc) {
+      window.clearTimeout(countTimer);
+      countTimer = window.setTimeout(() => {
+        countTimer = 0;
+        options.onStats?.(stats(view.state, false));
+      }, 250);
+      return statsOf(state, counted.chars, counted.words);
+    }
+    const fresh = recount(state);
+    return statsOf(state, fresh.chars, fresh.words);
   };
   const addFiles = options.addFiles;
   const record = options.record;
@@ -488,7 +509,9 @@ export function createEditor(options: ScrawlEditorOptions): ScrawlEditor {
           const modeChanged = update.startState.field(sourceMode) !== update.state.field(sourceMode);
           // Bold pressed before writing lights its button with nothing typed yet.
           const pendingChanged = update.startState.field(pendingFormat) !== update.state.field(pendingFormat);
-          if (update.docChanged || update.selectionSet || modeChanged || pendingChanged) options.onStats?.(stats(update.view.state));
+          if (update.docChanged || update.selectionSet || modeChanged || pendingChanged) {
+            options.onStats?.(stats(update.view.state, update.docChanged && !modeChanged));
+          }
         }),
         // Last on purpose: it changes the note again from inside an update. Any listener after it
         // would then be called with the older text after the newer one, and save the older.
@@ -503,6 +526,8 @@ export function createEditor(options: ScrawlEditorOptions): ScrawlEditor {
     view,
     createState,
     setState(state, place) {
+      window.clearTimeout(countTimer);
+      countTimer = 0;
       view.setState(state);
       // The editor keeps where it was scrolled to; another note starts at its top, or where it was left.
       if (place) view.dispatch({ effects: place });
@@ -512,6 +537,9 @@ export function createEditor(options: ScrawlEditorOptions): ScrawlEditor {
     scrollPlace: () => view.scrollSnapshot(),
     setSourceMode: (on) => view.dispatch({ effects: setSourceMode.of(on) }),
     refreshMedia: () => view.dispatch({ effects: mediaChanged.of(null) }),
-    destroy: () => view.destroy(),
+    destroy: () => {
+      window.clearTimeout(countTimer);
+      view.destroy();
+    },
   };
 }

@@ -243,6 +243,7 @@ class Turn {
 
   async run(): Promise<void> {
     const startCursor = this.state.cursor;
+    const initialState = startCursor !== null ? JSON.stringify(this.state) : null;
     this.tell();
     // What was asked of files away goes first, so that the listing already has them where they went.
     await this.awayOps();
@@ -355,7 +356,16 @@ class Turn {
       if (job) await this.work(job, run);
       else await run();
     }
-    await this.folders();
+    const dirsUnchanged =
+      plan.length === 0 &&
+      this.remoteDirs.size === 0 &&
+      this.removed.size === 0 &&
+      this.report.moved.length === 0 &&
+      this.report.refused.length === 0 &&
+      this.report.folders.length === 0 &&
+      Object.keys(this.state.dirs).length === this.local.dirs.size &&
+      [...this.local.dirs].every(([k, p]) => this.state.dirs[k] === p);
+    if (!dirsUnchanged) await this.folders();
     await this.raiseLevel();
 
     // Files that are the same but were touched keep their new time, so they are not read again.
@@ -367,7 +377,7 @@ class Turn {
     // A change of the other side left for later is listed again next turn: the cursor stays. A
     // record the other side does not bear out is told right by a listing of everything there is.
     this.state.cursor = this.stale ? null : this.report.skipped.length > 0 ? startCursor : listing.cursor;
-    await saveSyncState(this.fs, this.state);
+    if (initialState === null || JSON.stringify(this.state) !== initialState) await saveSyncState(this.fs, this.state);
   }
 
   /** The space's synced files and folders here, but for what a turn put in this device's trash only, which stays here. */
@@ -1147,7 +1157,8 @@ class Turn {
    * and keeps its time then, rather than this turn listing its folder after every file.
    */
   private async keep(key: string, path: string, tag: string, data: Blob, modified?: number): Promise<void> {
-    this.state.files[key] = { path, tag, size: data.size, ...(modified !== undefined && { modified }), hash: await sha256(data) };
+    const written = modified ?? (this.fs.stat ? (await this.fs.stat(path))?.modified : undefined);
+    this.state.files[key] = { path, tag, size: data.size, ...(written !== undefined && { modified: written }), hash: await sha256(data) };
     if (mergeKindOf(path)) await writeBase(this.fs, path, await data.text());
     for (let dir = dirname(path); dir; dir = dirname(dir)) this.state.dirs[keyOf(dir)] ??= dir;
     await this.saveNowAndThen();

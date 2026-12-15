@@ -80,13 +80,15 @@ export class TauriFs implements VaultFs {
       do {
         signal?.throwIfAborted();
         const bytes = new Uint8Array(await data.slice(offset, offset + PART_SIZE).arrayBuffer());
-        await invoke('fs_write_part', bytes, {
-          headers: {
-            'x-root': encodeURIComponent(this.root),
-            'x-path': encodeURIComponent(part),
-            'x-offset': String(offset),
-          },
-        });
+        await marking(this.root, [part, path], () =>
+          invoke('fs_write_part', bytes, {
+            headers: {
+              'x-root': encodeURIComponent(this.root),
+              'x-path': encodeURIComponent(part),
+              'x-offset': String(offset),
+            },
+          }),
+        );
         offset += bytes.length;
         onProgress?.(offset);
       } while (offset < data.size);

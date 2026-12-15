@@ -140,6 +140,14 @@ export function findPanel(view: EditorView): Panel {
       // The panel is mounted in the middle of an editor update; the query can only be set after it.
       queueMicrotask(commit);
     },
-    update: (update) => showCount(update.state),
+    update: (update) => {
+      if (
+        update.docChanged ||
+        update.selectionSet ||
+        update.transactions.some((tr) => tr.effects.some((e) => e.is(setSearchQuery)))
+      ) {
+        showCount(update.state);
+      }
+    },
   };
 }

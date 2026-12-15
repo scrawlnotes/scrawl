@@ -14264,7 +14264,7 @@ button.st-li:hover,
   height: 13px;
   border-radius: 50%;
   background: #fff;
-  transition: left 160ms ease;
+  transition: transform 160ms ease;
 }
 
 .srv-sw.on {
@@ -14272,7 +14272,7 @@ button.st-li:hover,
 }
 
 .srv-sw.on::after {
-  left: 15px;
+  transform: translate3d(13px, 0, 0);
 }
 
 .srv-sw:disabled {
@@ -15677,6 +15677,19 @@ div.ol-cal {
 
 .toast .x:hover {
   color: var(--sl-fg);
+}
+
+.lazy-reload {
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.lazy-reload p {
+  margin: 0 0 4px;
+  color: var(--sl-faint);
 }
 
 /* The question a button asks: what it will do, a line each, the names of what it adds faint. */

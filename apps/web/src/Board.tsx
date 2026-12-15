@@ -45,7 +45,7 @@ import {
   valueText,
 } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
-import { type DragEvent, Fragment, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type DragEvent, Fragment, type KeyboardEvent, lazy, type MouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNarrow } from './narrow';
 import { StatusIcon } from './StatusIcon';
@@ -55,7 +55,8 @@ import { assigneeLabel, CardWho, hasCardWho, initialOf, type SpacePeople, WhoOf 
 import { PictureOr } from './ChatFaces';
 import { type FilterPlace, type FilterStep, PhoneFilterChips, SearchBox, useFilter } from './FilterBar';
 import { Cell, usedValues, type ValueContext } from './Collection';
-import { BoardFieldsDialog } from './Fields';
+import { LazyBoundary } from './LazyBoundary';
+const BoardFieldsDialog = lazy(() => import('./Fields').then((m) => ({ default: m.BoardFieldsDialog })));
 import { ColumnNotify } from './ColumnNotify';
 import { membersOf } from './Mentions';
 import { isPhone, pageBox } from './device';
@@ -287,7 +288,7 @@ function faceText(value: FieldValue): string {
   return links.length > 1 ? `${first} +${links.length - 1}` : first;
 }
 
-function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold, onStatus, showPhase, open }: {
+function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold, onStatus, showPhase, open, computer, step }: {
   board: Board;
   path: string;
   card: Card;
@@ -303,6 +304,10 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
   onHold: (event: ReactPointerEvent<HTMLElement>, card: Card, still?: () => void) => void;
   /** On a phone: the card's column, picked in a sheet. */
   onStatus?: (card: Card) => void;
+  /** Shared formula computer for the board, hoisted out of per-card render. */
+  computer?: ReturnType<typeof computerFor> | null;
+  /** Pre-computed next activity record for this card (undefined when finished or no board.next). */
+  step?: ReturnType<typeof nextStep> | undefined;
 }) {
   const comments = card.timeline.filter((entry) => entry.kind === 'comment').length;
   // How many of its subtasks are done, beside its day.
@@ -312,9 +317,6 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
   const phase = showPhase && card.phase ? board.phases.find((p) => p.id === card.phase) : undefined;
   // The board's first link and first number, a deal's company and value, as they are filled in;
   // or the fields the board names, each as it is, what is worked out from other records too.
-  const computer = board.face?.some((k) => board.fields?.some((f) => f.key === k && (f.type === 'formula' || f.type === 'lookup')))
-    ? computerFor(null, actions.recordActions.collections(), { ...actions.recordActions.boards(), [path]: board }, today)
-    : null;
   const filled = faceFields(board)
     .map((field) => ({ field, value: computer ? computer.cardValue(path, card, field) : cardValue(board, card, field, today) }))
     .filter(({ value }) => !isEmpty(value));
@@ -322,7 +324,6 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
   const linked = filled.filter(({ value }) => typeof value !== 'number');
   const face = board.face ? filled : [...(linked.length > 0 ? [{ field: linked[0]!.field, value: linked.map(({ value }) => faceText(value)).join(' · ') as FieldValue }] : []), ...filled.filter(({ value }) => typeof value === 'number')];
   // A deal's next step as Pipedrive shows it, the first of its activities planned: green, late red, none a triangle (design/scrawl-apps.md 3.1).
-  const step = board.next && !isFinished(board, card) ? nextStep(board, path, card, actions.recordActions.collections()) : undefined;
   const stepAt = step && board.next ? String(step.values[board.next.day] ?? '') : '';
   const stepDay = stepAt.slice(0, 10);
   const late = !!step && stepDay < today;
@@ -493,7 +494,7 @@ interface Drop {
 /** Finished cards older than this many days fold away under the column's last recent card. */
 const OLD_AFTER_DAYS = 7;
 
-function ColumnBlock({ board, path, column, cards, shown, lane, today, actions, drop, onGrab, onRelease, onHold, onStatus, onAddHere, peek, onDragOver, onDrop, onGrabColumn, openCard }: {
+function ColumnBlock({ board, path, column, cards, shown, lane, today, actions, drop, onGrab, onRelease, onHold, onStatus, onAddHere, peek, onDragOver, onDrop, onGrabColumn, openCard, computer, nextSteps }: {
   board: Board;
   path: string;
   column: Column;
@@ -519,6 +520,8 @@ function ColumnBlock({ board, path, column, cards, shown, lane, today, actions, 
   onDrop: (event: DragEvent<HTMLDivElement>) => void;
   /** The column's header is dragged to another place; not in the lanes. */
   onGrabColumn?: (event: DragEvent<HTMLElement>, column: Column) => void;
+  computer?: ReturnType<typeof computerFor> | null;
+  nextSteps?: Map<string, ReturnType<typeof nextStep>>;
 }) {
   const [composing, setComposing] = useKept(`open\u0000${path}\u0000${column.id}\u0000${lane ?? ''}`, false);
   const [renaming, setRenaming] = useState(false);
@@ -590,6 +593,8 @@ function ColumnBlock({ board, path, column, cards, shown, lane, today, actions, 
       showPhase={!inLane && 'all' in shown && board.phasesOn}
       open={card.id === openCard}
       onStatus={onStatus}
+      computer={computer}
+      step={nextSteps?.get(card.id)}
     />
   ));
   if (drop?.column === column.id && drop.lane === lane) items.splice(drop.index, 0, <div key="drop" className="kc-drop" />);
@@ -1711,8 +1716,30 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
   /** Where a dragged column would land: the gap before the column at this index. */
   const [columnDrop, setColumnDrop] = useState<number | null>(null);
   const waiting = reviewCount(board);
+  const allCollections = actions.recordActions.collections();
+  const allBoards = actions.recordActions.boards();
+  // Hoist board-wide formula/lookup computer and next-step lookup once per board render instead of per CardItem.
+  const needsComputer = !!board.face?.some((k) => board.fields?.some((f) => f.key === k && (f.type === 'formula' || f.type === 'lookup')));
+  const boardComputer = useMemo(
+    () => (needsComputer ? computerFor(null, allCollections, { ...allBoards, [path]: board }, today) : null),
+    [needsComputer, allCollections, allBoards, path, board, today],
+  );
+  const nextSteps = useMemo(() => {
+    if (!board.next) return undefined;
+    const map = new Map<string, ReturnType<typeof nextStep>>();
+    for (const card of board.cards) {
+      if (!isFinished(board, card)) map.set(card.id, nextStep(board, path, card, allCollections));
+    }
+    return map;
+  }, [board, path, allCollections]);
   // Deals with nothing planned, said over the columns as Pipedrive does.
-  const stepless = board.next ? board.cards.filter((c) => !isFinished(board, c) && !nextStep(board, path, c, actions.recordActions.collections())).length : 0;
+  const stepless = useMemo(() => {
+    if (!nextSteps) return 0;
+    let count = 0;
+    for (const value of nextSteps.values()) if (!value) count++;
+    return count;
+  }, [nextSteps]);
+  const lastScrolledCol = useRef(-1);
   const shownPhase = 'phase' in shown ? board.phases.find((p) => p.id === shown.phase) : undefined;
   // Every phase as a lane across the columns, and a lane for cards in none when there are any.
   const unphased = phaseCards(board, null);
@@ -1756,32 +1783,35 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
 
   // With a card open: Esc closes it, j and k go to the next or previous card in its column, a
   // number moves it to that column. Not while something is being typed.
+  const onKeyRef = useRef<(event: globalThis.KeyboardEvent) => void>(() => undefined);
+  onKeyRef.current = (event: globalThis.KeyboardEvent) => {
+    if (!open) return;
+    // A window over the card (a record a link opens, a question) has the keys.
+    if (event.defaultPrevented || document.querySelectorAll('.backdrop').length > 1) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, [contenteditable="true"]')) {
+      if (event.key === 'Escape' && target.closest('.cm-content')) target.blur();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === 'Escape') onCloseCard();
+    else if (event.key === 'j' || event.key === 'k') {
+      const cards = columnCards(board, open.column).filter(visible);
+      const at = cards.findIndex((card) => card.id === open.id);
+      const next = cards[at + (event.key === 'j' ? 1 : -1)];
+      if (next) actions.openCard(path, next.id);
+    } else if (/^[1-9]$/.test(event.key)) {
+      const column = board.columns[Number(event.key) - 1];
+      if (column && column.id !== open.column) actions.moveToColumn(path, open.id, column.id);
+    } else return;
+    event.preventDefault();
+  };
   useEffect(() => {
     if (!open) return;
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      // A window over the card (a record a link opens, a question) has the keys.
-      if (event.defaultPrevented || document.querySelectorAll('.backdrop').length > 1) return;
-      const target = event.target as HTMLElement | null;
-      if (target?.closest('input, textarea, select, [contenteditable="true"]')) {
-        if (event.key === 'Escape' && target.closest('.cm-content')) target.blur();
-        return;
-      }
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (event.key === 'Escape') onCloseCard();
-      else if (event.key === 'j' || event.key === 'k') {
-        const cards = columnCards(board, open.column).filter(visible);
-        const at = cards.findIndex((card) => card.id === open.id);
-        const next = cards[at + (event.key === 'j' ? 1 : -1)];
-        if (next) actions.openCard(path, next.id);
-      } else if (/^[1-9]$/.test(event.key)) {
-        const column = board.columns[Number(event.key) - 1];
-        if (column && column.id !== open.column) actions.moveToColumn(path, open.id, column.id);
-      } else return;
-      event.preventDefault();
-    };
+    const onKey = (event: globalThis.KeyboardEvent) => onKeyRef.current(event);
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, [Boolean(open)]);
 
   const release = () => {
     dragging.current?.element.classList.remove('lifted');
@@ -1974,7 +2004,9 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
         </p>
       )}
       {designing && (
-        <BoardFieldsDialog board={board} path={path} collections={actions.recordActions.collections()} actions={actions} onClose={() => setDesigning(false)} />
+        <LazyBoundary onClose={() => setDesigning(false)}>
+          <BoardFieldsDialog board={board} path={path} collections={actions.recordActions.collections()} actions={actions} onClose={() => setDesigning(false)} />
+        </LazyBoundary>
       )}
       {board.phasesOn && view === 'board' && <PhaseStrip board={board} path={path} shown={shown} onShow={choosePhase} actions={actions} />}
       {shownPhase?.doneWhen && view === 'board' && (
@@ -2044,6 +2076,8 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
                     onDragOver={onDragOver}
                     onDrop={onDrop}
                     openCard={openCard}
+                    computer={boardComputer}
+                    nextSteps={nextSteps}
                   />
                 ))}
               </div>
@@ -2063,8 +2097,11 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
             ? (event) => {
                 const box = event.currentTarget;
                 const at = Math.round(box.scrollLeft / step());
-                box.querySelectorAll(':scope > .colm').forEach((column, i) => column.classList.toggle('peek', i !== at));
-                box.closest('.mb-bv')?.querySelectorAll('.mb-ctabs > .mb-ct').forEach((tab, i) => tab.classList.toggle('on', i === at));
+                if (at !== lastScrolledCol.current) {
+                  lastScrolledCol.current = at;
+                  box.querySelectorAll(':scope > .colm').forEach((column, i) => column.classList.toggle('peek', i !== at));
+                  box.closest('.mb-bv')?.querySelectorAll('.mb-ctabs > .mb-ct').forEach((tab, i) => tab.classList.toggle('on', i === at));
+                }
                 window.clearTimeout(scrollStop.current);
                 scrollStop.current = window.setTimeout(() => setOnScreen(at), 150);
               }
@@ -2100,6 +2137,8 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
             onStatus={setStatusFor}
             onAddHere={() => setQuickAdding(column.id)}
             peek={phone && i !== onScreen}
+            computer={boardComputer}
+            nextSteps={nextSteps}
           />,
         ])}
         {columnDrop === board.columns.length && <div className="colm-drop" />}

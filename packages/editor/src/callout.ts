@@ -1,5 +1,6 @@
 import { syntaxTree } from '@codemirror/language';
-import { type ChangeSpec, type EditorState, type Line, type StateCommand } from '@codemirror/state';
+import { type ChangeSpec, type EditorState, type Line, type StateCommand, type Text } from '@codemirror/state';
+import type { Tree } from '@lezer/common';
 
 // A callout is GitHub's: a quote whose first line is only `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`,
 // `[!WARNING]` or `[!CAUTION]` (design/callouts.md). It stays plain Markdown that GitHub and
@@ -42,20 +43,27 @@ export function calloutMarker(line: string): CalloutType | null {
   return (MARKER.exec(line)?.[1]?.toLowerCase() as CalloutType | undefined) ?? null;
 }
 
+const calloutCache = new WeakMap<Text, { tree: Tree; list: Callout[] }>();
+
 /**
  * The callouts of a note. Only a quote at the top level is one, and only with a line after its
  * marker: GitHub draws no callout inside a list or another quote, and none with nothing in it.
+ * Cached by `(state.doc, syntaxTree(state))` so cursor moves and repeated lookups cost O(1).
  */
 export function findCallouts(state: EditorState): Callout[] {
+  const tree = syntaxTree(state);
+  const hit = calloutCache.get(state.doc);
+  if (hit && hit.tree === tree) return hit.list;
   const doc = state.doc;
   const out: Callout[] = [];
-  for (let node = syntaxTree(state).topNode.firstChild; node; node = node.nextSibling) {
+  for (let node = tree.topNode.firstChild; node; node = node.nextSibling) {
     if (node.name !== 'Blockquote') continue;
     const first = doc.lineAt(node.from);
     const last = doc.lineAt(node.to);
     const type = last.number > first.number ? calloutMarker(first.text) : null;
     if (type) out.push({ type, title: { from: first.from, to: first.to }, from: first.from, to: last.to });
   }
+  calloutCache.set(state.doc, { tree, list: out });
   return out;
 }
 

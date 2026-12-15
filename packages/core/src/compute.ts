@@ -1,4 +1,4 @@
-import { BOARD_EXT, type Board, type Card, cardValue as readCardValue, columnOf, isFinished, linkedCards } from './board';
+import { BOARD_EXT, type Board, type Card, cardValue as readCardValue, columnOf, isFinished } from './board';
 import {
   type Collection,
   type Field,
@@ -106,6 +106,8 @@ export class Computer {
   private readonly memo = new Map<string, RV>();
   private readonly busy = new Set<string>();
   private readonly index = new Map<string, Map<string, Record[]>>();
+  private readonly boardIndex = new Map<string, Map<string, Card[]>>();
+  private readonly boardCards = new Map<string, Map<string, Card>>();
   /** The fields found reading themselves round, as `path#key`: each gives nothing. */
   readonly round = new Set<string>();
   /** Where the fields of the space's collections and boards are found. */
@@ -332,7 +334,12 @@ export class Computer {
     // A link to a board's card reads the card's field: a quote's deal's company (design/scrawl-apps.md 3.2).
     const board = this.boards[ref.dir];
     if (board) {
-      const card = board.cards.find((c) => c.id === ref.id);
+      let cards = this.boardCards.get(ref.dir);
+      if (!cards) {
+        cards = new Map(board.cards.map((c) => [c.id, c]));
+        this.boardCards.set(ref.dir, cards);
+      }
+      const card = cards.get(ref.id);
       // Its name is its title, its code its key: a candidate's.
       if (key === 'name') return card?.title ?? ref.name;
       if (key === 'code') return ref.code ?? null;
@@ -370,7 +377,7 @@ export class Computer {
       const fields = board.fields ?? [];
       // A card's column is asked as a choice too: a position's candidates in Interview.
       const asked: Field[] = [...fields, { key: 'column', label: 'Column', type: 'select', options: board.columns.map((c) => c.name) }];
-      let cards = linkedCards({ [r.from]: board }, dir, record).map((d) => d.card);
+      let cards = this.linkingCards(r.from, board, dir, record);
       if (r.open) cards = cards.filter((card) => !isFinished(board, card));
       if (r.won) cards = cards.filter((card) => columnOf(board, card)?.kind === 'done');
       if (where.length > 0) {
@@ -408,9 +415,12 @@ export class Computer {
           for (const link of Array.isArray(value) ? value : [value]) {
             if (!isLink(link)) continue;
             const at = link.id ? `#${link.id}` : `@${link.name.trim().toLowerCase()}`;
-            const list = index.get(at) ?? [];
-            if (!list.includes(r)) list.push(r);
-            index.set(at, list);
+            let list = index.get(at);
+            if (!list) {
+              list = [];
+              index.set(at, list);
+            }
+            if (list[list.length - 1] !== r) list.push(r);
           }
         }
       }
@@ -419,6 +429,40 @@ export class Computer {
     const byId = record.id ? (index.get(`#${record.id}`) ?? []) : [];
     const byName = index.get(`@${record.name.trim().toLowerCase()}`) ?? [];
     return byName.length > 0 ? [...new Set([...byId, ...byName])] : byId;
+  }
+
+  /** The cards of `board` at `path` that link to `record` of the collection at `dir`, found through an index made once. */
+  private linkingCards(path: string, board: Board, dir: string, record: Pick<Record, 'id' | 'name'>): Card[] {
+    const key = `${path}\u0000${dir}`;
+    let index = this.boardIndex.get(key);
+    if (!index) {
+      index = new Map();
+      const fields = (board.fields ?? []).filter((f) => f.type === 'link' && f.collection === dir);
+      if (fields.length > 0) {
+        const ordered = [...board.cards].sort((a, b) => (isFinished(board, a) ? 1 : 0) - (isFinished(board, b) ? 1 : 0) || b.created.localeCompare(a.created));
+        for (const card of ordered) {
+          for (const f of fields) {
+            const value = card.values?.[f.key];
+            for (const link of Array.isArray(value) ? value : [value]) {
+              if (!isLink(link)) continue;
+              const at = link.id ? `#${link.id}` : `@${link.name.trim().toLowerCase()}`;
+              let list = index.get(at);
+              if (!list) {
+                list = [];
+                index.set(at, list);
+              }
+              if (list[list.length - 1] !== card) list.push(card);
+            }
+          }
+        }
+      }
+      this.boardIndex.set(key, index);
+    }
+    const byId = record.id ? (index.get(`#${record.id}`) ?? []) : [];
+    const byName = index.get(`@${record.name.trim().toLowerCase()}`) ?? [];
+    if (byName.length === 0) return byId;
+    if (byId.length === 0) return byName;
+    return [...new Set([...byId, ...byName])].sort((a, b) => (isFinished(board, a) ? 1 : 0) - (isFinished(board, b) ? 1 : 0) || b.created.localeCompare(a.created));
   }
 
   private cardRun(path: string, card: Card, field: Field): RV {

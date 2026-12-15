@@ -29,7 +29,7 @@ import {
 } from '@scrawlnotes/core';
 import { sizeText } from '@scrawlnotes/editor';
 import { type MessageKey, t } from '@scrawlnotes/i18n';
-import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, type KeyboardEvent, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { isUnderRestriction, useAccessLists } from './access';
 import { fileLocked, fileTitle, kindOf } from './Files';
 import { StillOpening } from './Loading';
@@ -297,8 +297,9 @@ function useRecentSearches() {
 
 /** What was typed, searched; the same words searched again as more is typed. */
 export function useSearch(things: Thing[] | null, query: string): Found<Thing>[] {
+  const deferredQuery = useDeferredValue(query);
   const index = useMemo(() => (things ? searchIndex(things) : null), [things]);
-  return useMemo(() => (index ? search(index, query) : []), [index, query]);
+  return useMemo(() => (index ? search(index, deferredQuery) : []), [index, deferredQuery]);
 }
 
 /** A string with the words found in it marked. */
