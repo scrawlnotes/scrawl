@@ -982,8 +982,6 @@ export class Session {
   // each have an `_attachments/` file of the same name.
   /** Maximum cached object URLs in browser mode before oldest entries are evicted and revoked. */
   private static readonly MAX_MEDIA_URLS = 120;
-  private workspaceTimer = 0;
-  private workspaceWrite: Promise<void> = Promise.resolve();
 
   /** Browser only: addresses of attached images read so far, by their path. */
   private readonly images = new Map<string, Promise<string>>();
@@ -1964,7 +1962,6 @@ export class Session {
     this.run++;
     if (this.opening) window.clearTimeout(this.opening.timer);
     this.opening = null;
-    void this.flushWorkspace();
     this.stopRecording();
     window.removeEventListener('pagehide', this.goingAway);
     document.removeEventListener('visibilitychange', this.hidden);
@@ -2028,16 +2025,12 @@ export class Session {
         // No storage: the write below is all there is.
       }
     }
-    void this.flushWorkspace();
     void this.flush();
   };
 
   /** Out of sight, as a phone's app put away: written now, not in 400 ms, as it may not run again. */
   private hidden = () => {
-    if (document.visibilityState === 'hidden') {
-      void this.flushWorkspace();
-      void this.flush();
-    }
+    if (document.visibilityState === 'hidden') void this.flush();
   };
 
   /** Notes kept as the page went away last time are written before anything is read. */
@@ -2647,21 +2640,6 @@ export class Session {
   }
 
   private saveWorkspace() {
-    window.clearTimeout(this.workspaceTimer);
-    this.workspaceTimer = window.setTimeout(() => {
-      this.workspaceTimer = 0;
-      void this.writeWorkspaceNow();
-    }, 250);
-  }
-
-  private flushWorkspace(): Promise<void> {
-    if (!this.workspaceTimer) return this.workspaceWrite;
-    window.clearTimeout(this.workspaceTimer);
-    this.workspaceTimer = 0;
-    return this.writeWorkspaceNow();
-  }
-
-  private writeWorkspaceNow(): Promise<void> {
     const { tabs, active, reading, tasks, boards, boardLooks, listLooks, tasksLook, labelLooks, keys, keysLooks, collections, collectionLooks, folderLooks, appLooks } = this.snapshot;
     // Lists, boards, keys files and collections that are gone are forgotten; while the spaces are
     // still read, one not read yet is not gone: the opening forgets those once it has them all.
@@ -2675,7 +2653,7 @@ export class Session {
         return there(path, tasks) && Object.keys(kept).length > 0 ? [[path, kept]] : [];
       }),
     );
-    const next = saveWorkspace(this.personal, {
+    void saveWorkspace(this.personal, {
       tabs,
       active,
       boards: Object.fromEntries(
@@ -2696,9 +2674,7 @@ export class Session {
       ...(Object.keys(folderLooks).length > 0 && { folders: folderLooks }),
       ...(this.snapshot.quickSort !== 'custom' && { quickSort: this.snapshot.quickSort }),
       ...(Object.keys(appLooks).length > 0 && { apps: appLooks }),
-    }).catch(() => undefined);
-    this.workspaceWrite = next;
-    return next;
+    });
   }
 
   /**
@@ -3165,9 +3141,8 @@ export class Session {
     await this.refreshTree(only);
   }
 
-  /** Writes every unsaved note, task list, board, keys file, and deferred workspace state. */
+  /** Writes every unsaved note, task list, board and keys file. */
   private async settle() {
-    await this.flushWorkspace();
     await this.flush();
     await this.taskWrites;
   }
