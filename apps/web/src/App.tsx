@@ -130,7 +130,7 @@ import {
   withSubtasks,
 } from '@scrawlnotes/core';
 import { type EditorStats, type EditorView, type LinkTap, sizeText } from '@scrawlnotes/editor';
-import { type DragEvent, lazy, type MouseEvent, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { type DragEvent, lazy, type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AskDialog,
@@ -243,7 +243,8 @@ import {
   systemShade,
 } from './device';
 import { type Notice, Phone } from './Phone';
-const PhoneCreate = lazy(() => import('./PhoneCreate').then((m) => ({ default: m.PhoneCreate })));
+import { isChunkError, LazyBoundary, registerChunkReload, reportChunkError, subscribeChunkError } from './LazyBoundary';
+import { PhoneCreate } from './PhoneCreate';
 import { PeopleSheet } from './PhoneSpaces';
 import { type ButtonRun, type FileRow, type RuleEvent, Session, type SpaceView } from './session';
 import { RemoveSpaceDialog, type Section as SettingsSection, Settings, type SettingsValues } from './Settings';
@@ -255,7 +256,7 @@ import { calendarWork } from './calendarWork';
 const Help = lazy(() => import('./Help').then((m) => ({ default: m.Help })));
 import { StartPage } from './StartPage';
 import { type SpaceSyncView, SyncService } from './sync';
-import { reloadIntoUpdate, subscribeUpdate, updateReady } from './pwa';
+import { checkForWebUpdate, reloadIntoUpdate, subscribeUpdate, updateReady } from './pwa';
 import { restartIntoUpdate, useUpdateView } from './desktopUpdate';
 import { SyncStatus, syncWord, trayText } from './SyncViews';
 import { startTray, trayStatus } from './tray';
@@ -523,6 +524,30 @@ export function App() {
   }, []);
   const update = useSyncExternalStore(subscribeUpdate, updateReady);
   const goToUpdate = () => void session.beforeSync().then(reloadIntoUpdate);
+  const reloadForUpdate = () =>
+    void session
+      .beforeSync()
+      .then(() => (updateReady() ? reloadIntoUpdate() : window.location.reload()))
+      .catch(() => window.location.reload());
+  // A stale/missing lazy chunk after a web deploy never auto-reloads over open forms; it offers Reload.
+  useEffect(() => {
+    const offReload = registerChunkReload(() => reloadForUpdate());
+    const offError = subscribeChunkError(() => {
+      void checkForWebUpdate();
+      setShown({
+        title: t('status.updateReady'),
+        text: t('status.updateMessage'),
+        action: { label: t('status.reload'), run: () => reloadForUpdate() },
+        sticky: true,
+        toast: true,
+      });
+    });
+    return () => {
+      offReload();
+      offError();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session]);
   // A new version found while the app is out of sight is gone over to then; on screen it asks.
   useEffect(() => {
     if (!update) return;
@@ -1946,7 +1971,8 @@ export function App() {
       if (phone) return await shareExported(out);
       if (await saveFile(out.name, out.blob, out.extension)) setNotice(t('import.exported', { name: out.name }));
       else setNotice(null);
-    } catch {
+    } catch (error) {
+      if (isChunkError(error)) return reportChunkError();
       setNotice(t('export.failed', { name }));
     }
   };
@@ -4392,20 +4418,18 @@ export function App() {
       )}
 
       {showNew && phone && (
-        <Suspense fallback={null}>
-          <PhoneCreate
-            key={dialog?.kind === 'new' ? `${dialog.start ?? ''}:${dialog.folder ?? ''}` : ''}
-            start={(dialog?.kind === 'new' && dialog.start) || null}
-            folders={everyFolder(tree, spaces)}
-            folder={createIn}
-            collections={Object.keys(collections)}
-            modules={newModules}
-            onCreate={create}
-            onApp={() => setDialog({ kind: 'newApp', folder: createIn })}
-            onQuick={newQuick}
-            onClose={closeDialog}
-          />
-        </Suspense>
+        <PhoneCreate
+          key={dialog?.kind === 'new' ? `${dialog.start ?? ''}:${dialog.folder ?? ''}` : ''}
+          start={(dialog?.kind === 'new' && dialog.start) || null}
+          folders={everyFolder(tree, spaces)}
+          folder={createIn}
+          collections={Object.keys(collections)}
+          modules={newModules}
+          onCreate={create}
+          onApp={() => setDialog({ kind: 'newApp', folder: createIn })}
+          onQuick={newQuick}
+          onClose={closeDialog}
+        />
       )}
       {showNew && !phone && (
         <NewDialog
@@ -4424,7 +4448,7 @@ export function App() {
         />
       )}
       {dialog?.kind === 'editMenu' && editMenu && (
-        <Suspense fallback={null}>
+        <LazyBoundary onClose={closeDialog}>
           <AppMenuDialog
             name={appFiles[dialog.folder]?.name ?? folderLabel(dialog.folder)}
             start={editMenu}
@@ -4457,10 +4481,10 @@ export function App() {
             }}
             onClose={closeDialog}
           />
-        </Suspense>
+        </LazyBoundary>
       )}
       {dialog?.kind === 'addToApp' && (
-        <Suspense fallback={null}>
+        <LazyBoundary onClose={closeDialog}>
           <NewAppDialog
             folders={everyFolder(tree, spaces)}
             folder={dialog.folder}
@@ -4477,10 +4501,10 @@ export function App() {
             }}
             onClose={closeDialog}
           />
-        </Suspense>
+        </LazyBoundary>
       )}
       {dialog?.kind === 'editApp' && (
-        <Suspense fallback={null}>
+        <LazyBoundary onClose={closeDialog}>
           <NewAppDialog
             folders={everyFolder(tree, spaces)}
             folder={dialog.folder}
@@ -4496,10 +4520,10 @@ export function App() {
             }}
             onClose={closeDialog}
           />
-        </Suspense>
+        </LazyBoundary>
       )}
       {dialog?.kind === 'newApp' && (
-        <Suspense fallback={null}>
+        <LazyBoundary onClose={closeDialog}>
           <NewAppDialog
             folders={everyFolder(tree, spaces)}
             folder={dialog.folder}
@@ -4517,7 +4541,7 @@ export function App() {
             }}
             onClose={closeDialog}
           />
-        </Suspense>
+        </LazyBoundary>
       )}
       {update && <UpdateDialog onReload={goToUpdate} />}
       {home.steps && (
@@ -4553,7 +4577,7 @@ export function App() {
       )}
       <input ref={importInput} type="file" accept={IMPORTABLE} hidden onChange={(event) => event.target.files?.[0] && void readImport(event.target.files[0])} />
       {importing && collections[importing.dir] && (
-        <Suspense fallback={null}>
+        <LazyBoundary onClose={() => setImporting(null)}>
           <ImportDialog
             collection={collections[importing.dir]!}
             fileName={importing.fileName}
@@ -4570,7 +4594,7 @@ export function App() {
             onImport={(plan) => session.importRecords(importing.dir, plan)}
             onClose={() => setImporting(null)}
           />
-        </Suspense>
+        </LazyBoundary>
       )}
       {recordNew && collections[recordNew.dir] && (
         <RecordDialog collection={collections[recordNew.dir]!} record={null} values={recordNew.values} today={today} actions={collectionActions} onClose={() => setRecordNew(null)} />
@@ -4596,9 +4620,9 @@ export function App() {
       )}
       {/* On a phone Help is pages in Browse. */}
       {dialog?.kind === 'help' && !phone && (
-        <Suspense fallback={null}>
+        <LazyBoundary onClose={closeDialog}>
           <Help onClose={() => (dialog.back ? setDialog({ kind: 'settings', section: dialog.back }) : closeDialog())} page={dialog.page} heading={dialog.heading} />
-        </Suspense>
+        </LazyBoundary>
       )}
       {searching && !phone && <SearchWindow things={searchThings} actions={searchActions} onPick={openFound} onPickMessage={openHit} onClose={() => setSearching(false)} still={still} />}
       {chipPick && !phone && (
@@ -4722,6 +4746,11 @@ export function App() {
           {notice.undo && (
             <button type="button" className="undo" onClick={undoNotice}>
               {t('notice.undo')}
+            </button>
+          )}
+          {notice.action && (
+            <button type="button" className="undo" onClick={notice.action.run}>
+              {notice.action.label}
             </button>
           )}
           {notice.sticky && (

@@ -25,6 +25,7 @@ import { clock, measure, Recording } from './chatMedia';
 import { Attachments, copyImage, ForwardDialog, type Going, isImage, LinkCard, NotifyBanner, NotifyBell, RecorderBar, saveChatFile, Tray, Uploads } from './ChatParts';
 import { type ChatServer, type ChatSnapshot, draftOf, keepDraft, keepOpen, lastOpen, type Pending, store, type Woke } from './chatStore';
 import { ConfirmDialog, type MenuItem, selectionIn } from './dialogs';
+import { isChunkError, reportChunkError } from './LazyBoundary';
 import { agentChoices } from './mentionChoices';
 import { MentionList, useMentions } from './Mentions';
 import { useWakeable, wakeableKnown } from './wakeable';
@@ -1816,7 +1817,11 @@ function ReactionPicker({ onPick, onClose, startWide = false }: { onPick: (emoji
   useEffect(() => {
     if (!wide || all) return;
     // The list is loaded the first time it is asked for.
-    void import('emojibase-data/en/compact.json').then((data) => setAll((data.default as Emoji[]).filter((each) => each.group !== undefined && each.group !== 2).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))));
+    void import('emojibase-data/en/compact.json')
+      .then((data) => setAll((data.default as Emoji[]).filter((each) => each.group !== undefined && each.group !== 2).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))))
+      .catch((error) => {
+        if (isChunkError(error)) reportChunkError();
+      });
   }, [wide]);
   const words = find.trim().toLowerCase();
   const found = all?.filter((each) => !words || each.label.toLowerCase().includes(words) || each.tags?.some((tag) => tag.startsWith(words)));

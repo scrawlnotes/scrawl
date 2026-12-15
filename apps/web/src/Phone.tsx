@@ -1,7 +1,7 @@
 import { type ChatInfo, DEFAULT_LOOK, type FolderLook, parseChatLink, type Found, type NodeTimes, INBOX_TASKS, isQuickNote, isUnder, sortedNodes, inSpace, listName, shownName, spaceOf, type TaskFilter, type TrashItem, type TreeNode, type Version } from '@scrawlnotes/core';
 import { revealCursor } from '@scrawlnotes/editor';
 import { locale, t } from '@scrawlnotes/i18n';
-import { type FormEvent, Fragment, lazy, type MouseEvent, type ReactNode, Suspense, type TouchEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type FormEvent, Fragment, lazy, type MouseEvent, type ReactNode, type TouchEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import type { PhoneUpcomingView } from './PhoneUpcoming';
 import { BACK_EDGE, haptic, settle, Speed } from './motion';
@@ -11,6 +11,7 @@ import type { SpaceView } from './session';
 import { type FavoriteRow, Lock, Locked } from './Sidebar';
 import { restrictionOf, useAccessLists } from './access';
 import { PhoneAbout, type Section, sectionValue, SettingsSection, settingsSections, type SettingsValues } from './Settings';
+import { LazyBoundary } from './LazyBoundary';
 const PhoneAgents = lazy(() => import('./Agents').then((m) => ({ default: m.PhoneAgents })));
 import { PhoneLogs, useLogView } from './Logs';
 import { Spin } from './Loading';
@@ -538,9 +539,9 @@ function HelpNotePage({ nav, title, id, onPage }: { nav?: Omit<Parameters<typeof
     <>
       <NavBar {...nav} title={title} scrolled={scrolled} />
       <div className="mb-holder mb-version-page">
-        <Suspense fallback={null}>
+        <LazyBoundary inline>
           <HelpPhoneNote id={id} onPage={onPage} onScrolled={setScrolled} />
-        </Suspense>
+        </LazyBoundary>
       </div>
     </>
   );
@@ -1893,9 +1894,9 @@ export function Phone(props: PhoneProps) {
     if (page.kind === 'section' && page.section === 'agents') {
       return (
         <PageFrame title={titleOf(page, of)} sub={t('agents.phoneAbout')} nav={nav}>
-          <Suspense fallback={null}>
+          <LazyBoundary inline>
             <PhoneAgents onConnect={() => setAddingSpace(true)} />
-          </Suspense>
+          </LazyBoundary>
         </PageFrame>
       );
     }

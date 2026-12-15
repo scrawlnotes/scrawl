@@ -45,7 +45,7 @@ import {
   valueText,
 } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
-import { type DragEvent, Fragment, type KeyboardEvent, lazy, type MouseEvent, type PointerEvent as ReactPointerEvent, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type DragEvent, Fragment, type KeyboardEvent, lazy, type MouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNarrow } from './narrow';
 import { StatusIcon } from './StatusIcon';
@@ -55,6 +55,7 @@ import { assigneeLabel, CardWho, hasCardWho, initialOf, type SpacePeople, WhoOf 
 import { PictureOr } from './ChatFaces';
 import { type FilterPlace, type FilterStep, PhoneFilterChips, SearchBox, useFilter } from './FilterBar';
 import { Cell, usedValues, type ValueContext } from './Collection';
+import { LazyBoundary } from './LazyBoundary';
 const BoardFieldsDialog = lazy(() => import('./Fields').then((m) => ({ default: m.BoardFieldsDialog })));
 import { ColumnNotify } from './ColumnNotify';
 import { membersOf } from './Mentions';
@@ -2003,9 +2004,9 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
         </p>
       )}
       {designing && (
-        <Suspense fallback={null}>
+        <LazyBoundary onClose={() => setDesigning(false)}>
           <BoardFieldsDialog board={board} path={path} collections={actions.recordActions.collections()} actions={actions} onClose={() => setDesigning(false)} />
-        </Suspense>
+        </LazyBoundary>
       )}
       {board.phasesOn && view === 'board' && <PhaseStrip board={board} path={path} shown={shown} onShow={choosePhase} actions={actions} />}
       {shownPhase?.doneWhen && view === 'board' && (
