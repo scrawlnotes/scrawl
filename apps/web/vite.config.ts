@@ -32,7 +32,9 @@ function serviceWorker(): Plugin {
       const names = filesIn(outDir)
         .filter((name) => name !== 'sw.js' && name !== '_headers' && !name.endsWith('.map') && !name.endsWith('.woff'))
         .sort();
-      const hash = createHash('sha256');
+      const worker = readFileSync(here('./sw/sw.js'), 'utf8');
+      // The worker's own code counts too: changed alone, it would install into the cache of the version running.
+      const hash = createHash('sha256').update(worker);
       for (const name of names) {
         hash.update(name);
         hash.update(readFileSync(join(outDir, name)));
@@ -44,7 +46,7 @@ function serviceWorker(): Plugin {
           throw new Error(`Service worker precache lists missing file: ${file}`);
         }
       }
-      const source = readFileSync(here('./sw/sw.js'), 'utf8')
+      const source = worker
         .replace('__VERSION__', hash.digest('hex').slice(0, 12))
         .replace('__FILES__', JSON.stringify(files));
       writeFileSync(join(outDir, 'sw.js'), source);

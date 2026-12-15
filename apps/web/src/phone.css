@@ -124,13 +124,14 @@ html.is-phone {
   overflow: clip;
 }
 
+/* No `contain` nor `will-change` here or on a sheet: either would hold what is fixed inside, a photo
+   opened, a message held, a description written, to the page instead of the whole screen. */
 .mb-page {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
   background: var(--sl-bg);
-  contain: layout style paint;
   transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -146,7 +147,6 @@ html.is-phone {
 .mb-page.top,
 .mb-page.leave {
   box-shadow: -10px 0 24px rgb(0 0 0 / 0.2);
-  will-change: transform;
 }
 
 .mb-page.under {
@@ -999,7 +999,6 @@ html.is-phone {
   padding-bottom: env(safe-area-inset-bottom);
   overflow-y: auto;
   overscroll-behavior: contain;
-  contain: layout style paint;
   border-radius: 14px 14px 0 0;
   background: var(--sl-side);
   color: var(--sl-fg);
@@ -1007,7 +1006,6 @@ html.is-phone {
   font-size: 16px;
   line-height: 1.35;
   outline: none;
-  will-change: transform;
   transition: transform 220ms ease;
   animation: mb-up 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }

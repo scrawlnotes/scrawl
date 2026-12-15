@@ -704,3 +704,72 @@ test('on a phone a line tapped low in a note goes over the keyboard at once, the
   // The last lines have room under them to go up too.
   expect(await tapLow('end')).toMatch(/^Line (5\d|60)/);
 });
+
+/** An iPhone's clock over the app and its home indicator under it, which the app draws beneath. */
+async function withClock(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34 } });
+}
+
+/** Whether what is fixed over the whole screen is over all of it, the clock's part too. */
+const expectWholeScreen = (page: Page, selector: string) =>
+  expect
+    .poll(() =>
+      page.locator(selector).evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        return [box.top, window.innerHeight - box.bottom].map(Math.round);
+      }),
+    )
+    .toEqual([0, 0]);
+
+test('on a phone a photo opened and a message held are over the whole screen, the clock’s part too', async ({ app, second, phone }) => {
+  test.skip(!phone);
+  await withClock(app);
+  await phoneTeam(app, second, 'Photos');
+  await phoneChat(app);
+  await app.getByRole('textbox', { name: 'Message #general' }).click();
+  await app.keyboard.type('Hold me');
+  await app.getByRole('button', { name: 'Send', exact: true }).click();
+  const message = app.locator('.ch-m', { hasText: 'Hold me' });
+  const place = (await message.boundingBox())!;
+  await message.locator('.bd').dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 5, isPrimary: true, clientX: place.x + 60, clientY: place.y + 12 });
+  await expectWholeScreen(app, '.chp-hold-layer');
+  await app.locator('.chp-hold-layer').click({ position: { x: 5, y: 5 } });
+
+  const png = await app.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 40;
+    canvas.getContext('2d')!.fillRect(0, 0, 40, 40);
+    return canvas.toDataURL('image/png').split(',')[1]!;
+  });
+  const picking = app.waitForEvent('filechooser');
+  await app.getByRole('button', { name: 'Add', exact: true }).last().click();
+  await app.getByRole('menuitem', { name: /Photos and files|File/ }).first().click();
+  await (await picking).setFiles({ name: 'venue.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await app.getByRole('button', { name: 'Send', exact: true }).click();
+  await app.getByRole('button', { name: 'venue.png' }).first().click({ timeout: 20_000 });
+  await expectWholeScreen(app, '.ch-view');
+});
+
+test('on a phone a card’s description is written over the whole screen, Save right under the clock', async ({ app, phone }) => {
+  test.skip(!phone);
+  await withClock(app);
+  await boardWithCard(app, 'Launch', 'Book the venue');
+  await app.getByRole('button', { name: 'Description' }).first().click();
+  await expectWholeScreen(app, '.cd-page');
+  expect((await app.locator('.cd-page').getByRole('button', { name: 'Save' }).boundingBox())!.y).toBeLessThan(70);
+});
+
+test('on a phone a call’s Join keeps its small icon, the calls’ styles over the phone’s', async ({ app, phone }) => {
+  test.skip(!phone);
+  const width = await app.locator('.mb').evaluate((frame) => {
+    const join = document.createElement('button');
+    join.className = 'vc-join';
+    join.innerHTML = '<svg class="icon"></svg>';
+    frame.append(join);
+    const found = getComputedStyle(join.firstElementChild!).width;
+    join.remove();
+    return found;
+  });
+  expect(width).toBe('13px');
+});
