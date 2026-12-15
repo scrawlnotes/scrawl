@@ -654,3 +654,53 @@ test.describe('in an iPhone’s Safari', () => {
     await expect(app.getByRole('heading', { name: /^(Sync|Personal)$/, level: 1 })).toBeVisible();
   });
 });
+
+// An iPhone pushes the whole page up when the keyboard would cover the cursor, and the app then brings it
+// back down: the tapped line goes over where the keyboard will be in the tap itself, and nothing moves after.
+test('on a phone a line tapped low in a note goes over the keyboard at once, the cursor on it', async ({ app, phone }) => {
+  test.skip(!phone);
+  await createNote(app, phone, 'Long');
+  const lines = Array.from({ length: 60 }, (_, i) => `Line ${i + 1}`);
+  await typeInto(editor(app), lines.join('\n'));
+  await expect.poll(() => vaultFile(app, 'Long.md')).toContain('Line 60');
+  const height = app.viewportSize()!.height;
+  const keyboard = (seen: number) =>
+    app.evaluate((seen) => {
+      Object.defineProperty(window.visualViewport, 'height', { configurable: true, value: seen });
+      window.visualViewport!.dispatchEvent(new Event('resize'));
+    }, seen);
+  const tapLow = async (where: 'middle' | 'end') => {
+    await editor(app).evaluate((dom: HTMLElement, where) => {
+      dom.blur();
+      const box = dom.closest('.cm-scroller')!;
+      // At the end, the last line at the foot of the note.
+      box.scrollTop = where === 'middle' ? 200 : box.scrollHeight - box.clientHeight - parseFloat(getComputedStyle(dom).paddingBottom);
+    }, where);
+    await expect(editor(app)).not.toBeFocused();
+    // The lowest line shown well above the tab bar.
+    const low = await app.locator('.cm-line').evaluateAll((all, limit) => {
+      const line = all.filter((each) => each.textContent && each.getBoundingClientRect().bottom < limit).pop()!;
+      const box = line.getBoundingClientRect();
+      return { text: line.textContent!, x: box.left + 20, y: box.top + box.height / 2 };
+    }, height - 120);
+    expect(low.y).toBeGreaterThan(height / 2);
+    await app.touchscreen.tap(low.x, low.y);
+    await expect(editor(app)).toBeFocused();
+    const bottom = () => app.locator('.cm-line', { hasText: new RegExp(`^${low.text}$`) }).evaluate((line) => line.getBoundingClientRect().bottom);
+    const at = await bottom();
+    expect(at).toBeLessThan(height / 2);
+    // The keyboard comes: the page sees less of the window, the app ends on it, and the line stays.
+    await keyboard(height * 0.54);
+    await expect(app.locator('.mb.keyboard')).toBeVisible();
+    await app.waitForTimeout(400);
+    expect(Math.abs((await bottom()) - at)).toBeLessThan(1);
+    await keyboard(height);
+    return low.text;
+  };
+  const middle = await tapLow('middle');
+  await app.keyboard.press('End');
+  await app.keyboard.type(' tapped');
+  await expect.poll(() => vaultFile(app, 'Long.md')).toContain(`${middle} tapped`);
+  // The last lines have room under them to go up too.
+  expect(await tapLow('end')).toMatch(/^Line (5\d|60)/);
+});

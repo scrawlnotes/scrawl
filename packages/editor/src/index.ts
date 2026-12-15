@@ -129,6 +129,9 @@ export interface ScrawlEditorOptions extends LivePreviewOptions {
 
 export type { EditorView };
 
+/** How far the cursor is kept from the keyboard, and from the top of what scrolls. */
+const CURSOR_MARGIN = 56;
+
 /**
  * Brings the cursor of the editor `dom` is in into what is in sight, a little away from the edge:
  * on a phone, after the keyboard came up over it. False when `dom` is in no editor.
@@ -137,7 +140,7 @@ export function revealCursor(dom: Element): boolean {
   const editor = dom.closest<HTMLElement>('.cm-editor');
   const view = editor && EditorView.findFromDOM(editor);
   if (!view) return false;
-  view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: 'nearest', yMargin: 56 }) });
+  view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: 'nearest', yMargin: CURSOR_MARGIN }) });
   return true;
 }
 
@@ -201,6 +204,32 @@ const keyboardUp = () => {
   return seen !== null && document.documentElement.clientHeight - seen.height > 120;
 };
 
+// shortcut: half the screen stands for the keyboard, a little more than one held upright takes; on its
+// side it takes more, and revealCursor brings the cursor the rest of the way once the keyboard is up.
+const KEYBOARD_SHARE = 0.5;
+
+/** The nearest box around `dom`, or `dom` itself, that scrolls up and down. */
+const scrollerOf = (dom: Element): Element | null => {
+  for (let at: Element | null = dom; at; at = at.parentElement) {
+    if (at.scrollHeight > at.clientHeight && /auto|scroll/.test(getComputedStyle(at).overflowY)) return at;
+  }
+  return null;
+};
+
+/**
+ * A tap in a phone's editor that brings the keyboard up: the cursor goes where it was tapped, and that
+ * line over where the keyboard will be, before the keyboard comes. Left to itself an iPhone pushes the
+ * whole page up to show the cursor, and the app, made smaller a moment later, brings it back down.
+ */
+function tapToWrite(view: EditorView, event: MouseEvent) {
+  const pos = view.posAtCoords({ x: event.clientX, y: event.clientY }, false);
+  view.dispatch({ selection: { anchor: pos }, userEvent: 'select.pointer' });
+  const under = (view.coordsAtPos(pos)?.bottom ?? event.clientY) + CURSOR_MARGIN - document.documentElement.clientHeight * (1 - KEYBOARD_SHARE);
+  if (under > 0) scrollerOf(view.scrollDOM)?.scrollBy(0, under);
+  // The editor's own focus scrolls nothing into sight.
+  view.focus();
+}
+
 /**
  * A phone's editor gets the keyboard on a capital whenever it is empty and comes into use: tapped,
  * focused from anywhere in the app (a photo added, a picker closed, Reply), or emptied by the app.
@@ -211,9 +240,10 @@ const capitalsOnTouch = [
       // Tapped while it kept the focus with the keyboard down, as after a photo picker or a sheet (an
       // iPhone does not take the focus to a button tapped): handed over all the same. With the
       // keyboard up a tap is the editor's own, so that a tap on the cursor still offers Paste.
-      if (view.state.doc.length > 0 || (view.hasFocus && keyboardUp())) return false;
+      if (view.hasFocus && (view.state.doc.length > 0 || keyboardUp())) return false;
       event.preventDefault();
-      handKeyboard(view);
+      if (view.state.doc.length > 0) tapToWrite(view, event);
+      else handKeyboard(view);
       return true;
     },
     // Focused from code, whatever called it; the editor's own focus as the field hands it back is let be.

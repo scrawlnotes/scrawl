@@ -3889,9 +3889,9 @@ body > .mb-lifted {
 }
 
 /* A note's text keeps off the edges, as the mockups have it, and the page under its last line can
-   be tapped to write on. */
+   be tapped to write on; room enough for that line to go over the keyboard (packages/editor tapToWrite). */
 .phone-app .mb .editor .cm-content {
-  padding: 14px 0 40vh 6px;
+  padding: 14px 0 52vh 6px;
 }
 
 .phone-app .mb .editor .cm-line {
@@ -11149,7 +11149,7 @@ html.is-phone .ch-view .go.next {
 }
 
 .phone-app .qn-ed.phone .qn-body .cm-content {
-  padding: 8px 0 40vh 18px;
+  padding: 8px 0 52vh 18px;
 }
 
 .phone-app .qn-ed.phone .qn-body .cm-line {
