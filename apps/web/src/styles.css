@@ -14264,7 +14264,7 @@ button.st-li:hover,
   height: 13px;
   border-radius: 50%;
   background: #fff;
-  transition: left 160ms ease;
+  transition: transform 160ms ease;
 }
 
 .srv-sw.on {
@@ -14272,7 +14272,7 @@ button.st-li:hover,
 }
 
 .srv-sw.on::after {
-  left: 15px;
+  transform: translate3d(13px, 0, 0);
 }
 
 .srv-sw:disabled {

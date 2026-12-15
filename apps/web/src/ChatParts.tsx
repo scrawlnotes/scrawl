@@ -51,7 +51,7 @@ export function LinkCard({ url, preview, onRemove }: { url: string; preview: Lin
       </a>
       {preview.image && (
         <a className="im" href={preview.url} target="_blank" rel="noopener noreferrer" tabIndex={-1} aria-hidden="true">
-          {image && <img src={image} alt="" />}
+          {image && <img src={image} alt="" loading="lazy" decoding="async" />}
         </a>
       )}
       {onRemove && (
@@ -104,7 +104,7 @@ function ImageThumb({ url, file, one, more, onOpen }: { url: string; file: ChatF
   const style = one ? ({ '--r': ratio, aspectRatio: String(ratio) } as CSSProperties) : undefined;
   return (
     <button type="button" className="ch-img" data-hash={file.hash} style={style} title={file.name} aria-label={file.name || t('chat.photo')} onClick={onOpen}>
-      {shown ? <img src={shown} alt="" draggable={false} /> : <span className="ch-wait" />}
+      {shown ? <img src={shown} alt="" draggable={false} loading="lazy" decoding="async" /> : <span className="ch-wait" />}
       {more > 0 && <span className="more">+{more}</span>}
     </button>
   );
@@ -127,33 +127,72 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
   // Made larger as a photo is elsewhere: two fingers, a double tap or click, the wheel; moved by
   // dragging while it is larger. Another photo comes as it fits.
   const [zoom, setZoom] = useState<Zoom>(FIT);
-  useEffect(() => setZoom(FIT), [index]);
+  const zoomNow = useRef<Zoom>(FIT);
+  zoomNow.current = zoom;
+  useEffect(() => {
+    zoomNow.current = FIT;
+    setZoom(FIT);
+  }, [index]);
   // Under fingers or a pressed mouse: it follows at once rather than easing.
   const [held, setHeld] = useState(false);
   const photo = useRef<HTMLImageElement>(null);
+  const cachedPlace = useRef<ReturnType<typeof placeOf> | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number; moved: boolean; onPhoto: boolean }>());
   const pinch = useRef<{ distance: number; scale: number } | null>(null);
   const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
   const lastKind = useRef('mouse');
-  const keep = (next: Zoom): Zoom => (photo.current && box.current ? kept(next, placeOf(photo.current, box.current)) : FIT);
-  const around = (now: Zoom, scale: number, px: number, py: number): Zoom =>
-    photo.current && box.current ? zoomedAt(now, scale, px, py, placeOf(photo.current, box.current)) : now;
-  const zoomAt = (scale: number, px: number, py: number) => setZoom((now) => around(now, scale, px, py));
+  const readPlace = () => {
+    if (!photo.current || !box.current) return null;
+    return cachedPlace.current ?? (cachedPlace.current = placeOf(photo.current, box.current));
+  };
+  const paintZoom = (next: Zoom) => {
+    zoomNow.current = next;
+    if (photo.current) {
+      photo.current.style.transform = next.scale > 1 ? `translate3d(${next.x}px, ${next.y}px, 0) scale(${next.scale})` : '';
+    }
+    box.current?.classList.toggle('zoomed', next.scale > 1);
+  };
+  const keep = (next: Zoom): Zoom => {
+    const place = readPlace();
+    return place ? kept(next, place) : FIT;
+  };
+  const around = (now: Zoom, scale: number, px: number, py: number): Zoom => {
+    const place = readPlace();
+    return place ? zoomedAt(now, scale, px, py, place) : now;
+  };
+  const zoomAt = (scale: number, px: number, py: number, commit = true) => {
+    const next = around(zoomNow.current, scale, px, py);
+    paintZoom(next);
+    if (commit) setZoom(next);
+  };
   /** A double tap or click: larger at that point, or back to fitting. */
-  const toggleAt = (px: number, py: number) => (zoom.scale > 1 ? setZoom(FIT) : zoomAt(TAP_ZOOM, px, py));
+  const toggleAt = (px: number, py: number) => {
+    cachedPlace.current = null;
+    if (zoomNow.current.scale > 1) {
+      paintZoom(FIT);
+      setZoom(FIT);
+    } else zoomAt(TAP_ZOOM, px, py, true);
+  };
   // The wheel, and a trackpad's pinch, which comes as the wheel with Ctrl: React's wheel cannot keep
   // the page from scrolling or being made larger itself.
   useEffect(() => {
     const area = box.current;
     if (!area) return;
+    const onResize = () => {
+      cachedPlace.current = null;
+    };
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
       const delta = event.deltaY * (event.deltaMode === 1 ? 16 : 1);
       const factor = Math.exp(-delta * (event.ctrlKey ? 0.01 : 0.002));
-      setZoom((now) => around(now, now.scale * factor, event.clientX, event.clientY));
+      zoomAt(zoomNow.current.scale * factor, event.clientX, event.clientY, true);
     };
     area.addEventListener('wheel', wheel, { passive: false });
-    return () => area.removeEventListener('wheel', wheel);
+    window.addEventListener('resize', onResize);
+    return () => {
+      area.removeEventListener('wheel', wheel);
+      window.removeEventListener('resize', onResize);
+    };
   }, []);
   // The viewer is inside its message: a finger moving over the photo does not pull the message to
   // reply, which would move the viewer with it.
@@ -161,11 +200,12 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
     event.stopPropagation();
     lastKind.current = event.pointerType;
     if ((event.target as Element).closest('button')) return;
+    if (pointers.current.size === 0) cachedPlace.current = photo.current && box.current ? placeOf(photo.current, box.current) : null;
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY, moved: false, onPhoto: event.target === photo.current });
     setHeld(true);
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
-      pinch.current = { distance: Math.hypot(a!.x - b!.x, a!.y - b!.y), scale: zoom.scale };
+      pinch.current = { distance: Math.hypot(a!.x - b!.x, a!.y - b!.y), scale: zoomNow.current.scale };
     }
   };
   const move = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -179,9 +219,10 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
     pointers.current.set(event.pointerId, { ...was, x: event.clientX, y: event.clientY, moved: was.moved || Math.hypot(dx, dy) > 4 });
     if (pointers.current.size === 2 && pinch.current) {
       const [a, b] = [...pointers.current.values()];
-      zoomAt((pinch.current.scale * Math.hypot(a!.x - b!.x, a!.y - b!.y)) / pinch.current.distance, (a!.x + b!.x) / 2, (a!.y + b!.y) / 2);
-    } else if (pointers.current.size === 1 && zoom.scale > 1) {
-      setZoom((now) => keep({ ...now, x: now.x + dx, y: now.y + dy }));
+      zoomAt((pinch.current.scale * Math.hypot(a!.x - b!.x, a!.y - b!.y)) / pinch.current.distance, (a!.x + b!.x) / 2, (a!.y + b!.y) / 2, false);
+    } else if (pointers.current.size === 1 && zoomNow.current.scale > 1) {
+      const now = zoomNow.current;
+      paintZoom(keep({ ...now, x: now.x + dx, y: now.y + dy }));
     }
   };
   const up = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -189,7 +230,10 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
     const was = pointers.current.get(event.pointerId);
     pointers.current.delete(event.pointerId);
     if (pointers.current.size < 2) pinch.current = null;
-    if (pointers.current.size === 0) setHeld(false);
+    if (pointers.current.size === 0) {
+      setHeld(false);
+      setZoom(zoomNow.current);
+    }
     // A finger's double tap on the photo; a mouse has its double click.
     if (!was || was.moved || !was.onPhoto || event.pointerType === 'mouse' || pointers.current.size > 0) return;
     const tap = lastTap.current;
@@ -245,9 +289,13 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
           src={shown}
           alt={file.name}
           draggable={false}
+          decoding="async"
           className={drawn === file.hash ? undefined : 'coming'}
-          style={zoom.scale > 1 ? { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` } : undefined}
-          onLoad={() => setDrawn(file.hash)}
+          style={zoom.scale > 1 ? { transform: `translate3d(${zoom.x}px, ${zoom.y}px, 0) scale(${zoom.scale})` } : undefined}
+          onLoad={() => {
+            cachedPlace.current = null;
+            setDrawn(file.hash);
+          }}
           onMouseDown={(event) => event.stopPropagation()}
           // a finger's double tap is counted in `up`; some browsers send it as a double click too
           onDoubleClick={(event) => lastKind.current === 'mouse' && toggleAt(event.clientX, event.clientY)}
@@ -300,7 +348,7 @@ function VideoBox({ url, file }: { url: string; file: ChatFile }) {
     if (failed === file.hash && file.play && source?.hash !== file.play) start(file.play);
   }, [failed, file.play]);
 
-  const dim = poster && <img src={poster} alt="" draggable={false} />;
+  const dim = poster && <img src={poster} alt="" draggable={false} loading="lazy" decoding="async" />;
   if (failed === file.hash && !file.play && file.preparing)
     return (
       <div className="ch-video cant" style={style}>
@@ -340,7 +388,7 @@ function VideoBox({ url, file }: { url: string; file: ChatFile }) {
     );
   return (
     <button type="button" className="ch-video" style={style} aria-label={file.name || t('chat.video')} onClick={() => start(wanted)}>
-      {poster && <img src={poster} alt="" draggable={false} />}
+      {poster && <img src={poster} alt="" draggable={false} loading="lazy" decoding="async" />}
       <span className="play">{loading ? <span className="ch-wait" /> : <Icon name="playFill" />}</span>
       {file.duration !== undefined && <small>{clock(file.duration)}</small>}
     </button>
@@ -526,7 +574,7 @@ export function Tray({ going, onRemove }: { going: Going[]; onRemove: (key: stri
         return (
           <div key={each.key} className={`ch-going-file${each.preview ? ' pic' : ''}`} title={each.name}>
             {each.preview ? (
-              <img src={each.preview} alt="" />
+              <img src={each.preview} alt="" decoding="async" />
             ) : (
               <span className="fi">
                 <Icon name={isAudio(each) ? 'audio' : isVideo(each) ? 'playFill' : 'file'} />
@@ -571,7 +619,7 @@ export function Uploads({ uploads, failed }: { uploads: Upload[]; failed: boolea
             const more = i === 3 ? pictures.length - 4 : 0;
             return (
               <span key={each.key} className="ch-img" style={grid.length === 1 ? ({ '--r': ratio, aspectRatio: String(ratio) } as CSSProperties) : undefined}>
-                <img src={each.preview} alt="" draggable={false} />
+                <img src={each.preview} alt="" draggable={false} decoding="async" />
                 {isVideo(each) && !failed && each.file && (
                   <span className="vd">
                     <Icon name="playFill" />

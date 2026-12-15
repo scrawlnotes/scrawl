@@ -121,15 +121,19 @@ export const placeOf = (due: DueSubtask) => ('board' in due ? due.board : due.co
 /** The dated subtasks of every card and record: what is late, due today, and due later by day. */
 export function splitDueSubtasks(all: DueSubtask[], today: string) {
   const later = new Map<string, DueSubtask[]>();
+  const overdue: DueSubtask[] = [];
+  const dueTodayList: DueSubtask[] = [];
   for (const due of all) {
-    if (due.subtask.due! <= today) continue;
-    later.set(due.subtask.due!, [...(later.get(due.subtask.due!) ?? []), due]);
+    const day = due.subtask.due!;
+    if (day < today) overdue.push(due);
+    else if (day === today) dueTodayList.push(due);
+    else {
+      const bucket = later.get(day);
+      if (bucket) bucket.push(due);
+      else later.set(day, [due]);
+    }
   }
-  return {
-    overdue: all.filter((d) => d.subtask.due! < today),
-    today: all.filter((d) => d.subtask.due === today),
-    later,
-  };
+  return { overdue, today: dueTodayList, later };
 }
 
 /** What can be done to a task, in the list at the path given. */
@@ -648,13 +652,11 @@ const ROW_OPEN_FLICK = 0.3;
  */
 function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grouped, byDay, drag, picks, section }: ItemProps) {
   const row = useRef<HTMLDivElement>(null);
-  /** How far a finger has pulled the row, while it does. */
-  const [pull, setPull] = useState<number | null>(null);
-  /** How the row settles once let go: at the finger's speed. */
-  const [finish, setFinish] = useState<string | undefined>(undefined);
+  const slide = useRef<HTMLDivElement>(null);
+  const doneBadge = useRef<HTMLSpanElement>(null);
   /** Pulled left and let go: Date and More stay out. */
   const [opened, setOpened] = useState(false);
-  const touch = useRef<{ x: number; y: number; way: 'across' | 'down' | null; from: number; timer: number; held: boolean; speed: Speed; done: boolean } | null>(null);
+  const touch = useRef<{ x: number; y: number; way: 'across' | 'down' | null; from: number; pulled: number | null; width: number; timer: number; held: boolean; speed: Speed; done: boolean } | null>(null);
   /** The tap that ends a pull or a hold is not a tap on the row. */
   const swallow = useRef(false);
 
@@ -719,7 +721,20 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
           haptic();
           held();
         }, HOLD_MS);
-    touch.current = { x: point.clientX, y: point.clientY, way: null, from: opened ? -ACTIONS_WIDTH : 0, timer, held: false, speed: new Speed(), done: false };
+    touch.current = { x: point.clientX, y: point.clientY, way: null, from: opened ? -ACTIONS_WIDTH : 0, pulled: null, width: row.current?.clientWidth ?? 375, timer, held: false, speed: new Speed(), done: false };
+  };
+  const paintPull = (offset: number | null, ease?: string) => {
+    const rowEl = row.current;
+    const slideEl = slide.current;
+    if (!rowEl || !slideEl) return;
+    const active = offset !== null;
+    rowEl.classList.toggle('pulling', active);
+    rowEl.classList.toggle('pulling-r', active && offset > 0);
+    slideEl.classList.toggle('moving', active);
+    slideEl.style.transition = !active && ease ? ease : '';
+    const x = active ? offset : opened ? -ACTIONS_WIDTH : 0;
+    slideEl.style.transform = x !== 0 ? `translate3d(${x}px, 0, 0)` : '';
+    doneBadge.current?.classList.toggle('on', active && offset > DONE_PULL);
   };
   const move = (event: ReactTouchEvent) => {
     const at = touch.current;
@@ -734,16 +749,16 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
     if (at.way !== 'across') return;
     swallow.current = true;
     // Past where it finishes, or past Date and More, the row comes along less and less.
-    const width = row.current?.clientWidth ?? 375;
     const wanted = at.from + x;
-    const pulled = wanted > DONE_PULL ? DONE_PULL + rubber(wanted - DONE_PULL, width) : wanted < -ACTIONS_WIDTH ? -ACTIONS_WIDTH - rubber(-ACTIONS_WIDTH - wanted, width) : wanted;
+    const pulled = wanted > DONE_PULL ? DONE_PULL + rubber(wanted - DONE_PULL, at.width) : wanted < -ACTIONS_WIDTH ? -ACTIONS_WIDTH - rubber(-ACTIONS_WIDTH - wanted, at.width) : wanted;
     // The phone taps as the row crosses where letting go finishes it, either way.
     if (pulled > DONE_PULL !== at.done) {
       at.done = pulled > DONE_PULL;
       haptic();
     }
+    at.pulled = pulled;
     at.speed.add(pulled);
-    setPull(pulled);
+    paintPull(pulled);
   };
   const end = (event: ReactTouchEvent) => {
     const at = touch.current;
@@ -755,20 +770,30 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
       // Nor on the menu now under the finger.
       suppressClick();
     }
-    if (at.way === 'across' && pull !== null) {
+    if (at.way === 'across' && at.pulled !== null) {
+      const pullNow = at.pulled;
       const speed = at.speed.read();
       // Pulled past where it finishes, or flicked right from halfway there: done. Else a flick opens or closes Date and More.
-      const done = pull > DONE_PULL || (speed > ROW_FLICK && pull > DONE_PULL / 2);
-      const open = !done && (speed < -ROW_OPEN_FLICK || (speed <= ROW_OPEN_FLICK && pull < -ACTIONS_WIDTH / 2));
+      const done = pullNow > DONE_PULL || (speed > ROW_FLICK && pullNow > DONE_PULL / 2);
+      const open = !done && (speed < -ROW_OPEN_FLICK || (speed <= ROW_OPEN_FLICK && pullNow < -ACTIONS_WIDTH / 2));
       const to = open ? -ACTIONS_WIDTH : 0;
-      const ease = settle(Math.abs(to - pull), to < pull ? -speed : speed);
-      setFinish(`transform ${ease.ms}ms ${ease.easing}`);
+      const ease = settle(Math.abs(to - pullNow), to < pullNow ? -speed : speed);
+      const transition = `transform ${ease.ms}ms ${ease.easing}`;
+      const rowEl = row.current;
+      const slideEl = slide.current;
+      if (rowEl && slideEl) {
+        rowEl.classList.remove('pulling', 'pulling-r');
+        slideEl.classList.remove('moving');
+        slideEl.style.transition = transition;
+        slideEl.style.transform = to !== 0 ? `translate3d(${to}px, 0, 0)` : '';
+      }
+      doneBadge.current?.classList.remove('on');
       if (done) actions.setDone(list, task.id, !task.done);
       setOpened(open);
+      return;
     }
-    setPull(null);
+    paintPull(null);
   };
-  const offset = pull ?? (opened ? -ACTIONS_WIDTH : 0);
 
   // What the task has, on a line under it: its date, its list in the views over all lists, how
   // many subtasks are done, its record, the note or card it came from.
@@ -844,7 +869,7 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
     <>
       <div
         ref={row}
-        className={['mb-task', task.done && 'done', opened && 'opened', pull !== null && 'pulling', picks?.get(task.id) === false && 'kin'].filter(Boolean).join(' ')}
+        className={['mb-task', task.done && 'done', opened && 'opened', picks?.get(task.id) === false && 'kin'].filter(Boolean).join(' ')}
         data-row="task"
         data-id={task.id}
         data-depth={depthOf(tasks, task.id)}
@@ -868,8 +893,8 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
           }
         }}
       >
-        <span className="mb-swa l" aria-hidden="true" style={{ width: Math.max(0, offset) }}>
-          <span className={offset > DONE_PULL ? 'done on' : 'done'}>
+        <span className="mb-swa l" aria-hidden="true">
+          <span ref={doneBadge} className="done">
             <Icon name="check" />
             {t(task.done ? 'phone.reopen' : 'phone.done')}
           </span>
@@ -900,7 +925,7 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
             {t('tasks.more')}
           </button>
         </span>
-        <div className={pull === null ? 'slide' : 'slide moving'} style={{ ...(offset !== 0 && { transform: `translateX(${offset}px)` }), ...(pull === null && finish !== undefined && { transition: finish }) }}>
+        <div ref={slide} className="slide" style={opened ? { transform: `translate3d(${-ACTIONS_WIDTH}px, 0, 0)` } : undefined}>
           <button
             type="button"
             className={`cb p${task.priority}`}

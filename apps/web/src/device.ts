@@ -119,7 +119,9 @@ export const applyNumbers = (numbers: Numbers = loadNumbers()) => setNumberLocal
 export function applySize() {
   const scale = loadSize(thisSizeKind()) / 100;
   const viewport = document.querySelector('meta[name="viewport"]');
-  if (isPhone()) {
+  const phone = isPhone();
+  document.documentElement.classList.toggle('is-phone', phone);
+  if (phone) {
     document.documentElement.style.zoom = '';
     const sideways = window.matchMedia('(orientation: landscape)').matches;
     const across = sideways ? Math.max(window.screen.width, window.screen.height) : Math.min(window.screen.width, window.screen.height);
@@ -162,19 +164,19 @@ const FIELDS = 'input, textarea, [contenteditable]';
 export function keepTyping() {
   const phone = isPhone();
   const set = (field: Element) => {
-    if (!phone) field.setAttribute('autocorrect', 'off');
-    field.setAttribute('spellcheck', 'false');
-    field.setAttribute('writingsuggestions', 'false');
+    if (!phone && field.getAttribute('autocorrect') !== 'off') field.setAttribute('autocorrect', 'off');
+    if (field.getAttribute('spellcheck') !== 'false') field.setAttribute('spellcheck', 'false');
+    if (field.getAttribute('writingsuggestions') !== 'false') field.setAttribute('writingsuggestions', 'false');
   };
-  const visit = (node: Node) => {
-    if (!(node instanceof Element)) return;
-    if (node.matches(FIELDS)) set(node);
-    node.querySelectorAll(FIELDS).forEach(set);
-  };
-  visit(document.body);
-  new MutationObserver((changes) => {
-    for (const change of changes) change.addedNodes.forEach(visit);
-  }).observe(document.body, { childList: true, subtree: true });
+  // Set attributes lazily on focusin rather than observing every DOM mutation on document.body.
+  document.addEventListener(
+    'focusin',
+    (event) => {
+      const target = event.target;
+      if (target instanceof Element && target.matches(FIELDS)) set(target);
+    },
+    true,
+  );
 }
 
 /**

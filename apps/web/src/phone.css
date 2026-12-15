@@ -9,14 +9,14 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-html:has(.phone-app),
-html:has(.phone-app) body {
+html.is-phone,
+html.is-phone body {
   overflow: hidden;
   overscroll-behavior: none;
 }
 
 /* The phone's icons keep their sizes; the computer's are a step bigger (styles.css). */
-html:has(.phone-app) {
+html.is-phone {
   --icon-11: 11px;
   --icon-12: 12px;
   --icon-13: 13px;
@@ -31,7 +31,10 @@ html:has(.phone-app) {
   font-size: 16px;
 }
 
-.phone-app button {
+.phone-app button,
+.phone-app a,
+.phone-app label,
+.phone-app [role='button'] {
   touch-action: manipulation;
 }
 
@@ -127,12 +130,13 @@ html:has(.phone-app) {
   display: flex;
   flex-direction: column;
   background: var(--sl-bg);
+  contain: layout style paint;
   transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .mb-page.enter,
 .mb-page.leave {
-  transform: translateX(100%);
+  transform: translate3d(100%, 0, 0);
 }
 
 .mb-page.enter {
@@ -141,16 +145,20 @@ html:has(.phone-app) {
 
 .mb-page.top,
 .mb-page.leave {
-  box-shadow: -12px 0 30px rgb(0 0 0 / 0.22);
+  box-shadow: -10px 0 24px rgb(0 0 0 / 0.2);
+  will-change: transform;
 }
 
-.mb-page.under,
-.mb-page.deep {
-  transform: translateX(-30%);
+.mb-page.under {
+  transform: translate3d(-30%, 0, 0);
+  will-change: transform;
 }
 
 .mb-page.deep {
+  transform: translate3d(-30%, 0, 0);
   visibility: hidden;
+  pointer-events: none;
+  contain: strict;
 }
 
 .mb-page.under::after {
@@ -174,9 +182,9 @@ html:has(.phone-app) {
 
 .mb-nav.bar {
   border-bottom: 1px solid var(--sl-line);
-  background: color-mix(in srgb, var(--sl-bg) 82%, transparent);
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
+  background: color-mix(in srgb, var(--sl-bg) 92%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 
 .mb-back {
@@ -670,9 +678,9 @@ html:has(.phone-app) {
   height: var(--ph-bar);
   padding-bottom: max(env(safe-area-inset-bottom) - 14px, 0px);
   box-sizing: border-box;
-  background: color-mix(in srgb, var(--sl-bg) 88%, transparent);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
+  background: color-mix(in srgb, var(--sl-bg) 94%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 
 .mb.keyboard .mb-tabbar {
@@ -689,6 +697,24 @@ html:has(.phone-app) {
   color: var(--sl-faint);
   font-size: 10.5px;
   font-weight: 500;
+}
+
+.mb-tabbar button:active,
+.mb-back:active,
+.mb-ib:active,
+.mb-done:active,
+.mb-fab:active,
+.mb-btn:active,
+.mb-sh button:active,
+.mb-ct:active,
+.mb-seg button:active,
+.mb-chip:active {
+  opacity: 0.6;
+}
+
+.mb-task .tx:active,
+.mb-kc:active {
+  background: color-mix(in srgb, var(--sl-fg) 6%, transparent);
 }
 
 .mb .mb-tabbar .icon {
@@ -924,13 +950,13 @@ html:has(.phone-app) {
 
 @keyframes mb-up {
   from {
-    transform: translateY(100%);
+    transform: translate3d(0, 100%, 0);
   }
 }
 
 @keyframes mb-dim {
   from {
-    background-color: rgb(0 0 0 / 0);
+    opacity: 0;
   }
 }
 
@@ -942,9 +968,21 @@ html:has(.phone-app) {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  background: rgb(0 0 0 / 0.45);
-  animation: mb-dim 220ms ease;
   -webkit-tap-highlight-color: transparent;
+}
+
+.mb-sheet-dim {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: rgb(0 0 0 / 0.45);
+  pointer-events: none;
+  animation: mb-dim 220ms ease;
+}
+
+.mb-sheet-back > :not(.mb-sheet-dim) {
+  position: relative;
+  z-index: 1;
 }
 
 /* Labels, opened from Add task's picker, comes over its sheet; the sheet waits, with what is typed, until Labels is left. */
@@ -961,6 +999,7 @@ html:has(.phone-app) {
   padding-bottom: env(safe-area-inset-bottom);
   overflow-y: auto;
   overscroll-behavior: contain;
+  contain: layout style paint;
   border-radius: 14px 14px 0 0;
   background: var(--sl-side);
   color: var(--sl-fg);
@@ -968,6 +1007,7 @@ html:has(.phone-app) {
   font-size: 16px;
   line-height: 1.35;
   outline: none;
+  will-change: transform;
   transition: transform 220ms ease;
   animation: mb-up 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -975,13 +1015,13 @@ html:has(.phone-app) {
 /* A sheet or a menu that closed: a copy of it goes down off the screen and its dim fades (sheets.tsx). */
 @keyframes mb-leave {
   to {
-    transform: translateY(var(--leave));
+    transform: translate3d(0, var(--leave), 0);
   }
 }
 
 @keyframes mb-undim {
   to {
-    background-color: rgb(0 0 0 / 0);
+    opacity: 0;
   }
 }
 
@@ -993,7 +1033,7 @@ html:has(.phone-app) {
   display: none;
 }
 
-.mb-sheet-back.mb-leaving,
+.mb-sheet-back.mb-leaving > .mb-sheet-dim,
 .mb-acts-back.mb-leaving {
   animation: mb-undim var(--leave-ms) ease forwards;
 }
@@ -1972,7 +2012,7 @@ button.mb-fr:active {
 @keyframes mb-lift {
   from {
     transform: none;
-    box-shadow: none;
+    opacity: 0.88;
   }
 }
 
@@ -2792,8 +2832,14 @@ body > .mb-lifted {
 
 .mb-swa.l {
   left: 0;
+  right: 0;
   overflow: hidden;
+  visibility: hidden;
   background: #4fa36c;
+}
+
+.mb-task.pulling-r .mb-swa.l {
+  visibility: visible;
 }
 
 .mb-swa.l .done {
@@ -3996,9 +4042,9 @@ body > .mb-lifted {
   padding-bottom: max(env(safe-area-inset-bottom) - 14px, 0px);
   box-sizing: border-box;
   border-top: 1px solid var(--sl-line);
-  background: color-mix(in srgb, var(--sl-bg) 88%, transparent);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
+  background: color-mix(in srgb, var(--sl-bg) 94%, transparent);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
 
 .mb-selbar button {
@@ -5924,7 +5970,7 @@ body > .mb-lifted {
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
-  transition: left 160ms ease;
+  transition: transform 160ms ease;
 }
 
 .mb-sw.on {
@@ -5932,7 +5978,7 @@ body > .mb-lifted {
 }
 
 .mb-sw.on::after {
-  left: 21px;
+  transform: translate3d(19px, 0, 0);
 }
 
 /* the notes, in the note editor */
@@ -10857,24 +10903,24 @@ body > .mb-lifted {
 }
 
 /* A photo opened on a phone takes the screen's width, as Photos does; its arrows go over it. */
-html:has(.phone-app) .ch-view {
+html.is-phone .ch-view {
   padding: 48px 0 env(safe-area-inset-bottom);
 }
 
-html:has(.phone-app) .ch-view > img {
+html.is-phone .ch-view > img {
   border-radius: 0;
   box-shadow: none;
 }
 
-html:has(.phone-app) .ch-view .go {
+html.is-phone .ch-view .go {
   background: rgb(0 0 0 / 0.4);
 }
 
-html:has(.phone-app) .ch-view .go.prev {
+html.is-phone .ch-view .go.prev {
   left: 8px;
 }
 
-html:has(.phone-app) .ch-view .go.next {
+html.is-phone .ch-view .go.next {
   right: 8px;
 }
 

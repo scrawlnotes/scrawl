@@ -142,19 +142,28 @@ export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize,
       if (!current.moved && Math.abs(dy) < 4 && Math.abs(dx) < 4) return;
       if (!can) return;
       const delta = snap((dy / HOUR) * 60);
+      let next: Dragging;
       if (mode === 'resize') {
-        current = { ...current, moved: true, to: Math.min(1440, Math.max(laidBox.from + STEP, laidBox.to + delta)) };
+        next = { ...current, moved: true, to: Math.min(1440, Math.max(laidBox.from + STEP, laidBox.to + delta)) };
       } else {
         const cell = onAllDay && box.task ? (document.elementFromPoint(e.clientX, e.clientY)?.closest('.tg-all [data-day]') as HTMLElement | null) : null;
         if (cell) {
-          current = { ...current, moved: true, allDay: cell.dataset.day };
-          return setDrag(current);
+          next = { ...current, moved: true, allDay: cell.dataset.day };
+        } else {
+          const area = columns.current?.getBoundingClientRect();
+          const index = area ? Math.max(0, Math.min(days.length - 1, Math.floor(((e.clientX - area.left) / area.width) * days.length))) : days.indexOf(day);
+          const from = Math.max(0, Math.min(1440 - length, laidBox.from + delta));
+          next = { ...current, moved: true, day: days[index]!, from, to: from + length, allDay: undefined };
         }
-        const area = columns.current?.getBoundingClientRect();
-        const index = area ? Math.max(0, Math.min(days.length - 1, Math.floor(((e.clientX - area.left) / area.width) * days.length))) : days.indexOf(day);
-        const from = Math.max(0, Math.min(1440 - length, laidBox.from + delta));
-        current = { ...current, moved: true, day: days[index]!, from, to: from + length, allDay: undefined };
       }
+      if (
+        next.moved === current.moved &&
+        next.day === current.day &&
+        next.from === current.from &&
+        next.to === current.to &&
+        next.allDay === current.allDay
+      ) return;
+      current = next;
       setDrag(current);
     };
     const up = () => {
@@ -376,24 +385,32 @@ export function PhoneHours({ day, today, boxes, onOpen, onSwipe, onMove, onTarge
     const [startX, startY] = [event.clientX, event.clientY];
     const length = box.to - box.from;
     let current: { key: string; day: string; from: number; to: number } | null = null;
+    let lastTarget: string | null = null;
+    // Held, the page does not scroll under the finger: attached only once the hold lifts.
+    const block = (e: TouchEvent) => current && e.cancelable && e.preventDefault();
     const timer = window.setTimeout(() => {
       current = { key: box.item.key, day, from: box.from, to: box.to };
       wasHeld.current = true;
+      window.addEventListener('touchmove', block, { passive: false });
       setHeld(current);
       navigator.vibrate?.(10);
     }, HOLD);
-    // Held, the page does not scroll under the finger.
-    const block = (e: TouchEvent) => current && e.cancelable && e.preventDefault();
     const move = (e: PointerEvent) => {
       if (!current) {
         if (Math.hypot(e.clientX - startX, e.clientY - startY) > 8) done();
         return;
       }
       const over = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('.mb-wstrip [data-day]');
+      const overDay = over?.dataset.day ?? null;
       // Over the strip it takes that day at the time it had; on the hours, another time of this day.
       const from = over ? current.from : Math.max(0, Math.min(1440 - length, box.from + snap(((e.clientY - startY) / PHONE_HOUR) * 60)));
-      current = { ...current, day: over?.dataset.day ?? day, from, to: from + length };
-      onTarget?.(over?.dataset.day ?? null);
+      const nextDay = overDay ?? day;
+      if (overDay !== lastTarget) {
+        lastTarget = overDay;
+        onTarget?.(overDay);
+      }
+      if (nextDay === current.day && from === current.from) return;
+      current = { ...current, day: nextDay, from, to: from + length };
       setHeld(current);
     };
     const done = () => {
@@ -403,7 +420,10 @@ export function PhoneHours({ day, today, boxes, onOpen, onSwipe, onMove, onTarge
       window.removeEventListener('pointercancel', done);
       window.removeEventListener('touchmove', block);
       setHeld(null);
-      onTarget?.(null);
+      if (lastTarget !== null) {
+        lastTarget = null;
+        onTarget?.(null);
+      }
     };
     const up = () => {
       const was = current;
@@ -413,7 +433,6 @@ export function PhoneHours({ day, today, boxes, onOpen, onSwipe, onMove, onTarge
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', done);
-    window.addEventListener('touchmove', block, { passive: false });
   };
 
   const style = (from: number, to: number, col: number, cols: number, color: string) =>

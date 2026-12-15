@@ -380,7 +380,7 @@ function PhoneSubtasks(props: SubtasksProps) {
           return y < box.top + box.height / 2;
         });
         before = next?.dataset.open ?? null;
-        setCarried({ id: subtask.id, before });
+        setCarried((prev) => (prev?.id === subtask.id && prev.before === before ? prev : { id: subtask.id, before }));
       },
       onDrop: () => {
         change((current) => moveSubtask(current, subtask.id, before ?? done[0]?.id ?? null));

@@ -69,7 +69,10 @@ export function PhoneFormatBar({ format, recording, recordError, onFormat, onLin
   const [more, setMore] = useState({ left: false, right: false });
   const measure = () => {
     const element = bar.current;
-    if (element) setMore({ left: element.scrollLeft > 1, right: element.scrollLeft + element.clientWidth < element.scrollWidth - 1 });
+    if (!element) return;
+    const left = element.scrollLeft > 1;
+    const right = element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
+    setMore((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
   };
   useEffect(() => {
     const element = bar.current;

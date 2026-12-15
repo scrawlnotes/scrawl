@@ -28,8 +28,12 @@ export function PictureCrop({ image, onCancel, onDone }: { image: Blob; onCancel
   const stage = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [place, setPlace] = useState<Place>({ zoom: 1, x: 0, y: 0 });
+  const placeNow = useRef<Place>(place);
+  placeNow.current = place;
+  const img = useRef<HTMLImageElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ distance: number; zoom: number } | null>(null);
+  const dragging = useRef(false);
   useEffect(() => {
     const made = URL.createObjectURL(image);
     setUrl(made);
@@ -57,18 +61,26 @@ export function PictureCrop({ image, onCancel, onDone }: { image: Blob; onCancel
     const roomY = Math.max(0, (size.height * scale - round) / 2);
     return { zoom, x: Math.min(roomX, Math.max(-roomX, next.x)), y: Math.min(roomY, Math.max(-roomY, next.y)) };
   };
+  /** Applies the transform directly on the image element without triggering a React render. */
+  const paint = (next: Place) => {
+    placeNow.current = next;
+    if (img.current) img.current.style.transform = `translate(-50%, -50%) translate3d(${next.x}px, ${next.y}px, 0) scale(${next.zoom})`;
+  };
   /** Made larger or smaller about the round's middle: what is in its middle stays there. */
-  const zoomTo = (zoom: number, from = place) => {
+  const zoomTo = (zoom: number, from = placeNow.current, commit = true) => {
     const next = Math.min(MAX_ZOOM, Math.max(1, zoom));
-    setPlace(keep({ zoom: next, x: (from.x * next) / from.zoom, y: (from.y * next) / from.zoom }));
+    const clamped = keep({ zoom: next, x: (from.x * next) / from.zoom, y: (from.y * next) / from.zoom });
+    paint(clamped);
+    if (commit) setPlace(clamped);
   };
 
   const down = (event: PointerEvent<HTMLDivElement>) => {
     event.currentTarget.setPointerCapture(event.pointerId);
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    dragging.current = true;
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
-      pinch.current = { distance: Math.hypot(a!.x - b!.x, a!.y - b!.y), zoom: place.zoom };
+      pinch.current = { distance: Math.hypot(a!.x - b!.x, a!.y - b!.y), zoom: placeNow.current.zoom };
     }
   };
   const move = (event: PointerEvent<HTMLDivElement>) => {
@@ -77,35 +89,50 @@ export function PictureCrop({ image, onCancel, onDone }: { image: Blob; onCancel
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pointers.current.size === 2 && pinch.current) {
       const [a, b] = [...pointers.current.values()];
-      zoomTo((pinch.current.zoom * Math.hypot(a!.x - b!.x, a!.y - b!.y)) / pinch.current.distance);
+      zoomTo((pinch.current.zoom * Math.hypot(a!.x - b!.x, a!.y - b!.y)) / pinch.current.distance, placeNow.current, false);
     } else if (pointers.current.size === 1) {
-      setPlace((now) => keep({ ...now, x: now.x + event.clientX - was.x, y: now.y + event.clientY - was.y }));
+      const now = placeNow.current;
+      paint(keep({ ...now, x: now.x + event.clientX - was.x, y: now.y + event.clientY - was.y }));
     }
   };
   const up = (event: PointerEvent<HTMLDivElement>) => {
     pointers.current.delete(event.pointerId);
     if (pointers.current.size < 2) pinch.current = null;
+    if (pointers.current.size === 0 && dragging.current) {
+      dragging.current = false;
+      setPlace(placeNow.current);
+    }
   };
-  const wheel = (event: WheelEvent<HTMLDivElement>) => zoomTo(place.zoom * Math.exp(-event.deltaY * 0.002));
+  const wheel = (event: WheelEvent<HTMLDivElement>) => zoomTo(placeNow.current.zoom * Math.exp(-event.deltaY * 0.002));
 
   /** The part of the image in the round, in the image's own pixels. */
   const done = () => {
     if (!size) return;
-    const scale = base * place.zoom;
+    const current = placeNow.current;
+    const scale = base * current.zoom;
     const side = round / scale;
-    onDone({ x: size.width / 2 - place.x / scale - side / 2, y: size.height / 2 - place.y / scale - side / 2, side });
+    onDone({ x: size.width / 2 - current.x / scale - side / 2, y: size.height / 2 - current.y / scale - side / 2, side });
   };
 
-  const scale = base * place.zoom;
   const view = (
     <div className="pc-stage" ref={stage} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}>
       {url && (
         <img
+          ref={img}
           src={url}
           alt=""
           draggable={false}
+          decoding="async"
           onLoad={(event) => setSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-          style={size ? { width: size.width * scale, height: size.height * scale, transform: `translate(-50%, -50%) translate(${place.x}px, ${place.y}px)` } : { visibility: 'hidden' }}
+          style={
+            size
+              ? {
+                  width: size.width * base,
+                  height: size.height * base,
+                  transform: `translate(-50%, -50%) translate3d(${place.x}px, ${place.y}px, 0) scale(${place.zoom})`,
+                }
+              : { visibility: 'hidden' }
+          }
         />
       )}
       <div className="pc-round" style={{ width: round, height: round }} />

@@ -268,7 +268,7 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
 }
 
 /** A conversation as a page: the conversation Chat shows on a computer, in the phone's way. */
-export function PhoneChatConversation({ url, chat: id, target, links, menu, back, onBack, onInfo, onFollow }: {
+export function PhoneChatConversation({ url, chat: id, target, links, menu, back, onBack, onInfo, onFollow, active = true }: {
   url: string;
   chat: string;
   target: { message: string; at: number } | null;
@@ -278,14 +278,16 @@ export function PhoneChatConversation({ url, chat: id, target, links, menu, back
   onBack: () => void;
   onInfo: () => void;
   onFollow: (href: string) => void;
+  active?: boolean;
 }) {
   const snapshot = useChat();
   const server = snapshot.servers.find((each) => each.url === url);
   const chat = chatOf(server, id);
   useEffect(() => {
+    if (!active) return;
     store.setViewing({ url, chat: id });
     return () => store.setViewing(null);
-  }, [url, id]);
+  }, [url, id, active]);
   // Taken out of it, or it gone, while it is open: back to the list, as a computer shows another.
   const [seen, setSeen] = useState(false);
   useEffect(() => {

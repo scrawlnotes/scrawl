@@ -66,38 +66,60 @@ export function holdToDrag(event: ReactPointerEvent | PointerEvent, drag: HoldTo
   let ghost: HTMLElement | null = null;
   let grip = { x: 0, y: 0 };
   let frame = 0;
+  let dirtyMove = false;
+  let lastUnder: Element | null = null;
+  let cachedY: HTMLElement | null = null;
+  let cachedX: HTMLElement | null = null;
 
   // The finger is where the screen says; the copy is moved in the page's own pixels.
   const place = () => {
-    if (ghost) ghost.style.transform = `translate(${onPage(point.x - grip.x)}px, ${onPage(point.y - grip.y)}px) rotate(1.5deg) scale(1.02)`;
+    if (ghost) ghost.style.transform = `translate3d(${onPage(point.x - grip.x)}px, ${onPage(point.y - grip.y)}px, 0) rotate(1.5deg) scale(1.02)`;
   };
 
   // Near an edge of the nearest box that scrolls each way, under the finger, that box scrolls, and
   // where the thing would land is worked out again.
   const scroll = () => {
     const under = document.elementFromPoint(point.x, point.y);
-    let moved = false;
-    for (const axis of ['y', 'x'] as const) {
-      for (let box = under instanceof HTMLElement ? under : null; box; box = box.parentElement) {
-        if (!scrolls(box, axis)) continue;
-        const rect = box.getBoundingClientRect();
-        const by = axis === 'y' ? push(point.y, rect.top, rect.bottom) : push(point.x, rect.left, rect.right);
-        if (by !== 0) {
-          const before = axis === 'y' ? box.scrollTop : box.scrollLeft;
-          if (axis === 'y') box.scrollTop += by;
-          else box.scrollLeft += by;
-          moved ||= (axis === 'y' ? box.scrollTop : box.scrollLeft) !== before;
-        }
-        break;
+    if (under !== lastUnder) {
+      lastUnder = under;
+      cachedY = null;
+      cachedX = null;
+      for (let box = under instanceof HTMLElement ? under : null; box && (!cachedY || !cachedX); box = box.parentElement) {
+        if (!cachedY && scrolls(box, 'y')) cachedY = box;
+        if (!cachedX && scrolls(box, 'x')) cachedX = box;
       }
     }
-    if (moved) drag.onMove(point.x, point.y);
+    let moved = false;
+    if (cachedY) {
+      const rect = cachedY.getBoundingClientRect();
+      const by = push(point.y, rect.top, rect.bottom);
+      if (by !== 0) {
+        const before = cachedY.scrollTop;
+        cachedY.scrollTop += by;
+        moved ||= cachedY.scrollTop !== before;
+      }
+    }
+    if (cachedX) {
+      const rect = cachedX.getBoundingClientRect();
+      const by = push(point.x, rect.left, rect.right);
+      if (by !== 0) {
+        const before = cachedX.scrollLeft;
+        cachedX.scrollLeft += by;
+        moved ||= cachedX.scrollLeft !== before;
+      }
+    }
+    if (moved || dirtyMove) {
+      dirtyMove = false;
+      drag.onMove(point.x, point.y);
+    }
     frame = requestAnimationFrame(scroll);
   };
 
   const lift = () => {
     lifted = true;
     liftedAt = point;
+    // Block scrolling only once the element has actually lifted, never during the initial hold wait.
+    document.addEventListener('touchmove', still, { passive: false });
     const box = drag.element.getBoundingClientRect();
     grip = { x: point.x - box.left, y: point.y - box.top };
     ghost = drag.element.cloneNode(true) as HTMLElement;
@@ -125,7 +147,7 @@ export function holdToDrag(event: ReactPointerEvent | PointerEvent, drag: HoldTo
     }
     if (Math.hypot(point.x - liftedAt.x, point.y - liftedAt.y) > SLOP) carriedAway = true;
     place();
-    drag.onMove(point.x, point.y);
+    dirtyMove = true;
   };
   const up = (e: PointerEvent) => {
     if (e.pointerId !== id) return;
@@ -172,7 +194,6 @@ export function holdToDrag(event: ReactPointerEvent | PointerEvent, drag: HoldTo
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
   window.addEventListener('pointercancel', cancel);
-  document.addEventListener('touchmove', still, { passive: false });
   window.addEventListener('contextmenu', noMenu, { capture: true });
 }
 
