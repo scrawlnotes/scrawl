@@ -26,6 +26,7 @@ import { PhoneSearch, type SearchAction, type Thing } from './Search';
 import { PhoneChatSearch } from './ChatSearch';
 import type { Hit } from './messageSearch';
 import { useAwakeWhileWriting } from './awake';
+import { measureKeyboard } from './keyboardMeasure';
 import { ActionSheet, AskSheet, Empty, setPhoneFrame, suppressClick, useViewport } from './sheets';
 import { LabelsPage } from './labels';
 import type { ChatLinks } from './Chat';
@@ -743,6 +744,8 @@ export function Phone(props: PhoneProps) {
   const view = useViewport();
   const keyboard = view.keyboard;
   useAwakeWhileWriting();
+  // shortcut: a temporary measure of what moves as writing begins; goes with keyboardMeasure.ts.
+  useEffect(measureKeyboard, []);
   const [seen, setSeen] = useState(loadSeen);
   /** A row held for its menu, lifted over the dimmed page while the menu is open: where it is and what it shows. */
   const [held, setHeld] = useState<{ box: DOMRect; html: string; className: string } | null>(null);
