@@ -450,12 +450,15 @@ function build(state: EditorState): DecorationSet {
 const tableField = StateField.define<DecorationSet>({
   create: build,
   update(value, tr) {
-    const changed =
+    const structural =
       tr.docChanged ||
-      tr.selection !== undefined ||
       syntaxTree(tr.startState) !== syntaxTree(tr.state) ||
       tr.startState.field(sourceMode, false) !== tr.state.field(sourceMode, false);
-    return changed ? build(tr.state) : value;
+    if (structural) return build(tr.state);
+    if (tr.selection === undefined || value.size === 0) return value;
+    // Empty selections can never select or unselect a table widget.
+    if (tr.startState.selection.ranges.every((r) => r.empty) && tr.state.selection.ranges.every((r) => r.empty)) return value;
+    return build(tr.state);
   },
   provide: (field) => [EditorView.decorations.from(field), EditorView.atomicRanges.of((view) => view.state.field(field))],
 });
@@ -510,8 +513,13 @@ const keepTextOutOfTables = EditorView.updateListener.of((update) => {
  */
 // A selection that ends on a table's edge would draw its cursor as tall as the table.
 const hideEdgeCursor = EditorView.editorAttributes.compute([tableField, 'selection'], (state) => {
+  const set = state.field(tableField, false);
+  if (!set || set.size === 0) return { class: '' };
   const head = state.selection.main.head;
-  const onEdge = tableRanges(state).some((t) => head === t.from || head === t.to);
+  let onEdge = false;
+  set.between(head, head, (from, to) => {
+    if (head === from || head === to) onEdge = true;
+  });
   return { class: onEdge ? 'cm-sl-cursor-on-table' : '' };
 });
 

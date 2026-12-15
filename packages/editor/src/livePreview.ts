@@ -289,9 +289,9 @@ class ImageWidget extends ItemWidget {
     else void url.then((resolved) => (img.src = resolved), () => undefined);
     img.alt = this.label;
     img.title = this.label;
-    // The image changes the line height once it loads.
+    // The image changes the line height once it loads: requestMeasure updates CM layout without invalidating decorations.
     img.addEventListener('load', () => {
-      if (img.isConnected) view.dispatch({ effects: imageLoaded.of(null) });
+      if (img.isConnected) view.requestMeasure();
     });
     // On a touch screen a tap opens it.
     img.addEventListener('click', () => (this.preview.touch ? this.opener()?.() : selectWidget(view, root, this.latest(root).length)));
@@ -808,25 +808,50 @@ export function readOnlyLinks(options: LivePreviewOptions): Extension {
 }
 
 /**
+ * Shared modifier-key tracker so mounting N read-only viewers does not attach 3N window listeners.
+ */
+const followViews = new Set<EditorView>();
+let followBound = false;
+const syncAllFollow = (event: KeyboardEvent) => {
+  const on = event.ctrlKey || event.metaKey;
+  for (const view of followViews) view.scrollDOM.classList.toggle('cm-sl-following', on);
+};
+const releaseAllFollow = () => {
+  for (const view of followViews) view.scrollDOM.classList.remove('cm-sl-following');
+};
+function watchFollow(view: EditorView) {
+  followViews.add(view);
+  if (!followBound) {
+    followBound = true;
+    window.addEventListener('keydown', syncAllFollow, true);
+    window.addEventListener('keyup', syncAllFollow, true);
+    window.addEventListener('blur', releaseAllFollow);
+  }
+}
+function unwatchFollow(view: EditorView) {
+  followViews.delete(view);
+  if (followViews.size === 0 && followBound) {
+    followBound = false;
+    window.removeEventListener('keydown', syncAllFollow, true);
+    window.removeEventListener('keyup', syncAllFollow, true);
+    window.removeEventListener('blur', releaseAllFollow);
+  }
+}
+
+/**
  * While Ctrl/Cmd is held, links show the hand they can be followed with. The mark goes on the
  * scroller, as the editor sets the classes of its own element anew when it is focused.
  */
 const showFollowable = ViewPlugin.fromClass(
   class {
     constructor(readonly view: EditorView) {
-      window.addEventListener('keydown', this.sync, true);
-      window.addEventListener('keyup', this.sync, true);
-      window.addEventListener('blur', this.release);
-      view.scrollDOM.addEventListener('mousemove', this.sync);
+      watchFollow(view);
+      view.scrollDOM.addEventListener('mouseenter', this.sync);
     }
-    sync = (event: KeyboardEvent | MouseEvent) =>
-      this.view.scrollDOM.classList.toggle('cm-sl-following', event.ctrlKey || event.metaKey);
-    release = () => this.view.scrollDOM.classList.remove('cm-sl-following');
+    sync = (event: MouseEvent) => this.view.scrollDOM.classList.toggle('cm-sl-following', event.ctrlKey || event.metaKey);
     destroy() {
-      window.removeEventListener('keydown', this.sync, true);
-      window.removeEventListener('keyup', this.sync, true);
-      window.removeEventListener('blur', this.release);
-      this.view.scrollDOM.removeEventListener('mousemove', this.sync);
+      unwatchFollow(this.view);
+      this.view.scrollDOM.removeEventListener('mouseenter', this.sync);
     }
   },
 );
@@ -847,12 +872,16 @@ export function livePreview(options: LivePreviewOptions = {}): Extension {
         if (loaded || changed) {
           this.drawn = { loads: this.drawn.loads + (loaded ? 1 : 0), version: this.drawn.version + (changed ? 1 : 0) };
         }
+        // Collapsed caret movements never change media widget selected/active state.
+        const selectionAffectsWidgets =
+          update.selectionSet &&
+          !(update.startState.selection.ranges.every((r) => r.empty) && update.state.selection.ranges.every((r) => r.empty));
         if (
           loaded ||
           changed ||
           update.docChanged ||
           update.viewportChanged ||
-          update.selectionSet ||
+          selectionAffectsWidgets ||
           update.startState.field(sourceMode) !== update.state.field(sourceMode) ||
           syntaxTree(update.startState) !== syntaxTree(update.state)
         ) {
