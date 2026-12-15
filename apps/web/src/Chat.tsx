@@ -40,7 +40,7 @@ import { hostOf } from './servers';
 import { suppressClick } from './sheets';
 import { ITEM_DRAG_TYPE } from './Sidebar';
 import { clipboardFilesOnDesktop, isDesktop, openUrlOnDesktop } from './storage';
-import { isPhone } from './device';
+import { isPhone, onIos } from './device';
 import { backFromEdge, haptic } from './motion';
 import { CallButtons, CallCard, callIn } from './calls/CallParts';
 import { ringFromNotice } from './calls/callStore';
@@ -2239,6 +2239,33 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
       editor.current = null;
     };
   }, []);
+
+  // On the first letter an iPhone centres the editable element over the keyboard, scrolling the
+  // whole page even with the cursor in sight. Extend that element up to put its centre there
+  // already. The opposite margin keeps the lines in place and the box clips the extra space.
+  useLayoutEffect(() => {
+    if (!phone || !focused || !onIos()) return;
+    const view = editor.current?.view;
+    const frame = box.current?.closest('.mb');
+    if (!view || !frame) return;
+    const field = view.contentDOM;
+    const centre = () => {
+      const page = frame.getBoundingClientRect();
+      const lines = view.dom.getBoundingClientRect();
+      const extra = frame.classList.contains('keyboard') ? Math.max(0, Math.round(lines.top + lines.bottom - page.top - page.bottom)) : 0;
+      field.style.paddingTop = `${extra}px`;
+      field.style.marginTop = `${-extra}px`;
+    };
+    centre();
+    const watch = new ResizeObserver(centre);
+    watch.observe(frame);
+    watch.observe(view.dom);
+    return () => {
+      watch.disconnect();
+      field.style.paddingTop = '';
+      field.style.marginTop = '';
+    };
+  }, [phone, focused]);
 
   useEffect(() => {
     // Still in the tap on Reply, but once React is done: room is made for the keyboard at once, which it cannot do in an effect.

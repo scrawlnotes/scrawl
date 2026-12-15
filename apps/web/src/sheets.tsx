@@ -159,6 +159,9 @@ export function useViewport() {
       const next = read();
       setBox((prev) => (prev.top === next.top && prev.height === next.height && prev.typing === next.typing ? prev : next));
     };
+    // An iPhone can move the page for the cursor on the first letter or as Send empties the box.
+    // Follow it before this frame is drawn, even when the keyboard's height has not changed.
+    const shifted = () => flushSync(update);
     const resized = () => {
       if (typingIn() && keyboardOver(view.height)) {
         coming = null;
@@ -172,7 +175,7 @@ export function useViewport() {
           }
         }
       }
-      update();
+      shifted();
     };
     // Tapped where the keyboard will be: room is made in the tap, else an iPhone pushes the page up for the
     // cursor and the app brings it back. Once the keyboard is there its own height is taken; not come, none.
@@ -192,14 +195,14 @@ export function useViewport() {
     // After the focus has moved: going from one field to the next leaves nothing focused for a moment.
     const moved = () => window.setTimeout(update);
     view.addEventListener('resize', resized);
-    view.addEventListener('scroll', update);
+    view.addEventListener('scroll', shifted);
     document.addEventListener('focusin', moved);
     document.addEventListener('focusout', moved);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener(KEYBOARD_COMING, comes);
       view.removeEventListener('resize', resized);
-      view.removeEventListener('scroll', update);
+      view.removeEventListener('scroll', shifted);
       document.removeEventListener('focusin', moved);
       document.removeEventListener('focusout', moved);
     };

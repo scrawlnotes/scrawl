@@ -2097,12 +2097,15 @@ export function Phone(props: PhoneProps) {
   const stripOn = useLasting(stripOf({ all: props.syncs }) !== null, STRIP_AFTER_MS) && top.kind !== 'sync';
   // Add to Home Screen in its place, in a browser, until closed; the sync strip comes first.
   const homeOn = home.strip && !stripOn;
+  // An iPhone can keep the page pushed up for a moment after focus goes. Follow it back down,
+  // but leave a page zoomed in by hand free to move.
+  const frameTop = keyboard || (view.top && Math.round(window.visualViewport!.width) >= document.documentElement.clientWidth) ? view.top : 0;
   return (
     // The phone's own layout fills what the phone shows: with the keyboard up it ends on the keyboard.
     // A card's page has its comment box where the tab bar is.
     // Without the keyboard it is the whole screen, as phone.css has it: an iPhone tells the size it
     // had with the keyboard for a while after it goes, and the page would stay up there till then.
-    <div ref={setPhoneFrame} className={['mb', keyboard ? 'keyboard' : '', stripOn || homeOn ? 'strip' : '', top.kind === 'card' ? 'card-page' : '', top.kind === 'chatConv' ? 'chat-page' : '', top.kind === 'labels' ? 'labels-page' : '', choosing ? 'choosing' : ''].filter(Boolean).join(' ')} style={keyboard ? { top: view.top, height: view.height } : undefined}>
+    <div ref={setPhoneFrame} className={['mb', keyboard ? 'keyboard' : '', stripOn || homeOn ? 'strip' : '', top.kind === 'card' ? 'card-page' : '', top.kind === 'chatConv' ? 'chat-page' : '', top.kind === 'labels' ? 'labels-page' : '', choosing ? 'choosing' : ''].filter(Boolean).join(' ')} style={{ top: frameTop, height: keyboard ? view.height : undefined }}>
       <div ref={stage} className="mb-stage">
         {(leaving?.place === place ? [...stack, leaving.page] : stack).map((page, index, shownPages) => {
           const isLeaving = leaving?.page.key === page.key;

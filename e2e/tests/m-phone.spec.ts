@@ -627,8 +627,43 @@ test('on a phone a column notifies whoever asks, from its menu: Notify me, and o
 });
 
 test.describe('in an iPhone’s Safari', () => {
-  // Safari's own words about itself; nothing in these steps is typed, which Chromium told it is iOS would get wrong.
+  // Safari's own words about itself. Use insertText in the editor, as Chromium sends different keys.
   test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+
+  test('the first letter in Chat gives the phone no reason to centre the field by scrolling', async ({ app, phone }) => {
+    test.skip(!phone);
+    const space = await spaceWithInvite('First letter');
+    await joinSpace(app, space.link, person('Ada'), phone);
+    await phoneChat(app);
+    const box = app.getByRole('textbox', { name: 'Message #general' });
+    await box.tap();
+    await expect(box).toBeFocused();
+    const keyboard = (height: number) => app.evaluate((height) => {
+      Object.defineProperty(window.visualViewport, 'height', { configurable: true, value: height });
+      window.visualViewport!.dispatchEvent(new Event('resize'));
+    }, height);
+    await keyboard(416);
+    const position = () => box.evaluate((field) => {
+      const rect = field.getBoundingClientRect();
+      const line = field.querySelector('.cm-line')!.getBoundingClientRect();
+      return { scroll: (rect.top + rect.bottom - window.visualViewport!.height) / 2, top: line.top, bottom: line.bottom };
+    });
+    // The line was at 327..351 and the phone scrolled (327 + 351 - 416) / 2 = 131 px.
+    await expect.poll(position).toEqual({ scroll: 0, top: 327, bottom: 351 });
+    await app.keyboard.insertText('H');
+    await expect(box).toHaveText('H');
+    expect(await position()).toEqual({ scroll: 0, top: 327, bottom: 351 });
+    // A taller keyboard, then a second line. Only the words take room in the box.
+    await keyboard(380);
+    await expect.poll(position).toEqual({ scroll: 0, top: 291, bottom: 315 });
+    await app.keyboard.insertText('ello\nWorld');
+    await expect.poll(() => box.locator('.cm-line').count()).toBe(2);
+    await expect.poll(position).toEqual({ scroll: 0, top: 267, bottom: 291 });
+    expect(await app.locator('.chp-row .in').evaluate((row) => row.scrollHeight)).toBe(52);
+    await box.blur();
+    await keyboard(app.viewportSize()!.height);
+    await expect.poll(() => box.evaluate((field) => field.getBoundingClientRect().height)).toBe(48);
+  });
 
   test('Add to Home Screen is over the tab bar until closed, stays at Browse’s foot, and tells of Safari’s notes before its steps', async ({ app, phone }) => {
     test.skip(!phone);
@@ -850,15 +885,34 @@ test('on a phone Chat’s box is over the keyboard as it is tapped, and sending 
   await keyboard(over);
   expect(Math.abs((await foot()) - at)).toBeLessThan(1);
 
+  // On the Home Screen an iPhone can move the page for the cursor even with the keyboard already
+  // up. Measure in the scroll event itself: by the next frame the box was back in place.
+  const shift = (top: number) =>
+    pill.evaluate((row, top) => {
+      Object.defineProperty(window.visualViewport, 'offsetTop', { configurable: true, value: top });
+      window.visualViewport!.dispatchEvent(new Event('scroll'));
+      return row.getBoundingClientRect().bottom - top;
+    }, top);
   await app.keyboard.type('Hello');
+  expect(await shift(131)).toBe(at);
   await app.getByRole('button', { name: 'Send', exact: true }).tap();
+  expect(await shift(0)).toBe(at);
   await expect(app.getByText('Hello', { exact: true })).toBeVisible();
   await expect(box).toBeFocused();
   for (const each of await taken()) expect(each.off).toBeLessThanOrEqual(0);
   expect(Math.abs((await foot()) - at)).toBeLessThan(1);
 
+  // Focus can go before the phone puts the page back. Its top stays in sight in between.
+  expect(await shift(131)).toBe(at);
+  await box.blur();
+  await expect(app.locator('.mb.keyboard')).toHaveCount(0);
+  const pageTop = () => app.locator('.mb').evaluate((frame) => frame.getBoundingClientRect().top - window.visualViewport!.offsetTop);
+  expect(await pageTop()).toBe(0);
+  await shift(0);
+  await keyboard(height);
+  expect(await pageTop()).toBe(0);
+
   // Reply, with the keyboard down: the same, its quote over the box.
-  await close();
   await taken();
   // Held and swiped by its name: on its words Chromium takes a swipe for a scroll of its own.
   const message = (await app.locator('.ch-m', { hasText: 'Hello' }).boundingBox())!;

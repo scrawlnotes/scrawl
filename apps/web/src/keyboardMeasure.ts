@@ -38,6 +38,7 @@ function places(): string {
     `window ${window.innerHeight}+${at(window.scrollY)} page ${document.documentElement.clientHeight}`,
     `app ${rect(document.querySelector('.mb'))}${document.querySelector('.mb.keyboard') ? ' kb' : ''}`,
     `field ${rect(editor)}`,
+    talk && focused !== editor ? `editable ${rect(focused)}` : '',
     `box ${rect(document.querySelector('.mb-page.top .chp-row'))}`,
     talk ? `talk ${rect(talk)} top ${at(talk.scrollTop)} foot ${at(talk.scrollHeight - talk.scrollTop - talk.clientHeight)} last ${rect(rows[rows.length - 1])}` : '',
     scrolled.length ? `scrolled ${scrolled.join(' ')}` : '',
