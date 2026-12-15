@@ -15,19 +15,61 @@ const changedMeanwhile = (error: unknown) =>
 
 /** A vault in the browser's origin private file system. */
 class OpfsFs implements VaultFs {
+  private readonly dirs = new Map<string, FileSystemDirectoryHandle>();
+
   constructor(private readonly root: FileSystemDirectoryHandle) {}
 
   private async dir(path: string, create: boolean): Promise<FileSystemDirectoryHandle> {
+    const parts = path.split('/').filter(Boolean);
+    if (parts.length === 0) return this.root;
+    const full = parts.join('/');
+    const cached = this.dirs.get(full);
+    if (cached) return cached;
     let handle = this.root;
-    for (const part of path.split('/').filter(Boolean)) handle = await handle.getDirectoryHandle(part, { create });
+    let prefix = '';
+    for (const part of parts) {
+      prefix = prefix ? `${prefix}/${part}` : part;
+      const held = this.dirs.get(prefix);
+      if (held) {
+        handle = held;
+        continue;
+      }
+      handle = await handle.getDirectoryHandle(part, { create });
+      this.dirs.set(prefix, handle);
+    }
     return handle;
   }
 
+  private dropDir(path: string) {
+    const key = path.split('/').filter(Boolean).join('/');
+    if (!key) {
+      this.dirs.clear();
+      return;
+    }
+    this.dirs.delete(key);
+    const prefix = `${key}/`;
+    for (const cached of this.dirs.keys()) if (cached.startsWith(prefix)) this.dirs.delete(cached);
+  }
+
   private async file(path: string, create: boolean): Promise<FileSystemFileHandle> {
-    return (await this.dir(dirname(path), create)).getFileHandle(basename(path), { create });
+    const parent = dirname(path);
+    const name = basename(path);
+    const key = parent.split('/').filter(Boolean).join('/');
+    const hadCache = key !== '' && this.dirs.has(key);
+    try {
+      return await (await this.dir(parent, create)).getFileHandle(name, { create });
+    } catch (error) {
+      if (hadCache && error instanceof DOMException && (error.name === 'InvalidStateError' || (create && error.name === 'NotFoundError'))) {
+        this.dropDir(parent);
+        return (await this.dir(parent, create)).getFileHandle(name, { create });
+      }
+      throw error;
+    }
   }
 
   async list(dir: string): Promise<Entry[]> {
+    const key = dir.split('/').filter(Boolean).join('/');
+    const hadCache = key !== '' && this.dirs.has(key);
     let handle: FileSystemDirectoryHandle;
     try {
       handle = await this.dir(dir, false);
@@ -35,7 +77,21 @@ class OpfsFs implements VaultFs {
       return [];
     }
     const children: [string, FileSystemHandle][] = [];
-    for await (const child of handle.entries()) children.push(child);
+    try {
+      for await (const child of handle.entries()) children.push(child);
+    } catch (error) {
+      if (hadCache && error instanceof DOMException && (error.name === 'InvalidStateError' || error.name === 'NotFoundError')) {
+        this.dropDir(dir);
+        try {
+          handle = await this.dir(dir, false);
+          for await (const child of handle.entries()) children.push(child);
+        } catch {
+          return [];
+        }
+      } else {
+        throw error;
+      }
+    }
     // Every file's size and time are asked for at once: one after another, a folder of a thousand
     // files takes several times as long.
     const out = await Promise.all(
@@ -77,13 +133,26 @@ class OpfsFs implements VaultFs {
   }
 
   async readText(path: string): Promise<string> {
-    return (await this.readBlob(path)).text();
+    for (let attempt = 1; ; attempt++) {
+      const handle = await this.file(path, false);
+      try {
+        return await (await handle.getFile()).text();
+      } catch (error) {
+        if (attempt >= READ_TRIES || !changedMeanwhile(error)) throw error;
+        await new Promise((resolve) => setTimeout(resolve, attempt * 15));
+      }
+    }
   }
 
   async writeBlob(path: string, data: Blob | string): Promise<void> {
     const writable = await (await this.file(path, true)).createWritable();
-    await writable.write(data);
-    await writable.close();
+    try {
+      await writable.write(data);
+      await writable.close();
+    } catch (error) {
+      await writable.abort().catch(() => undefined);
+      throw error;
+    }
   }
 
   writeText(path: string, text: string): Promise<void> {
@@ -114,6 +183,8 @@ class OpfsFs implements VaultFs {
     const source: FileSystemFileHandle & Partial<Movable> = await this.file(from, false);
     if (typeof source.move === 'function') {
       await source.move(await this.dir(dirname(to), true), basename(to));
+      this.dropDir(from);
+      this.dropDir(to);
       return;
     }
     await this.writeBlob(to, await source.getFile());
@@ -122,6 +193,7 @@ class OpfsFs implements VaultFs {
 
   async remove(path: string): Promise<void> {
     await (await this.dir(dirname(path), false)).removeEntry(basename(path), { recursive: true });
+    this.dropDir(path);
   }
 
   async mkdir(path: string): Promise<void> {

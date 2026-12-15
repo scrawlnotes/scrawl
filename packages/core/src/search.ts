@@ -200,12 +200,18 @@ function cut(text: string, marks: Span[]): { text: string; marks: Span[] } {
   return { text: shown, marks };
 }
 
+const nameOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
 /** A line of a text, as it reads, with the words marked. */
 function textLine(text: string, index: number, words: string[]): FoundLine | undefined {
-  const lines = text.split('\n');
-  const line = lines[index] ?? '';
   let start = 0;
-  for (let i = 0; i < index; i++) start += lines[i]!.length + 1;
+  for (let i = 0; i < index; i++) {
+    const nl = text.indexOf('\n', start);
+    if (nl < 0) return undefined;
+    start = nl + 1;
+  }
+  const end = text.indexOf('\n', start);
+  const line = end < 0 ? text.slice(start) : text.slice(start, end);
   const found = spansOf(line, words);
   const plain = plainLine(line);
   // Marks follow the characters kept; a word whose characters all went (inside a link's address) is not marked.
@@ -232,18 +238,42 @@ function fieldLine([label, value]: [string, string], words: string[]): FoundLine
 
 /** The line of the text, or the field, with the most of the words; the text before the fields, the first such. */
 function lineOf<T extends Findable>(each: Prepared<T>, words: string[]): FoundLine | undefined {
-  const count = (folded: string) => words.filter((word) => hasWord(folded, word)).length;
-  const lines = each.text.split('\n');
+  const count = (folded: string) => {
+    let n = 0;
+    for (let i = 0; i < words.length; i++) if (hasWord(folded, words[i]!)) n++;
+    return n;
+  };
   let line = -1;
   let field = -1;
   let most = 0;
-  for (let i = 0; i < lines.length; i++) {
-    const n = count(lines[i]!);
-    if (n > most) [most, line] = [n, i];
+  const target = words.length;
+  if (each.text) {
+    let pos = 0;
+    let i = 0;
+    while (pos <= each.text.length) {
+      const nl = each.text.indexOf('\n', pos);
+      const slice = nl < 0 ? each.text.slice(pos) : each.text.slice(pos, nl);
+      const n = count(slice);
+      if (n > most) {
+        most = n;
+        line = i;
+        if (most === target) break;
+      }
+      if (nl < 0) break;
+      pos = nl + 1;
+      i++;
+    }
   }
-  for (let i = 0; i < each.fields.length; i++) {
-    const n = count(each.fields[i]!);
-    if (n > most) [most, field, line] = [n, i, -1];
+  if (most < target) {
+    for (let i = 0; i < each.fields.length; i++) {
+      const n = count(each.fields[i]!);
+      if (n > most) {
+        most = n;
+        field = i;
+        line = -1;
+        if (most === target) break;
+      }
+    }
   }
   if (field >= 0) return fieldLine(each.item.fields![field]!, words);
   return line >= 0 ? textLine(each.item.text ?? '', line, words) : undefined;
@@ -279,7 +309,9 @@ export function search<T extends Findable>(index: SearchIndex<T>, query: string)
       if (each.name === phrase || each.key === phrase) score += 500;
       else if (each.name.startsWith(phrase) || each.key.startsWith(phrase)) score += 300;
       else if (each.name.includes(phrase)) score += 150;
-      score += 40 * inName.filter((word) => wholeWord(each.name, word) || wholeWord(each.key, word)).length;
+      let whole = 0;
+      for (const word of inName) if (wholeWord(each.name, word) || wholeWord(each.key, word)) whole++;
+      score += 40 * whole;
       // Of names as well found, the shorter is nearer to what was typed.
       score -= Math.min(each.name.length, 120) / 2;
     } else if (words.length > 1 && wordAt(each.text, phrase) >= 0) {
@@ -289,7 +321,9 @@ export function search<T extends Findable>(index: SearchIndex<T>, query: string)
       score = 400 + 60 * inName.length;
     } else {
       score = 100;
-      score += 10 * inText.filter((word) => wholeWord(each.text, word)).length;
+      let whole = 0;
+      for (const word of inText) if (wholeWord(each.text, word)) whole++;
+      score += 10 * whole;
     }
     if (each.item.done) score -= 300;
     const found: Found<T> = {
@@ -304,6 +338,6 @@ export function search<T extends Findable>(index: SearchIndex<T>, query: string)
     scored.push({ found, score });
   }
   return scored
-    .sort((a, b) => b.score - a.score || a.found.item.name.localeCompare(b.found.item.name, undefined, { numeric: true, sensitivity: 'base' }))
+    .sort((a, b) => b.score - a.score || nameOrder.compare(a.found.item.name, b.found.item.name))
     .map((each) => each.found);
 }

@@ -7,7 +7,7 @@
 //! memory.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -172,6 +172,12 @@ pub struct TokenResponse {
     body: String,
 }
 
+/// Reused across token refreshes so TLS root certs and connection pools are initialized once.
+fn http_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(reqwest::Client::new)
+}
+
 /// Posts a form to a token address and returns the answer as it is, whatever its status; the
 /// web side reads the tokens or the error from it. Sent without an `Origin`, as a desktop app.
 #[tauri::command]
@@ -182,7 +188,7 @@ pub async fn token_request(
     if !TOKEN_ADDRESSES.contains(&url.as_str()) {
         return Err("Not a token address".into());
     }
-    let response = reqwest::Client::new()
+    let response = http_client()
         .post(&url)
         .form(&form)
         .timeout(Duration::from_secs(30))
@@ -233,46 +239,58 @@ fn delete(name: &str) -> Result<(), String> {
 /// A secret from the credential store, or nothing if it is not there.
 #[tauri::command]
 pub async fn secret_get(name: String) -> Result<Option<String>, String> {
-    let Some(count) = read_count(&name)? else {
-        return Ok(None);
-    };
-    let mut bytes = Vec::new();
-    for index in 1..=count {
-        match entry(&part_name(&name, index))?.get_secret() {
-            Ok(part) => bytes.extend(part),
-            Err(keyring::Error::NoEntry) => return Ok(None),
-            Err(error) => return Err(error.to_string()),
+    tokio::task::spawn_blocking(move || {
+        let Some(count) = read_count(&name)? else {
+            return Ok(None);
+        };
+        let mut bytes = Vec::new();
+        for index in 1..=count {
+            match entry(&part_name(&name, index))?.get_secret() {
+                Ok(part) => bytes.extend(part),
+                Err(keyring::Error::NoEntry) => return Ok(None),
+                Err(error) => return Err(error.to_string()),
+            }
         }
-    }
-    Ok(String::from_utf8(bytes).ok())
+        Ok(String::from_utf8(bytes).ok())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn secret_set(name: String, value: String) -> Result<(), String> {
-    let before = read_count(&name)?.unwrap_or(0);
-    let parts: Vec<&[u8]> = value.as_bytes().chunks(PART).collect();
-    for (index, part) in parts.iter().enumerate() {
-        entry(&part_name(&name, index + 1))?
-            .set_secret(part)
+    tokio::task::spawn_blocking(move || {
+        let before = read_count(&name)?.unwrap_or(0);
+        let parts: Vec<&[u8]> = value.as_bytes().chunks(PART).collect();
+        for (index, part) in parts.iter().enumerate() {
+            entry(&part_name(&name, index + 1))?
+                .set_secret(part)
+                .map_err(|e| e.to_string())?;
+        }
+        entry(&name)?
+            .set_password(&parts.len().to_string())
             .map_err(|e| e.to_string())?;
-    }
-    entry(&name)?
-        .set_password(&parts.len().to_string())
-        .map_err(|e| e.to_string())?;
-    for index in parts.len() + 1..=before {
-        delete(&part_name(&name, index))?;
-    }
-    Ok(())
+        for index in parts.len() + 1..=before {
+            delete(&part_name(&name, index))?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn secret_delete(name: String) -> Result<(), String> {
-    let count = read_count(&name)?.unwrap_or(0);
-    delete(&name)?;
-    for index in 1..=count {
-        delete(&part_name(&name, index))?;
-    }
-    Ok(())
+    tokio::task::spawn_blocking(move || {
+        let count = read_count(&name)?.unwrap_or(0);
+        delete(&name)?;
+        for index in 1..=count {
+            delete(&part_name(&name, index))?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The computer's name, the default name of this device in conflict copies.

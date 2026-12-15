@@ -2,6 +2,7 @@
 //! agent above all, is told to the web app, which syncs it as it does a save and, with the window
 //! on screen, reads it again. One debouncer watches every folder; a new list replaces it.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -52,9 +53,39 @@ fn place<'a>(roots: &'a [Root], path: &Path) -> Option<(&'a str, String)> {
     })
 }
 
+/// Paths kept on this device only (matching `packages/core/src/sync/paths.ts`): never synced and
+/// written by Scrawl itself, so forwarding them to the web view only creates IPC churn.
+const DEVICE_ONLY: &[&str] = &[
+    ".scrawl/history",
+    ".scrawl/workspace.json",
+    ".scrawl/sync-state.json",
+    ".scrawl/sync-away.json",
+    ".scrawl/sync-access.json",
+    ".scrawl/trash-here.json",
+    ".scrawl/sync-base",
+    ".scrawl/onedrive.json",
+    ".scrawl/index",
+    ".scrawl/moved",
+    ".scrawl/welcome.md",
+    ".spaces",
+];
+
+fn is_ignored(inside: &str) -> bool {
+    let lower = inside.to_ascii_lowercase();
+    if DEVICE_ONLY
+        .iter()
+        .any(|p| lower.strip_prefix(p).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')))
+    {
+        return true;
+    }
+    let name = lower.rsplit('/').next().unwrap_or(&lower);
+    name.starts_with('.') && (name.ends_with(".tmp") || name.ends_with(".part"))
+}
+
 /// A moment's changes by folder, each path once. A file looked at is not changed.
 fn gather<'a>(roots: &[Root], events: impl IntoIterator<Item = &'a Event>) -> Vec<Changed> {
     let mut all: Vec<Changed> = Vec::new();
+    let mut by_folder: HashMap<&str, (usize, HashSet<String>)> = HashMap::new();
     for event in events {
         if matches!(event.kind, EventKind::Access(_)) {
             continue;
@@ -63,10 +94,16 @@ fn gather<'a>(roots: &[Root], events: impl IntoIterator<Item = &'a Event>) -> Ve
             let Some((folder, inside)) = place(roots, path) else {
                 continue;
             };
-            match all.iter_mut().find(|changed| changed.folder == folder) {
-                Some(changed) if changed.paths.contains(&inside) => {}
-                Some(changed) => changed.paths.push(inside),
-                None => all.push(Changed { folder: folder.to_string(), paths: vec![inside] }),
+            if is_ignored(&inside) {
+                continue;
+            }
+            let (index, seen) = by_folder.entry(folder).or_insert_with(|| {
+                let idx = all.len();
+                all.push(Changed { folder: folder.to_string(), paths: Vec::new() });
+                (idx, HashSet::new())
+            });
+            if seen.insert(inside.clone()) {
+                all[*index].paths.push(inside);
             }
         }
     }
@@ -95,14 +132,21 @@ fn start(folders: Vec<String>, tell: impl Fn(Vec<Changed>) + Send + 'static) -> 
 /// The folders to watch now, the personal space's and each other space's on this device; those
 /// watched before and not named are let go. Each change comes as `folder-changed`.
 #[tauri::command]
-pub fn watch_folders(app: AppHandle, watches: State<'_, Watches>, folders: Vec<String>) -> Result<(), String> {
-    let debouncer = start(folders, move |changed| {
-        for each in changed {
-            let _ = app.emit("folder-changed", each);
-        }
+pub async fn watch_folders(app: AppHandle, watches: State<'_, Watches>, folders: Vec<String>) -> Result<(), String> {
+    let debouncer = tokio::task::spawn_blocking(move || {
+        start(folders, move |changed| {
+            for each in changed {
+                let _ = app.emit("folder-changed", each);
+            }
+        })
+        .map_err(|e| e.to_string())
     })
-    .map_err(|e| e.to_string())?;
-    *watches.0.lock().unwrap() = Some(debouncer);
+    .await
+    .map_err(|e| e.to_string())??;
+    let old = watches.0.lock().unwrap().replace(debouncer);
+    if let Some(old) = old {
+        let _ = tokio::task::spawn_blocking(move || drop(old)).await;
+    }
     Ok(())
 }
 
@@ -123,6 +167,10 @@ mod tests {
         let events = [
             Event::new(EventKind::Create(CreateKind::File)).add_path(PathBuf::from("/notes/Inbox/a.md")),
             Event::new(EventKind::Modify(ModifyKind::Any)).add_path(PathBuf::from("/notes/Inbox/a.md")),
+            Event::new(EventKind::Modify(ModifyKind::Any)).add_path(PathBuf::from("/notes/.scrawl/sync-state.json")),
+            Event::new(EventKind::Modify(ModifyKind::Any)).add_path(PathBuf::from("/notes/.scrawl/index/a.json")),
+            Event::new(EventKind::Modify(ModifyKind::Any)).add_path(PathBuf::from("/notes/Inbox/.a.md.tmp")),
+            Event::new(EventKind::Modify(ModifyKind::Any)).add_path(PathBuf::from("/notes/.scrawl/trash/old.md")),
             Event::new(EventKind::Modify(ModifyKind::Any)).add_path(PathBuf::from("/acme/Roadmap.board.json")),
             Event::new(EventKind::Access(AccessKind::Any)).add_path(PathBuf::from("/notes/b.md")),
             Event::new(EventKind::Modify(ModifyKind::Any)).add_path(PathBuf::from("/elsewhere/c.md")),
@@ -131,7 +179,7 @@ mod tests {
         assert_eq!(
             gather(&roots, &events),
             vec![
-                Changed { folder: "/notes".into(), paths: vec!["Inbox/a.md".into()] },
+                Changed { folder: "/notes".into(), paths: vec!["Inbox/a.md".into(), ".scrawl/trash/old.md".into()] },
                 Changed { folder: "/acme".into(), paths: vec!["Roadmap.board.json".into()] },
             ]
         );

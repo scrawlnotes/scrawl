@@ -26,12 +26,21 @@ export function startWatching(session: Session, sync: SyncService): () => void {
   /** Each folder watched, and the space it is: null for the personal one. */
   let folders = new Map<string, string | null>();
   let watched = '';
+  let lastReady = false;
+  let lastSpaces: unknown = null;
+  let lastPersonal: string | null = null;
+  let lastEntries: unknown = null;
   const follow = () => {
     const { ready, spaces } = session.getSnapshot();
     const personal = vaultFolder();
     if (!ready || !personal) return;
-    const next = new Map<string, string | null>([[personal, null]]);
     const entries = spaceEntries();
+    if (ready === lastReady && spaces === lastSpaces && personal === lastPersonal && entries === lastEntries) return;
+    lastReady = ready;
+    lastSpaces = spaces;
+    lastPersonal = personal;
+    lastEntries = entries;
+    const next = new Map<string, string | null>([[personal, null]]);
     for (const space of spaces) {
       const folder = entries.find((entry) => entry.id === space.id)?.folder;
       if (folder) next.set(folder, space.id);
