@@ -14325,51 +14325,149 @@ button.st-li:hover,
   color: var(--sl-dim);
 }
 
-/* Agents, after the Agents part of design/mockups.html (design/agent.md, 8): two blocks, this
-   computer and each server, each with what to copy and where to add it; the agents connected to
-   the account inside the server's block; without a server, a dashed box; the Add to window with
-   its steps; and the phone's page. */
-.st-space.ag {
-  gap: 7px;
-  padding: 10px 14px;
-}
-
-.st-space.ag .top small {
-  overflow: hidden;
-  max-width: 55%;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Add to stays on the left; when the agents don't fit one line, they wrap beside it, not under it. */
-.st-space.ag .st-acts {
-  flex-wrap: nowrap;
-  align-items: baseline;
-  gap: 6px;
-}
-
-.st-space.ag .st-acts .lab {
-  flex: none;
-  white-space: nowrap;
-}
-
-.st-space.ag .ag-to {
+/* Settings › Agents (design/agent.md 8.1): what it is for with Connect an agent beside it, the
+   agents a row each, the apps and the places to pick from, and an agent's own window. */
+.ag-top {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
-.st-acts .lab {
-  margin-right: 2px;
+.ag-top .st-note {
+  margin: 0;
+}
+
+.ag-top .st-btn {
+  flex: none;
+}
+
+.st-li.ag-li .r,
+.ag-one-h .nm small {
+  font-size: 12px;
+}
+
+.st-li.ag-li > .icon {
+  width: var(--icon-12);
+  height: var(--icon-12);
   color: var(--sl-faint);
-  font-size: 10.5px;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
 }
 
-.st-space.ag .st-list {
+.ag-ask {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 4px 2px -2px;
+  color: var(--sl-fg);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ag-ask .ag-how {
+  padding: 0;
+  font-weight: 400;
+  color: var(--sl-accent);
+  font-size: 12px;
+}
+
+.ag-picks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ag-picks button {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--sl-line);
+  border-radius: 7px;
   background: var(--sl-bg);
+  color: var(--sl-fg);
+  overflow-wrap: anywhere;
+}
+
+.ag-picks button:hover {
+  background: color-mix(in srgb, var(--sl-fg) 6%, var(--sl-bg));
+}
+
+.ag-picks button[aria-pressed='true'] {
+  border-color: var(--sl-accent);
+  background: color-mix(in srgb, var(--sl-accent) 12%, var(--sl-bg));
+}
+
+.dialog.ag-flow .ag-answer-steps,
+.dialog.ag-flow .ag-none {
+  margin-top: 8px;
+}
+
+.dialog.ag-one {
+  width: min(440px, calc(100vw - 32px));
+}
+
+.ag-one .st-li.ag-one-h {
+  padding: 0 2px 2px;
+}
+
+.ag-one-h .who {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  font-size: 13px;
+  line-height: 30px;
+}
+
+.ag-one-h .nm b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ag-one-h .x {
+  display: grid;
+  place-items: center;
+  align-self: flex-start;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--sl-dim);
+}
+
+.ag-one-h .x:hover {
+  background: color-mix(in srgb, var(--sl-fg) 8%, transparent);
+  color: var(--sl-fg);
+}
+
+.ag-one-h .x .icon {
+  width: var(--icon-14);
+  height: var(--icon-14);
+}
+
+.ag-one .st-list {
+  background: var(--sl-bg);
+}
+
+.ag-one .st-list .st-li {
+  min-height: 42px;
+  box-sizing: border-box;
+}
+
+.st-li .r.ok .icon {
+  width: var(--icon-15);
+  height: var(--icon-15);
+  color: #3fb950;
+}
+
+.ag-one .ag-closed {
+  margin: 0 2px;
+}
+
+.dialog.ag-one .dialog-actions {
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.dialog.ag-one .dialog-actions button:only-child {
+  margin-left: auto;
 }
 
 /* With Background off: what an agent writes waits while Scrawl is closed, and Keep running beside it. */
@@ -14689,55 +14787,9 @@ div.ol-cal {
   margin-top: 6px;
 }
 
-/* Answer in Scrawl, under the agents connected (design/agent-wake.md 12.1): its title, a sentence,
-   and a row for Claude, ChatGPT and another agent, each with where it stands and what to press. */
-.ag-answer {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--sl-line);
-}
-
-.ag-answer-h {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.ag-answer-h b {
-  font-weight: 600;
-}
-
-.ag-answer-h .ag-how {
-  margin-left: auto;
-  padding: 0;
-  color: var(--sl-accent);
-  font-size: 12px;
-}
-
+/* How an agent answers when it is mentioned (design/agent-wake.md 12.1): where it stands, and what to press. */
 .st-li.ag-answer-li {
   padding: 8px 10px;
-}
-
-.st-li.ag-answer-li .who {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  font-size: 11.5px;
-  line-height: 26px;
-}
-
-.st-li.ag-answer-li .who.tool {
-  display: grid;
-  place-items: center;
-  background: var(--sl-sel);
-  color: var(--sl-dim);
-}
-
-.st-li.ag-answer-li .who.tool .icon {
-  width: var(--icon-14);
-  height: var(--icon-14);
 }
 
 .st-li.ag-answer-li .nm small {
@@ -14777,7 +14829,7 @@ div.ol-cal {
   width: min(560px, calc(100vw - 32px));
 }
 
-.dialog .ag-answer-steps {
+.ag-answer-steps {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -14787,7 +14839,7 @@ div.ol-cal {
   counter-reset: ag-step;
 }
 
-.dialog .ag-answer-steps > li {
+.ag-answer-steps > li {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -14799,7 +14851,7 @@ div.ol-cal {
   counter-increment: ag-step;
 }
 
-.dialog .ag-answer-steps > li::before {
+.ag-answer-steps > li::before {
   content: counter(ag-step);
   position: absolute;
   top: 0;
@@ -14815,15 +14867,15 @@ div.ol-cal {
   font-weight: 600;
 }
 
-.dialog .ag-answer-steps > li > b {
+.ag-answer-steps > li > b {
   font-weight: 600;
 }
 
-.dialog .ag-answer-steps .how {
+.ag-answer-steps .how {
   color: var(--sl-dim);
 }
 
-.dialog .ag-copy {
+.ag-copy {
   display: flex;
   align-items: flex-start;
   gap: 10px;
@@ -14834,7 +14886,7 @@ div.ol-cal {
   background: var(--sl-bg);
 }
 
-.dialog .ag-copy .q {
+.ag-copy .q {
   flex: 1;
   min-width: 0;
   color: var(--sl-fg);
@@ -14843,8 +14895,16 @@ div.ol-cal {
   user-select: text;
 }
 
-.dialog .ag-copy button,
-.dialog .ag-open {
+/* An address, a command or a file, whole: it wraps rather than being cut, and keeps its own lines. */
+.ag-copy.code .q {
+  font-family: var(--sl-font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.ag-copy button,
+.ag-open {
   flex: none;
   padding: 3px 10px;
   border: 1px solid var(--sl-line);
@@ -14852,12 +14912,12 @@ div.ol-cal {
   color: var(--sl-dim);
 }
 
-.dialog .ag-copy button.on {
+.ag-copy button.on {
   border-color: var(--sl-accent);
   color: var(--sl-accent);
 }
 
-.dialog .ag-open {
+.ag-open {
   display: inline-flex;
   align-self: flex-start;
   align-items: center;
@@ -14865,7 +14925,7 @@ div.ol-cal {
   margin-top: 8px;
 }
 
-.dialog .ag-open .icon {
+.ag-open .icon {
   width: var(--icon-14);
   height: var(--icon-14);
 }
@@ -14883,7 +14943,7 @@ div.ol-cal {
   font-size: 12.5px;
 }
 
-.dialog .ag-watch {
+.ag-watch {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -14895,20 +14955,20 @@ div.ol-cal {
   font-size: 12.5px;
 }
 
-.dialog .ag-watch.ok {
+.ag-watch.ok {
   border: 1px solid color-mix(in srgb, #3fb950 45%, transparent);
   background: color-mix(in srgb, #3fb950 10%, transparent);
   color: var(--sl-fg);
 }
 
-.dialog .ag-watch.ok .icon {
+.ag-watch.ok .icon {
   flex: none;
   width: var(--icon-15);
   height: var(--icon-15);
   color: #3fb950;
 }
 
-.dialog .ag-watch .spin {
+.ag-watch .spin {
   flex: none;
   width: 13px;
   height: 13px;
@@ -14924,18 +14984,7 @@ div.ol-cal {
   }
 }
 
-.dialog.ag-wake select {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 5px 8px;
-  border: 1px solid var(--sl-line);
-  border-radius: 5px;
-  background: var(--sl-bg);
-  color: var(--sl-fg);
-  font: inherit;
-}
-
-.dialog.ag-wake .ag-note {
+.ag-note {
   margin: -2px 2px 0;
   color: var(--sl-faint);
   font-size: 12px;
@@ -14958,164 +15007,10 @@ div.ol-cal {
   font: 11.5px/1.55 var(--sl-font-mono);
 }
 
-/* An agent renamed in its row: its name in a box, Cancel and Save. */
-.st-li.ag-ren {
-  gap: 8px;
-  padding: 4px 10px;
-}
-
-.st-li.ag-ren .in {
-  flex: 1;
-  min-width: 0;
-  padding: 3px 8px;
-  border: 1px solid var(--sl-accent);
-  border-radius: 5px;
-  background: var(--sl-bg);
-  color: var(--sl-fg);
-  font: inherit;
-  font-size: 12.5px;
-  outline: none;
-}
-
-.st-li.ag-ren button {
-  padding: 2px 10px;
-  border: 1px solid var(--sl-line);
-  border-radius: 6px;
+.ag-remove {
+  margin: 0 2px;
   color: var(--sl-dim);
   font-size: 12px;
-  white-space: nowrap;
-}
-
-.st-li.ag-ren button:hover {
-  color: var(--sl-fg);
-}
-
-.st-li.ag-ren .primary {
-  border-color: var(--sl-accent);
-  background: var(--sl-accent);
-  color: var(--sl-bg);
-  font-weight: 600;
-}
-
-.st-li.ag-ren .primary:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
-
-.dialog.ag-add {
-  width: min(520px, calc(100vw - 32px));
-}
-
-.dialog .ag-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0 0 4px;
-  padding-left: 20px;
-  color: var(--sl-fg);
-  font-size: 12.5px;
-  line-height: 1.4;
-}
-
-.dialog .ag-steps li::marker {
-  color: var(--sl-faint);
-}
-
-/* The other app's fields, each with what goes in it and Copy; on a phone the name sits over the field. */
-.dialog .ag-fields {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 6px 8px;
-  align-items: center;
-  margin-top: 6px;
-}
-
-.dialog .ag-fields .srv-copy {
-  display: contents;
-}
-
-.dialog .ag-fields .fl {
-  color: var(--sl-dim);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-/* Copy beside each field is quiet; the one just copied lights up. */
-.dialog .ag-fields .go {
-  border-color: var(--sl-line);
-  background: transparent;
-  color: var(--sl-fg);
-  font-weight: 500;
-}
-
-.dialog .ag-fields .go.on {
-  border-color: var(--sl-accent);
-  background: var(--sl-accent);
-  color: var(--sl-bg);
-}
-
-/* A command to run in a terminal, whole: it wraps rather than being cut, with Copy beside it. */
-.dialog .ag-code {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-top: 6px;
-  padding: 7px 7px 7px 10px;
-  border: 1px solid var(--sl-line);
-  border-radius: 6px;
-  background: var(--sl-bg);
-}
-
-.dialog .ag-code code {
-  flex: 1;
-  min-width: 0;
-  padding-top: 3px;
-  color: var(--sl-fg);
-  font: 12px/1.5 var(--sl-font-mono);
-  overflow-wrap: anywhere;
-  user-select: all;
-}
-
-/* A file's text keeps its lines and its indent; a line too long for the box scrolls rather than breaks. */
-.dialog .ag-code.lines code {
-  overflow-x: auto;
-  white-space: pre;
-}
-
-.dialog .ag-code .go {
-  flex: none;
-  padding: 3px 12px;
-  border: 1px solid var(--sl-line);
-  border-radius: 5px;
-  background: transparent;
-  color: var(--sl-fg);
-  font-weight: 500;
-}
-
-.dialog .ag-code .go.on {
-  border-color: var(--sl-accent);
-  background: var(--sl-accent);
-  color: var(--sl-bg);
-}
-
-/* Removing it comes after what to know, apart from the steps. */
-.dialog .ag-remove {
-  margin: 2px;
-  padding-top: 8px;
-  border-top: 1px solid var(--sl-line);
-  color: var(--sl-dim);
-  font-size: 12px;
-}
-
-@media (max-width: 640px) {
-  .dialog .ag-fields {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .dialog .ag-fields .fl {
-    grid-column: 1 / -1;
-    margin: 4px 0 -2px;
-  }
 }
 
 .mb-fr .in.mono {

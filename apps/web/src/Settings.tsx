@@ -145,14 +145,13 @@ export function sectionValue(id: Section, { mode, theme, spaceName, me, spaces }
   if (id === 'appearance') return `${themeById(theme).name} · ${t(MODES.find((choice) => choice.mode === mode)!.label)}`;
   // With more than one space, how many there are; with one, what it is called.
   if (id === 'spaces') return spaces.length > 0 ? String(spaces.length + 1) : (spaceName ?? t('settings.personal'));
-  if (id === 'agents') return knownServers().length > 0 ? t('agents.viaServers', { count: knownServers().length }) : '';
   if (id === 'notifications') return notifySnapshot().state === 'on' ? t('phone.on') : t('phone.off');
   if (id === 'calendars') {
     return CALENDAR_ACCOUNTS.filter((account) => account.snapshot().status !== 'off')
       .map((account) => t(`${account.id}.title`))
       .join(', ');
   }
-  if (id === 'about' || id === 'logs' || id === 'general') return '';
+  if (id === 'agents' || id === 'about' || id === 'logs' || id === 'general') return '';
   return languages.find((language) => language.tag === languageTag())?.name ?? '';
 }
 

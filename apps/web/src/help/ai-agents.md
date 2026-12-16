@@ -9,7 +9,9 @@ An agent reaches your notes where you can.
 - **On a computer:** Claude Desktop, Claude Code, Codex, Cursor and Antigravity work through the Scrawl desktop app, on the spaces on that computer, whatever they sync with. In a browser your notes are out of their reach.
 - **On the web and your phone:** Claude, ChatGPT and Gemini reach a space on a Scrawl server. You sign in to the server once, from the agent; it then sees the spaces you are in.
 
-**Settings › Agents** has the steps for each, with what to copy.
+In **Settings › Agents**, choose **Connect an agent** and pick the one you use. Scrawl shows its steps with what to copy, and says when it has connected. With more than one server, or on a computer with the desktop app, it also asks what to connect it to.
+
+Added to Claude on the web, Scrawl works in Claude on your phone and in Claude Desktop too. On a Team or Enterprise plan of Claude, an owner adds it in **Organization settings › Connectors**. Gemini needs a personal Google account, not a work or school one.
 
 ## What to ask
 
@@ -25,7 +27,7 @@ To make an app of your own with it, see [Building an app with an agent](apps-bui
 
 ## Its own name
 
-Each agent works under a name of its own, such as **Claude Code · Kaan**. Its comments, its moves on a card and the tasks it finishes carry that name, and a card or a task can be given to it. **Settings › Agents** lists the agents that worked in your spaces.
+Each agent works under a name of its own, such as **Claude Code · Kaan**. Its comments, its moves on a card and the tasks it finishes carry that name, and a card or a task can be given to it. **Settings › Agents** lists your agents, each once. Open one to see what it is connected to, connect it to another server, rename it or disconnect it.
 
 ## What it cannot do
 

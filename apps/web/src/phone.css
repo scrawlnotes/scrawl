@@ -12092,3 +12092,91 @@ html.is-phone .ch-view .go.next {
   color: var(--sl-accent);
   font-weight: 600;
 }
+
+/* Settings › Agents (design/agent.md 8.1): Connect an agent under the list, and the steps as a page. */
+.mb-ag-foot {
+  padding: 20px 16px;
+}
+
+.mb-ag-foot .mb-btn,
+.mb-ag .mb-btn {
+  width: 100%;
+}
+
+.mb-row .mb-ag-go {
+  flex: none;
+  color: var(--sl-accent);
+}
+
+.mb-row.mb-ag-off .tx b {
+  color: var(--sl-danger, #e5484d);
+}
+
+.mb-ag {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 16px 24px;
+}
+
+.mb-ag .ag-ask {
+  margin: 0;
+  font-size: 15px;
+}
+
+.mb-ag .ag-picks {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mb-ag .ag-picks button {
+  min-height: 48px;
+  border-radius: 12px;
+  font-size: 16px;
+}
+
+.mb-ag .ag-answer-steps {
+  gap: 22px;
+  margin: 6px 0 4px;
+}
+
+.mb-ag .ag-answer-steps > li {
+  padding-left: 38px;
+  font-size: 16px;
+}
+
+.mb-ag .ag-answer-steps > li::before {
+  width: 26px;
+  height: 26px;
+  font-size: 14px;
+}
+
+.mb-ag .ag-answer-steps .how,
+.mb-ag .ag-watch {
+  font-size: 15px;
+}
+
+.mb-ag .ag-copy {
+  align-items: center;
+  padding: 8px 8px 8px 12px;
+  border-radius: 12px;
+}
+
+.mb-ag .ag-copy .q {
+  font-size: 13px;
+}
+
+.mb-ag .ag-copy button,
+.mb-ag .ag-open {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+.mb-ag .ag-open {
+  color: var(--sl-accent);
+}
+
+.mb-ag .ag-watch {
+  border-radius: 12px;
+}

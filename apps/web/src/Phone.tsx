@@ -13,6 +13,10 @@ import { restrictionOf, useAccessLists } from './access';
 import { PhoneAbout, type Section, sectionValue, SettingsSection, settingsSections, type SettingsValues } from './Settings';
 import { LazyBoundary } from './LazyBoundary';
 const PhoneAgents = lazy(() => import('./Agents').then((m) => ({ default: m.PhoneAgents })));
+const PhoneAgent = lazy(() => import('./Agents').then((m) => ({ default: m.PhoneAgent })));
+const PhoneConnectAgent = lazy(() => import('./Agents').then((m) => ({ default: m.PhoneConnectAgent })));
+import { type AgentApp, agentOf, APP_NAMES, usedText } from './agentList';
+import { useKnownAgents } from './agentStore';
 import { PhoneLogs, useLogView } from './Logs';
 import { Spin } from './Loading';
 import { PhoneAddSpaceSheet, PhonePersonalPage, PhoneSpaceMenu, PhoneSpacePage, PhoneSpacesList, RemoveSpaceSheet, spacePlace } from './PhoneSpaces';
@@ -70,6 +74,9 @@ type PageKind =
   | { kind: 'mentions' }
   | { kind: 'meetings' }
   | { kind: 'section'; section: Section }
+  // An agent of Settings › Agents, and connecting one: which app, then its steps, for one server from its page (design/agent.md 8.1).
+  | { kind: 'agent'; id: string }
+  | { kind: 'connectAgent'; app?: AgentApp; url?: string }
   // Help (design/help.md): its topics, a topic's pages, and a page, a note of its own.
   | { kind: 'help' }
   | { kind: 'helpTopic'; id: string }
@@ -123,7 +130,7 @@ const HOLD_MS = 450;
  * The pages a swipe goes back from anywhere on, as on iOS 26: nothing on them moves sideways. On a
  * task list, a board, a conversation and the rest, rows swipe themselves, and back is from the edge.
  */
-const MIDDLE_BACK = new Set<PageKind['kind']>(['folder', 'trash', 'files', 'mentions', 'meetings', 'section', 'help', 'helpTopic', 'helpNote', 'space', 'server', 'sync', 'history', 'trashItem', 'version', 'card', 'record', 'labels', 'quickNote', 'chatInfo', 'chatPart', 'chatSearch']);
+const MIDDLE_BACK = new Set<PageKind['kind']>(['folder', 'trash', 'files', 'mentions', 'meetings', 'section', 'agent', 'connectAgent', 'help', 'helpTopic', 'helpNote', 'space', 'server', 'sync', 'history', 'trashItem', 'version', 'card', 'record', 'labels', 'quickNote', 'chatInfo', 'chatPart', 'chatSearch']);
 const middleBack = (page: Page) => MIDDLE_BACK.has(page.kind) || (page.kind === 'item' && page.id.endsWith('.md'));
 
 /** Whether a touch starts on something that goes sideways itself: a field, or a box scrolling sideways. */
@@ -709,6 +716,7 @@ export function Phone(props: PhoneProps) {
   const [stacks, setStacks] = useState<Record<Place, Page[]>>(() => ({ search: [root()], browse: [root()], today: [root()], chat: [root()], settings: [root()] }));
   // Chat is a place with a server that has messaging; its number is what is unread and tells you.
   const chat = useChat();
+  const { agents } = useKnownAgents();
   const home = useHome();
   const accessLists = useAccessLists();
   /** Whether this very folder or file is restricted, for the lock after its name. */
@@ -1302,6 +1310,8 @@ export function Phone(props: PhoneProps) {
     if (page.kind === 'helpTopic') return t(helpTopic(page.id)?.label ?? 'help.title');
     if (page.kind === 'helpNote') return t(HELP_PAGES.find((each) => each.id === page.id)?.label ?? 'help.title');
     if (page.kind === 'section') return t(settingsSections().find((each) => each.id === page.section)?.label ?? 'settings.title');
+    if (page.kind === 'agent') return agentOf(agents, page.id)?.name ?? '';
+    if (page.kind === 'connectAgent') return page.app ? t('agents.connectOne', { name: APP_NAMES[page.app] }) : t('agents.which');
     if (page.kind === 'space') return page.id ? (props.spaces.find((space) => space.id === page.id)?.name ?? '') : (props.settings.values.spaceName ?? t('settings.personal'));
     if (page.kind === 'server') return hostOf(page.url);
     if (page.kind === 'sync') {
@@ -1896,9 +1906,27 @@ export function Phone(props: PhoneProps) {
     }
     if (page.kind === 'section' && page.section === 'agents') {
       return (
-        <PageFrame title={titleOf(page, of)} sub={t('agents.phoneAbout')} nav={nav}>
+        <PageFrame title={titleOf(page, of)} sub={t('agents.lead')} nav={nav}>
           <LazyBoundary inline>
-            <PhoneAgents onConnect={() => setAddingSpace(true)} />
+            <PhoneAgents onServer={() => setAddingSpace(true)} onOpen={(id) => push({ kind: 'agent', id })} onConnect={(app) => push({ kind: 'connectAgent', ...(app && { app }) })} />
+          </LazyBoundary>
+        </PageFrame>
+      );
+    }
+    if (page.kind === 'agent') {
+      return (
+        <PageFrame title={titleOf(page, of)} sub={usedText(agentOf(agents, page.id)?.seen ?? 0)} nav={nav}>
+          <LazyBoundary inline>
+            <PhoneAgent id={page.id} onConnect={(app, url) => push({ kind: 'connectAgent', app, url })} onGone={() => page.key === top.key && pop()} />
+          </LazyBoundary>
+        </PageFrame>
+      );
+    }
+    if (page.kind === 'connectAgent') {
+      return (
+        <PageFrame title={titleOf(page, of)} nav={nav && { ...nav, back: t('dialog.back') }}>
+          <LazyBoundary inline>
+            <PhoneConnectAgent app={page.app} url={page.url} onPick={(app) => push({ kind: 'connectAgent', app })} onDone={() => pop((each) => each.kind === 'connectAgent')} />
           </LazyBoundary>
         </PageFrame>
       );

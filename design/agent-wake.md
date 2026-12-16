@@ -362,6 +362,8 @@ Mockup: `design/mockups.html` › Ajanı uyandırmak · Kurulum (data-dir="wake2
 
 ### 12.1 Yer
 
+> **16 Aralık'ta değişti:** ayrı bölüm ve "Another agent" satırı kalktı. Her ajanın kendi penceresinde "When you mention it" altında **Answers in Scrawl** satırı durur (`design/agent.md` 8.1); düğmeler **Set up** ve **Change**. Birden çok sunucuda sunucu başına bir satır: "Answers on team.epulse.dev". 12.4'teki pencerede Agent alanı yok, pencere o ajanındır. Telefonda aynı satır durumu gösterir, kapalıyken "Set this up on a computer".
+
 - Settings › Agents'ta sunucunun bloğunda önce ajanlar, sonra kendi başlığıyla **Answer in Scrawl**: adres, Add to düğmeleri, bağlı ajanların listesi ve onun altında bu bölüm (kullanıcı: "sonuçta ilk agent, sonra answer"). Altında tek cümle: "Mention an agent in Chat, answer it, or give it a card or a task: it does the work and answers where you wrote. Set it up once for each."
 - Üç satır, her birinde durum ve düğme:
   - **Claude:** "Off" ve **Set up…**; açıkken "On · a task on claude.ai" ve **Change…**. Claude bağlı değilse yalnız "Add Scrawl to Claude first", düğme yok: bağlantı yukarıdaki Add to'dan kurulur (kullanıcı, 10 Kasım).

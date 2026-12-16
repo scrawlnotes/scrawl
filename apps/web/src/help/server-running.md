@@ -41,7 +41,7 @@ The database is brought to the new version as the server starts. Put a version s
 
 ## Agents
 
-An agent reaches the server at `https://<your server>/mcp`; **Settings › Agents** has the steps for each. Every connection is listed there, and **Disconnect** ends one.
+An agent reaches the server at `https://<your server>/mcp`; **Settings › Agents** has the steps for each. Your agents are listed there; open one to **Disconnect** it.
 
 ## People
 

@@ -1,9 +1,11 @@
-import { type ComputerAgent, dayOf, readWakeHeaders, RemoteSignedOut, type ServerAgent, ServerError, WAKE_HEADERS_MAX, WAKE_MASK, wakeAddressOk } from '@scrawlnotes/core';
-import { locale, type MessageKey, t } from '@scrawlnotes/i18n';
+import { type ComputerAgent, readWakeHeaders, type ServerAgent, ServerError, WAKE_HEADERS_MAX, WAKE_MASK, wakeAddressOk } from '@scrawlnotes/core';
+import { locale, t } from '@scrawlnotes/i18n';
 import { version as mcpVersion } from '../../mcp/package.json';
-import { type MouseEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { addedAs, type AgentApp, agentId, agentOf, APP_NAMES, type OneAgent, type ServerLinkOf, usedText } from './agentList';
+import { loadServerAgents, onServerAgents, useAgents } from './agentStore';
 import { faceText } from './ChatFaces';
-import { ContextMenu, Dialog } from './dialogs';
+import { ConfirmDialog, ContextMenu, Dialog } from './dialogs';
 import { Icon } from './Icon';
 import { writeClipboard } from './Keys';
 import { serverFailure } from './ServerConnect';
@@ -11,57 +13,68 @@ import { hostOf, type KnownServer, serverAccount, useKnownServers } from './serv
 import type { SettingsValues } from './Settings';
 import { ActionSheet } from './sheets';
 import { isDesktop, openUrlOnDesktop } from './storage';
-import { setWakeable } from './wakeable';
-import { ServerIcon } from './SyncViews';
-import { dueLabel } from './Tasks';
 import { setBackground, useBackground } from './tray';
 
-// Settings › Agents, after the Agents part of design/mockups.html (design/agent.md, 8): an agent
-// reaches the notes the way the person does. On this computer, the command the clients start and
-// where to add it: Claude Desktop, Claude Code, Codex, Cursor, Antigravity. For each server this
-// device is signed in to, the address, where to add it: Claude, ChatGPT, Gemini, Claude Code, Codex,
-// Cursor, Antigravity; and the agents connected to the account, each to be disconnected. On a phone
-// only the server part, since the phone's Claude reaches only a server.
+// Settings › Agents (design/agent.md, 8.1): the person's agents, each once, wherever they are
+// connected. Connect an agent asks which app, then gives only its steps; what it is connected to is
+// asked only where there is more than one: this computer, or a server this device is signed in to.
+// An agent's own window says what it is connected to and whether it answers in Scrawl, and renames
+// and disconnects it. A phone has the same as pages, for the apps that reach a server.
 
 export const MCP_PACKAGE = '@scrawlnotes/mcp';
 export const MCP_COMMAND = `npx -y ${MCP_PACKAGE}`;
-/** For every folder: without --scope user, Claude Code adds a server only for the folder it is run in. */
-export const CLAUDE_CODE_LOCAL = `claude mcp add --scope user scrawl -- ${MCP_COMMAND}`;
-/** Codex keeps its servers in ~/.codex/config.toml, for every folder. */
-export const CODEX_LOCAL = `codex mcp add scrawl -- ${MCP_COMMAND}`;
 /** The Claude Desktop bundle, on the release of the command's version: the latest release is the desktop app's. */
 export const MCPB_URL = `https://github.com/scrawlnotes/scrawl/releases/download/mcp-v${mcpVersion}/scrawl.mcpb`;
 
 /** Where a server's agents connect: `https://kaan.scrawlnotes.com/mcp`. */
 export const mcpAddress = (url: string) => `${url.replace(/\/+$/, '')}/mcp`;
-export const claudeCodeRemote = (url: string) => `claude mcp add --transport http --scope user scrawl ${mcpAddress(url)}`;
-export const codexRemote = (url: string) => `codex mcp add scrawl --url ${mcpAddress(url)}`;
+/** What a terminal app runs to add Scrawl, to sign in to a server, and to take it away; `url` null for this computer. */
+const TERMINAL = {
+  // For every folder: without --scope user, Claude Code adds a server only for the folder it is run in.
+  'claude-code': {
+    add: (name: string, url: string | null) => (url ? `claude mcp add --transport http --scope user ${name} ${mcpAddress(url)}` : `claude mcp add --scope user ${name} -- ${MCP_COMMAND}`),
+    login: (name: string) => `claude mcp login ${name}`,
+    remove: 'claude mcp remove scrawl',
+  },
+  codex: {
+    add: (name: string, url: string | null) => (url ? `codex mcp add ${name} --url ${mcpAddress(url)}` : `codex mcp add ${name} -- ${MCP_COMMAND}`),
+    login: (name: string) => `codex mcp login ${name}`,
+    remove: 'codex mcp remove scrawl',
+  },
+};
 /** Cursor's install link: the server's config, base64, as docs.cursor.com/deeplinks has it; the command here, or a server's address. */
-export const cursorLink = (url?: string) =>
-  `cursor://anysphere.cursor-deeplink/mcp/install?name=scrawl&config=${encodeURIComponent(btoa(JSON.stringify(url ? { url: mcpAddress(url) } : { command: 'npx', args: ['-y', MCP_PACKAGE] })))}`;
+export const cursorLink = (name: string, url: string | null) =>
+  `cursor://anysphere.cursor-deeplink/mcp/install?name=${name}&config=${encodeURIComponent(btoa(JSON.stringify(url ? { url: mcpAddress(url) } : { command: 'npx', args: ['-y', MCP_PACKAGE] })))}`;
 /** Antigravity keeps its servers in one file, which its app, its editor and its command line read. */
 export const ANTIGRAVITY_FILE = /Windows/.test(navigator.userAgent) ? '%USERPROFILE%\\.gemini\\config\\mcp_config.json' : '~/.gemini/config/mcp_config.json';
 /** What goes in that file: the command here, or a server's address (`serverUrl`, which every Antigravity takes). */
-export const antigravityConfig = (url?: string) => JSON.stringify({ mcpServers: { scrawl: url ? { serverUrl: mcpAddress(url) } : { command: 'npx', args: ['-y', MCP_PACKAGE] } } }, null, 2);
+export const antigravityConfig = (name: string, url: string | null) =>
+  JSON.stringify({ mcpServers: { [name]: url ? { serverUrl: mcpAddress(url) } : { command: 'npx', args: ['-y', MCP_PACKAGE] } } }, null, 2);
 
 const openLink = (href: string) => (isDesktop ? void openUrlOnDesktop(href).catch(() => undefined) : void window.open(href, '_blank', 'noopener'));
 
-/** When an agent connected, as its row says it: `Oct 15`. */
+/** A day as a row says it: `Oct 15`. */
 const dayText = (at: number) => new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
 /** How ChatGPT's watching stands: on, off, or off since the day it stopped on its own (design/agent-wake.md 15). */
 const watchingText = (agent: ServerAgent) =>
   agent.watches ? t('agents.answerChatgptOn') : agent.watchEnded ? t('agents.answerChatgptEnded', { day: dayText(Date.parse(agent.watchEnded)) }) : t('agents.answerOff');
 
-/** When an agent was last here: today, yesterday, a day. */
-const seenText = (seen: number) => dueLabel(dayOf(new Date(seen)), dayOf(new Date()));
+const serverLinks = (agent: OneAgent) => agent.links.filter((link): link is ServerLinkOf => link.url !== null);
+const isWoken = (agent: ServerAgent) => !!(agent.wakes || agent.watches);
+/** What a row says under an agent's name: that it answers when mentioned, or that it stopped; null for neither. */
+function answerText(agent: OneAgent): string | null {
+  const links = serverLinks(agent);
+  if (links.some((link) => isWoken(link.agent))) return t('agents.answersYou');
+  const ended = links.find((link) => link.agent.watchEnded)?.agent.watchEnded;
+  return ended ? t('agents.answersEnded', { day: dayText(Date.parse(ended)) }) : null;
+}
 
-const clientName = (agent: ServerAgent) => agent.client || t('agents.unnamedAgent');
-
-/** What an agent is called: its own name once it has one, else its client's. */
-const agentName = (agent: ServerAgent) => agent.name || clientName(agent);
-
-/** An agent's square: its client's first letter, or GPT. */
-const initialOf = (client: string) => faceText(client);
+/** The square of an agent or an app: the app's first letter, or GPT, whatever the agent was called. */
+const AgentFace = ({ of }: { of: OneAgent | AgentApp }) => (
+  <span className="who bot" aria-hidden="true">
+    {faceText(typeof of === 'string' ? APP_NAMES[of] : of.app ? APP_NAMES[of.app] : of.name)}
+  </span>
+);
 
 /** Copies on click, and says Copied for a moment where it was clicked. */
 function useCopy(): [copied: string | null, copy: (key: string, text: string) => void] {
@@ -75,358 +88,536 @@ function useCopy(): [copied: string | null, copy: (key: string, text: string) =>
   return [copied, copy];
 }
 
-/** The agents connected to the account on a server, and ending one. */
-export function useAgents(url: string) {
-  const host = hostOf(url);
-  const [agents, setAgents] = useState<ServerAgent[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = useCallback(async () => {
-    try {
-      const agents = await serverAccount(url).agents();
-      setAgents(agents);
-      setWakeable(url, agents);
-      setError(null);
-    } catch (failure) {
-      setAgents((now) => now ?? []);
-      setError(failure instanceof RemoteSignedOut ? t('server.signInAgain', { host }) : serverFailure(failure, host));
-    }
-  }, [url, host]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  const disconnect = async (id: string) => {
-    try {
-      await serverAccount(url).disconnectAgent(id);
-      await load();
-    } catch (failure) {
-      setError(serverFailure(failure, host));
-    }
-  };
-  const rename = async (id: string, name: string) => {
-    try {
-      await serverAccount(url).renameAgent(id, name);
-      await load();
-    } catch (failure) {
-      setError(serverFailure(failure, host));
-    }
-  };
-  /** Where an agent is woken (design/agent-wake.md 4); what the server refuses comes back to the window that asked. */
-  const wake = async (id: string, input: Parameters<ReturnType<typeof serverAccount>['setWake']>[1]) => {
-    await serverAccount(url).setWake(id, input);
-    await load();
-  };
-  const stopWaking = async (id: string) => {
-    try {
-      await serverAccount(url).stopWake(id);
-      await load();
-    } catch (failure) {
-      setError(serverFailure(failure, host));
-    }
-  };
-  return { host, agents, error, disconnect, rename, wake, stopWaking, reload: load };
+/** This computer's name as the desktop app has it, which the command an agent runs here takes too; null where it is not known. */
+async function thisComputer(): Promise<string | null> {
+  if (!isDesktop) return null;
+  return (await import('@tauri-apps/api/core')).invoke<string | null>('device_name').catch(() => null);
+}
+
+/** Whether two names are one computer: in any case, without a domain. */
+const sameComputer = (a: string, b: string) => a.split('.')[0]!.toLowerCase() === b.split('.')[0]!.toLowerCase();
+
+/** Reads this computer's agents: the list is kept in the person's own space, which syncs, so another computer's are in it too. */
+function useComputerAgents(values: Pick<SettingsValues, 'folder' | 'computerAgents'>) {
+  const read = useRef(values.computerAgents);
+  read.current = values.computerAgents;
+  const load = useCallback(async (): Promise<ComputerAgent[]> => {
+    const [agents, computer] = await Promise.all([read.current?.() ?? [], thisComputer()]);
+    return agents.filter((agent) => !computer || sameComputer(agent.machine, computer));
+  }, []);
+  return values.folder && values.computerAgents ? load : undefined;
+}
+
+/** An app to connect, or `other` for an agent Scrawl has no steps of its own for. */
+export type ConnectApp = AgentApp | 'other';
+const APPS: ConnectApp[] = ['claude', 'chatgpt', 'gemini', 'claude-code', 'codex', 'cursor', 'antigravity', 'other'];
+/** Those added on the web, which reach a server: a phone has them. */
+const WEB_APPS: AgentApp[] = ['claude', 'chatgpt', 'gemini'];
+const appName = (app: ConnectApp) => (app === 'other' ? t('agents.other') : APP_NAMES[app]);
+
+/** Where an app can be connected, the likeliest first: this computer as null, a server by its address. */
+function placesFor(app: ConnectApp, computer: boolean, servers: KnownServer[]): (string | null)[] {
+  const urls = servers.map((server) => server.url);
+  if (!computer || app === 'chatgpt' || app === 'gemini') return urls;
+  return app === 'claude' ? [...urls, null] : [null, ...urls];
 }
 
 /** Settings › Agents on a computer. */
-export function Agents(values: Pick<SettingsValues, 'spaceName' | 'spaces' | 'folder' | 'onSection' | 'computerAgents' | 'onRenameComputerAgent' | 'onHelp'>) {
-  const servers = useKnownServers();
-  const background = useBackground();
-  const [copied, copy] = useCopy();
-  const [adding, setAdding] = useState<{ to: AddTo; server: KnownServer } | null>(null);
-  const [running, setRunning] = useState<{ to: Terminal; server?: KnownServer } | null>(null);
-  const [antigravity, setAntigravity] = useState<{ server?: KnownServer } | null>(null);
-  const names = [values.spaceName ?? t('settings.personal'), ...values.spaces.map((space) => space.name)].join(' · ');
-  const button = (key: string, text: string, label: string) => (
-    <button type="button" onClick={() => copy(key, text)}>
-      {copied === key ? t('agents.copied') : label}
-    </button>
-  );
+export function Agents(values: Pick<SettingsValues, 'folder' | 'onSection' | 'computerAgents' | 'onRenameComputerAgent' | 'onHelp'>) {
+  const list = useAgents(useComputerAgents(values));
+  const [connecting, setConnecting] = useState<{ app: ConnectApp | null; url?: string } | null>(null);
+  const [shown, setShown] = useState<string | null>(null);
+  const agent = shown === null ? undefined : agentOf(list.agents, shown);
+  const none = list.agents.length === 0;
   return (
     <>
-      <p className="st-note">{t('agents.about')}</p>
-      {values.folder ? (
-        <div className="st-space ag">
-          <div className="top">
-            <Icon name="laptop" />
-            <b>{t('agents.thisComputer')}</b>
-            <small title={names}>{names}</small>
-          </div>
-          <div className="st-row">
-            <span className="fl">{t('agents.command')}</span>
-            <span className="path" title={MCP_COMMAND}>
-              {MCP_COMMAND}
-            </span>
-            {button('command', MCP_COMMAND, t('agents.copy'))}
-          </div>
-          <div className="st-acts">
-            <small className="lab">{t('agents.addTo')}</small>
-            <span className="ag-to">
-              <button type="button" onClick={() => openLink(MCPB_URL)}>
-                {t('agents.claudeDesktop')}
+      <div className="ag-top">
+        <p className="st-note">{t('agents.lead')}</p>
+        {!none && (
+          <button type="button" className="st-btn go" onClick={() => setConnecting({ app: null })}>
+            {t('agents.connect')}
+          </button>
+        )}
+      </div>
+      {list.errors.map((error) => (
+        <p key={error} className="srv-err" role="alert">
+          <Icon name="warn" />
+          <span>{error}</span>
+        </p>
+      ))}
+      {!none ? (
+        <div className="st-list">
+          {list.agents.map((each) => {
+            const says = answerText(each);
+            return (
+              <button key={agentId(each)} type="button" className="st-li ag-li" onClick={() => setShown(agentId(each))}>
+                <AgentFace of={each} />
+                <span className="nm">
+                  <b>{each.name}</b>
+                  {says && <small>{says}</small>}
+                </span>
+                <span className="r">{usedText(each.seen)}</span>
+                <Icon name="chevron" />
               </button>
-              <button type="button" onClick={() => setRunning({ to: 'claude-code' })}>
-                {t('agents.claudeCode')}
-              </button>
-              <button type="button" onClick={() => setRunning({ to: 'codex' })}>
-                {t('agents.codex')}
-              </button>
-              <button type="button" onClick={() => openLink(cursorLink())}>
-                {t('agents.cursor')}
-              </button>
-              <button type="button" onClick={() => setAntigravity({})}>
-                {t('agents.antigravity')}
-              </button>
-            </span>
-          </div>
-          {values.computerAgents && values.onRenameComputerAgent && <ComputerAgents load={values.computerAgents} onRename={values.onRenameComputerAgent} />}
-          <p className="st-note">{t('agents.thisComputerNote')}</p>
-          {!background && (
-            <div className="ag-closed">
-              <span>{t('agents.closedWaits')}</span>
-              <button type="button" onClick={() => setBackground(true)}>
-                {t('agents.keepRunning')}
-              </button>
-            </div>
-          )}
+            );
+          })}
         </div>
+      ) : list.ready ? (
+        <>
+          <b className="ag-ask">{t('agents.which')}</b>
+          <AppPicks chosen={null} onPick={(app) => setConnecting({ app })} />
+        </>
       ) : (
-        <div className="ag-none">
-          <Icon name="laptop" />
-          <span>{t('agents.inBrowser')}</span>
-        </div>
+        <p className="st-note">{t('sync.loading')}</p>
       )}
-      {servers.length === 0 ? (
-        <div className="ag-none">
-          <ServerIcon />
-          <span>{t('agents.noServer')}</span>
-          {values.onSection && (
-            <button type="button" className="primary" onClick={() => values.onSection!('spaces', { adding: true })}>
-              {t('server.connect')}
-            </button>
-          )}
-        </div>
-      ) : (
-        servers.map((server) => (
-          <ServerBlock
-            key={server.url}
-            server={server}
-            copied={copied}
-            onCopy={copy}
-            onHelp={values.onHelp}
-            onAdd={(to) => {
-              if (to === 'cursor') openLink(cursorLink(server.url));
-              else if (to === 'antigravity') setAntigravity({ server });
-              else if (to === 'claude-code' || to === 'codex') setRunning({ to, server });
-              else setAdding({ to, server });
-            }}
-          />
-        ))
+      {agent && (
+        <AgentWindow agent={agent} servers={list.servers} values={values} covered={!!connecting} onReload={list.reload} onConnect={(app, url) => setConnecting({ app, url })} onClose={() => setShown(null)} />
       )}
-      {adding && <AddToDialog to={adding.to} server={adding.server} onClose={() => setAdding(null)} />}
-      {running && <TerminalDialog to={running.to} server={running.server} onClose={() => setRunning(null)} />}
-      {antigravity && <AntigravityDialog server={antigravity.server} onClose={() => setAntigravity(null)} />}
+      {connecting && (
+        <ConnectWindow
+          app={connecting.app}
+          url={connecting.url}
+          computer={!!values.folder}
+          onServer={values.onSection && (() => values.onSection!('spaces', { adding: true }))}
+          onClose={() => {
+            setConnecting(null);
+            void list.reload();
+          }}
+        />
+      )}
     </>
   );
 }
 
-type AddTo = 'claude' | 'chatgpt' | 'gemini';
-/** The agents that take a server from a command typed in a terminal. */
-type Terminal = 'claude-code' | 'codex';
-/** Where a server is added from its block: Cursor by its install link, Antigravity by its file. */
-type ServerAddTo = AddTo | Terminal | 'cursor' | 'antigravity';
-
-/** A server this device is signed in to: its address, where to add it, and the agents connected to the account. */
-function ServerBlock({ server, copied, onCopy, onAdd, onHelp }: { server: KnownServer; copied: string | null; onCopy: (key: string, text: string) => void; onAdd: (to: ServerAddTo) => void; onHelp?: SettingsValues['onHelp'] }) {
-  const a = useAgents(server.url);
-  const [menu, setMenu] = useState<{ at: { x: number; y: number }; agent: ServerAgent } | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [setup, setSetup] = useState<'claude' | 'chatgpt' | 'other' | null>(null);
-  const address = mcpAddress(server.url);
-  const open = (event: MouseEvent, agent: ServerAgent) => {
-    event.preventDefault();
-    setMenu({ at: { x: event.clientX, y: event.clientY }, agent });
-  };
-  const claude = clientAgent(a.agents, 'claude');
-  const chatgpt = clientAgent(a.agents, 'chatgpt');
-  const others = otherAgents(a.agents);
+function AppPicks({ chosen, onPick }: { chosen: ConnectApp | null; onPick: (app: ConnectApp) => void }) {
   return (
-    <div className="st-space ag srv">
-      <div className="top">
-        <ServerIcon />
-        <b>{a.host}</b>
-        <small>{server.email}</small>
-      </div>
-      <div className="st-row">
-        <span className="fl">{t('agents.address')}</span>
-        <span className="path" title={address}>
-          {address}
-        </span>
-        <button type="button" onClick={() => onCopy(address, address)}>
-          {copied === address ? t('agents.copied') : t('agents.copy')}
+    <div className="ag-picks" role="group" aria-label={t('agents.which')}>
+      {APPS.map((app) => (
+        <button key={app} type="button" aria-pressed={app === chosen} onClick={() => onPick(app)}>
+          {appName(app)}
         </button>
-      </div>
-      <div className="st-acts">
-        <small className="lab">{t('agents.addTo')}</small>
-        <span className="ag-to">
-          <button type="button" onClick={() => onAdd('claude')}>
-            {t('agents.claude')}
-          </button>
-          <button type="button" onClick={() => onAdd('chatgpt')}>
-            {t('agents.chatgpt')}
-          </button>
-          <button type="button" onClick={() => onAdd('gemini')}>
-            {t('agents.gemini')}
-          </button>
-          <button type="button" onClick={() => onAdd('claude-code')}>
-            {t('agents.claudeCode')}
-          </button>
-          <button type="button" onClick={() => onAdd('codex')}>
-            {t('agents.codex')}
-          </button>
-          <button type="button" onClick={() => onAdd('cursor')}>
-            {t('agents.cursor')}
-          </button>
-          <button type="button" onClick={() => onAdd('antigravity')}>
-            {t('agents.antigravity')}
-          </button>
-        </span>
-      </div>
-      <p className="st-note">{t('agents.eachSignsIn')}</p>
-      {a.error && (
-        <p className="srv-err" role="alert">
-          <Icon name="warn" />
-          <span>{a.error}</span>
-        </p>
-      )}
-      {a.agents && a.agents.length > 0 && (
-        <div className="st-list">
-          {a.agents.map((agent) =>
-            renaming === agent.id ? (
-              <AgentRename key={agent.id} initial={initialOf(clientName(agent))} name={agentName(agent)} onCancel={() => setRenaming(null)} onSave={(name) => void a.rename(agent.id, name).then(() => setRenaming(null))} />
-            ) : (
-              <div key={agent.id} className={`st-li one ag-li${menu?.agent.id === agent.id ? ' menu-on' : ''}`} onContextMenu={(event) => open(event, agent)}>
-                <span className="who bot" aria-hidden="true">
-                  {initialOf(clientName(agent))}
-                </span>
-                <span className="nm">
-                  <b>{agentName(agent)}</b>
-                  <small>{t('agents.clientOn', { client: clientName(agent), day: dayText(agent.connected) })}</small>
-                </span>
-                <span className="r">{seenText(agent.seen)}</span>
-                <button type="button" className="it-more" title={t('side.more')} aria-label={t('side.more')} onClick={(event) => open(event, agent)}>
-                  ···
-                </button>
-              </div>
-            ),
-          )}
-        </div>
-      )}
-      {a.agents && <p className="st-note">{a.agents.length > 0 ? t('agents.connectedAbout') : t('agents.noneConnected')}</p>}
-      {a.agents && <AnswerPart claude={claude} chatgpt={chatgpt} others={others} onSetUp={setSetup} {...(onHelp && { onHelp: () => onHelp('agents-answer', undefined, 'agents') })} />}
-      {menu && (
-        <ContextMenu
-          at={menu.at}
-          items={[
-            { label: t('agents.rename'), run: () => setRenaming(menu.agent.id) },
-            { label: t('agents.disconnect'), danger: true, run: () => void a.disconnect(menu.agent.id) },
-          ]}
-          onClose={() => setMenu(null)}
-        />
-      )}
-      {setup === 'claude' && claude && (
-        <ClaudeWindow agent={claude} onSave={(url, token) => a.wake(claude.id, { claude: { url, token } })} onStop={() => void a.stopWaking(claude.id)} onClose={() => setSetup(null)} />
-      )}
-      {setup === 'chatgpt' && chatgpt && <ChatGptWindow agent={chatgpt} me={server.name} onLook={a.reload} onStop={() => void a.stopWaking(chatgpt.id)} onClose={() => setSetup(null)} />}
-      {setup === 'other' && others.length > 0 && (
-        <OtherWindow agents={others} onSave={(id, url, headers) => a.wake(id, { url, headers })} onStop={(id) => void a.stopWaking(id)} onClose={() => setSetup(null)} />
-      )}
+      ))}
     </div>
   );
 }
 
-/** An agent of a client, by the name the client signs in with: Claude's connector, ChatGPT's. */
-function clientAgent(agents: ServerAgent[] | null, client: 'claude' | 'chatgpt'): ServerAgent | undefined {
-  return agents?.find((agent) => agent.client.trim().toLowerCase() === client);
-}
-
-/** The agents set up by an address, which are neither Claude nor ChatGPT, each once. */
-function otherAgents(agents: ServerAgent[] | null): ServerAgent[] {
-  const seen = new Set<string>();
-  return (agents ?? []).filter((agent) => {
-    const client = agent.client.trim().toLowerCase();
-    if (client === 'claude' || client === 'chatgpt') return false;
-    const key = agent.agent ?? agent.id;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+/** Connect it to: this computer or one of the servers, asked only where there is more than one. */
+function PlacePicks({ places, chosen, onPick }: { places: (string | null)[]; chosen: string | null | undefined; onPick: (url: string | null) => void }) {
+  if (places.length < 2) return null;
+  return (
+    <>
+      <b className="ag-ask">{t('agents.connectTo')}</b>
+      <div className="ag-picks" role="group" aria-label={t('agents.connectTo')}>
+        {places.map((url) => (
+          <button key={url ?? ''} type="button" aria-pressed={url === chosen} onClick={() => onPick(url)}>
+            {url === null ? t('agents.thisComputer') : hostOf(url)}
+          </button>
+        ))}
+      </div>
+    </>
+  );
 }
 
 /**
- * Answer in Scrawl, under the agents connected (design/agent-wake.md 12.1): what it is in a
- * sentence, then Claude, ChatGPT and another agent, each with where it stands and what to press.
- * One not connected has no button: it is connected above, with Add to.
+ * Connect an agent: which app, what to connect it to where there is a choice, and only that app's
+ * steps. Opened for one server, from an agent's window, it has only the steps.
  */
-function AnswerPart({ claude, chatgpt, others, onSetUp, onHelp }: {
-  claude: ServerAgent | undefined;
-  chatgpt: ServerAgent | undefined;
-  others: ServerAgent[];
-  onSetUp: (which: 'claude' | 'chatgpt' | 'other') => void;
-  onHelp?: () => void;
-}) {
-  const row = (key: string, face: ReactNode, name: string, sub: string, on: boolean, button: ReactNode) => (
-    <div key={key} className={`st-li ag-answer-li${on ? ' on' : ''}`}>
-      {face}
-      <span className="nm">
-        <b>{name}</b>
-        <small>
-          {on && <i className="dot" />}
-          {sub}
-        </small>
-      </span>
-      {button}
-    </div>
-  );
-  const face = (letter: ReactNode) => (
-    <span className="who bot" aria-hidden="true">
-      {letter}
-    </span>
-  );
-  const press = (label: string, run: () => void) => (
-    <button type="button" onClick={run}>
-      {label}
-    </button>
-  );
-  const woken = others.filter((agent) => agent.wakes);
+function ConnectWindow({ app: first, url, computer, onServer, onClose }: { app: ConnectApp | null; url: string | undefined; computer: boolean; onServer: (() => void) | undefined; onClose: () => void }) {
+  const servers = useKnownServers();
+  const [app, setApp] = useState(first);
+  const [picked, setPicked] = useState<string | null | undefined>(url);
+  const [done, setDone] = useState(false);
+  const places = app ? placesFor(app, computer, servers) : [];
+  const place = picked !== undefined && places.includes(picked) ? picked : places[0];
+  const title = app && url ? t('agents.connectOneTo', { name: appName(app), host: hostOf(url) }) : t('agents.connect');
   return (
-    <div className="ag-answer">
-      <div className="ag-answer-h">
-        <b>{t('agents.answerTitle')}</b>
-        {onHelp && (
-          <button type="button" className="ag-how" onClick={onHelp}>
-            {t('agents.answerHow')}
+    <Dialog label={title} className="ag-wake ag-steps-dlg ag-flow" onClose={onClose}>
+      <h2>{title}</h2>
+      {!url && (
+        <>
+          <b className="ag-ask">{t('agents.which')}</b>
+          <AppPicks
+            chosen={app}
+            onPick={(next) => {
+              setApp(next);
+              setPicked(undefined);
+              setDone(false);
+            }}
+          />
+          <PlacePicks
+            places={places}
+            chosen={place}
+            onPick={(next) => {
+              setPicked(next);
+              setDone(false);
+            }}
+          />
+        </>
+      )}
+      {app && place === undefined && (
+        <div className="ag-none">
+          <span>{t(WEB_APPS.some((web) => web === app) ? 'agents.needsServer' : 'agents.needsComputer', { name: app === 'other' ? t('agents.yourAgent') : appName(app) })}</span>
+          {onServer && (
+            <button type="button" className="primary" onClick={onServer}>
+              {t('server.connect')}
+            </button>
+          )}
+        </div>
+      )}
+      {app && place !== undefined && <ConnectSteps key={`${app} ${place}`} app={app} url={place} more={places.length > 1} onConnected={() => setDone(true)} />}
+      <div className="dialog-actions">
+        <button type="button" className={done ? 'primary' : undefined} onClick={onClose}>
+          {done || place === null ? t('agents.done') : t('dialog.cancel')}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Looks at a server every few seconds while the steps are followed, until an agent that was not there connects. */
+function useConnecting(url: string | null): ServerAgent | null {
+  const [found, setFound] = useState<ServerAgent | null>(null);
+  useEffect(() => {
+    if (!url) return;
+    let before: Set<string> | null = null;
+    let timer = 0;
+    let gone = false;
+    const look = async () => {
+      const agents = await loadServerAgents(url);
+      if (gone) return;
+      if (agents && !before) before = new Set(agents.map((agent) => agent.id));
+      const come = agents?.find((agent) => !before!.has(agent.id));
+      if (come) setFound(come);
+      else timer = window.setTimeout(() => void look(), 3000);
+    };
+    void look();
+    return () => {
+      gone = true;
+      window.clearTimeout(timer);
+    };
+  }, [url]);
+  return found;
+}
+
+/**
+ * An app's steps, in the words of its own window: what to copy, where it goes, and signing in; then
+ * Scrawl waits and says when it has connected. On this computer there is nothing to sign in to, and
+ * an agent is known only once it has changed something.
+ */
+function ConnectSteps({ app, url, more, onConnected }: { app: ConnectApp; url: string | null; more: boolean; onConnected: () => void }) {
+  const [copied, copy] = useCopy();
+  const found = useConnecting(url);
+  const told = useRef(onConnected);
+  told.current = onConnected;
+  useEffect(() => {
+    if (found) told.current();
+  }, [found]);
+  const name = app === 'other' ? t('agents.yourAgent') : APP_NAMES[app];
+  const host = url ? hostOf(url) : '';
+  const key = addedAs(url, more);
+  // What a person writes as its name: each server's apart where there are more.
+  const called = url && more ? `Scrawl ${host}` : 'Scrawl';
+  const box = (id: string, text: string) => <CopyBox code text={text} copied={copied === id} onCopy={() => copy(id, text)} />;
+  const steps = () => {
+    if (app === 'claude-code' || app === 'codex') {
+      const runs = TERMINAL[app];
+      return (
+        <>
+          <Step title={t('agents.stepRun')}>{box('add', runs.add(key, url))}</Step>
+          {url && (
+            <Step title={t('agents.stepRunSignIn')} how={t('agents.signInHow', { host })}>
+              {box('login', runs.login(key))}
+            </Step>
+          )}
+          <Step title={t('agents.stepSession', { name })} how={t('agents.stepSessionHow')} />
+        </>
+      );
+    }
+    if (app === 'cursor') {
+      return (
+        <>
+          <Step title={t('agents.stepCursor')} how={t('agents.stepCursorHow')}>
+            <OpenButton label={t('agents.openCursor')} href={cursorLink(key, url)} />
+          </Step>
+          {url && <Step title={t('agents.stepSignIn')} how={t('agents.signInCursor', { host })} />}
+        </>
+      );
+    }
+    if (app === 'antigravity') {
+      return (
+        <>
+          <Step title={t('agents.antigravityOpen')} how={t('agents.antigravityOpenHow')}>
+            {box('file', ANTIGRAVITY_FILE)}
+          </Step>
+          <Step title={t('agents.antigravityPut')} how={t('agents.antigravityPutHow', { key })}>
+            {box('config', antigravityConfig(key, url))}
+          </Step>
+          <Step title={t('agents.antigravityRestart')} />
+          {url && <Step title={t('agents.stepSignIn')} how={t('agents.antigravityCode', { key, host })} />}
+        </>
+      );
+    }
+    if (url === null) {
+      return app === 'claude' ? (
+        <Step title={t('agents.stepDesktop')} how={t('agents.stepDesktopHow')}>
+          <OpenButton label={t('agents.download')} href={MCPB_URL} />
+        </Step>
+      ) : (
+        <Step title={t('agents.stepOtherHere')} how={t('agents.stepOtherHereHow')}>
+          {box('command', MCP_COMMAND)}
+        </Step>
+      );
+    }
+    const site = app === 'claude' ? 'claude.ai' : app === 'chatgpt' ? 'chatgpt.com' : 'gemini.google.com';
+    return (
+      <>
+        <Step title={t('agents.stepAddress')}>{box('address', mcpAddress(url))}</Step>
+        <Step title={t('agents.stepAdd', { name })} how={t(app === 'claude' ? 'agents.claudeHow' : app === 'chatgpt' ? 'agents.chatgptHow' : app === 'gemini' ? 'agents.geminiHow' : 'agents.otherHow', { called })}>
+          {app !== 'other' && <OpenButton label={t('agents.openSite', { site })} href={`https://${site}`} />}
+        </Step>
+        <Step title={t('agents.stepSignIn')} how={t('agents.signInHow', { host })} />
+      </>
+    );
+  };
+  return (
+    <>
+      <ol className="ag-answer-steps">{steps()}</ol>
+      {url === null ? (
+        <p className="ag-note">{t('agents.hereNote')}</p>
+      ) : found ? (
+        <div className="ag-watch ok" role="status">
+          <Icon name="check" />
+          <span>
+            <b>{t('agents.isConnected', { name: app === 'other' ? found.client || t('agents.unnamedAgent') : name })}</b>
+          </span>
+        </div>
+      ) : (
+        <div className="ag-watch">
+          <span className="spin" aria-hidden="true" />
+          <span>{t('agents.waiting', { name })}</span>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** One connection for each server: of two sign-ins of one agent there, the one that answers. */
+function serversOf(agent: OneAgent): ServerLinkOf[] {
+  const servers = new Map<string, ServerLinkOf>();
+  for (const link of serverLinks(agent)) if (!servers.has(link.url) || isWoken(link.agent)) servers.set(link.url, link);
+  return [...servers.values()];
+}
+const isHere = (agent: OneAgent) => agent.links.some((link) => link.url === null);
+
+/** The servers an agent is not connected to, for an app whose steps there are here: once it is on one of them. */
+function missing(agent: OneAgent, servers: KnownServer[]): KnownServer[] {
+  const on = serverLinks(agent).map((link) => link.url);
+  return agent.app && on.length > 0 ? servers.filter((server) => !on.includes(server.url)) : [];
+}
+
+/** Calls an agent by a name everywhere it is connected. */
+async function renameAgent(agent: OneAgent, name: string, onComputer?: (id: string, name: string) => Promise<void>) {
+  for (const { url, agent: each } of agent.links) {
+    if (url === null) await onComputer?.(each.id, name);
+    else await onServerAgents(url, (account) => account.renameAgent(each.id, name));
+  }
+}
+
+/** Ends an agent's access to a server, every sign-in of it there. */
+const disconnect = (agent: OneAgent, url: string) =>
+  onServerAgents(url, async (account) => {
+    for (const link of serverLinks(agent)) if (link.url === url) await account.disconnectAgent(link.agent.id);
+  });
+
+/** Where an agent is woken (design/agent-wake.md 4); what the server refuses comes back to the window that asked. */
+async function wake(link: ServerLinkOf, input: Parameters<ReturnType<typeof serverAccount>['setWake']>[1]) {
+  await serverAccount(link.url).setWake(link.agent.id, input);
+  await loadServerAgents(link.url);
+}
+const stopWaking = (link: ServerLinkOf) => void onServerAgents(link.url, (account) => account.stopWake(link.agent.id));
+
+function RenameWindow({ agent, onSave, onClose }: { agent: OneAgent; onSave: (name: string) => void; onClose: () => void }) {
+  const [typed, setTyped] = useState(agent.name);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const clean = typed.trim();
+    if (clean && clean !== agent.name) onSave(clean);
+    onClose();
+  };
+  return (
+    <Dialog label={t('agents.rename')} onClose={onClose}>
+      <form onSubmit={submit}>
+        <h2>{t('agents.rename')}</h2>
+        <input autoFocus aria-label={t('agents.name')} value={typed} onChange={(event) => setTyped(event.target.value)} onFocus={(event) => event.target.select()} />
+        <div className="dialog-actions">
+          <button type="button" onClick={onClose}>
+            {t('dialog.cancel')}
           </button>
-        )}
-      </div>
-      <p className="st-note">{t('agents.answerAbout')}</p>
-      <div className="st-list">
-        {claude
-          ? row('claude', face('C'), t('agents.claude'), claude.wakes ? t('agents.answerClaudeOn') : t('agents.answerOff'), !!claude.wakes, press(claude.wakes ? t('agents.answerChange') : t('agents.answerSetUp'), () => onSetUp('claude')))
-          : row('claude', face('C'), t('agents.claude'), t('agents.answerAddFirst', { name: t('agents.claude') }), false, null)}
-        {chatgpt
-          ? row('chatgpt', face(faceText(t('agents.chatgpt'))), t('agents.chatgpt'), watchingText(chatgpt), !!chatgpt.watches, press(chatgpt.watches ? t('agents.answerChange') : t('agents.answerSetUp'), () => onSetUp('chatgpt')))
-          : row('chatgpt', face(faceText(t('agents.chatgpt'))), t('agents.chatgpt'), t('agents.answerAddFirst', { name: t('agents.chatgpt') }), false, null)}
-        {row(
-          'other',
-          <span className="who tool" aria-hidden="true">
-            <Icon name="tune" />
-          </span>,
-          t('agents.answerOther'),
-          woken.length > 0 ? t('agents.answerOtherOn', { names: woken.map(agentName).join(', ') }) : others.length > 0 ? t('agents.answerOtherSub') : t('agents.answerOtherNone'),
-          woken.length > 0,
-          others.length > 0 && press(woken.length > 0 ? t('agents.answerChange') : t('agents.answerSetUp'), () => onSetUp('other')),
-        )}
-      </div>
+          <button type="submit" className="primary" disabled={!typed.trim()}>
+            {t('settings.save')}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Asks before an agent loses its access to a server. */
+function ConfirmDisconnect({ agent, url, onClose }: { agent: OneAgent; url: string; onClose: () => void }) {
+  const run = () => {
+    onClose();
+    void disconnect(agent, url);
+  };
+  return <ConfirmDialog title={t('agents.disconnectTitle', { name: agent.name, host: hostOf(url) })} message={t('agents.disconnectAsk')} action={t('agents.disconnect')} danger onConfirm={run} onClose={onClose} />;
+}
+
+/** How a connection stands at answering, under its row. */
+function answerState(agent: OneAgent, link: ServerLinkOf): string {
+  if (agent.app === 'chatgpt') return watchingText(link.agent);
+  if (!link.agent.wakes) return t('agents.answerOff');
+  return agent.app === 'claude' ? t('agents.answerClaudeOn') : t('agents.answerOtherOn', { host: link.agent.wakes.host });
+}
+
+/** An agent's own window: what it is connected to, whether it answers in Scrawl, Rename and Disconnect. */
+function AgentWindow({ agent, servers, values, covered, onReload, onConnect, onClose }: {
+  agent: OneAgent;
+  servers: KnownServer[];
+  values: Pick<SettingsValues, 'onRenameComputerAgent' | 'onHelp'>;
+  /** The steps that connect it to a server are open over it. */
+  covered: boolean;
+  onReload: () => Promise<void>;
+  onConnect: (app: ConnectApp, url: string) => void;
+  onClose: () => void;
+}) {
+  const background = useBackground();
+  const [copied, copy] = useCopy();
+  const [renaming, setRenaming] = useState(false);
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [setup, setSetup] = useState<string | null>(null);
+  const here = isHere(agent);
+  const on = serversOf(agent);
+  const set = on.find((link) => link.url === setup);
+  const closeSetup = () => setSetup(null);
+  // A window over this one closed: the keyboard is back here, so Esc closes this one next, not Settings.
+  const head = useRef<HTMLDivElement>(null);
+  const under = covered || renaming || !!leaving || !!set;
+  useEffect(() => {
+    if (!under) head.current?.closest<HTMLElement>('[role="dialog"]')?.focus();
+  }, [under]);
+  const leave = (event: MouseEvent) => {
+    if (on.length === 1) return setLeaving(on[0]!.url);
+    const box = event.currentTarget.getBoundingClientRect();
+    setMenu({ x: box.left, y: box.bottom + 4 });
+  };
+  const remove = here && (agent.app === 'claude-code' || agent.app === 'codex') ? TERMINAL[agent.app].remove : null;
+  const place = (name: string) => (
+    <div key={name} className="st-li">
+      <span className="nm">{name}</span>
+      <span className="r ok">
+        <Icon name="check" />
+      </span>
     </div>
+  );
+  return (
+    <>
+      <Dialog label={agent.name} className="ag-one" onClose={onClose} onEscape={() => (menu ? setMenu(null) : onClose())}>
+        <div ref={head} className="ag-one-h st-li">
+          <AgentFace of={agent} />
+          <span className="nm">
+            <b>{agent.name}</b>
+            <small>{usedText(agent.seen)}</small>
+          </span>
+          <button type="button" className="x" title={t('dialog.close')} aria-label={t('dialog.close')} onClick={onClose}>
+            <Icon name="close" />
+          </button>
+        </div>
+        <b className="ag-ask">{t('agents.connectedTo')}</b>
+        <div className="st-list">
+          {here && place(t('agents.thisComputer'))}
+          {on.map((link) => place(hostOf(link.url)))}
+          {missing(agent, servers).map(({ url }) => (
+            <div key={url} className="st-li">
+              <span className="nm">{hostOf(url)}</span>
+              <button type="button" className="st-btn" onClick={() => onConnect(agent.app!, url)}>
+                {t('agents.connectHere')}
+              </button>
+            </div>
+          ))}
+        </div>
+        <p className="ag-note">{t('agents.seesThere', { name: agent.name })}</p>
+        {here && isDesktop && !background && (
+          <div className="ag-closed">
+            <span>{t('agents.closedWaits')}</span>
+            <button type="button" onClick={() => setBackground(true)}>
+              {t('agents.keepRunning')}
+            </button>
+          </div>
+        )}
+        {on.length > 0 && (
+          <>
+            <div className="ag-ask">
+              <b>{t('agents.whenMentioned')}</b>
+              {values.onHelp && (
+                <button type="button" className="ag-how" onClick={() => values.onHelp!('agents-answer', undefined, 'agents')}>
+                  {t('agents.answerHow')}
+                </button>
+              )}
+            </div>
+            <div className="st-list">
+              {on.map((link) => {
+                const woken = isWoken(link.agent);
+                return (
+                  <div key={link.url} className={`st-li ag-answer-li${woken ? ' on' : ''}`}>
+                    <span className="nm">
+                      <b>{on.length > 1 ? t('agents.answersOn', { host: hostOf(link.url) }) : t('agents.answerTitle')}</b>
+                      <small>
+                        {woken && <i className="dot" />}
+                        {answerState(agent, link)}
+                      </small>
+                    </span>
+                    <button type="button" onClick={() => setSetup(link.url)}>
+                      {woken ? t('agents.answerChange') : t('agents.answerSetUp')}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        )}
+        {remove && (
+          <div className="ag-remove">
+            {t('agents.toRemove')}
+            <CopyBox code text={remove} copied={copied === 'remove'} onCopy={() => copy('remove', remove)} />
+          </div>
+        )}
+        <div className="dialog-actions">
+          {on.length > 0 && (
+            <button type="button" className="left danger" onClick={leave}>
+              {t('agents.disconnect')}
+            </button>
+          )}
+          <button type="button" onClick={() => setRenaming(true)}>
+            {t('agents.rename')}
+          </button>
+        </div>
+        {menu && <ContextMenu at={menu} items={on.map(({ url }) => ({ label: t('agents.disconnectFrom', { host: hostOf(url) }), danger: true, run: () => setLeaving(url) }))} onClose={() => setMenu(null)} />}
+      </Dialog>
+      {/* Beside the window, not in it: Esc closes the one on top only. */}
+      {renaming && <RenameWindow agent={agent} onSave={(name) => void renameAgent(agent, name, values.onRenameComputerAgent).then(onReload)} onClose={() => setRenaming(false)} />}
+      {leaving && <ConfirmDisconnect agent={agent} url={leaving} onClose={() => setLeaving(null)} />}
+      {set && agent.app === 'claude' && <ClaudeWindow agent={set.agent} onSave={(url, token) => wake(set, { claude: { url, token } })} onStop={() => stopWaking(set)} onClose={closeSetup} />}
+      {set && agent.app === 'chatgpt' && (
+        <ChatGptWindow
+          agent={set.agent}
+          me={servers.find((server) => server.url === set.url)?.name ?? ''}
+          onLook={async () => void (await loadServerAgents(set.url))}
+          onStop={() => stopWaking(set)}
+          onClose={closeSetup}
+        />
+      )}
+      {set && agent.app !== 'claude' && agent.app !== 'chatgpt' && <OtherWindow agent={set.agent} onSave={(url, headers) => wake(set, { url, headers })} onStop={() => stopWaking(set)} onClose={closeSetup} />}
+    </>
   );
 }
 
@@ -453,10 +644,10 @@ function Step({ title, how, children }: { title: string; how?: string; children?
   );
 }
 
-/** Words to copy, in a box with Copy beside them. */
-function CopyBox({ text, copied, onCopy }: { text: string; copied: boolean; onCopy: () => void }) {
+/** Words to copy, in a box with Copy beside them; `code` for an address, a command or a file, which keeps its lines. */
+function CopyBox({ text, code = false, copied, onCopy }: { text: string; code?: boolean; copied: boolean; onCopy: () => void }) {
   return (
-    <div className="ag-copy">
+    <div className={code ? 'ag-copy code' : 'ag-copy'}>
       <span className="q">{text}</span>
       <button type="button" className={copied ? 'on' : undefined} onClick={onCopy}>
         {copied ? t('agents.copied') : t('agents.copy')}
@@ -673,31 +864,22 @@ const SENT_EXAMPLE = `{
 
 /**
  * Another agent answers in Scrawl (design/agent-wake.md 12.4): for n8n, Zapier or one's own code,
- * which agent it answers as, where Scrawl sends what is written, its headers, and what is sent.
+ * where Scrawl sends what is written, its headers, and what is sent.
  * Opened again, the headers show by name with their values hidden: a line left so keeps its value.
  */
-function OtherWindow({ agents, onSave, onStop, onClose }: { agents: ServerAgent[]; onSave: (id: string, url: string, headers: string) => Promise<void>; onStop: (id: string) => void; onClose: () => void }) {
-  const [id, setId] = useState((agents.find((agent) => agent.wakes) ?? agents[0])!.id);
-  const agent = agents.find((each) => each.id === id) ?? agents[0]!;
-  const kept = agent.wakes?.headers ?? [];
+function OtherWindow({ agent, onSave, onStop, onClose }: { agent: ServerAgent; onSave: (url: string, headers: string) => Promise<void>; onStop: () => void; onClose: () => void }) {
   const [address, setAddress] = useState(agent.wakes?.url ?? '');
+  const kept = agent.wakes?.headers ?? [];
   const [headers, setHeaders] = useState(kept.map((name) => `${name}: ${WAKE_MASK}`).join('\n'));
   const [problem, setProblem] = useState<{ field: 'address' | 'headers' | 'other'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const pick = (next: string) => {
-    const chosen = agents.find((each) => each.id === next);
-    setId(next);
-    setAddress(chosen?.wakes?.url ?? '');
-    setHeaders((chosen?.wakes?.headers ?? []).map((name) => `${name}: ${WAKE_MASK}`).join('\n'));
-    setProblem(null);
-  };
   const save = async () => {
     if (!wakeAddressOk(address.trim())) return setProblem({ field: 'address', text: t('agents.wakeBadAddress') });
     const wrong = headerProblem(headers, kept);
     if (wrong) return setProblem({ field: 'headers', text: wrong });
     setBusy(true);
     try {
-      await onSave(agent.id, address.trim(), headers);
+      await onSave(address.trim(), headers);
       onClose();
     } catch (failure) {
       const code = failure instanceof ServerError ? failure.code : '';
@@ -708,7 +890,7 @@ function OtherWindow({ agents, onSave, onStop, onClose }: { agents: ServerAgent[
       setBusy(false);
     }
   };
-  const title = t('agents.otherAnswerTitle');
+  const title = t('agents.otherAnswerTitle', { name: agent.name || agent.client });
   return (
     <Dialog label={title} className="ag-wake ag-steps-dlg" onClose={onClose}>
       <form
@@ -719,16 +901,6 @@ function OtherWindow({ agents, onSave, onStop, onClose }: { agents: ServerAgent[
       >
         <h2>{title}</h2>
         <p className="confirm">{t('agents.otherAnswerAbout')}</p>
-        <label className="lb" htmlFor="ag-other-agent">
-          {t('agents.otherAgent')}
-        </label>
-        <select id="ag-other-agent" value={agent.id} onChange={(event) => pick(event.target.value)}>
-          {agents.map((each) => (
-            <option key={each.id} value={each.id}>
-              {agentName(each)}
-            </option>
-          ))}
-        </select>
         <label className="lb" htmlFor="ag-wake-address">
           {t('agents.wakeAddress')}
         </label>
@@ -774,7 +946,7 @@ function OtherWindow({ agents, onSave, onStop, onClose }: { agents: ServerAgent[
               type="button"
               className="left danger"
               onClick={() => {
-                onStop(agent.id);
+                onStop();
                 onClose();
               }}
             >
@@ -793,329 +965,20 @@ function OtherWindow({ agents, onSave, onStop, onClose }: { agents: ServerAgent[
   );
 }
 
-/** This computer's name as the desktop app has it, which the command an agent runs here takes too; null where it is not known. */
-async function thisComputer(): Promise<string | null> {
-  if (!isDesktop) return null;
-  return (await import('@tauri-apps/api/core')).invoke<string | null>('device_name').catch(() => null);
-}
-
-/** Whether two names are one computer: in any case, without a domain. */
-const sameComputer = (a: string, b: string) => a.split('.')[0]!.toLowerCase() === b.split('.')[0]!.toLowerCase();
-
-/**
- * The person's agents on this computer, in its block (design/activity.md 2.1): each with its
- * name, its client and since when, and when it last changed something; Rename in its menu. They
- * are kept in the person's own space, which syncs: another computer's are not shown here.
- */
-function ComputerAgents({ load, onRename }: { load: () => Promise<ComputerAgent[]>; onRename: (id: string, name: string) => Promise<void> }) {
-  const [agents, setAgents] = useState<ComputerAgent[]>([]);
-  const [computer, setComputer] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ at: { x: number; y: number }; id: string } | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const reload = useCallback(() => void load().then(setAgents, () => setAgents([])), [load]);
-  useEffect(() => {
-    reload();
-    void thisComputer().then(setComputer);
-  }, [reload]);
-  const here = agents.filter((agent) => !computer || sameComputer(agent.machine, computer));
-  if (here.length === 0) return null;
-  const open = (event: MouseEvent, id: string) => {
-    event.preventDefault();
-    setMenu({ at: { x: event.clientX, y: event.clientY }, id });
-  };
-  const rename = (id: string, name: string) =>
-    void onRename(id, name).then(() => {
-      setRenaming(null);
-      reload();
-    });
-  return (
-    <div className="st-list">
-      {here.map((agent) =>
-        renaming === agent.id ? (
-          <AgentRename key={agent.id} initial={initialOf(agent.client)} name={agent.name} onCancel={() => setRenaming(null)} onSave={(name) => rename(agent.id, name)} />
-        ) : (
-          <div key={agent.id} className={`st-li one ag-li${menu?.id === agent.id ? ' menu-on' : ''}`} onContextMenu={(event) => open(event, agent.id)}>
-            <span className="who bot" aria-hidden="true">
-              {initialOf(agent.client)}
-            </span>
-            <span className="nm">
-              <b>{agent.name}</b>
-              <small>{t('agents.clientOn', { client: agent.client, day: dayText(Date.parse(agent.created)) })}</small>
-            </span>
-            <span className="r">{agent.seen ? seenText(Date.parse(agent.seen)) : ''}</span>
-            <button type="button" className="it-more" title={t('side.more')} aria-label={t('side.more')} onClick={(event) => open(event, agent.id)}>
-              ···
-            </button>
-          </div>
-        ),
-      )}
-      {menu && <ContextMenu at={menu.at} items={[{ label: t('agents.rename'), run: () => setRenaming(menu.id) }]} onClose={() => setMenu(null)} />}
-    </div>
-  );
-}
-
-/** An agent's row while it is renamed: its name in a box, Cancel and Save; Enter saves, Esc goes back. */
-function AgentRename({ initial, name, onSave, onCancel }: { initial: ReactNode; name: string; onSave: (name: string) => void; onCancel: () => void }) {
-  const [typed, setTyped] = useState(name);
-  const save = () => {
-    const clean = typed.trim();
-    if (!clean) return;
-    if (clean === name) onCancel();
-    else onSave(clean);
-  };
-  return (
-    <div className="st-li one ag-ren">
-      <span className="who bot" aria-hidden="true">
-        {initial}
-      </span>
-      <input
-        className="in"
-        autoFocus
-        aria-label={t('agents.name')}
-        value={typed}
-        onChange={(event) => setTyped(event.target.value)}
-        onFocus={(event) => event.target.select()}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') save();
-          if (event.key === 'Escape') onCancel();
-        }}
-      />
-      <button type="button" onClick={onCancel}>
-        {t('dialog.cancel')}
-      </button>
-      <button type="button" className="primary" disabled={!typed.trim()} onClick={save}>
-        {t('settings.save')}
-      </button>
-    </div>
-  );
-}
-
-/**
- * How each takes a server, in the words of its own window: where to open it, its fields with what
- * goes in each, what to choose after them, and what to know.
- */
-const ADD_TO: Record<AddTo, { title: MessageKey; open: MessageKey; fields: [label: MessageKey, value: 'name' | 'description' | 'address'][]; then: MessageKey; note: MessageKey }> = {
-  claude: {
-    title: 'agents.addClaudeTitle',
-    open: 'agents.claudeStep1',
-    fields: [
-      ['agents.fieldName', 'name'],
-      ['agents.fieldClaudeUrl', 'address'],
-    ],
-    then: 'agents.claudeStep3',
-    note: 'agents.claudeNote',
-  },
-  chatgpt: {
-    title: 'agents.addChatgptTitle',
-    open: 'agents.chatgptStep1',
-    fields: [
-      ['agents.fieldName', 'name'],
-      ['agents.fieldDescription', 'description'],
-      ['agents.fieldConnection', 'address'],
-    ],
-    then: 'agents.chatgptStep3',
-    note: 'agents.chatgptNote',
-  },
-  gemini: {
-    title: 'agents.addGeminiTitle',
-    open: 'agents.geminiStep1',
-    fields: [['agents.fieldGeminiUrl', 'address']],
-    then: 'agents.geminiStep3',
-    note: 'agents.geminiNote',
-  },
-};
-
-/** Add to Claude, ChatGPT or Gemini: the steps, since each takes a server in its own settings, and what to write in each field, to copy. */
-function AddToDialog({ to, server, onClose }: { to: AddTo; server: KnownServer; onClose: () => void }) {
-  const [copied, copy] = useCopy();
-  const how = ADD_TO[to];
-  const values = { name: 'Scrawl', description: t('agents.description'), address: mcpAddress(server.url) };
-  const title = t(how.title);
-  return (
-    <Dialog label={title} className="ag-add" onClose={onClose}>
-      <h2>{title}</h2>
-      <ol className="ag-steps">
-        <li>{t(how.open)}</li>
-        <li>
-          {t('agents.fillIn', { count: how.fields.length })}
-          <div className="ag-fields">
-            {how.fields.map(([label, value]) => (
-              <div key={value} className="srv-copy">
-                <span className="fl">{t(label)}</span>
-                <input readOnly value={values[value]} aria-label={t(label)} onFocus={(event) => event.target.select()} />
-                <button type="button" className={`go${copied === value ? ' on' : ''}`} onClick={() => copy(value, values[value])}>
-                  {copied === value ? t('agents.copied') : t('agents.copy')}
-                </button>
-              </div>
-            ))}
-          </div>
-        </li>
-        <li>{t(how.then)}</li>
-        <li>{t('agents.signIn', { host: hostOf(server.url) })}</li>
-      </ol>
-      <p className="confirm">{t(how.note)}</p>
-      <div className="dialog-actions">
-        <button type="button" className="done" onClick={onClose}>
-          {t('agents.done')}
-        </button>
-      </div>
-    </Dialog>
-  );
-}
-
-/**
- * What each runs in a terminal: to add Scrawl on this computer or from a server, to sign in to the
- * server, and to remove it; and what to know.
- */
-const TERMINAL: Record<Terminal, { title: MessageKey; local: string; remote: (url: string) => string; login: string; remove: string; session: MessageKey; note: MessageKey }> = {
-  'claude-code': {
-    title: 'agents.addClaudeCodeTitle',
-    local: CLAUDE_CODE_LOCAL,
-    remote: claudeCodeRemote,
-    login: 'claude mcp login scrawl',
-    remove: 'claude mcp remove scrawl',
-    session: 'agents.claudeCodeSession',
-    note: 'agents.claudeCodeNote',
-  },
-  codex: {
-    title: 'agents.addCodexTitle',
-    local: CODEX_LOCAL,
-    remote: codexRemote,
-    login: 'codex mcp login scrawl',
-    remove: 'codex mcp remove scrawl',
-    session: 'agents.codexSession',
-    note: 'agents.codexNote',
-  },
-};
-
-/** A command or a file's text, whole, with Copy beside it; `lines` keeps its lines as written. */
-function CopyCode({ text, copied, onCopy, lines }: { text: string; copied: boolean; onCopy: () => void; lines?: boolean }) {
-  return (
-    <div className={`ag-code${lines ? ' lines' : ''}`}>
-      <code>{text}</code>
-      <button type="button" className={`go${copied ? ' on' : ''}`} onClick={onCopy}>
-        {copied ? t('agents.copied') : t('agents.copy')}
-      </button>
-    </div>
-  );
-}
-
-/** Add to Claude Code or Codex: the commands to run, each whole with Copy beside it; from a server, signing in too; and removing it. */
-function TerminalDialog({ to, server, onClose }: { to: Terminal; server?: KnownServer; onClose: () => void }) {
-  const [copied, copy] = useCopy();
-  const how = TERMINAL[to];
-  const title = t(how.title);
-  const command = (key: string, text: string) => <CopyCode text={text} copied={copied === key} onCopy={() => copy(key, text)} />;
-  return (
-    <Dialog label={title} className="ag-add" onClose={onClose}>
-      <h2>{title}</h2>
-      <ol className="ag-steps">
-        <li>
-          {t('agents.runInTerminal')}
-          {command('add', server ? how.remote(server.url) : how.local)}
-        </li>
-        {server && (
-          <li>
-            {t('agents.runSignIn', { host: hostOf(server.url) })}
-            {command('login', how.login)}
-          </li>
-        )}
-        <li>{t(how.session)}</li>
-      </ol>
-      {!server && <p className="confirm">{t('agents.localNote')}</p>}
-      <p className="confirm">{t(how.note)}</p>
-      <div className="ag-remove">
-        {t('agents.toRemove')}
-        {command('remove', how.remove)}
-      </div>
-      <div className="dialog-actions">
-        <button type="button" className="done" onClick={onClose}>
-          {t('agents.done')}
-        </button>
-      </div>
-    </Dialog>
-  );
-}
-
-/**
- * Add to Antigravity, which has no command and no link for it: the file to open, what to put in
- * it, each with Copy; from a server, signing in with the code Antigravity asks for; and removing it.
- */
-function AntigravityDialog({ server, onClose }: { server?: KnownServer; onClose: () => void }) {
-  const [copied, copy] = useCopy();
-  const title = t('agents.addAntigravityTitle');
-  const config = antigravityConfig(server?.url);
-  return (
-    <Dialog label={title} className="ag-add" onClose={onClose}>
-      <h2>{title}</h2>
-      <ol className="ag-steps">
-        <li>
-          {t('agents.antigravityOpen')}
-          <CopyCode text={ANTIGRAVITY_FILE} copied={copied === 'file'} onCopy={() => copy('file', ANTIGRAVITY_FILE)} />
-        </li>
-        <li>
-          {t('agents.antigravityPut')}
-          <CopyCode text={config} copied={copied === 'config'} onCopy={() => copy('config', config)} lines />
-        </li>
-        {server ? (
-          <>
-            <li>{t('agents.antigravityAuthenticate')}</li>
-            <li>{t('agents.antigravityCode', { host: hostOf(server.url) })}</li>
-          </>
-        ) : (
-          <li>{t('agents.antigravityRestart')}</li>
-        )}
-      </ol>
-      {!server && <p className="confirm">{t('agents.localNote')}</p>}
-      <p className="confirm">{t('agents.antigravityNote')}</p>
-      <div className="ag-remove">{t('agents.antigravityRemove')}</div>
-      <div className="dialog-actions">
-        <button type="button" className="done" onClick={onClose}>
-          {t('agents.done')}
-        </button>
-      </div>
-    </Dialog>
-  );
-}
-
-/** Settings › Agents on a phone: only the server part; without a server, where to get one. */
-/** Answer in Scrawl on a phone (design/agent-wake.md 12.6): where Claude and ChatGPT stand; setting up is on a computer. */
-function PhoneAnswer({ agents }: { agents: ServerAgent[] }) {
-  const claude = clientAgent(agents, 'claude');
-  const chatgpt = clientAgent(agents, 'chatgpt');
-  const row = (key: string, letter: ReactNode, name: string, sub: string) => (
-    <div key={key} className="mb-row person">
-      <span className="who bot" aria-hidden="true">
-        {letter}
-      </span>
-      <span className="tx">
-        <b>{name}</b>
-        <small>{sub}</small>
-      </span>
-    </div>
-  );
-  return (
-    <>
-      <div className="mb-sec">
-        <span>{t('agents.answerTitle')}</span>
-      </div>
-      <div className="mb-list">
-        {row('claude', 'C', t('agents.claude'), claude?.wakes ? t('agents.answerClaudeOn') : t('agents.answerOff'))}
-        {row('chatgpt', faceText(t('agents.chatgpt')), t('agents.chatgpt'), chatgpt ? watchingText(chatgpt) : t('agents.answerOff'))}
-      </div>
-      <p className="mb-p">{t('agents.answerPhoneNote')}</p>
-    </>
-  );
-}
-
-export function PhoneAgents({ onConnect }: { onConnect: () => void }) {
-  const servers = useKnownServers();
+/** Settings › Agents on a phone: the agents, each a row to its page; with none yet, which app to connect; without a server, where to get one. */
+export function PhoneAgents({ onServer, onOpen, onConnect }: { onServer: () => void; onOpen: (id: string) => void; onConnect: (app?: AgentApp) => void }) {
+  const { agents, servers, ready, errors } = useAgents();
+  const failed = errors.map((error) => (
+    <p key={error} className="mb-p err">
+      {error}
+    </p>
+  ));
   if (servers.length === 0) {
     return (
       <>
         <p className="mb-p">{t('agents.phoneNoServer')}</p>
         <div className="mb-list apart">
-          <button type="button" className="mb-row add" onClick={onConnect}>
+          <button type="button" className="mb-row add" onClick={onServer}>
             <Icon name="plus" />
             <span className="tx">
               <b>{t('server.connect')}</b>
@@ -1125,96 +988,182 @@ export function PhoneAgents({ onConnect }: { onConnect: () => void }) {
       </>
     );
   }
+  if (agents.length === 0) {
+    if (!ready) return <p className="mb-p">{t('sync.loading')}</p>;
+    return (
+      <>
+        {failed}
+        <div className="mb-sec">
+          <span>{t('agents.which')}</span>
+        </div>
+        <PhoneApps onPick={onConnect} />
+      </>
+    );
+  }
   return (
     <>
-      {servers.map((server) => (
-        <PhoneServerAgents key={server.url} server={server} />
-      ))}
+      {failed}
+      <div className="mb-sec">
+        <span>{t('agents.connected')}</span>
+      </div>
+      <div className="mb-list">
+        {agents.map((agent) => (
+          <button key={agentId(agent)} type="button" className="mb-row person" onClick={() => onOpen(agentId(agent))}>
+            <AgentFace of={agent} />
+            <span className="tx">
+              <b>{agent.name}</b>
+              <small>{answerText(agent) ?? usedText(agent.seen)}</small>
+            </span>
+            <Icon name="chevron" />
+          </button>
+        ))}
+      </div>
+      <div className="mb-ag-foot">
+        <button type="button" className="mb-btn" onClick={() => onConnect()}>
+          {t('agents.connect')}
+        </button>
+      </div>
     </>
   );
 }
 
-function PhoneServerAgents({ server }: { server: KnownServer }) {
-  const a = useAgents(server.url);
-  const [held, setHeld] = useState<ServerAgent | null>(null);
-  const [adding, setAdding] = useState<AddTo | null>(null);
-  const [copied, copy] = useCopy();
-  const address = mcpAddress(server.url);
+/** The apps a phone connects, a row each, and where the rest are connected. */
+function PhoneApps({ onPick }: { onPick: (app: AgentApp) => void }) {
   return (
     <>
-      <div className="mb-sec">
-        <span>{a.host}</span>
-      </div>
-      <div className="mb-form">
-        <div className="mb-group">
-          <button type="button" className="mb-fr" onClick={() => copy('address', address)}>
-            <span className="fl">{t('agents.address')}</span>
-            <span className="in mono">{address}</span>
-            <span className="val">{copied ? t('agents.copied') : <Icon name="copy" />}</span>
-          </button>
-        </div>
-      </div>
       <div className="mb-list">
-        <button type="button" className="mb-row" onClick={() => setAdding('claude')}>
-          <Icon name="plus" />
-          <span className="tx">
-            <b>{t('agents.addClaudeTitle')}</b>
-            <small>{t('agents.claudeSub')}</small>
-          </span>
-          <Icon name="chevron" />
-        </button>
-        <button type="button" className="mb-row" onClick={() => setAdding('chatgpt')}>
-          <Icon name="plus" />
-          <span className="tx">
-            <b>{t('agents.addChatgptTitle')}</b>
-            <small>{t('agents.chatgptSub')}</small>
-          </span>
-          <Icon name="chevron" />
-        </button>
-        <button type="button" className="mb-row" onClick={() => setAdding('gemini')}>
-          <Icon name="plus" />
-          <span className="tx">
-            <b>{t('agents.addGeminiTitle')}</b>
-            <small>{t('agents.geminiSub')}</small>
-          </span>
-          <Icon name="chevron" />
-        </button>
+        {WEB_APPS.map((app) => (
+          <button key={app} type="button" className="mb-row person" onClick={() => onPick(app)}>
+            <AgentFace of={app} />
+            <span className="tx">
+              <b>{APP_NAMES[app]}</b>
+            </span>
+            <Icon name="chevron" />
+          </button>
+        ))}
       </div>
-      <p className="mb-p">{t('agents.phoneAddedNote')}</p>
-      {a.error && <p className="mb-p err">{a.error}</p>}
+      <p className="mb-p">{t('agents.phoneComputer')}</p>
+    </>
+  );
+}
+
+/** Connecting an agent on a phone: which app, then its steps; `url` where it is for one server, from an agent's page. */
+export function PhoneConnectAgent({ app, url, onPick, onDone }: { app?: AgentApp | undefined; url?: string | undefined; onPick: (app: AgentApp) => void; onDone: () => void }) {
+  const servers = useKnownServers();
+  const [picked, setPicked] = useState(url);
+  const [done, setDone] = useState(false);
+  if (!app) return <PhoneApps onPick={onPick} />;
+  const places = placesFor(app, false, servers);
+  const place = picked && places.includes(picked) ? picked : places[0];
+  return (
+    <div className="mb-ag">
+      {!url && (
+        <PlacePicks
+          places={places}
+          chosen={place}
+          onPick={(next) => {
+            setPicked(next ?? undefined);
+            setDone(false);
+          }}
+        />
+      )}
+      {place && <ConnectSteps key={place} app={app} url={place} more={places.length > 1} onConnected={() => setDone(true)} />}
+      {done && (
+        <button type="button" className="mb-btn" onClick={onDone}>
+          {t('agents.done')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** An agent's page on a phone: what it is connected to, whether it answers in Scrawl, Rename and Disconnect; `onGone` once it is connected nowhere. */
+export function PhoneAgent({ id, onConnect, onGone }: { id: string; onConnect: (app: AgentApp, url: string) => void; onGone: () => void }) {
+  const { agents, servers, errors, ready } = useAgents();
+  const [renaming, setRenaming] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const agent = agentOf(agents, id);
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  const isGone = ready && !agent;
+  useEffect(() => {
+    if (isGone) gone.current();
+  }, [isGone]);
+  if (!agent) return null;
+  const on = serversOf(agent);
+  return (
+    <>
+      {errors.map((error) => (
+        <p key={error} className="mb-p err">
+          {error}
+        </p>
+      ))}
       <div className="mb-sec">
         <span>{t('agents.connectedTo')}</span>
       </div>
-      {a.agents && a.agents.length > 0 ? (
+      <div className="mb-list">
+        {on.map(({ url }) => (
+          <div key={url} className="mb-row">
+            <span className="tx">
+              <b>{hostOf(url)}</b>
+            </span>
+            <span className="tick">
+              <Icon name="check" />
+            </span>
+          </div>
+        ))}
+        {missing(agent, servers)
+          .filter(() => WEB_APPS.some((app) => app === agent.app))
+          .map(({ url }) => (
+            <button key={url} type="button" className="mb-row" onClick={() => onConnect(agent.app!, url)}>
+              <span className="tx">
+                <b>{hostOf(url)}</b>
+              </span>
+              <span className="mb-ag-go">{t('agents.connectHere')}</span>
+            </button>
+          ))}
+      </div>
+      <p className="mb-p">{t('agents.seesThere', { name: agent.name })}</p>
+      {on.length > 0 && (
         <>
+          <div className="mb-sec">
+            <span>{t('agents.whenMentioned')}</span>
+          </div>
           <div className="mb-list">
-            {a.agents.map((agent) => (
-              <button key={agent.id} type="button" className="mb-row person" onClick={() => setHeld(agent)}>
-                <span className="who bot" aria-hidden="true">
-                  {initialOf(clientName(agent))}
-                </span>
+            {on.map((link) => (
+              <div key={link.url} className="mb-row">
                 <span className="tx">
-                  <b>{agentName(agent)}</b>
-                  <small>{t('agents.clientOn', { client: clientName(agent), day: dayText(agent.connected) })}</small>
+                  <b>{on.length > 1 ? t('agents.answersOn', { host: hostOf(link.url) }) : t('agents.answerTitle')}</b>
+                  {!isWoken(link.agent) && <small>{answerText({ ...agent, links: [link] }) ?? t('agents.answerOnComputer')}</small>}
                 </span>
-                <span className="ct">{seenText(agent.seen)}</span>
-              </button>
+                <span className="ct">{isWoken(link.agent) ? t('phone.on') : t('phone.off')}</span>
+              </div>
             ))}
           </div>
-          <p className="mb-p">{t('agents.phoneTapNote')}</p>
-          <PhoneAnswer agents={a.agents} />
         </>
-      ) : (
-        a.agents && <p className="mb-p">{t('agents.noneConnected')}</p>
       )}
-      {held && (
+      <div className="mb-list apart">
+        <button type="button" className="mb-row" onClick={() => setRenaming(true)}>
+          <span className="tx">
+            <b>{t('agents.rename')}</b>
+          </span>
+        </button>
+        <button type="button" className="mb-row mb-ag-off" onClick={() => (on.length > 1 ? setPicking(true) : setLeaving(on[0]!.url))}>
+          <span className="tx">
+            <b>{t('agents.disconnect')}</b>
+          </span>
+        </button>
+      </div>
+      {picking && (
         <ActionSheet
-          head={{ icon: 'agent', title: agentName(held), sub: `${a.host} · ${t('agents.connectedOn', { day: dayText(held.connected) })}` }}
-          items={[{ label: t('agents.disconnect'), danger: true, run: () => void a.disconnect(held.id) }]}
-          onClose={() => setHeld(null)}
+          head={{ icon: 'agent', title: agent.name }}
+          items={on.map(({ url }) => ({ label: t('agents.disconnectFrom', { host: hostOf(url) }), danger: true, run: () => setLeaving(url) }))}
+          onClose={() => setPicking(false)}
         />
       )}
-      {adding && <AddToDialog to={adding} server={server} onClose={() => setAdding(null)} />}
+      {renaming && <RenameWindow agent={agent} onSave={(name) => void renameAgent(agent, name)} onClose={() => setRenaming(false)} />}
+      {leaving && <ConfirmDisconnect agent={agent} url={leaving} onClose={() => setLeaving(null)} />}
     </>
   );
 }
