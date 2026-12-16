@@ -12128,14 +12128,24 @@ html.is-phone .ch-view .go.next {
   gap: 8px;
 }
 
-.mb-ag .ag-picks {
-  grid-template-columns: minmax(0, 1fr);
+.mb-ag .ag-to {
+  font-size: 15px;
 }
 
-.mb-ag .ag-picks button {
-  min-height: 48px;
-  border-radius: 12px;
-  font-size: 16px;
+.mb-ag .ag-to > span {
+  flex: none;
+}
+
+.mb-ag .ag-to .st-field {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+body:has(.mb-ag .ag-to) > .opt-list button {
+  min-height: 44px;
+  font-size: 15px;
 }
 
 .mb-ag .ag-answer-steps {

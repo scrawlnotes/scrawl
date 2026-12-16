@@ -14386,18 +14386,29 @@ button.st-li:hover,
   color: var(--sl-fg);
 }
 
-/* An address stays on one line. */
-.ag-picks.places {
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+.ag-to {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--sl-dim);
+}
+
+.ag-to .st-field {
+  width: auto;
+  min-width: 0;
+  border-radius: 7px;
+  background: var(--sl-bg);
+}
+
+.ag-to .st-field .dd {
+  color: var(--sl-dim);
+  font-size: 14px;
+  line-height: 1;
 }
 
 .ag-picks button:hover {
   background: color-mix(in srgb, var(--sl-fg) 6%, var(--sl-bg));
-}
-
-.ag-picks button[aria-pressed='true'] {
-  border-color: var(--sl-accent);
-  background: color-mix(in srgb, var(--sl-accent) 12%, var(--sl-bg));
 }
 
 /* Connect an agent: one thing at a time, with room around it. */
@@ -14413,12 +14424,6 @@ button.st-li:hover,
   font-weight: 600;
   letter-spacing: 0;
   text-transform: none;
-}
-
-.dialog.ag-flow .ag-ask {
-  margin: 4px 0 -6px;
-  color: var(--sl-dim);
-  font-weight: 500;
 }
 
 .dialog.ag-flow .ag-picks {

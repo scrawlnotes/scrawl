@@ -5,6 +5,7 @@ import { type FormEvent, type MouseEvent, type ReactNode, useCallback, useEffect
 import { addedAs, type AgentApp, agentId, agentOf, APP_NAMES, type OneAgent, type ServerLinkOf, usedText } from './agentList';
 import { loadServerAgents, onServerAgents, useAgents } from './agentStore';
 import { faceText } from './ChatFaces';
+import { Picker } from './choices';
 import { ConfirmDialog, ContextMenu, Dialog } from './dialogs';
 import { Icon } from './Icon';
 import { writeClipboard } from './Keys';
@@ -201,20 +202,23 @@ function AppPicks({ onPick }: { onPick: (app: ConnectApp) => void }) {
   );
 }
 
-/** Connect it to: this computer or one of the servers, asked only where there is more than one. */
+/** This computer, in a list whose values are addresses. */
+const HERE = 'here';
+
+/** Connect it to: this computer or one of the servers, a line that opens the list, asked only where there is more than one. */
 function PlacePicks({ places, chosen, onPick }: { places: (string | null)[]; chosen: string | null | undefined; onPick: (url: string | null) => void }) {
   if (places.length < 2) return null;
   return (
-    <>
-      <b className="ag-ask">{t('agents.connectTo')}</b>
-      <div className="ag-picks places" role="group" aria-label={t('agents.connectTo')}>
-        {places.map((url) => (
-          <button key={url ?? ''} type="button" aria-pressed={url === chosen} onClick={() => onPick(url)}>
-            {url === null ? t('agents.thisComputer') : hostOf(url)}
-          </button>
-        ))}
-      </div>
-    </>
+    <div className="ag-to">
+      <span>{t('agents.connectTo')}</span>
+      <Picker
+        options={places.map((url) => ({ value: url ?? HERE, label: url === null ? t('agents.thisComputer') : hostOf(url), chip: false }))}
+        value={chosen ?? HERE}
+        label={t('agents.connectTo')}
+        end
+        onPick={(value) => onPick(value === HERE ? null : value)}
+      />
+    </div>
   );
 }
 

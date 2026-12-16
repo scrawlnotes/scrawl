@@ -193,7 +193,7 @@ export function boxKeys(open: boolean, setOpen: (open: boolean) => void, keys: R
 }
 
 /** One choice from a list, as a box that opens the list under it; the box shows the choice, or `text` when it is given. */
-export function Picker({ options, value, label, text, onPick, className }: {
+export function Picker({ options, value, label, text, onPick, className, end }: {
   options: Option[];
   value: string | null;
   label: string;
@@ -201,6 +201,8 @@ export function Picker({ options, value, label, text, onPick, className }: {
   /** Null for the empty choice, where the list has one. */
   onPick: (value: string | null) => void;
   className?: string;
+  /** The list lined up with the box's right edge, for a box at the right of its line. */
+  end?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLButtonElement>(null);
@@ -231,6 +233,7 @@ export function Picker({ options, value, label, text, onPick, className }: {
           current={value ? [value] : []}
           label={label}
           keys={keys}
+          end={end}
           onPick={(picked) => {
             setOpen(false);
             onPick(picked);
