@@ -7883,8 +7883,7 @@ textarea.tt-edit {
   overflow-wrap: anywhere;
 }
 
-.tl-cm textarea,
-.cp-new textarea {
+.tl-cm textarea {
   width: 100%;
   box-sizing: border-box;
   padding: 0;
@@ -7895,24 +7894,26 @@ textarea.tt-edit {
   resize: none;
 }
 
-/* the comment box as on a phone: a round field with Comment beside it; five lines, then its words scroll inside */
+/* the comment box: a frame as the comments over it have, Send in its corner as in Chat's; five lines, then its words scroll inside */
 .cp-new {
   display: flex;
   align-items: flex-end;
   gap: 8px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--sl-line);
+  border-radius: 6px;
+  background: var(--sl-side);
+}
+
+.cp-new:focus-within {
+  border-color: color-mix(in srgb, var(--sl-accent) 55%, var(--sl-line));
 }
 
 .cp-new .desc-field {
   flex: 1;
   min-width: 0;
   margin: 0;
-  padding: 4px 12px;
-  border: 1px solid var(--sl-line);
-  border-radius: 15px;
-}
-
-.cp-new .desc-field:focus-within {
-  border-color: var(--sl-accent);
+  padding: 4px 0;
 }
 
 .cp-new .desc-field .cm-scroller {
@@ -7929,11 +7930,26 @@ textarea.tt-edit {
   display: none;
 }
 
-.cp-new .cp-actions .primary {
-  min-height: 29px;
-  padding: 0 14px;
-  border-radius: 15px;
-  font-size: 13px;
+.cp-new .go {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  border-radius: 5px;
+  background: var(--sl-accent);
+  color: var(--sl-bg);
+}
+
+.cp-new .go:disabled {
+  background: none;
+  color: var(--sl-faint);
+  cursor: default;
+}
+
+.cp-new .go .icon {
+  width: var(--icon-15);
+  height: var(--icon-15);
 }
 
 /* a comment written and edited in the editor descriptions have: as the box was, its words as a comment shows them */
@@ -7970,10 +7986,6 @@ textarea.tt-edit {
   border-color: transparent;
   color: var(--sl-faint);
   cursor: default;
-}
-
-.cp-new textarea::placeholder {
-  color: var(--sl-faint);
 }
 
 .cp-actions {

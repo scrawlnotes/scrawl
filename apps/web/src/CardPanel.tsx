@@ -769,11 +769,9 @@ export function CardPanel({ board, path, card, today, actions, escape = false, o
           <Timeline board={board} path={path} card={card} team={team} today={today} actions={actions} />
           <div className="cp-new">
             <DescriptionField key={sent} home={path} value="" hint={t('card.commentHint')} host={commentHost(actions)} attach={false} onChange={setComment} onSubmit={send} />
-            <div className="cp-actions">
-              <button type="button" className="primary" disabled={!comment.trim()} onClick={send}>
-                {t('card.comment')}
-              </button>
-            </div>
+            <button type="button" className="go" title={t('card.comment')} aria-label={t('card.comment')} disabled={!comment.trim()} onClick={send}>
+              <Icon name="send" />
+            </button>
           </div>
         </div>
         </div>
@@ -1220,10 +1218,12 @@ export function PhoneCardPage({ board, path, card, today, actions }: {
         </div>
       </div>
       <div className="mb-compose">
-        <DescriptionField key={sent} home={path} value="" hint={t('card.commentHint')} host={commentHost(actions)} attach={false} onChange={setComment} />
-        <button type="button" className="go" disabled={!comment.trim()} onMouseDown={(event) => event.preventDefault()} onClick={send}>
-          {t('card.comment')}
-        </button>
+        <div className="cp-new">
+          <DescriptionField key={sent} home={path} value="" hint={t('card.commentHint')} host={commentHost(actions)} attach={false} onChange={setComment} />
+          <button type="button" className="go" aria-label={t('card.comment')} disabled={!comment.trim()} onMouseDown={(event) => event.preventDefault()} onClick={send}>
+            <Icon name="send" />
+          </button>
+        </div>
       </div>
       {picking === 'status' && (
         <StatusSheet board={board} title={keyOf(board, card)} current={card.column} onPick={(id) => actions.moveToColumn(path, card.id, id)} onClose={() => setPicking(null)} />

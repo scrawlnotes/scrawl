@@ -5137,10 +5137,7 @@ body > .mb-lifted {
 
 /* the comment box, where the tab bar is */
 .mb-compose {
-  display: flex;
   flex: none;
-  align-items: flex-end;
-  gap: 8px;
   padding: 8px 10px max(env(safe-area-inset-bottom), 8px) 12px;
   border-top: 1px solid var(--sl-line);
   background: var(--sl-side);
@@ -5150,24 +5147,6 @@ body > .mb-lifted {
   padding-bottom: 8px;
 }
 
-.mb-compose textarea {
-  flex: 1;
-  min-width: 0;
-  max-height: 140px;
-  min-height: 40px;
-  padding: 9px 14px;
-  box-sizing: border-box;
-  border: 1px solid var(--sl-line);
-  border-radius: 20px;
-  background: var(--sl-bg);
-  color: var(--sl-fg);
-  font: 15.5px/1.4 var(--sl-font-ui);
-  outline: none;
-  resize: none;
-  scrollbar-width: none;
-}
-
-/* a card's comment written in the editor descriptions have, in the pill the box was */
 /* Remind on a phone, a row under Assignee or Given to, in the colour of what it does; greyed for the hour */
 .mb-fr.mb-remind,
 .mb-fr.mb-remind .icon {
@@ -5184,62 +5163,36 @@ body > .mb-lifted {
   color: var(--sl-faint);
 }
 
-.mb-compose .desc-field {
-  flex: 1;
-  min-width: 0;
-  min-height: 40px;
-  margin: 0;
-  padding: 9px 14px;
-  box-sizing: border-box;
-  border: 1px solid var(--sl-line);
+/* a card's comment in the editor descriptions have, in a pill with Send at its last line; under 16 px the phone zooms in */
+.mb-compose .cp-new {
+  padding: 0 4px 0 14px;
   border-radius: 20px;
   background: var(--sl-bg);
 }
 
-/* the words scroll inside the frame, so no line is cut by its round edge: five lines, then scroll */
-.mb-compose .desc-field .desc-box {
-  max-height: calc(5 * 15.5px * 1.4);
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-
-.mb-compose .desc-field .desc-box::-webkit-scrollbar {
-  display: none;
-}
-
-.mb-compose .desc-field:focus-within {
-  border-color: var(--sl-accent);
+.mb-compose .desc-field {
+  padding: 8px 0;
 }
 
 .mb-compose .desc-field .cm-scroller {
-  font: 15.5px/1.4 var(--sl-font-ui);
+  font: 16px/1.4 var(--sl-font-ui);
 }
 
-.mb-compose textarea::-webkit-scrollbar {
-  display: none;
-}
-
-.mb-compose textarea:focus {
-  border-color: var(--sl-accent);
-}
-
-.mb-compose textarea::placeholder {
-  color: var(--sl-faint);
+/* five lines, then scroll */
+.mb-compose .desc-field .desc-box {
+  max-height: calc(5 * 16px * 1.4);
 }
 
 .mb-compose .go {
-  flex: none;
-  min-height: 40px;
-  padding: 0 15px;
-  border-radius: 20px;
-  background: var(--sl-accent);
-  color: var(--sl-bg);
-  font-size: 15px;
-  font-weight: 600;
+  width: 40px;
+  height: 32px;
+  margin-bottom: 4px;
+  border-radius: 16px;
 }
 
-.mb-compose .go:disabled {
-  opacity: 0.4;
+.mb .mb-compose .go .icon {
+  width: 18px;
+  height: 18px;
 }
 
 /* ---------- a board as a list: sorted by a field, its number on the right, a card a row ---------- */
