@@ -2,6 +2,19 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.46
+
+Apps keep working when you rename their parts, and a lighter app.
+
+- Rename or move a collection, a board, a task list or a folder, and the buttons and rules that use it follow: CRM's Log works after Activities gets another name. Your own words in the rules stay as you wrote them.
+- A board's next step, its linked records and its views follow a rename too.
+- In a shared space, CRM's deals show their next step and a company shows its deals.
+- A new CRM's Gone quiet lists only the customers you have not talked to for 30 days.
+- Reading and writing files no longer holds up the window, and long notes, search and large collections do less work.
+- A link in a card's description or a comment opens with a click.
+- A card or a task made from a message in Chat has Show, which opens it.
+- Settings › Spaces › a server has Delete account…, for your own account there.
+
 ## 0.1.45
 
 Who sees what in a shared space, and Copy for an image or a file.
