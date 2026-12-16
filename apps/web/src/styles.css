@@ -15076,6 +15076,12 @@ div.ol-cal {
   font-weight: 600;
 }
 
+/* A word that matters most in a step's title, and the same one in its lines: ChatGPT's Work. */
+.ag-answer-steps > li > b b,
+.ag-answer-steps > li:has(> b > b) .ag-lines b {
+  color: var(--sl-accent);
+}
+
 .ag-answer-steps .how {
   color: var(--sl-dim);
 }

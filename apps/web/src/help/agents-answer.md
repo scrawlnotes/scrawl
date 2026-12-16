@@ -36,9 +36,9 @@ To try it, write `@Claude say hello` in a room. On claude.ai, the task's page li
 ChatGPT watches Scrawl for you from a Work chat, and answers through Scrawl.
 
 1. In Scrawl, open **Settings › Agents** and choose **ChatGPT**. Under your server, beside **Replies in chats and on cards**, choose **Turn on**. Right after you connect ChatGPT, **Turn on replies** does the same.
-2. Choose **Copy** beside the message.
-3. Choose **Open chatgpt.com**, or go there yourself; on a phone, in the browser, not in the ChatGPT app. At the top of the page, switch from **Chat** to **Work**, and start a new chat.
-4. In the box, type `@` and pick **Scrawl**. Paste the message after it, and send.
+2. Choose **Open chatgpt.com**, or go there yourself. Switch from **Chat** to **Work**, and start a new chat. In a Chat it can't watch Scrawl.
+3. In Scrawl, choose **Copy** beside the message.
+4. In ChatGPT's box, type `@` and pick **Scrawl**. Paste the message after it, and send.
 5. If ChatGPT asks whether it may watch Scrawl, allow it. Scrawl then says **ChatGPT replies in chats now**, and ChatGPT says **Replies in chats and on cards** in the list.
 
 Keep that Work chat: ChatGPT does the work there each time. To try it, write `@ChatGPT say hello` in a room.
@@ -117,8 +117,9 @@ Scrawl sends the address a POST with JSON:
   - *The address answered 404:* OpenClaw's hooks aren't on, or the address doesn't end in `/hooks/agent`.
 - **ChatGPT doesn't answer:** the Work chat must still be there. If **Replies in chats and on cards** isn't **On**, turn it on again.
 - **ChatGPT stopped watching Scrawl:** ChatGPT renews its watching by itself. When it hasn't for an hour after it ran out, Scrawl tells you once, and **Settings › Agents** says the day it stopped. Mention it after that and **Couldn't reach ChatGPT** comes under your message. Set it up again, in a new Work chat.
-- **ChatGPT says it couldn't start watching Scrawl**, and offers to check every hour instead:
-  - Only these can watch: a **Work** chat on **chatgpt.com**, and ChatGPT's desktop app with **Work** and **Cloud** chosen. A Chat, the phone app and **Local** can't. Send the message again in one of them.
+- **ChatGPT says it couldn't start watching Scrawl**, or checks every hour instead:
+  - Most often the chat was a **Chat**, not a **Work** chat. Delete the hourly task if it made one, switch to **Work** and send the message again in a new chat.
+  - In ChatGPT's desktop app, **Cloud** must be chosen; **Local** can't watch.
   - On a company's ChatGPT, its admin's settings for plugins and for work that events start apply. Ask them to allow these for Scrawl.
   - Checking every hour isn't the same: an answer can come an hour late, and **Replies in chats and on cards** stays off.
 
