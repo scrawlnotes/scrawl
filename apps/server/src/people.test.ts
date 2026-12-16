@@ -82,6 +82,8 @@ describe('invites', () => {
     const page = await (await s.fetch(link)).text();
     expect(page).toContain('Kaan Arslan invited you to Acme');
     expect(page).toContain(`https://app.scrawlnotes.com/?join=${encodeURIComponent(link)}`);
+    expect(page).toContain('/releases/latest/download/Scrawl-setup.exe');
+    expect(page).toContain('/releases/latest/download/Scrawl.dmg');
     await s.as(null).accept(codeOf(link), { name: 'Mert', email: 'mert@example.com', password: PASSWORD, person: '', device: '' });
     expect(await (await s.fetch(link)).text()).toContain('This link was used already');
   });

@@ -19,6 +19,16 @@ export function readyPage(options: { host: string; version: string; isNew: boole
   return page(host, options.version, body);
 }
 
+const DOWNLOADS = 'https://github.com/scrawlnotes/scrawl/releases/latest/download';
+
+/** Every Scrawl there is besides the browser's, for someone invited who has none yet; the site's Download has the same ones. */
+const APPS = `<h2>Or get the app</h2>
+      <div class="apps">
+        <a href="${DOWNLOADS}/Scrawl-setup.exe" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg><b>Windows</b><span>Download</span></a>
+        <a href="${DOWNLOADS}/Scrawl.dmg" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg><b>Mac</b><span>Download</span></a>
+        <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg><b>iPhone and Android</b><span>Open this link on your phone, then add Scrawl to the Home Screen</span></div>
+      </div>`;
+
 /** What a link turned out to be, for its page. */
 export type JoinFound =
   | { kind: 'space'; space: string; by: string; expires: number | null }
@@ -33,7 +43,8 @@ export function joinPage(options: { host: string; version: string; link: string;
   const host = escape(options.host);
   const day = (at: number) => new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric' });
   const open = `${options.appUrl}/?join=${encodeURIComponent(options.link)}`;
-  const way = `<a class="go" href="${escape(open)}">Open in Scrawl</a>
+  const way = (label: string, apps = '') => `<a class="go" href="${escape(open)}">${label}</a>
+      ${apps}
       <p class="small">Using the desktop app? Copy this link, then in Scrawl choose Add space › Connect a server… and paste it.</p>
       <button type="button" id="copy" data-copy="${escape(options.link)}">Copy link</button>`;
   const { found } = options;
@@ -42,11 +53,11 @@ export function joinPage(options: { host: string; version: string; link: string;
     const space = escape(found.space);
     body = `<h1>${found.by ? `${escape(found.by)} invited you to ${space}` : `You are invited to ${space}`}</h1>
       <p>${space} is a space on ${host}. Open this link in Scrawl to join it${found.expires === null ? '' : `; the link works until ${day(found.expires)}`}.</p>
-      ${way}`;
+      ${way('Open in your browser', APPS)}`;
   } else if (found.kind === 'reset') {
     body = `<h1>A new password for ${escape(found.email)}</h1>
       <p>Open this link in Scrawl to set a new password for your account on ${host}. It works once, until ${day(found.expires)}.</p>
-      ${way}`;
+      ${way('Open in Scrawl')}`;
   } else {
     const why = found.kind === 'used' ? 'This link was used already' : found.kind === 'expired' ? 'This link ran out' : found.kind === 'ended' ? 'This invite link no longer works' : 'This link leads nowhere';
     body = `<h1>${why}</h1>
@@ -138,8 +149,16 @@ main { display: flex; flex-direction: column; align-items: center; gap: 12px; ma
 .mark svg { width: 17px; height: 17px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; }
 h1 { margin: 4px 0 0; font-size: 24px; font-weight: 600; line-height: 1.3; }
 p { margin: 0; color: var(--dim); }
-p.small { margin-top: 14px; color: var(--faint); font-size: 13.5px; }
+p.small { margin-top: 14px; color: var(--dim); font-size: 13.5px; }
 a.go { margin-top: 6px; padding: 10px 26px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
+h2 { margin: 22px 0 0; color: var(--dim); font-size: 14px; font-weight: 500; }
+.apps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+.apps > * { display: grid; grid-template-columns: 22px 1fr; column-gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--dim) 35%, transparent); border-radius: 10px; color: var(--fg); text-align: left; text-decoration: none; }
+.apps > div { grid-column: 1 / -1; }
+.apps a:hover { border-color: var(--accent); }
+.apps svg { grid-row: 1 / 3; width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 1.7; stroke-linecap: round; }
+.apps b { font-weight: 600; }
+.apps span { color: var(--dim); font-size: 13px; }
 a.plain { margin-top: 2px; padding: 6px 16px; border: 1px solid var(--line); border-radius: 8px; color: var(--dim); font-size: 14px; text-decoration: none; }
 a.plain:hover { color: var(--fg); }
 button { margin-top: 2px; padding: 6px 16px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--dim); font: inherit; font-size: 14px; cursor: pointer; }
