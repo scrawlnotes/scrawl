@@ -609,7 +609,6 @@ function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box, menu }: 
                 <button type="button" key={person.id} className="chat-row" onClick={() => onWrite(server.url, person.id)}>
                   <Face id={person.id} name={person.name} size="sm" online={server.active.includes(person.id)} />
                   <span className="nm">{person.name}</span>
-                  {!where && <span className="sb">{person.space}</span>}
                 </button>
               ))}
             </div>
