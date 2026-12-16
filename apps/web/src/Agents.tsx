@@ -666,12 +666,15 @@ function AgentWindow({ agent, servers, values, covered, setup, onSetup, onReload
         )}
         <div className="dialog-actions">
           {on.length > 0 && (
-            <button type="button" className="left danger" onClick={leave}>
+            <button type="button" className="danger" onClick={leave}>
               {t('agents.disconnect')}
             </button>
           )}
-          <button type="button" onClick={() => setRenaming(true)}>
+          <button type="button" className="left" onClick={() => setRenaming(true)}>
             {t('agents.rename')}
+          </button>
+          <button type="button" onClick={onClose}>
+            {t('dialog.close')}
           </button>
         </div>
         {menu && <ContextMenu at={menu} items={on.map(({ url }) => ({ label: t('agents.disconnectFrom', { host: hostOf(url) }), danger: true, run: () => setLeaving(url) }))} onClose={() => setMenu(null)} />}
