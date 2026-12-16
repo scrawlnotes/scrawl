@@ -134,6 +134,7 @@ import {
   clearPresetFilters,
   isFavorite,
   loadLabels,
+  loadMe,
   colorLabel,
   relabelBoard,
   relabelKnown,
@@ -261,6 +262,7 @@ import {
   saveFile,
   saveFilters,
   saveMe,
+  serializeMe,
   saveSpace,
   startMe,
   sectionTasks,
@@ -422,7 +424,7 @@ import {
   setCarriedSeen,
 } from './storage';
 import { pictureSession } from './pictures';
-import { accountToTake, knownServers, lookForServerUpdates, onServersChanged, personIn, rememberServer, serverAccount, serverKey, tellTimeZones } from './servers';
+import { accountToTake, knownServers, lookForServerUpdates, nameToSettle, noteName, onServersChanged, personIn, rememberServer, serverAccount, serverKey, tellTimeZones } from './servers';
 import { keptConnection } from './sync';
 
 const SAVE_DELAY_MS = 400;
@@ -1211,8 +1213,8 @@ export class Session {
     const account = accountToTake(this.snapshot.me);
     if (account) this.takeAccount(account);
     this.meetSpaces();
-    // A picture set or taken away while a server was out of reach, or on another device, reaches it now.
-    this.tellPictures();
+    // A name or a picture changed while a server was out of reach, or on another device, is settled now.
+    this.tellServers();
   }
 
   /**
@@ -3021,7 +3023,7 @@ export class Session {
     const me = this.snapshot.me;
     if (!me) return;
     const { name: _n, email: _e, ...rest } = me;
-    this.keepMe({ ...rest, ...(name.trim() && { name: name.trim() }), ...(email.trim() && { email: email.trim() }) });
+    this.keepMe({ ...rest, ...(name.trim() && { name: name.trim() }), ...(email.trim() && { email: email.trim() }) }, name.trim() !== (me.name ?? ''));
   }
 
   /**
@@ -3036,20 +3038,22 @@ export class Session {
     if (next !== me) this.keepMe(next);
   }
 
-  private keepMe(me: Me) {
+  /** `renamed` when the person just typed the name, which then wins over any a server has. */
+  private keepMe(me: Me, renamed = false) {
     this.set({ me, saved: false });
     this.taskWrites = this.taskWrites
       .then(() => saveMe(this.personal, me))
       .catch(() => undefined)
       .then(() => this.markSaved());
-    // The spaces have the person as they are now.
+    // The spaces and the servers have the person as they are now.
     this.meetSpaces();
+    this.tellServers(renamed);
   }
 
   /**
    * The person's picture, made from an image they picked (`squarePicture`), or none: kept in the
    * personal space beside them, so that every device of theirs has it; written into the spaces
-   * with their row (`meetSpaces`) and onto the servers they are on (`tellPictures`).
+   * with their row (`meetSpaces`) and onto the servers they are on (`tellServers`).
    */
   async setPicture(picture: Blob | null) {
     const me = this.snapshot.me;
@@ -3062,7 +3066,6 @@ export class Session {
       await this.personal.remove(MY_PICTURE).catch(() => undefined);
       this.keepMe(rest);
     }
-    this.tellPictures();
   }
 
   /** A file of the personal space, as a picture is read. */
@@ -3075,18 +3078,30 @@ export class Session {
   };
 
   /**
-   * Tells every server this device is signed in to the person's picture, where its own is another:
-   * set again, or taken away. A server older than pictures, out of reach or signed out of, is left
-   * as it is, and told the next time the app opens.
+   * Tells every server this device is signed in to the person's name and picture, where its own
+   * are others; a name another device gave the account meanwhile is taken into Profile instead
+   * (`nameToSettle`). A server older than this, out of reach or signed out of, is left as it is,
+   * and told the next time the app opens.
    */
-  private tellPictures() {
+  private tellServers(renamed = false) {
     const me = this.snapshot.me;
     if (!me) return;
     for (const server of knownServers()) {
       void (async () => {
         if (!(await serverKey(server.url))) return;
         const account = serverAccount(server.url);
-        const there = (await account.me()).picture;
+        const { name, picture: there } = await account.me();
+        // Changed here while the server was asked: that change tells it itself.
+        if (this.snapshot.me !== me) return;
+        const settle = nameToSettle(me.name, renamed ? name : server.name, name);
+        if (settle === 'take') {
+          noteName(server.url, name);
+          // Kept, it tells the servers again, the picture with it.
+          return this.keepMe({ ...me, name });
+        }
+        // A server older than names says no; the picture goes all the same.
+        if (settle === 'tell') await account.setName(me.name!).then((told) => noteName(server.url, told.name), () => undefined);
+        else noteName(server.url, name);
         if (there === undefined || there === (me.picture ?? null)) return;
         if (me.picture) await account.setPicture(await this.personal.readBlob(MY_PICTURE));
         else await account.removePicture();
@@ -3200,7 +3215,10 @@ export class Session {
     const labels = { ...before.labels, ...(await this.readLabels(reads)) };
     const seen = { ...before.seen, ...(await this.readSeen(reads, this.snapshot.me?.id)) };
     const space = reads(PERSONAL) ? await loadSpace(this.personal) : before.space;
+    const profile = reads(PERSONAL) ? await loadMe(this.personal) : null;
     const now = this.snapshot;
+    // Profile as another device changed it, this one keeping its id; not over a change made here meanwhile.
+    const me = profile && now.me && now.me === before.me && serializeMe({ ...profile, id: now.me.id }) !== serializeMe(now.me) ? { ...profile, id: now.me.id } : now.me;
     // A list, a board or a keys file changed here while it was read stays as it is shown: it is
     // being written, and what was read is older. Those of the spaces not read again stay too.
     const fresh = <T>(got: Record<string, T>, shown: Record<string, T>) => ({
@@ -3228,7 +3246,12 @@ export class Session {
       labels,
       seen,
       space,
+      me,
     });
+    if (me !== now.me) {
+      this.meetSpaces();
+      this.tellServers();
+    }
     if (reads(PERSONAL)) void this.readQuickTexts();
     await this.recountFiles();
     // Times of things made on other devices come with their files, and what they carry with the personal space's.

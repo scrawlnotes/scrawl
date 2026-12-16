@@ -218,6 +218,23 @@ export function noteRole(url: string, role: ServerAccountInfo['role']) {
   if (list.some((each) => each.url === url && each.role !== role)) keepServers(list.map((each) => (each.url === url ? { ...each, role } : each)));
 }
 
+/**
+ * What becomes of the person's name where this device's Profile and a server's account differ.
+ * `known` is the account's name as this device last had it: another there now was set on another
+ * device, and Profile takes it; the same one there, it was changed here, and the server is told.
+ */
+export function nameToSettle(mine: string | undefined, known: string, there: string): 'take' | 'tell' | null {
+  if ((mine ?? '') === there) return null;
+  if (there && there !== known) return 'take';
+  return mine ? 'tell' : null;
+}
+
+/** The name the server has for this account now, kept for the next time it is compared. */
+export function noteName(url: string, name: string) {
+  const list = knownServers();
+  if (list.some((each) => each.url === url && each.name !== name)) keepServers(list.map((each) => (each.url === url ? { ...each, name } : each)));
+}
+
 /** Signs out of a server on this device: its key ends there and here, and it is no longer listed. */
 export async function signOutOf(url: string) {
   await serverAccount(url)

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { accountToTake, type KnownServer, personIn } from './servers';
+import { accountToTake, type KnownServer, nameToSettle, personIn } from './servers';
 
 // servers.ts asks, as it loads, whether it runs in the desktop app's window.
 vi.hoisted(() => {
@@ -45,5 +45,19 @@ describe('accountToTake', () => {
     expect(accountToTake({ id: 'device-new' }, [])).toBeUndefined();
     expect(accountToTake({ id: 'device-new' }, [{ ...SERVER, id: undefined }])).toBeUndefined();
     expect(accountToTake(null, [SERVER])).toBeUndefined();
+  });
+});
+
+describe('nameToSettle', () => {
+  it('tells the server a name changed here, and takes one changed on another device', () => {
+    expect(nameToSettle('Eren Y.', 'Eren', 'Eren')).toBe('tell');
+    expect(nameToSettle('Eren', 'Eren', 'Eren Y.')).toBe('take');
+    expect(nameToSettle(undefined, 'Eren', 'Eren Y.')).toBe('take');
+  });
+
+  it('leaves both as they are when they agree, and tells no server an empty name', () => {
+    expect(nameToSettle('Eren Y.', 'Eren', 'Eren Y.')).toBeNull();
+    expect(nameToSettle(undefined, 'Eren', 'Eren')).toBeNull();
+    expect(nameToSettle(undefined, '', '')).toBeNull();
   });
 });

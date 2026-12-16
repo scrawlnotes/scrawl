@@ -418,13 +418,18 @@ export function createApp(parts: Parts) {
     // Asked for by its version, it never changes under it.
     return c.body(picture.data as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': picture.type, 'Cache-Control': 'private, max-age=31536000, immutable', ETag: `"${picture.hash}"` });
   });
-  // The person's time zone, which the app tells as it signs in and as it opens; what they are told
-  // of, from Settings › Notifications.
+  // The person's name, as their Profile has it, which the conversations they are in hear; their time
+  // zone, which the app tells as it signs in and as it opens; what they are told of, from Settings ›
+  // Notifications.
   app.patch('/api/v1/me', async (c) => {
     const { id } = c.get('account');
     const body = await json(c);
     if (body.notify !== undefined) accounts.setNotify(id, body.notify);
-    if (body.timeZone !== undefined || body.notify === undefined) accounts.setTimeZone(id, body.timeZone);
+    if (body.name !== undefined) {
+      accounts.setName(id, body.name);
+      chats.personChanged(id);
+    }
+    if (body.timeZone !== undefined || (body.notify === undefined && body.name === undefined)) accounts.setTimeZone(id, body.timeZone);
     return c.json({ ...accounts.get(id), timeZone: accounts.timeZoneOf(id), notify: accounts.notifyOf(id) });
   });
   app.get('/api/v1/spaces', (c) => c.json(spaces.of(c.get('account').id)));

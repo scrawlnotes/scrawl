@@ -302,6 +302,18 @@ describe('rooms', () => {
     expect((await s.call(s.kaan, 'GET', `/people/${MERT}/picture`)).status).toBe(404);
   });
 
+  it('shows a person by the name their Profile has now, and leaves their time zone and role', async () => {
+    const s = await start();
+    await s.call(s.mert, 'PATCH', '/me', { timeZone: 'Europe/Istanbul' });
+    const told = await s.call(s.mert, 'PATCH', '/me', { name: '  Mert Kaya  ' });
+    expect(told.body).toMatchObject({ id: MERT, name: 'Mert Kaya', role: 'member', timeZone: 'Europe/Istanbul' });
+    const general = (await s.list(s.kaan)).find((chat) => chat.general && chat.space === ACME)!;
+    expect((general.members as { id: string; name: string }[]).find((person) => person.id === MERT)!.name).toBe('Mert Kaya');
+    expect((await s.as(s.kaan).members(ACME)).find((each) => each.id === MERT)!.name).toBe('Mert Kaya');
+    expect((await s.call(s.mert, 'PATCH', '/me', { name: ' ' })).body.error.code).toBe('bad-name');
+    expect((await s.call(s.mert, 'GET', '/me')).body.name).toBe('Mert Kaya');
+  });
+
   it('takes someone taken out of a space out of its rooms, and does not bring them back when they come back', async () => {
     const s = await start();
     const founders = await s.room(s.kaan, 'founders', 'private', [MERT]);

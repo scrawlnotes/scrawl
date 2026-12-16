@@ -396,6 +396,11 @@ export class ServerAccount {
     return this.client.json('/me');
   }
 
+  /** Tells the server the person's name, as Profile has it now. */
+  setName(name: string): Promise<ServerAccountInfo> {
+    return this.client.json('/me', { ...jsonBody({ name }), method: 'PATCH' });
+  }
+
   /** Sets the person's picture, a small image; its version comes back. */
   setPicture(picture: Blob): Promise<{ picture: string }> {
     return this.client.json('/me/picture', { method: 'PUT', body: picture, headers: { 'Content-Type': picture.type || 'application/octet-stream' } });

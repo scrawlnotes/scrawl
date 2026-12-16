@@ -193,6 +193,15 @@ export class Accounts {
     return row;
   }
 
+  /** The person's name, as their Profile has it now: Chat, the spaces' members and notifications say it from here. */
+  setName(id: string, given: unknown): Account {
+    const name = cleanName(given);
+    if (!name) throw new Refused(400, 'bad-name', 'A name has at least one character');
+    const account = this.get(id);
+    this.db.prepare('UPDATE accounts SET name = ? WHERE id = ?').run(name, id);
+    return { ...account, name };
+  }
+
   /** Keeps the person's time zone, as the app tells it: `Europe/Istanbul`. */
   setTimeZone(id: string, zone: unknown): Account & { timeZone: string } {
     if (!isTimeZone(zone)) throw new Refused(400, 'bad-time-zone', 'A time zone is a name such as Europe/Istanbul');
