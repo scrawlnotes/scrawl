@@ -1,5 +1,5 @@
 import { t } from '@scrawlnotes/i18n';
-import { BOARD_EXT, type BoardLinks, loadBoard, newBoard, parseBoard, saveBoard, serializeBoard, type Template } from './board';
+import { BOARD_EXT, type BoardLinks, loadBoard, newBoard, parseBoard, retargetBoardLinks, saveBoard, serializeBoard, type Template } from './board';
 import {
   COLLECTION_FILE,
   type ColumnWidths,
@@ -361,12 +361,10 @@ function withLinksMoved(path: string, text: string, moved: (path: string) => str
       const note = was ? moved(was) : null;
       return note ? { note } : {};
     };
-    const linked = (collection: string | undefined) => (collection ? moved(collection) : null);
     return serializeBoard({
-      ...board,
+      ...pieces.reduce((each, piece) => retargetBoardLinks(each, piece.from, piece.to), board),
       cards: board.cards.map(({ note, ...card }) => ({ ...card, ...noted(note) })),
       phases: board.phases.map(({ note, ...phase }) => ({ ...phase, ...noted(note) })),
-      ...(board.fields && { fields: board.fields.map((field) => (field.type === 'link' && linked(field.collection) ? { ...field, collection: linked(field.collection)! } : field)) }),
     });
   }
   if (basename(path) === COLLECTION_FILE && pieces.length > 0) {

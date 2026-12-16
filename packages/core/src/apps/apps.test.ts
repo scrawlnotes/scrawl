@@ -1,7 +1,7 @@
 import { t } from '@scrawlnotes/i18n';
 import { describe, expect, it } from 'vitest';
-import { parseBoard } from '../board';
-import { addRecord, type Collection, createCollection, loadCollection, offeredOptions, optionName, parseSchema, type Record, serializeSchema, stepCounts, viewValues } from '../collection';
+import { addCard, parseBoard, retargetBoardLinks, serializeBoard } from '../board';
+import { addRecord, type Collection, createCollection, loadCollection, offeredOptions, optionName, parseSchema, type Record, retargetLinks, serializeSchema, stepCounts, viewValues } from '../collection';
 import { dueRecords, repeatCalendar } from '../calendar';
 import { planAction, planSave, recordWith, type RuleSpaceNow } from '../run';
 import { Computer } from '../compute';
@@ -956,6 +956,49 @@ describe('installing an app', () => {
     expect(await fs.readText('Atlas/Orders/_rules.js')).not.toContain('Stock out');
     expect(parseSchema(await fs.readText('Atlas/Shop/Goods/_collection.json')).fields.map((f) => f.key)).not.toContain('cost');
     expect((await fs.list('Atlas')).map((e) => e.name)).not.toContain('Stock movements');
+  });
+
+  it('names no collection or board by its old path once it is renamed', () => {
+    const left: string[] = [];
+    for (const set of setsToTry()) {
+      const plan = planApp({ name: 'A', currencies: ['USD', 'TRY'], templates: set.map((id) => ({ id, answers: MOST[id] })) }, { ids });
+      const moves = plan.created.filter((c) => c.kind === 'collection' || c.kind === 'board');
+      for (const { path, text } of plan.files) {
+        if (!path.endsWith('.board.json') && !path.endsWith('/_collection.json')) continue;
+        for (const move of moves) {
+          if (!text.includes(JSON.stringify(move.path))) continue;
+          const to = `B/${move.path}`;
+          const now = path.endsWith('.board.json') ? serializeBoard(retargetBoardLinks(parseBoard(text), move.path, to)) : serializeSchema(retargetLinks(parseSchema(text), move.path, to));
+          if (now.includes(JSON.stringify(move.path))) left.push(`${path}: ${move.path}`);
+        }
+      }
+    }
+    expect([...new Set(left)]).toEqual([]);
+  });
+
+  it('has a customer gone quiet only 30 days after its last contact, one that won a deal too', async () => {
+    const fs = new MemoryFs();
+    await installApp(fs, planApp({ name: 'CRM', currencies: ['USD'], templates: [{ id: 'crm' }] }, { ids }));
+    const today = '2026-12-16';
+    const load = (dir: string) => loadCollection(fs, `CRM/${dir}`);
+    const deals = parseBoard(await fs.readText('CRM/Deals.board.json'));
+    const won = deals.columns.find((c) => c.kind === 'done')!.id;
+    let board = deals;
+    for (const [name, type, deal, when] of [
+      ['Won, 5 days', [], true, '2026-12-11'],
+      ['Won, 40 days', [], true, '2026-11-06'],
+      ['Customer, 5 days', ['Customer'], false, '2026-12-11'],
+      ['Customer, never', ['Customer'], false, null],
+      ['Lead, 40 days', [], false, '2026-11-06'],
+    ] as const) {
+      const firm = await addRecord(fs, await load('Companies'), { values: { name, type: [...type] } });
+      const company = { id: firm.id, name };
+      if (deal) board = addCard(board, { title: name, column: won, values: { company } });
+      if (when) await addRecord(fs, await load('Activities'), { values: { name: 'Call', type: 'Call', when, done: true, company } });
+    }
+    const collections = await Promise.all(['Companies', 'People', 'Activities'].map(load));
+    const companies = new Computer(collections, { 'CRM/Deals.board.json': board }, today).withValues('CRM/Companies')!;
+    expect(companies.records.filter((r) => r.values.quiet === true).map((r) => r.name).sort()).toEqual(['Customer, never', 'Won, 40 days']);
   });
 });
 

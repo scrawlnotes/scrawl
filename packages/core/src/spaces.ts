@@ -116,7 +116,18 @@ export function rebaseFields<F extends Pick<Field, 'collection' | 'rollup'>>(fie
   return changed ? out : fields;
 }
 
-/** A board with the paths in it put through `rebase`: the cards' and the phases' notes, the fields' collections and rollups. The same board when none changes. */
+/** What names a collection by its path, put through `rebase`: the same when it does not change, undefined when it has no place. */
+function rebaseSource<T extends { collection: string }>(source: T | undefined, rebase: Rebase): T | undefined {
+  const collection = source && rebase(source.collection);
+  if (!source || collection === source.collection) return source;
+  return collection ? { ...source, collection } : undefined;
+}
+
+/**
+ * A board with the paths in it put through `rebase`: the cards' and the phases' notes, the fields'
+ * collections and rollups, and the collections its next step, its blocks and what a card won or
+ * lost writes are of. The same board when none changes.
+ */
 export function rebaseBoard(board: Board, rebase: Rebase): Board {
   let changed = false;
   const cards = board.cards.map((card) => {
@@ -134,11 +145,30 @@ export function rebaseBoard(board: Board, rebase: Rebase): Board {
     return { ...rest, ...(note && { note }) };
   });
   const fields = board.fields && rebaseFields(board.fields, rebase);
-  if (fields !== board.fields) changed = true;
-  return changed ? { ...board, cards, phases, ...(fields && { fields }) } : board;
+  const next = rebaseSource(board.next, rebase);
+  const loses = rebaseSource(board.loses, rebase);
+  const back = rebaseSource(board.wins?.back, rebase);
+  const wins = board.wins && back !== board.wins.back ? { ...board.wins, back } : board.wins;
+  const blocks = board.blocks?.map((block) => rebaseSource(block, rebase));
+  if (fields !== board.fields || next !== board.next || loses !== board.loses || wins !== board.wins || blocks?.some((block, i) => block !== board.blocks![i])) changed = true;
+  if (!changed) return board;
+  return {
+    ...board,
+    cards,
+    phases,
+    ...(fields && { fields }),
+    ...(board.next && { next }),
+    ...(blocks && { blocks: blocks.filter((block) => block !== undefined) }),
+    ...(wins && { wins }),
+    ...(board.loses && { loses }),
+  };
 }
 
-/** A schema with its links, rollups and linked-record blocks put through `rebase`; a block with no place is left out. The same schema when none changes. */
+/**
+ * A schema with the paths in it put through `rebase`: its links and rollups, its blocks of linked
+ * records and of a board's cards, its timelines' marks and what closes the days of its repeating
+ * calendars; one with no place is left out. The same schema when none changes.
+ */
 export function rebaseSchema(schema: Schema, rebase: Rebase): Schema {
   const fields = rebaseFields(schema.fields, rebase);
   let changed = fields !== schema.fields;
@@ -149,16 +179,34 @@ export function rebaseSchema(schema: Schema, rebase: Rebase): Schema {
       sections: column.sections.map((section) => ({
         ...section,
         items: section.items.flatMap((item): LayoutItem[] => {
-          if (!('block' in item) || item.block !== 'linked') return [item];
-          const collection = rebase(item.collection);
-          if (collection === item.collection) return [item];
-          changed = true;
-          return collection === null ? [] : [{ ...item, collection }];
+          if (!('block' in item)) return [item];
+          if (item.block === 'cards') {
+            const board = moved(item.board, rebase);
+            if (board === item.board) return [item];
+            changed = true;
+            return board ? [{ ...item, board }] : [];
+          }
+          if (item.block !== 'linked') return [item];
+          const block = rebaseSource(item, rebase);
+          if (block !== item) changed = true;
+          return block ? [block] : [];
         }),
       })),
     })),
   };
-  return changed ? { ...schema, fields, ...(layout && { layout }) } : schema;
+  const views = schema.views?.map((view) => {
+    const { timeline, calendar } = view;
+    const marks = rebaseSource(timeline?.marks, rebase);
+    const closedBy = rebaseSource(calendar?.repeat?.closedBy, rebase);
+    if (marks === timeline?.marks && closedBy === calendar?.repeat?.closedBy) return view;
+    changed = true;
+    return {
+      ...view,
+      ...(timeline && { timeline: { ...timeline, marks } }),
+      ...(calendar && { calendar: { ...calendar, repeat: closedBy && { ...calendar.repeat!, closedBy } } }),
+    };
+  });
+  return changed ? { ...schema, fields, ...(layout && { layout }), ...(views && { views }) } : schema;
 }
 
 /**

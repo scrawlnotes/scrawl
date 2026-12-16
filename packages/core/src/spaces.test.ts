@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseBoard } from './board';
-import { createCollection, loadCollection } from './collection';
+import { type Board, parseBoard, serializeBoard } from './board';
+import { createCollection, loadCollection, type Schema, serializeSchema } from './collection';
 import { MemoryFs } from './fs';
 import { keepVersion, listVersions } from './history';
 import {
@@ -114,6 +114,52 @@ describe('spaces', () => {
     expect(crossed.fields?.map((f) => f.collection ?? f.rollup?.from)).toEqual([undefined, undefined]);
     expect(rebaseBoard(own, withinSpace(null))).toBe(own);
     expect(rebaseFields([{ key: 'k' } as { key: string; collection?: string }], fromSpace(ACME))).toEqual([{ key: 'k' }]);
+  });
+
+  it('does the same for the collections a board reads beside its fields: its next step, its blocks, what a card won or lost writes', () => {
+    const back = { link: 'deal', field: 'status', from: ['Sent'], value: 'Accepted' };
+    const own: Board = {
+      ...parseBoard(''),
+      next: { collection: 'CRM/Activities', day: 'when', done: 'done' },
+      blocks: [{ block: 'linked', collection: 'CRM/Activities', title: 'Next steps' }],
+      wins: { link: 'company', field: 'type', value: 'Customer', back: { collection: 'CRM/Quotes', ...back } },
+      loses: { collection: 'CRM/Quotes', ...back },
+    };
+    const paths = (board: Board) => [board.next?.collection, board.blocks?.map((b) => b.collection), board.wins?.back?.collection, board.loses?.collection];
+    const shown = rebaseBoard(own, fromSpace(ACME));
+    expect(paths(shown)).toEqual([`@${ACME}/CRM/Activities`, [`@${ACME}/CRM/Activities`], `@${ACME}/CRM/Quotes`, `@${ACME}/CRM/Quotes`]);
+    // Written back, the file is as it was, to the letter.
+    expect(serializeBoard(rebaseBoard(shown, toSpace(ACME)))).toBe(serializeBoard(own));
+    expect(paths(rebaseBoard(shown, toSpace(OTHER)))).toEqual([undefined, [], undefined, undefined]);
+    expect(rebaseBoard(shown, toSpace(OTHER)).wins).toMatchObject({ link: 'company', value: 'Customer' });
+    expect(rebaseBoard(own, withinSpace(null))).toBe(own);
+    expect(rebaseBoard(shown, withinSpace(ACME))).toBe(shown);
+  });
+
+  it('does the same for the board a block of cards is of, the marks of a timeline and what closes a repeating day', () => {
+    const schema = {
+      version: 2,
+      template: 'blank',
+      fields: [],
+      views: [
+        { id: 'all', name: 'All', conditions: [] },
+        { id: 'time', name: 'Timeline', kind: 'timeline', conditions: [], timeline: { start: 'a', end: 'b', marks: { collection: 'CRM/Milestones', link: 'project', date: 'due' } } },
+        { id: 'days', name: 'Days', kind: 'calendar', conditions: [], calendar: { start: 'a', upcoming: true, repeat: { days: 'days', closedBy: { collection: 'Gym/Workouts', link: 'program', day: 'day' } } } },
+      ],
+      layout: { columns: [{ sections: [{ items: [{ block: 'cards' }, { block: 'cards', board: 'CRM/Deals.board.json', tab: 'Related' }] }] }] },
+    } as Schema;
+    const items = (s: Schema) => s.layout!.columns[0]!.sections[0]!.items;
+    const shown = rebaseSchema(schema, fromSpace(ACME));
+    expect(items(shown)).toEqual([{ block: 'cards' }, { block: 'cards', board: `@${ACME}/CRM/Deals.board.json`, tab: 'Related' }]);
+    expect(shown.views![1]!.timeline!.marks!.collection).toBe(`@${ACME}/CRM/Milestones`);
+    expect(shown.views![2]!.calendar!.repeat!.closedBy).toEqual({ collection: `@${ACME}/Gym/Workouts`, link: 'program', day: 'day' });
+    expect(shown.views![0]).toBe(schema.views![0]);
+    expect(serializeSchema(rebaseSchema(shown, toSpace(ACME)))).toBe(serializeSchema(schema));
+    const crossed = rebaseSchema(shown, toSpace(OTHER));
+    expect(items(crossed)).toEqual([{ block: 'cards' }]);
+    expect(crossed.views![1]!.timeline!.marks).toBeUndefined();
+    expect(crossed.views![2]!.calendar).toEqual({ start: 'a', upcoming: true });
+    expect(rebaseSchema(schema, withinSpace(null))).toBe(schema);
   });
 
   it('writes a new board and a new collection of a space with its own paths, and shows them with the space', async () => {

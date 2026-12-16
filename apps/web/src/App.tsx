@@ -2508,14 +2508,14 @@ export function App() {
     // Start opens the new record of the day, its link set, so that what its rules fill comes with it.
     startDay: (due) => {
       const closing = closingOf(due);
-      if (!closing) return setNotice(t('repeat.noCloser', { collection: due.view.calendar?.repeat?.closedBy.collection ?? '' }));
+      if (!closing) return setNotice(t('repeat.noCloser', { collection: localPath(due.view.calendar?.repeat?.closedBy.collection ?? '') }));
       if (phone) collectionActions.create?.(closing.target.dir, closing.values);
       else setRecordNew({ dir: closing.target.dir, values: closing.values });
     },
     // The other button writes the day closed at once, its rules' rows left out, with Undo.
     skipDay: (due) => {
       const closing = closingOf(due);
-      if (!closing?.repeat.skip) return setNotice(t('repeat.noCloser', { collection: due.view.calendar?.repeat?.closedBy.collection ?? '' }));
+      if (!closing?.repeat.skip) return setNotice(t('repeat.noCloser', { collection: localPath(due.view.calendar?.repeat?.closedBy.collection ?? '') }));
       const { repeat, target, values } = closing;
       const id = newRecordId();
       const made = { ...values, ...repeat.skip!.set };

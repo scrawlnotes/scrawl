@@ -20,6 +20,7 @@ import {
   relinkTrash,
   renameCollection,
   renameFolder,
+  renameInRules,
   renameItem,
   retargetBoardLinks,
   retargetLinks,
@@ -169,6 +170,8 @@ async function relink(fs: VaultFs, moves: Moved[], whole: { from: string; to: st
       if (changed !== current) await saveSchema(fs, collection.path, changed);
     }
   }
+  // Rules name what they read and write; a note is none of it.
+  if (moves.some((m) => m.kind !== 'note' && m.kind !== 'keys')) await renameInRules(fs, whole.from, whole.to);
   // A note that links to what moved, and the links of what moved when it is a note or holds notes.
   return relinkNotes(fs, [whole]);
 }

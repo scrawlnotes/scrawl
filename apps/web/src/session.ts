@@ -78,6 +78,7 @@ import {
   freshenLinks,
   moveCollection as moveCollectionDir,
   renameCollection as renameCollectionDir,
+  renameInRules,
   retargetLinks,
   retargetBoardLinks,
   relinkTaskRecords,
@@ -3443,9 +3444,16 @@ export class Session {
       tabs: tabs.map((each) => (each === tab ? target : each)),
       active: active === tab ? target : active,
     });
+    await this.renameInRules(from, to);
     await this.refreshTree(spaceOf(to));
     this.saveWorkspace();
     this.relinkLater(from, to);
+  }
+
+  /** The rules of the space that name what went from `from` to `to`, or what is in it, name it as it is called now. */
+  private async renameInRules(from: string, to: string) {
+    const [was, now] = [this.at(from), this.at(to)];
+    if (was.space === now.space) await renameInRules(now.fs, was.local, now.local).catch(() => undefined);
   }
 
   /** The collection or the board at `from` went to `to`: links, linked-record blocks and rollups in every collection point there now. */
@@ -5627,6 +5635,7 @@ export class Session {
     }
     this.moveLook(path, target);
     await this.carryMade(path, target);
+    if (path.endsWith(TASK_LIST_EXT) || path.endsWith(BOARD_EXT)) await this.renameInRules(path, target);
     const [from, to] = [tabOf(path), tabOf(target)];
     this.moveRecent(from, to);
     const { tabs, active } = this.snapshot;
@@ -5865,6 +5874,7 @@ export class Session {
       // What was deleted from a list or a board goes back to it where it is now.
       if (node.kind === 'tasks' || node.kind === 'board') await relinkTrash(fs, localPath(was), localPath(now)).catch(() => undefined);
     }
+    await this.renameInRules(from, to);
     await this.refreshTree(spaceOf(to));
     this.saveWorkspace();
     this.relinkLater(from, to);

@@ -4,6 +4,7 @@ export * from './collection';
 export * from './compute';
 export * from './lang';
 export * from './rules';
+export * from './rule-names';
 export * from './run';
 export * from './created';
 export * from './order';

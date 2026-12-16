@@ -4,6 +4,7 @@ import { type ChoiceRenames, renameChoices } from './fields';
 import type { VaultFs } from './fs';
 import { cleanLabels } from './labels';
 import { type PersonRef, readPersonRef } from './people';
+import { rebaseBoard } from './spaces';
 import { addSubtask, type NewSubtask, readSubtasks, type Subtask, writtenSubtask } from './subtasks';
 import type { Priority } from './tasks';
 
@@ -1201,11 +1202,8 @@ export function dueCardSubtasks(boards: Record<string, Board>): DueCardSubtask[]
     .sort((a, b) => a.subtask.due!.localeCompare(b.subtask.due!) || a.subtask.priority - b.subtask.priority);
 }
 
-/** A board whose link fields point at the collection at `from` point at `to`, where it went; the same board when none does. */
-export function retargetBoardLinks(board: Board, from: string, to: string): Board {
-  if (!board.fields?.some((f) => f.type === 'link' && f.collection === from)) return board;
-  return { ...board, fields: board.fields.map((f) => (f.type === 'link' && f.collection === from ? { ...f, collection: to } : f)) };
-}
+/** A board in which whatever points at the collection at `from` points at `to`, where it went; the same board when nothing in it points there. */
+export const retargetBoardLinks = (board: Board, from: string, to: string): Board => rebaseBoard(board, (path) => (path === from ? to : path));
 
 /** The boards with a link field pointing at the collection at `dir`, by path. */
 export const boardsLinkingTo = (boards: Record<string, Board>, dir: string): string[] =>

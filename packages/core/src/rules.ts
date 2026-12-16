@@ -66,6 +66,8 @@ export interface AskRule {
   options?: string[];
   /** A link's collection, by name as the person calls it. */
   collection?: string;
+  /** Where its collection is named in the file. */
+  collectionAt?: number;
   /** A date that takes its time too. */
   time?: boolean;
   /** A value, or what works one out from the record. */
@@ -79,6 +81,8 @@ export interface AskRule {
   lines?: boolean;
   /** A text's saved replies, the notes of the app's folder of this name, one picked put in it (design/scrawl-apps.md 3.3). */
   snippets?: string;
+  /** Where that folder is named in the file. */
+  snippetsAt?: number;
   /** It and the questions after it are a group of their own under this title: the next step (design/scrawl-apps.md 3.1). */
   section?: string;
   /** A link offers only the records whose field of this key points at the record pressed: a company's deals, its people. */
@@ -300,6 +304,7 @@ function readAsk(value: Node): AskRule[] {
       } else if (part.key === 'collection') {
         if (v.k !== 'str' || !v.v.trim()) throw new LangError(t('rules.askCollection'), v.at);
         ask.collection = v.v.trim();
+        ask.collectionAt = v.at;
       } else if (part.key === 'default') {
         ask.default = v.k === 'arrow' && !Array.isArray(v.body) && v.params.length === 0 ? v.body : v;
       } else if (part.key === 'time') {
@@ -316,6 +321,7 @@ function readAsk(value: Node): AskRule[] {
       } else if (part.key === 'snippets') {
         if (v.k !== 'str' || !v.v.trim()) throw new LangError(t('rules.askSnippets'), v.at);
         ask.snippets = v.v.trim();
+        ask.snippetsAt = v.at;
       } else if (part.key === 'section') {
         if (v.k !== 'str' || !v.v.trim()) throw new LangError(t('rules.askSection'), v.at);
         ask.section = v.v.trim();
@@ -386,16 +392,15 @@ export function ruleSpaceOf(
 }
 
 /** A name as a person calls a collection, a board or a list: its file's name without what the app adds. */
-const nameOfPath = (path: string) =>
+export const calledAs = (path: string) =>
   basename(path)
     .replace(/\.(board|tasks)\.json$/i, '')
-    .trim()
-    .toLowerCase();
+    .trim();
 
 /** The one of `paths` called `name`, the one in the folder of `from` first; undefined for none. */
 export function pathNamed(paths: readonly string[], name: string, from: string): string | undefined {
   const wanted = name.trim().toLowerCase();
-  const found = paths.filter((p) => nameOfPath(p) === wanted || p.toLowerCase() === wanted);
+  const found = paths.filter((p) => calledAs(p).toLowerCase() === wanted || p.toLowerCase() === wanted);
   const near = dirname(from);
   return found.find((p) => dirname(p) === near) ?? found[0];
 }

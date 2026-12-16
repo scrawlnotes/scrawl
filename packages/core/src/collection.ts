@@ -6,6 +6,7 @@ import { basename, type Entry, join, type VaultFs } from './fs';
 import { fileNameOf, shownName } from './names';
 import { freePath, moveTree } from './paths';
 import { RULES_FILE, rulesPath } from './rules';
+import { rebaseSchema } from './spaces';
 import { readSubtasks, type Subtask, writtenSubtask } from './subtasks';
 
 // A collection is a folder with a schema file in it, `_collection.json`, and one Markdown file
@@ -1959,38 +1960,8 @@ export async function moveCollection(fs: VaultFs, dir: string, folder: string): 
   return target;
 }
 
-/**
- * A schema whose links, linked-record blocks and rollups pointing at the collection or the board
- * at `from` point at `to`, where it went; the same schema when nothing in it points there.
- */
-export function retargetLinks(schema: Schema, from: string, to: string): Schema {
-  let changed = false;
-  const fields = schema.fields.map((field) => {
-    if (field.type === 'link' && field.collection === from) {
-      changed = true;
-      return { ...field, collection: to };
-    }
-    if (field.type === 'rollup' && field.rollup?.from === from) {
-      changed = true;
-      return { ...field, rollup: { ...field.rollup, from: to } };
-    }
-    return field;
-  });
-  const layout = schema.layout && {
-    columns: schema.layout.columns.map((column) => ({
-      ...column,
-      sections: column.sections.map((section) => ({
-        ...section,
-        items: section.items.map((item) => {
-          if (!('block' in item) || item.block !== 'linked' || item.collection !== from) return item;
-          changed = true;
-          return { ...item, collection: to };
-        }),
-      })),
-    })),
-  };
-  return changed ? { ...schema, fields, ...(layout && { layout }) } : schema;
-}
+/** A schema in which whatever points at the collection or the board at `from` points at `to`, where it went; the same schema when nothing in it points there. */
+export const retargetLinks = (schema: Schema, from: string, to: string): Schema => rebaseSchema(schema, (path) => (path === from ? to : path));
 
 /** What a new record is given: its fields, its name and code among them, and its body. */
 export interface NewRecord {

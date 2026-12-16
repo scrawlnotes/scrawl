@@ -17838,6 +17838,7 @@ div.ol-cal {
 }
 
 .kc .whos .who {
+  display: inline-block;
   margin-left: 0;
 }
 

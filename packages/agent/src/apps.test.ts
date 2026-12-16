@@ -6,6 +6,7 @@ import { readTool, treeTool } from './read';
 import { dueRecordsTool, recordsTool, ruleSpaceNow, saveRecordTool } from './records';
 import type { Agent, AgentSpace } from './space';
 import { createTool, writeTool } from './write';
+import { moveTool } from './move';
 import { saveCardTool } from './cards';
 
 const NOW = new Date(2026, 9, 21, 10, 30);
@@ -1568,5 +1569,20 @@ describe('apps', () => {
     expect(added.data).toMatchObject({ templates: ['content', 'budget'] });
     expect(JSON.parse((await readTool(agent, { path: 'Mine/_app.json' })).data.text).currencies).toEqual(['TRY']);
   });
-});
 
+  it('keeps a CRM’s buttons working once an agent renames what they write into, and the folder it is in', async () => {
+    const { agent, fs } = await world();
+    await createTool(agent, { kind: 'app', name: 'CRM', currencies: ['USD'], templates: ['crm'] });
+    const acme = (await saveRecordTool(agent, { collection: 'Companies', values: { name: 'Acme' } })).data.record;
+    await moveTool(agent, { path: 'CRM/Activities', name: 'Log' });
+    await moveTool(agent, { path: 'CRM/Deals.board.json', name: 'Pipeline' });
+    await moveTool(agent, { path: 'CRM', name: 'Sales' });
+    await saveRecordTool(agent, { collection: 'Sales/Companies', id: acme.id, action: 'Log', input: { type: 'Call', when: '2026-10-21', said: 'They want a quote' } });
+    expect((await loadCollection(fs, 'Sales/Log')).records.map((r) => r.values.said)).toEqual(['They want a quote']);
+    // The button's own name is the same word; it stays.
+    const rules = await fs.readText('Sales/Companies/_rules.js');
+    expect(rules).toContain('action("Log", {');
+    expect(rules).toContain('collection: "Pipeline"');
+    expect(rules).not.toContain('"Activities"');
+  });
+});

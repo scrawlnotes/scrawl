@@ -231,7 +231,7 @@ export const crm: AppTemplate = {
         app.field('companies', { ...value, rollup: { ...value.rollup!, open: true } });
         app.field('companies', openCards('deal_count', 'Deals open', won));
       }
-      const customer = deals ? 'won > 0 || contains(type, "Customer")' : 'contains(type, "Customer")';
+      const customer = deals ? '(won > 0 || contains(type, "Customer"))' : 'contains(type, "Customer")';
       app.field('companies', { key: 'stage', label: 'Is', type: 'formula', formula: `${customer} ? "Customer" : contains(type, "Supplier") ? "Supplier" : contains(type, "Partner") ? "Partner" : ${deals ? 'deal_count > 0 ? "Prospect" : ' : ''}"Lead"` });
       app.field(
         'companies',
