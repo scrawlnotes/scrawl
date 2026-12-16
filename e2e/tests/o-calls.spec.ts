@@ -119,6 +119,8 @@ test('a video call in a direct message rings, is answered, carries both pictures
   await expect(app.locator('.vc-cm.ended')).toContainText(/Call · \d+ (sec|min)/, { timeout: 20_000 });
   await openDirect(second, 'Ada');
   await expect(second.locator('.vc-cm.ended')).toBeVisible({ timeout: 20_000 });
+  // The call is over, so the start page's Recent does not offer it.
+  expect(await app.evaluate(() => localStorage.getItem('scrawl.recent') ?? '')).not.toContain('view:call');
 });
 
 test('a call that can’t reach the server’s calls tells an Admin the ports may be closed, with Help; anyone else to try again', async ({ app, second, phone }) => {

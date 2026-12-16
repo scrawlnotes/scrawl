@@ -773,7 +773,7 @@ function tabKind(id: string): string {
   if (collectionPathOf(id) !== null) return 'a collection';
   if (appPathOf(id) !== null) return 'an app';
   if (filterOf(id) !== null) return 'a filter';
-  if (VIEWS.has(id)) return id === UPCOMING ? 'Tasks' : id === FILES ? 'Files' : id === CHAT ? 'Chat' : id === MENTIONS ? 'Mentions' : id === MEETINGS ? 'Meetings' : 'the trash';
+  if (VIEWS.has(id)) return id === UPCOMING ? 'Tasks' : id === FILES ? 'Files' : id === CHAT ? 'Chat' : id === MENTIONS ? 'Mentions' : id === MEETINGS ? 'Meetings' : id === CALL ? 'a call' : 'the trash';
   return isNote(id) ? 'a note' : 'a view';
 }
 
@@ -786,13 +786,14 @@ function titlesOf(nodes: TreeNode[], out: Record<string, string> = {}): Record<s
 }
 
 const RECENT = 'scrawl.recent';
-/** The views over everything: on screen, but not something opened, so not in Recent. */
-const VIEWS = new Set([UPCOMING, TRASH, FILES, CHAT, QUICK, MENTIONS, MEETINGS]);
+/** The views over everything, and a call, which is gone once over: on screen, but not something opened, so not in Recent. */
+const VIEWS = new Set([UPCOMING, TRASH, FILES, CHAT, QUICK, MENTIONS, MEETINGS, CALL]);
 
 /** The start page's Recent as this device kept it. */
 function loadRecent(): Seen[] {
   try {
-    return parseRecent(localStorage.getItem(RECENT));
+    // A call was kept here before: a device that had one drops it.
+    return parseRecent(localStorage.getItem(RECENT)).filter((seen) => !VIEWS.has(seen.id));
   } catch {
     return [];
   }

@@ -22,6 +22,25 @@ test('a search made once is offered again under Recent searches', async ({ app, 
   await expect(app.getByText('quarterly', { exact: true }).first()).toBeVisible();
 });
 
+test('a call kept in Recent by an earlier version is not on the start page', async ({ app, phone }) => {
+  test.skip(phone, 'The start page is a computer’s.');
+  await createNote(app, phone, 'Budget');
+  await app.evaluate(() => {
+    const kept = JSON.parse(localStorage.getItem('scrawl.recent') ?? '[]') as unknown[];
+    localStorage.setItem('scrawl.recent', JSON.stringify([{ id: 'view:call', at: Date.now() }, ...kept]));
+  });
+  await app.reload();
+  await expect(app.getByRole('tab').first()).toBeVisible({ timeout: 30_000 });
+  while (await app.getByRole('tab').count()) {
+    const before = await app.getByRole('tab').count();
+    await app.getByRole('tab').first().click({ button: 'middle' });
+    await expect(app.getByRole('tab')).toHaveCount(before - 1);
+  }
+  const start = app.getByRole('region', { name: 'Start' });
+  await expect(start.getByRole('button', { name: /^Budget/ })).toBeVisible();
+  await expect(start.getByRole('button', { name: /^Call/ })).toHaveCount(0);
+});
+
 test('a file uploaded in Files is listed there', async ({ app, phone }) => {
   test.skip(phone, 'The phone’s own way: m-phone.spec.ts.');
   await app.getByRole('button', { name: /^Files/ }).first().click();
