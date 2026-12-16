@@ -4,10 +4,10 @@
 
 # Scrawl
 
-### Keep track of everything. Get it done.
+### Run your work. Keep it yours.
 
-Notes, tasks, boards, records and chat in one app, for you, your team and your agents.<br>
-Everything you write is a plain file. Sync through your own OneDrive or your own server.
+Notes, tasks, boards, CRM, chat and meetings in one app, for you, your team and your agents.<br>
+Notes, tasks and records are plain files you keep. Chat and meetings run on your own server.
 
 <a href="https://github.com/scrawlnotes/scrawl/releases/latest/download/Scrawl-setup.exe"><img src=".github/assets/windows.svg" alt="Download for Windows" height="36" /></a>
 <a href="https://github.com/scrawlnotes/scrawl/releases/latest/download/Scrawl.dmg"><img src=".github/assets/mac.svg" alt="Download for Mac" height="36" /></a>
@@ -65,6 +65,18 @@ What is due from every list, board and app, and what your agents left for you to
 <img src=".github/assets/chat.png" alt="A chat room where three people and Claude talk about an offer" />
 <b>Chat</b><br>
 Rooms and direct messages next to the work. A message becomes a task or a card. On your own server.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src=".github/assets/meeting.png" alt="A meeting in Scrawl with three people, its chat open beside them" />
+<b>Meetings</b><br>
+Voice and video calls, and meetings guests join from a link, with no account. On your own server.
+</td>
+<td width="50%" valign="top">
+<img src=".github/assets/board.png" alt="A Launch board with cards given to people and to an agent" />
+<b>Boards</b><br>
+Cards for people and agents, with due dates, checklists, comments and phases.
 </td>
 </tr>
 </table>
