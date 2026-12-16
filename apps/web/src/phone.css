@@ -12112,16 +12112,101 @@ html.is-phone .ch-view .go.next {
   color: var(--sl-danger, #e5484d);
 }
 
+/* An agent's page: each server under its own name, a line between two. */
+.mb-ag-place {
+  position: relative;
+  padding: 20px 0 10px;
+}
+
+.mb-ag-place + .mb-ag-place::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 16px;
+  left: 16px;
+  height: 1px;
+  background: color-mix(in srgb, var(--sl-fg) 26%, transparent);
+}
+
+.mb-ag-place h2 {
+  margin: 0 16px 4px;
+  overflow: hidden;
+  color: var(--sl-strong);
+  font-size: 18px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+
+.mb-ag-place .mb-row .tx {
+  padding: 8px 0;
+}
+
+.mb-ag-place .mb-row .tx small {
+  color: var(--sl-dim);
+  white-space: normal;
+}
+
+.mb-ag-place .tick {
+  flex: none;
+  color: #3fb950;
+}
+
+.mb-ag-place .tick .icon {
+  display: block;
+  width: 20px;
+  height: 20px;
+}
+
+.mb-ag-stop {
+  min-height: 44px;
+  color: var(--sl-danger, #e5484d);
+  font-size: 16px;
+}
+
+.mb-ag .ag-done {
+  font-size: 16px;
+}
+
+.mb-ag .ag-done b {
+  font-size: 20px;
+}
+
+.mb-ag .ag-done button {
+  width: 100%;
+  height: 46px;
+  border-radius: 12px;
+}
+
+.mb-ag .ag-offer {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  margin-top: 14px;
+  padding: 18px 16px 16px;
+  border-radius: 14px;
+  font-size: 14.5px;
+}
+
+.mb-ag .ag-offer b {
+  color: var(--sl-strong);
+  font-size: 17px;
+}
+
+.mb-ag .ag-offer small {
+  font-size: 12px;
+}
+
+.mb-ag .ag-offer button {
+  height: 44px;
+  border-radius: 12px;
+  font-size: 16px;
+}
+
 .mb-ag {
   display: flex;
   flex-direction: column;
   gap: 12px;
   padding: 10px 16px 24px;
-}
-
-.mb-ag .ag-ask {
-  margin: 0;
-  font-size: 15px;
 }
 
 .mb-ag .ag-lines {
@@ -12169,8 +12254,11 @@ body:has(.mb-ag .ag-to) > .opt-list button {
   font-size: 15px;
 }
 
-.mb-ag .ag-copy {
+.mb-ag .ag-copy.code {
   align-items: center;
+}
+
+.mb-ag .ag-copy {
   padding: 8px 8px 8px 12px;
   border-radius: 12px;
 }

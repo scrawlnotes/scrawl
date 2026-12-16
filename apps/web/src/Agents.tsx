@@ -2,12 +2,13 @@ import { type ComputerAgent, readWakeHeaders, type ServerAgent, ServerError, WAK
 import { locale, t } from '@scrawlnotes/i18n';
 import { version as mcpVersion } from '../../mcp/package.json';
 import { type FormEvent, type MouseEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { addedAs, type AgentApp, agentId, agentOf, APP_NAMES, type OneAgent, type ServerLinkOf, usedText } from './agentList';
+import { addedAs, type AgentApp, agentId, agentOf, APP_NAMES, appOf, linkId, type OneAgent, type ServerLinkOf } from './agentList';
 import { loadServerAgents, onServerAgents, useAgents } from './agentStore';
 import { faceText } from './ChatFaces';
 import { Picker } from './choices';
+import { isPhone } from './device';
 import { ConfirmDialog, ContextMenu, Dialog } from './dialogs';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { writeClipboard } from './Keys';
 import { serverFailure } from './ServerConnect';
 import { hostOf, type KnownServer, serverAccount, useKnownServers } from './servers';
@@ -19,8 +20,9 @@ import { setBackground, useBackground } from './tray';
 // Settings › Agents (design/agent.md, 8.1): the person's agents, each once, wherever they are
 // connected. Connect an agent asks which app, then gives only its steps; what it is connected to is
 // asked only where there is more than one: this computer, or a server this device is signed in to.
-// An agent's own window says what it is connected to and whether it answers in Scrawl, and renames
-// and disconnects it. A phone has the same as pages, for the apps that reach a server.
+// An agent's own window has each server with what is set there: whether it is connected, and whether
+// it replies in chats, which is turned on apart from connecting. A phone has the same as pages, for
+// the apps that reach a server.
 
 export const MCP_PACKAGE = '@scrawlnotes/mcp';
 export const MCP_COMMAND = `npx -y ${MCP_PACKAGE}`;
@@ -56,10 +58,6 @@ const openLink = (href: string) => (isDesktop ? void openUrlOnDesktop(href).catc
 
 /** A day as a row says it: `Oct 15`. */
 const dayText = (at: number) => new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
-/** How ChatGPT's watching stands: on, off, or off since the day it stopped on its own (design/agent-wake.md 15). */
-const watchingText = (agent: ServerAgent) =>
-  agent.watches ? t('agents.answerChatgptOn') : agent.watchEnded ? t('agents.answerChatgptEnded', { day: dayText(Date.parse(agent.watchEnded)) }) : t('agents.answerOff');
-
 const serverLinks = (agent: OneAgent) => agent.links.filter((link): link is ServerLinkOf => link.url !== null);
 const isWoken = (agent: ServerAgent) => !!(agent.wakes || agent.watches);
 /** What a row says under an agent's name: that it answers when mentioned, or that it stopped; null for neither. */
@@ -124,10 +122,12 @@ function placesFor(app: ConnectApp, computer: boolean, servers: KnownServer[]): 
 }
 
 /** Settings › Agents on a computer. */
-export function Agents(values: Pick<SettingsValues, 'folder' | 'onSection' | 'computerAgents' | 'onRenameComputerAgent' | 'onHelp'>) {
+export function Agents(values: Pick<SettingsValues, 'folder' | 'onSection' | 'computerAgents' | 'onRenameComputerAgent'>) {
   const list = useAgents(useComputerAgents(values));
   const [connecting, setConnecting] = useState<{ app: ConnectApp | null; url?: string } | null>(null);
   const [shown, setShown] = useState<string | null>(null);
+  /** The server the shown agent's replies are being turned on for, in a window over its own. */
+  const [setup, setSetup] = useState<string | null>(null);
   const agent = shown === null ? undefined : agentOf(list.agents, shown);
   const none = list.agents.length === 0;
   return (
@@ -157,7 +157,6 @@ export function Agents(values: Pick<SettingsValues, 'folder' | 'onSection' | 'co
                   <b>{each.name}</b>
                   {says && <small>{says}</small>}
                 </span>
-                <span className="r">{usedText(each.seen)}</span>
                 <Icon name="chevron" />
               </button>
             );
@@ -172,7 +171,17 @@ export function Agents(values: Pick<SettingsValues, 'folder' | 'onSection' | 'co
         <p className="st-note">{t('sync.loading')}</p>
       )}
       {agent && (
-        <AgentWindow agent={agent} servers={list.servers} values={values} covered={!!connecting} onReload={list.reload} onConnect={(app, url) => setConnecting({ app, url })} onClose={() => setShown(null)} />
+        <AgentWindow
+          agent={agent}
+          servers={list.servers}
+          values={values}
+          covered={!!connecting}
+          setup={setup}
+          onSetup={setSetup}
+          onReload={list.reload}
+          onConnect={(app, url) => setConnecting({ app, url })}
+          onClose={() => setShown(null)}
+        />
       )}
       {connecting && (
         <ConnectWindow
@@ -180,6 +189,11 @@ export function Agents(values: Pick<SettingsValues, 'folder' | 'onSection' | 'co
           url={connecting.url}
           computer={!!values.folder}
           onServer={values.onSection && (() => values.onSection!('spaces', { adding: true }))}
+          onReplies={(link) => {
+            setConnecting(null);
+            setShown(linkId(link));
+            setSetup(link.url);
+          }}
           onClose={() => {
             setConnecting(null);
             void list.reload();
@@ -224,64 +238,117 @@ function PlacePicks({ places, chosen, onPick }: { places: (string | null)[]; cho
 
 /**
  * Connect an agent: first which app, then, in the same window, only that app's steps, with what to
- * connect it to over them where there is a choice. Opened for one server, from an agent's window,
- * it has only the steps.
+ * connect it to over them where there is a choice; once it has connected, that it has, and nothing
+ * left to do. Opened for one server, from an agent's window, it starts at the steps.
  */
-function ConnectWindow({ app: first, url, computer, onServer, onClose }: { app: ConnectApp | null; url: string | undefined; computer: boolean; onServer: (() => void) | undefined; onClose: () => void }) {
+function ConnectWindow({ app: first, url, computer, onServer, onReplies, onClose }: {
+  app: ConnectApp | null;
+  url: string | undefined;
+  computer: boolean;
+  onServer: (() => void) | undefined;
+  /** Goes on to turning on the replies of the one that has just connected. */
+  onReplies: (link: ServerLinkOf) => void;
+  onClose: () => void;
+}) {
   const servers = useKnownServers();
   const [app, setApp] = useState(first);
   const [picked, setPicked] = useState<string | null | undefined>(url);
-  const [done, setDone] = useState(false);
+  const [found, setFound] = useState<ServerLinkOf | null>(null);
   const places = app ? placesFor(app, computer, servers) : [];
   const place = picked !== undefined && places.includes(picked) ? picked : places[0];
   const name = app === 'other' ? t('agents.yourAgent') : app ? APP_NAMES[app] : '';
-  const title = !app ? t('agents.which') : url ? t('agents.connectOneTo', { name, host: hostOf(url) }) : t('agents.connectOne', { name });
+  const title = found
+    ? t('agents.nameOn', { name: linkName(found), host: hostOf(found.url) })
+    : !app
+      ? t('agents.which')
+      : url
+        ? t('agents.connectOneTo', { name, host: hostOf(url) })
+        : t('agents.connectOne', { name });
   const pick = (next: ConnectApp | null) => {
     setApp(next);
     setPicked(undefined);
-    setDone(false);
   };
-  // Whether it has connected is said between the buttons, always in sight however long the steps are.
+  // That it is waited for is said between the buttons, always in sight however long the steps are.
   const foot = (status?: ReactNode) => (
     <div className="dialog-actions">
-      {app && !url && !done && (
+      {app && !url && (
         <button type="button" onClick={() => pick(null)}>
           {t('dialog.back')}
         </button>
       )}
       <div className="ag-state">{status}</div>
-      <button type="button" className={done ? 'primary' : undefined} onClick={onClose}>
-        {done || (app && place === null) ? t('agents.done') : t('dialog.cancel')}
+      <button type="button" onClick={onClose}>
+        {app && place === null ? t('agents.done') : t('dialog.cancel')}
       </button>
     </div>
   );
   return (
     <Dialog label={title} className="ag-wake ag-steps-dlg ag-flow" onClose={onClose}>
       <h2>{title}</h2>
-      {!app && <AppPicks onPick={pick} />}
-      {app && !url && (
-        <PlacePicks
-          places={places}
-          chosen={place}
-          onPick={(next) => {
-            setPicked(next);
-            setDone(false);
-          }}
-        />
-      )}
-      {app && place === undefined && (
-        <div className="ag-none">
-          <span>{t(WEB_APPS.some((web) => web === app) ? 'agents.needsServer' : 'agents.needsComputer', { name })}</span>
-          {onServer && (
-            <button type="button" className="primary" onClick={onServer}>
-              {t('server.connect')}
-            </button>
+      {found ? (
+        <NowConnected link={found} onReplies={() => onReplies(found)} onDone={onClose} />
+      ) : (
+        <>
+          {!app && <AppPicks onPick={pick} />}
+          {app && !url && <PlacePicks places={places} chosen={place} onPick={setPicked} />}
+          {app && place === undefined && (
+            <div className="ag-none">
+              <span>{t(WEB_APPS.some((web) => web === app) ? 'agents.needsServer' : 'agents.needsComputer', { name })}</span>
+              {onServer && (
+                <button type="button" className="primary" onClick={onServer}>
+                  {t('server.connect')}
+                </button>
+              )}
+            </div>
           )}
+          {app && place !== undefined && <ConnectSteps key={`${app} ${place}`} app={app} url={place} more={places.length > 1} foot={foot} onConnected={setFound} />}
+          {!(app && place !== undefined) && foot()}
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+/** One that has just connected, by its app's name. */
+const linkName = ({ agent }: ServerLinkOf) => {
+  const app = appOf(agent.client);
+  return app ? APP_NAMES[app] : agent.client || t('agents.unnamedAgent');
+};
+
+/**
+ * It has connected, and there is nothing left to do: Done is the button that stands out. Replying in
+ * chats is another thing, offered under it in a box of its own, where it can be turned on here: for
+ * Claude, ChatGPT and an agent of one's own; a computer's apps reply only from an address, which few have.
+ */
+function NowConnected({ link, onReplies, onDone }: { link: ServerLinkOf; onReplies: (() => void) | undefined; onDone: () => void }) {
+  const app = appOf(link.agent.client);
+  const name = linkName(link);
+  return (
+    <>
+      <div className="ag-done" role="status">
+        <span className="ok">
+          <Icon name="check" />
+        </span>
+        <b>{t('agents.nowConnected', { name })}</b>
+        <span>{t('agents.youreDone')}</span>
+        <span>{t('agents.readsWritesHow', { name })}</span>
+        <button type="button" autoFocus onClick={onDone}>
+          {t('agents.done')}
+        </button>
+      </div>
+      {onReplies && (app === null || app === 'claude' || app === 'chatgpt') && (
+        <div className="ag-offer">
+          <div>
+            <b>{t('agents.repliesOffer')}</b>
+            <small>{t('agents.optional')}</small>
+            <p>{t('agents.repliesOfferHow', { name })}</p>
+          </div>
+          <button type="button" onClick={onReplies}>
+            {t('agents.turnOnReplies')}
+          </button>
         </div>
       )}
-      {app && place !== undefined && <ConnectSteps key={`${app} ${place}`} app={app} url={place} more={places.length > 1} foot={foot} onConnected={() => setDone(true)} />}
-      {!(app && place !== undefined) && foot()}
-    </Dialog>
+    </>
   );
 }
 
@@ -310,24 +377,26 @@ function useConnecting(url: string | null): ServerAgent | null {
   return found;
 }
 
+/** What a person names a server's Scrawl in an app on the web: each server's apart where there are more. */
+const calledAs = (url: string, more: boolean) => (more ? `Scrawl ${hostOf(url).replace(/^scrawl\./, '')}` : 'Scrawl');
+
 /**
  * An app's steps, in the words of its own window: what to copy, where it goes, and signing in; then
- * Scrawl waits and says when it has connected. On this computer there is nothing to sign in to, and
+ * Scrawl waits until it has connected. On this computer there is nothing to sign in to, and
  * an agent is known only once it has changed something.
  */
-function ConnectSteps({ app, url, more, foot = (status) => status, onConnected }: { app: ConnectApp; url: string | null; more: boolean; foot?: (status: ReactNode) => ReactNode; onConnected: () => void }) {
+function ConnectSteps({ app, url, more, foot = (status) => status, onConnected }: { app: ConnectApp; url: string | null; more: boolean; foot?: (status: ReactNode) => ReactNode; onConnected: (link: ServerLinkOf) => void }) {
   const [copied, copy] = useCopy();
   const found = useConnecting(url);
   const told = useRef(onConnected);
   told.current = onConnected;
   useEffect(() => {
-    if (found) told.current();
-  }, [found]);
+    if (found && url) told.current({ url, agent: found });
+  }, [found, url]);
   const name = app === 'other' ? t('agents.yourAgent') : APP_NAMES[app];
   const host = url ? hostOf(url) : '';
   const key = addedAs(url, more);
-  // What a person writes as its name: each server's apart where there are more.
-  const called = url && more ? `Scrawl ${host.replace(/^scrawl\./, '')}` : 'Scrawl';
+  const called = url ? calledAs(url, more) : 'Scrawl';
   // Waiting is said once the last thing to press is pressed: before it, there is nothing to wait for.
   const [started, setStarted] = useState(false);
   const onPress = (event: MouseEvent<HTMLOListElement>) => {
@@ -396,12 +465,7 @@ function ConnectSteps({ app, url, more, foot = (status) => status, onConnected }
       </>
     );
   };
-  const status = found ? (
-    <div className="ag-watch ok" role="status">
-      <Icon name="check" />
-      <b>{t('agents.isConnected', { name: app === 'other' ? found.client || t('agents.unnamedAgent') : name })}</b>
-    </div>
-  ) : started ? (
+  const status = started ? (
     <div className="ag-watch" role="status">
       <span className="spin" aria-hidden="true" />
       <span>{t('agents.waiting', { name })}</span>
@@ -488,20 +552,19 @@ function ConfirmDisconnect({ agent, url, onClose }: { agent: OneAgent; url: stri
   return <ConfirmDialog title={t('agents.disconnectTitle', { name: agent.name, host: hostOf(url) })} message={t('agents.disconnectAsk')} action={t('agents.disconnect')} danger onConfirm={run} onClose={onClose} />;
 }
 
-/** How a connection stands at answering, under its row. */
-function answerState(agent: OneAgent, link: ServerLinkOf): string {
-  if (agent.app === 'chatgpt') return watchingText(link.agent);
-  if (!link.agent.wakes) return t('agents.answerOff');
-  return agent.app === 'claude' ? t('agents.answerClaudeOn') : t('agents.answerOtherOn', { host: link.agent.wakes.host });
-}
+/** The app one asks in, for the words about it: an agent may have been given another name. */
+const askedIn = (agent: OneAgent) => (agent.app ? APP_NAMES[agent.app] : agent.name);
 
-/** An agent's own window: what it is connected to, whether it answers in Scrawl, Rename and Disconnect. */
-function AgentWindow({ agent, servers, values, covered, onReload, onConnect, onClose }: {
+/** An agent's own window: each place it is connected to, with whether it replies in chats there; Rename and Disconnect. */
+function AgentWindow({ agent, servers, values, covered, setup, onSetup, onReload, onConnect, onClose }: {
   agent: OneAgent;
   servers: KnownServer[];
-  values: Pick<SettingsValues, 'onRenameComputerAgent' | 'onHelp'>;
+  values: Pick<SettingsValues, 'onRenameComputerAgent'>;
   /** The steps that connect it to a server are open over it. */
   covered: boolean;
+  /** The server its replies are being turned on for, in a window over this one. */
+  setup: string | null;
+  onSetup: (url: string | null) => void;
   onReload: () => Promise<void>;
   onConnect: (app: ConnectApp, url: string) => void;
   onClose: () => void;
@@ -511,11 +574,10 @@ function AgentWindow({ agent, servers, values, covered, onReload, onConnect, onC
   const [renaming, setRenaming] = useState(false);
   const [leaving, setLeaving] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const [setup, setSetup] = useState<string | null>(null);
   const here = isHere(agent);
   const on = serversOf(agent);
   const set = on.find((link) => link.url === setup);
-  const closeSetup = () => setSetup(null);
+  const closeSetup = () => onSetup(null);
   // A window over this one closed: the keyboard is back here, so Esc closes this one next, not Settings.
   const head = useRef<HTMLDivElement>(null);
   const under = covered || renaming || !!leaving || !!set;
@@ -528,13 +590,24 @@ function AgentWindow({ agent, servers, values, covered, onReload, onConnect, onC
     setMenu({ x: box.left, y: box.bottom + 4 });
   };
   const remove = here && (agent.app === 'claude-code' || agent.app === 'codex') ? TERMINAL[agent.app].remove : null;
-  const place = (name: string) => (
-    <div key={name} className="st-li">
-      <span className="nm">{name}</span>
-      <span className="r ok">
-        <Icon name="check" />
-      </span>
-    </div>
+  const place = (icon: IconName, name: string, connected: boolean, beside?: ReactNode, row?: ReactNode) => (
+    <section key={name} className="ag-place" aria-label={name}>
+      <div className="hd">
+        <Icon name={icon} />
+        <span className="nm">
+          <b>{name}</b>
+          {connected ? (
+            <small>
+              <span className="ok">{t('agents.connected')}.</span> {t('agents.readsHere', { name: askedIn(agent) })}
+            </small>
+          ) : (
+            <small>{t('agents.notConnected')}</small>
+          )}
+        </span>
+        {beside}
+      </div>
+      {row}
+    </section>
   );
   return (
     <>
@@ -543,26 +616,41 @@ function AgentWindow({ agent, servers, values, covered, onReload, onConnect, onC
           <AgentFace of={agent} />
           <span className="nm">
             <b>{agent.name}</b>
-            <small>{usedText(agent.seen)}</small>
           </span>
           <button type="button" className="x" title={t('dialog.close')} aria-label={t('dialog.close')} onClick={onClose}>
             <Icon name="close" />
           </button>
         </div>
-        <b className="ag-ask">{t('agents.connectedTo')}</b>
-        <div className="st-list">
-          {here && place(t('agents.thisComputer'))}
-          {on.map((link) => place(hostOf(link.url)))}
-          {missing(agent, servers).map(({ url }) => (
-            <div key={url} className="st-li">
-              <span className="nm">{hostOf(url)}</span>
-              <button type="button" className="st-btn" onClick={() => onConnect(agent.app!, url)}>
-                {t('agents.connectHere')}
+        {here && place('laptop', t('agents.thisComputer'), true)}
+        {on.map((link) => {
+          const woken = isWoken(link.agent);
+          return place(
+            'server',
+            hostOf(link.url),
+            true,
+            null,
+            <div className="rw">
+              <span className="nm">
+                <span>{t('agents.answersYou')}</span>
+                <small>{repliesHow(agent, link)}</small>
+              </span>
+              {woken && <span className="ok">{t('phone.on')}</span>}
+              <button type="button" className="st-btn" onClick={() => onSetup(link.url)}>
+                {woken ? t('agents.answerChange') : t('agents.turnOn')}
               </button>
-            </div>
-          ))}
-        </div>
-        <p className="ag-note">{t('agents.seesThere', { name: agent.name })}</p>
+            </div>,
+          );
+        })}
+        {missing(agent, servers).map(({ url }) =>
+          place(
+            'server',
+            hostOf(url),
+            false,
+            <button type="button" className="st-btn go" onClick={() => onConnect(agent.app!, url)}>
+              {t('agents.connectHere')}
+            </button>,
+          ),
+        )}
         {here && isDesktop && !background && (
           <div className="ag-closed">
             <span>{t('agents.closedWaits')}</span>
@@ -570,37 +658,6 @@ function AgentWindow({ agent, servers, values, covered, onReload, onConnect, onC
               {t('agents.keepRunning')}
             </button>
           </div>
-        )}
-        {on.length > 0 && (
-          <>
-            <div className="ag-ask">
-              <b>{t('agents.whenMentioned')}</b>
-              {values.onHelp && (
-                <button type="button" className="ag-how" onClick={() => values.onHelp!('agents-answer', undefined, 'agents')}>
-                  {t('agents.answerHow')}
-                </button>
-              )}
-            </div>
-            <div className="st-list">
-              {on.map((link) => {
-                const woken = isWoken(link.agent);
-                return (
-                  <div key={link.url} className={`st-li ag-answer-li${woken ? ' on' : ''}`}>
-                    <span className="nm">
-                      <b>{on.length > 1 ? t('agents.answersOn', { host: hostOf(link.url) }) : t('agents.answerTitle')}</b>
-                      <small>
-                        {woken && <i className="dot" />}
-                        {answerState(agent, link)}
-                      </small>
-                    </span>
-                    <button type="button" onClick={() => setSetup(link.url)}>
-                      {woken ? t('agents.answerChange') : t('agents.answerSetUp')}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </>
         )}
         {remove && (
           <div className="ag-remove">
@@ -623,18 +680,48 @@ function AgentWindow({ agent, servers, values, covered, onReload, onConnect, onC
       {/* Beside the window, not in it: Esc closes the one on top only. */}
       {renaming && <RenameWindow agent={agent} onSave={(name) => void renameAgent(agent, name, values.onRenameComputerAgent).then(onReload)} onClose={() => setRenaming(false)} />}
       {leaving && <ConfirmDisconnect agent={agent} url={leaving} onClose={() => setLeaving(null)} />}
-      {set && agent.app === 'claude' && <ClaudeWindow agent={set.agent} onSave={(url, token) => wake(set, { claude: { url, token } })} onStop={() => stopWaking(set)} onClose={closeSetup} />}
-      {set && agent.app === 'chatgpt' && (
-        <ChatGptWindow
-          agent={set.agent}
-          me={servers.find((server) => server.url === set.url)?.name ?? ''}
-          onLook={async () => void (await loadServerAgents(set.url))}
-          onStop={() => stopWaking(set)}
-          onClose={closeSetup}
-        />
-      )}
-      {set && agent.app !== 'claude' && agent.app !== 'chatgpt' && <OtherWindow agent={set.agent} onSave={(url, headers) => wake(set, { url, headers })} onStop={() => stopWaking(set)} onClose={closeSetup} />}
+      {set && <RepliesWindow agent={agent} link={set} called={calledAs(set.url, servers.length > 1)} onClose={closeSetup} />}
     </>
+  );
+}
+
+/** What a server's row says about replying there: how to be answered, or the day it stopped on its own. */
+const repliesHow = (agent: OneAgent, link: ServerLinkOf) =>
+  (!isWoken(link.agent) && answerText({ ...agent, links: [link] })) || t('agents.repliesHow', { name: agent.name });
+
+/** Turning on an agent's replies in the chats of one server, or changing how it is set up there. */
+function RepliesWindow({ agent, link, called, onClose }: { agent: OneAgent; link: ServerLinkOf; called: string; onClose: () => void }) {
+  const title = t('agents.repliesOn', { name: agent.name, host: hostOf(link.url) });
+  const stop = () => stopWaking(link);
+  if (agent.app === 'claude') return <ClaudeWindow title={title} called={called} agent={link.agent} onSave={(url, token) => wake(link, { claude: { url, token } })} onStop={stop} onClose={onClose} />;
+  if (agent.app !== 'chatgpt') return <OtherWindow title={title} agent={link.agent} onSave={(url, headers) => wake(link, { url, headers })} onStop={stop} onClose={onClose} />;
+  return (
+    <Dialog label={title} className="ag-wake ag-steps-dlg ag-flow" onClose={onClose}>
+      <h2>{title}</h2>
+      <ChatGptReplies
+        link={link}
+        foot={(status, watching) => (
+          <div className="dialog-actions">
+            {watching && (
+              <button
+                type="button"
+                className="danger"
+                onClick={() => {
+                  stop();
+                  onClose();
+                }}
+              >
+                {t('agents.turnOff')}
+              </button>
+            )}
+            <div className="ag-state">{status}</div>
+            <button type="button" className={watching ? 'primary' : undefined} onClick={onClose}>
+              {watching ? t('agents.done') : t('dialog.cancel')}
+            </button>
+          </div>
+        )}
+      />
+    </Dialog>
   );
 }
 
@@ -661,16 +748,18 @@ function Step({ title, how, children }: { title: string; how?: string; children?
       <b>{title}</b>
       {lines.length === 1 && <span className="how">{pressable(lines[0]!)}</span>}
       {children}
-      {lines.length > 1 && (
-        <ul className="ag-lines">
-          {lines.map((line) => (
-            <li key={line}>{pressable(line)}</li>
-          ))}
-        </ul>
-      )}
+      {lines.length > 1 && <Lines lines={lines} />}
     </li>
   );
 }
+
+const Lines = ({ lines }: { lines: string[] }) => (
+  <ul className="ag-lines">
+    {lines.map((line) => (
+      <li key={line}>{pressable(line)}</li>
+    ))}
+  </ul>
+);
 
 /** Words to copy, in a box with Copy beside them; `code` for an address, a command or a file, which keeps its lines. */
 function CopyBox({ text, code = false, copied, onCopy }: { text: string; code?: boolean; copied: boolean; onCopy: () => void }) {
@@ -684,9 +773,16 @@ function CopyBox({ text, code = false, copied, onCopy }: { text: string; code?: 
   );
 }
 
-function OpenButton({ label, href }: { label: string; href: string }) {
+function OpenButton({ label, href, onOpen }: { label: string; href: string; onOpen?: () => void }) {
   return (
-    <button type="button" className="ag-open" onClick={() => openLink(href)}>
+    <button
+      type="button"
+      className="ag-open"
+      onClick={() => {
+        openLink(href);
+        onOpen?.();
+      }}
+    >
       <Icon name="open" />
       {label}
     </button>
@@ -704,11 +800,11 @@ function FieldError({ text }: { text: string | null | undefined }) {
 }
 
 /**
- * Claude answers in Scrawl (design/agent-wake.md 12.2): a task on claude.ai, its prompt copied from
+ * Claude replies in chats (design/agent-wake.md 12.2): a task on claude.ai, its prompt copied from
  * here, then its Fire URL and token pasted here; Scrawl writes the headers. Opened again, the token
  * stays as it was unless another is pasted; Turn off on the left.
  */
-function ClaudeWindow({ agent, onSave, onStop, onClose }: { agent: ServerAgent; onSave: (url: string, token: string) => Promise<void>; onStop: () => void; onClose: () => void }) {
+function ClaudeWindow({ title, called, agent, onSave, onStop, onClose }: { title: string; called: string; agent: ServerAgent; onSave: (url: string, token: string) => Promise<void>; onStop: () => void; onClose: () => void }) {
   const on = !!agent.wakes;
   const [url, setUrl] = useState(agent.wakes?.url ?? '');
   const [token, setToken] = useState('');
@@ -731,9 +827,8 @@ function ClaudeWindow({ agent, onSave, onStop, onClose }: { agent: ServerAgent; 
       setBusy(false);
     }
   };
-  const title = t('agents.claudeAnswerTitle');
   return (
-    <Dialog label={title} className="ag-wake ag-steps-dlg" onClose={onClose}>
+    <Dialog label={title} className="ag-wake ag-steps-dlg ag-flow" onClose={onClose}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -743,11 +838,12 @@ function ClaudeWindow({ agent, onSave, onStop, onClose }: { agent: ServerAgent; 
         <h2>{title}</h2>
         <p className="confirm">{t('agents.claudeAnswerAbout')}</p>
         <ol className="ag-answer-steps">
-          <Step title={t('agents.claudeStepTask')} how={t('agents.claudeStepTaskHow')}>
+          <Step title={t('agents.claudeStepTask')} how={t('agents.claudeStepTaskHow', { called })}>
             <CopyBox text={CLAUDE_PROMPT} copied={copied === 'prompt'} onCopy={() => copy('prompt', CLAUDE_PROMPT)} />
             <OpenButton label={t('agents.openClaude')} href="https://claude.ai/code/routines" />
           </Step>
-          <Step title={t('agents.claudeStepPaste')} how={t('agents.claudeStepPasteHow')}>
+          <Step title={t('agents.claudeStepPaste')}>
+            <Lines lines={t('agents.claudeStepPasteHow').split('\n')} />
             <div className="ag-pair">
               <label htmlFor="ag-claude-url">{t('agents.claudeUrl')}</label>
               <input
@@ -807,63 +903,48 @@ function ClaudeWindow({ agent, onSave, onStop, onClose }: { agent: ServerAgent; 
 }
 
 /**
- * ChatGPT answers in Scrawl (design/agent-wake.md 12.3): a Work chat, one message sent there; the
- * window looks every few seconds until ChatGPT's subscription comes, and says so. Stop watching on
- * the left once it watches.
+ * ChatGPT replies in chats (design/agent-wake.md 12.3): one message sent in a Work chat; Scrawl looks
+ * every few seconds until ChatGPT's subscription comes, and says so. In a window, and on a phone's page.
  */
-function ChatGptWindow({ agent, me, onLook, onStop, onClose }: { agent: ServerAgent; me: string; onLook: () => Promise<void>; onStop: () => void; onClose: () => void }) {
-  const watching = !!agent.watches;
+function ChatGptReplies({ link, foot }: { link: ServerLinkOf; foot: (status: ReactNode, watching: boolean) => ReactNode }) {
+  const servers = useKnownServers();
+  const { url } = link;
+  const watching = !!link.agent.watches;
   const [copied, copy] = useCopy();
+  // Waiting is said once ChatGPT is opened: before it, there is nothing to wait for.
+  const [started, setStarted] = useState(false);
   useEffect(() => {
     if (watching) return;
-    const timer = window.setInterval(() => void onLook(), 3000);
+    const timer = window.setInterval(() => void loadServerAgents(url), 3000);
     return () => window.clearInterval(timer);
-  }, [watching, onLook]);
+  }, [watching, url]);
+  const me = servers.find((server) => server.url === url)?.name ?? '';
   const ask = chatgptAsk(me.trim().split(/\s+/)[0] || me);
-  const title = t('agents.chatgptAnswerTitle');
+  const how = t('agents.chatgptStepSendHow', { called: calledAs(url, servers.length > 1) });
+  const status = watching ? (
+    <div className="ag-watch ok" role="status">
+      <Icon name="check" />
+      <b>{t('agents.chatgptWatching')}</b>
+    </div>
+  ) : started ? (
+    <div className="ag-watch" role="status">
+      <span className="spin" aria-hidden="true" />
+      <span>{t('agents.chatgptWaiting')}</span>
+    </div>
+  ) : null;
   return (
-    <Dialog label={title} className="ag-wake ag-steps-dlg" onClose={onClose}>
-      <h2>{title}</h2>
-      <p className="confirm">{t('agents.chatgptAnswerAbout')}</p>
+    <>
       <ol className="ag-answer-steps">
-        <Step title={t('agents.chatgptStepWork')} how={t('agents.chatgptStepWorkHow')}>
-          <OpenButton label={t('agents.openChatgpt')} href="https://chatgpt.com" />
-        </Step>
-        <Step title={t('agents.chatgptStepSend')} how={t('agents.chatgptStepSendHow')}>
+        <Step title={t('agents.chatgptStepCopy')}>
           <CopyBox text={ask} copied={copied === 'ask'} onCopy={() => copy('ask', ask)} />
         </Step>
+        {/* It watches only from a Work chat on its site, which its phone app does not have. */}
+        <Step title={t('agents.chatgptStepSend')} how={isPhone() ? `${t('agents.chatgptBrowser')}\n${how}` : how}>
+          <OpenButton label={t('agents.openSite', { site: 'chatgpt.com' })} href="https://chatgpt.com" onOpen={() => setStarted(true)} />
+        </Step>
       </ol>
-      {watching ? (
-        <div className="ag-watch ok">
-          <Icon name="check" />
-          <span>
-            <b>{t('agents.chatgptWatching')}</b> {t('agents.chatgptTry')}
-          </span>
-        </div>
-      ) : (
-        <div className="ag-watch">
-          <span className="spin" aria-hidden="true" />
-          <span>{t('agents.chatgptWaiting')}</span>
-        </div>
-      )}
-      <div className="dialog-actions">
-        {watching && (
-          <button
-            type="button"
-            className="left danger"
-            onClick={() => {
-              onStop();
-              onClose();
-            }}
-          >
-            {t('agents.stopWatching')}
-          </button>
-        )}
-        <button type="button" className={watching ? 'primary' : undefined} onClick={onClose}>
-          {watching ? t('agents.done') : t('dialog.cancel')}
-        </button>
-      </div>
-    </Dialog>
+      {foot(status, watching)}
+    </>
   );
 }
 
@@ -891,11 +972,11 @@ const SENT_EXAMPLE = `{
 }`;
 
 /**
- * Another agent answers in Scrawl (design/agent-wake.md 12.4): for n8n, Zapier or one's own code,
+ * Another agent replies in chats (design/agent-wake.md 12.4): for n8n, Zapier or one's own code,
  * where Scrawl sends what is written, its headers, and what is sent.
  * Opened again, the headers show by name with their values hidden: a line left so keeps its value.
  */
-function OtherWindow({ agent, onSave, onStop, onClose }: { agent: ServerAgent; onSave: (url: string, headers: string) => Promise<void>; onStop: () => void; onClose: () => void }) {
+function OtherWindow({ title, agent, onSave, onStop, onClose }: { title: string; agent: ServerAgent; onSave: (url: string, headers: string) => Promise<void>; onStop: () => void; onClose: () => void }) {
   const [address, setAddress] = useState(agent.wakes?.url ?? '');
   const kept = agent.wakes?.headers ?? [];
   const [headers, setHeaders] = useState(kept.map((name) => `${name}: ${WAKE_MASK}`).join('\n'));
@@ -918,9 +999,8 @@ function OtherWindow({ agent, onSave, onStop, onClose }: { agent: ServerAgent; o
       setBusy(false);
     }
   };
-  const title = t('agents.otherAnswerTitle', { name: agent.name || agent.client });
   return (
-    <Dialog label={title} className="ag-wake ag-steps-dlg" onClose={onClose}>
+    <Dialog label={title} className="ag-wake ag-steps-dlg ag-flow" onClose={onClose}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -1040,7 +1120,7 @@ export function PhoneAgents({ onServer, onOpen, onConnect }: { onServer: () => v
             <AgentFace of={agent} />
             <span className="tx">
               <b>{agent.name}</b>
-              <small>{answerText(agent) ?? usedText(agent.seen)}</small>
+              {answerText(agent) && <small>{answerText(agent)}</small>}
             </span>
             <Icon name="chevron" />
           </button>
@@ -1076,37 +1156,74 @@ function PhoneApps({ onPick }: { onPick: (app: AgentApp) => void }) {
 }
 
 /** Connecting an agent on a phone: which app, then its steps; `url` where it is for one server, from an agent's page. */
-export function PhoneConnectAgent({ app, url, onPick, onDone }: { app?: AgentApp | undefined; url?: string | undefined; onPick: (app: AgentApp) => void; onDone: () => void }) {
+export function PhoneConnectAgent({ app, url, onPick, onConnected }: { app?: AgentApp | undefined; url?: string | undefined; onPick: (app: AgentApp) => void; onConnected: (link: ServerLinkOf) => void }) {
   const servers = useKnownServers();
   const [picked, setPicked] = useState(url);
-  const [done, setDone] = useState(false);
   if (!app) return <PhoneApps onPick={onPick} />;
   const places = placesFor(app, false, servers);
   const place = picked && places.includes(picked) ? picked : places[0];
   return (
     <div className="mb-ag">
-      {!url && (
-        <PlacePicks
-          places={places}
-          chosen={place}
-          onPick={(next) => {
-            setPicked(next ?? undefined);
-            setDone(false);
-          }}
-        />
-      )}
-      {place && <ConnectSteps key={place} app={app} url={place} more={places.length > 1} onConnected={() => setDone(true)} />}
-      {done && (
-        <button type="button" className="mb-btn" onClick={onDone}>
-          {t('agents.done')}
-        </button>
-      )}
+      {!url && <PlacePicks places={places} chosen={place} onPick={(next) => setPicked(next ?? undefined)} />}
+      {place && <ConnectSteps key={place} app={app} url={place} more={places.length > 1} onConnected={onConnected} />}
     </div>
   );
 }
 
-/** An agent's page on a phone: what it is connected to, whether it answers in Scrawl, Rename and Disconnect; `onGone` once it is connected nowhere. */
-export function PhoneAgent({ id, onConnect, onGone }: { id: string; onConnect: (app: AgentApp, url: string) => void; onGone: () => void }) {
+/** An agent's connection to a server, for a page about it; undefined once it is gone. */
+function usePhoneLink(id: string, url: string): ServerLinkOf | undefined {
+  const agent = agentOf(useAgents().agents, id);
+  return agent && serversOf(agent).find((link) => link.url === url);
+}
+
+/** Where the steps were, once it has connected. */
+export function PhoneAgentConnected({ id, url, onReplies, onDone }: { id: string; url: string; onReplies: () => void; onDone: () => void }) {
+  const link = usePhoneLink(id, url);
+  if (!link) return null;
+  return (
+    <div className="mb-ag">
+      <NowConnected link={link} onReplies={appOf(link.agent.client) === 'chatgpt' ? onReplies : undefined} onDone={onDone} />
+    </div>
+  );
+}
+
+/** Turning on an agent's replies on a phone: ChatGPT's, which takes a message; another's takes an address and a key, on a computer. */
+export function PhoneAgentReplies({ id, url, onDone }: { id: string; url: string; onDone: () => void }) {
+  const link = usePhoneLink(id, url);
+  if (!link) return null;
+  return (
+    <div className="mb-ag">
+      <ChatGptReplies
+        link={link}
+        foot={(status, watching) => (
+          <>
+            {status}
+            {watching && (
+              <>
+                <button type="button" className="mb-btn" onClick={onDone}>
+                  {t('agents.done')}
+                </button>
+                <button
+                  type="button"
+                  className="mb-ag-stop"
+                  onClick={() => {
+                    stopWaking(link);
+                    onDone();
+                  }}
+                >
+                  {t('agents.turnOff')}
+                </button>
+              </>
+            )}
+          </>
+        )}
+      />
+    </div>
+  );
+}
+
+/** An agent's page on a phone: each server with what is set there, then Rename and Disconnect; `onGone` once it is connected nowhere. */
+export function PhoneAgent({ id, onConnect, onReplies, onGone }: { id: string; onConnect: (app: AgentApp, url: string) => void; onReplies: (url: string) => void; onGone: () => void }) {
   const { agents, servers, errors, ready } = useAgents();
   const [renaming, setRenaming] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -1120,6 +1237,38 @@ export function PhoneAgent({ id, onConnect, onGone }: { id: string; onConnect: (
   }, [isGone]);
   if (!agent) return null;
   const on = serversOf(agent);
+  const reads = (
+    <span className="tx">
+      <b>{t('agents.readsWrites')}</b>
+      <small>{t('agents.readsWritesHow', { name: askedIn(agent) })}</small>
+    </span>
+  );
+  const tick = (
+    <span className="tick">
+      <Icon name="check" />
+    </span>
+  );
+  /** Whether it replies there, and turning it on where a phone can. */
+  const replies = (link: ServerLinkOf) => {
+    const woken = isWoken(link.agent);
+    const canHere = agent.app === 'chatgpt';
+    const row = (
+      <>
+        <span className="tx">
+          <b>{t('agents.answersYou')}</b>
+          <small>{woken || canHere ? repliesHow(agent, link) : t('agents.answerOnComputer')}</small>
+        </span>
+        {woken ? tick : canHere && <span className="mb-ag-go">{t('agents.turnOn')}</span>}
+      </>
+    );
+    return canHere ? (
+      <button type="button" className="mb-row" onClick={() => onReplies(link.url)}>
+        {row}
+      </button>
+    ) : (
+      <div className="mb-row">{row}</div>
+    );
+  };
   return (
     <>
       {errors.map((error) => (
@@ -1127,51 +1276,28 @@ export function PhoneAgent({ id, onConnect, onGone }: { id: string; onConnect: (
           {error}
         </p>
       ))}
-      <div className="mb-sec">
-        <span>{t('agents.connectedTo')}</span>
-      </div>
-      <div className="mb-list">
-        {on.map(({ url }) => (
-          <div key={url} className="mb-row">
-            <span className="tx">
-              <b>{hostOf(url)}</b>
-            </span>
-            <span className="tick">
-              <Icon name="check" />
-            </span>
+      {on.map((link) => (
+        <section key={link.url} className="mb-ag-place" aria-label={hostOf(link.url)}>
+          <h2>{hostOf(link.url)}</h2>
+          <div className="mb-row">
+            {reads}
+            {tick}
           </div>
-        ))}
-        {missing(agent, servers)
-          .filter(() => WEB_APPS.some((app) => app === agent.app))
-          .map(({ url }) => (
-            <button key={url} type="button" className="mb-row" onClick={() => onConnect(agent.app!, url)}>
-              <span className="tx">
-                <b>{hostOf(url)}</b>
-              </span>
+          {replies(link)}
+        </section>
+      ))}
+      {missing(agent, servers)
+        .filter(() => WEB_APPS.some((app) => app === agent.app))
+        .map(({ url }) => (
+          <section key={url} className="mb-ag-place" aria-label={hostOf(url)}>
+            <h2>{hostOf(url)}</h2>
+            <button type="button" className="mb-row" onClick={() => onConnect(agent.app!, url)}>
+              {reads}
               <span className="mb-ag-go">{t('agents.connectHere')}</span>
             </button>
-          ))}
-      </div>
-      <p className="mb-p">{t('agents.seesThere', { name: agent.name })}</p>
-      {on.length > 0 && (
-        <>
-          <div className="mb-sec">
-            <span>{t('agents.whenMentioned')}</span>
-          </div>
-          <div className="mb-list">
-            {on.map((link) => (
-              <div key={link.url} className="mb-row">
-                <span className="tx">
-                  <b>{on.length > 1 ? t('agents.answersOn', { host: hostOf(link.url) }) : t('agents.answerTitle')}</b>
-                  {!isWoken(link.agent) && <small>{answerText({ ...agent, links: [link] }) ?? t('agents.answerOnComputer')}</small>}
-                </span>
-                <span className="ct">{isWoken(link.agent) ? t('phone.on') : t('phone.off')}</span>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-      <div className="mb-list apart">
+          </section>
+        ))}
+      <div className="mb-ag-place">
         <button type="button" className="mb-row" onClick={() => setRenaming(true)}>
           <span className="tx">
             <b>{t('agents.rename')}</b>

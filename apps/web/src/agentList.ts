@@ -1,5 +1,5 @@
-import { type ComputerAgent, dayOf, type ServerAgent } from '@scrawlnotes/core';
-import { locale, t } from '@scrawlnotes/i18n';
+import type { ComputerAgent, ServerAgent } from '@scrawlnotes/core';
+import { t } from '@scrawlnotes/i18n';
 
 // What an agent is, wherever it is connected (design/agent.md 8.1): its app, its name, and its
 // connections as one. The list itself is read in agentStore.ts.
@@ -70,7 +70,7 @@ export function oneEach(links: AgentLink[]): OneAgent[] {
   return [...found.values()].sort((a, b) => b.seen - a.seen || a.name.localeCompare(b.name));
 }
 
-const linkId = (link: AgentLink) => `${link.url ?? ''} ${link.agent.id}`;
+export const linkId = (link: AgentLink) => `${link.url ?? ''} ${link.agent.id}`;
 /** What an agent's page is opened by: its connections, so it stays the same page when it is renamed, or loses one of them. */
 export const agentId = (agent: OneAgent) => agent.links.map(linkId).join('\n');
 export const agentOf = (agents: OneAgent[], id: string) => agents.find((agent) => agent.links.some((link) => id.split('\n').includes(linkId(link))));
@@ -80,13 +80,3 @@ export const agentOf = (agents: OneAgent[], id: string) => agents.find((agent) =
  * one to connect to, and with the server's host where there are more.
  */
 export const addedAs = (url: string | null, more: boolean) => (url && more ? `scrawl-${new URL(url).host.replace(/^scrawl\./, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase()}` : 'scrawl');
-
-/** When an agent was last used: today, yesterday, a day. */
-export function usedText(seen: number): string {
-  if (!seen) return '';
-  const today = dayOf(new Date());
-  const day = dayOf(new Date(seen));
-  if (day >= today) return t('agents.usedToday');
-  const ago = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000);
-  return ago === 1 ? t('agents.usedYesterday') : t('agents.used', { day: new Date(seen).toLocaleDateString(locale(), { month: 'short', day: 'numeric', ...(day.slice(0, 4) !== today.slice(0, 4) && { year: 'numeric' }) }) });
-}

@@ -15,7 +15,9 @@ import { LazyBoundary } from './LazyBoundary';
 const PhoneAgents = lazy(() => import('./Agents').then((m) => ({ default: m.PhoneAgents })));
 const PhoneAgent = lazy(() => import('./Agents').then((m) => ({ default: m.PhoneAgent })));
 const PhoneConnectAgent = lazy(() => import('./Agents').then((m) => ({ default: m.PhoneConnectAgent })));
-import { type AgentApp, agentOf, APP_NAMES, usedText } from './agentList';
+const PhoneAgentConnected = lazy(() => import('./Agents').then((m) => ({ default: m.PhoneAgentConnected })));
+const PhoneAgentReplies = lazy(() => import('./Agents').then((m) => ({ default: m.PhoneAgentReplies })));
+import { type AgentApp, agentOf, APP_NAMES, linkId } from './agentList';
 import { useKnownAgents } from './agentStore';
 import { PhoneLogs, useLogView } from './Logs';
 import { Spin } from './Loading';
@@ -77,6 +79,9 @@ type PageKind =
   // An agent of Settings › Agents, and connecting one: which app, then its steps, for one server from its page (design/agent.md 8.1).
   | { kind: 'agent'; id: string }
   | { kind: 'connectAgent'; app?: AgentApp; url?: string }
+  // It has connected, in the steps' place; and turning on its replies in a server's chats.
+  | { kind: 'agentConnected'; id: string; url: string }
+  | { kind: 'agentReplies'; id: string; url: string }
   // Help (design/help.md): its topics, a topic's pages, and a page, a note of its own.
   | { kind: 'help' }
   | { kind: 'helpTopic'; id: string }
@@ -130,7 +135,7 @@ const HOLD_MS = 450;
  * The pages a swipe goes back from anywhere on, as on iOS 26: nothing on them moves sideways. On a
  * task list, a board, a conversation and the rest, rows swipe themselves, and back is from the edge.
  */
-const MIDDLE_BACK = new Set<PageKind['kind']>(['folder', 'trash', 'files', 'mentions', 'meetings', 'section', 'agent', 'connectAgent', 'help', 'helpTopic', 'helpNote', 'space', 'server', 'sync', 'history', 'trashItem', 'version', 'card', 'record', 'labels', 'quickNote', 'chatInfo', 'chatPart', 'chatSearch']);
+const MIDDLE_BACK = new Set<PageKind['kind']>(['folder', 'trash', 'files', 'mentions', 'meetings', 'section', 'agent', 'connectAgent', 'agentConnected', 'agentReplies', 'help', 'helpTopic', 'helpNote', 'space', 'server', 'sync', 'history', 'trashItem', 'version', 'card', 'record', 'labels', 'quickNote', 'chatInfo', 'chatPart', 'chatSearch']);
 const middleBack = (page: Page) => MIDDLE_BACK.has(page.kind) || (page.kind === 'item' && page.id.endsWith('.md'));
 
 /** Whether a touch starts on something that goes sideways itself: a field, or a box scrolling sideways. */
@@ -1310,7 +1315,8 @@ export function Phone(props: PhoneProps) {
     if (page.kind === 'helpTopic') return t(helpTopic(page.id)?.label ?? 'help.title');
     if (page.kind === 'helpNote') return t(HELP_PAGES.find((each) => each.id === page.id)?.label ?? 'help.title');
     if (page.kind === 'section') return t(settingsSections().find((each) => each.id === page.section)?.label ?? 'settings.title');
-    if (page.kind === 'agent') return agentOf(agents, page.id)?.name ?? '';
+    if (page.kind === 'agent' || page.kind === 'agentConnected') return agentOf(agents, page.id)?.name ?? '';
+    if (page.kind === 'agentReplies') return t('agents.repliesPage');
     if (page.kind === 'connectAgent') return page.app ? t('agents.connectOne', { name: APP_NAMES[page.app] }) : t('agents.which');
     if (page.kind === 'space') return page.id ? (props.spaces.find((space) => space.id === page.id)?.name ?? '') : (props.settings.values.spaceName ?? t('settings.personal'));
     if (page.kind === 'server') return hostOf(page.url);
@@ -1915,18 +1921,40 @@ export function Phone(props: PhoneProps) {
     }
     if (page.kind === 'agent') {
       return (
-        <PageFrame title={titleOf(page, of)} sub={usedText(agentOf(agents, page.id)?.seen ?? 0)} nav={nav}>
+        <PageFrame title={titleOf(page, of)} nav={nav}>
           <LazyBoundary inline>
-            <PhoneAgent id={page.id} onConnect={(app, url) => push({ kind: 'connectAgent', app, url })} onGone={() => page.key === top.key && pop()} />
+            <PhoneAgent id={page.id} onConnect={(app, url) => push({ kind: 'connectAgent', app, url })} onReplies={(url) => push({ kind: 'agentReplies', id: page.id, url })} onGone={() => page.key === top.key && pop()} />
           </LazyBoundary>
         </PageFrame>
       );
     }
     if (page.kind === 'connectAgent') {
       return (
-        <PageFrame title={titleOf(page, of)} nav={nav && { ...nav, back: t('dialog.back') }}>
+        <PageFrame title={titleOf(page, of)} sub={page.url && hostOf(page.url)} nav={nav && { ...nav, back: t('dialog.back') }}>
           <LazyBoundary inline>
-            <PhoneConnectAgent app={page.app} url={page.url} onPick={(app) => push({ kind: 'connectAgent', app })} onDone={() => pop((each) => each.kind === 'connectAgent')} />
+            <PhoneConnectAgent
+              app={page.app}
+              url={page.url}
+              onPick={(app) => push({ kind: 'connectAgent', app })}
+              // The same page, where the steps were: back from it is back from them.
+              onConnected={(link) =>
+                setStacks((current) => ({ ...current, [place]: current[place].map((each) => (each.key === page.key ? { kind: 'agentConnected', id: linkId(link), url: link.url, key: page.key } : each)) }))
+              }
+            />
+          </LazyBoundary>
+        </PageFrame>
+      );
+    }
+    if (page.kind === 'agentConnected' || page.kind === 'agentReplies') {
+      const done = () => pop((each) => each.kind === 'connectAgent' || each.kind === 'agentConnected');
+      return (
+        <PageFrame title={titleOf(page, of)} sub={hostOf(page.url)} nav={nav}>
+          <LazyBoundary inline>
+            {page.kind === 'agentReplies' ? (
+              <PhoneAgentReplies id={page.id} url={page.url} onDone={done} />
+            ) : (
+              <PhoneAgentConnected id={page.id} url={page.url} onReplies={() => push({ kind: 'agentReplies', id: page.id, url: page.url })} onDone={done} />
+            )}
           </LazyBoundary>
         </PageFrame>
       );

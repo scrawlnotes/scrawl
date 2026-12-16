@@ -14342,11 +14342,6 @@ button.st-li:hover,
   flex: none;
 }
 
-.st-li.ag-li .r,
-.ag-one-h .nm small {
-  font-size: 12px;
-}
-
 .st-li.ag-li > .icon {
   width: var(--icon-12);
   height: var(--icon-12);
@@ -14362,13 +14357,6 @@ button.st-li:hover,
   color: var(--sl-fg);
   font-size: 13px;
   font-weight: 600;
-}
-
-.ag-ask .ag-how {
-  padding: 0;
-  font-weight: 400;
-  color: var(--sl-accent);
-  font-size: 12px;
 }
 
 .ag-picks {
@@ -14446,8 +14434,11 @@ button.st-li:hover,
 }
 
 .dialog.ag-flow .ag-copy {
-  align-items: center;
   margin-top: 4px;
+}
+
+.dialog.ag-flow .ag-copy.code {
+  align-items: center;
 }
 
 .dialog.ag-flow .ag-open {
@@ -14510,7 +14501,68 @@ button.st-li:hover,
 }
 
 .dialog.ag-one {
-  width: min(440px, calc(100vw - 32px));
+  gap: 14px;
+  width: min(480px, calc(100vw - 32px));
+}
+
+/* One place it is connected to, a box of its own: the place and where it stands, then what is set there. */
+.ag-place {
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--sl-line);
+  border-radius: 12px;
+}
+
+.ag-place .hd,
+.ag-place .rw {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.ag-place .hd {
+  background: color-mix(in srgb, var(--sl-fg) 6%, transparent);
+}
+
+.ag-place .hd > .icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--sl-dim);
+}
+
+.ag-place .rw {
+  padding-left: 46px;
+  border-top: 1px solid var(--sl-line);
+}
+
+.ag-place .nm {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--sl-fg);
+  font-size: 13.5px;
+}
+
+.ag-place .nm b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ag-place .nm small {
+  color: var(--sl-dim);
+  font-size: 12px;
+}
+
+.ag-place .ok {
+  color: #3fb950;
+}
+
+.ag-place .rw > .ok {
+  font-size: 12.5px;
 }
 
 .ag-one .st-li.ag-one-h {
@@ -14550,21 +14602,6 @@ button.st-li:hover,
   height: var(--icon-14);
 }
 
-.ag-one .st-list {
-  background: var(--sl-bg);
-}
-
-.ag-one .st-list .st-li {
-  min-height: 42px;
-  box-sizing: border-box;
-}
-
-.st-li .r.ok .icon {
-  width: var(--icon-15);
-  height: var(--icon-15);
-  color: #3fb950;
-}
-
 .ag-one .ag-closed {
   margin: 0 2px;
 }
@@ -14576,6 +14613,103 @@ button.st-li:hover,
 
 .dialog.ag-one .dialog-actions button:only-child {
   margin-left: auto;
+}
+
+/* It has connected: done, with Done the button that stands out; its replies in chats are offered apart. */
+.ag-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 18px 0 14px;
+  color: var(--sl-dim);
+  font-size: 13.5px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.ag-done .ok {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 16px;
+  border-radius: 50%;
+  background: color-mix(in srgb, #3fb950 18%, transparent);
+  color: #3fb950;
+}
+
+.ag-done .ok .icon {
+  width: 30px;
+  height: 30px;
+}
+
+.ag-done b {
+  margin-bottom: 6px;
+  color: var(--sl-fg);
+  font-size: 17.5px;
+  font-weight: 700;
+}
+
+.ag-done button {
+  height: 32px;
+  margin-top: 20px;
+  padding: 0 22px;
+  border-radius: 6px;
+  background: var(--sl-accent);
+  color: var(--sl-bg);
+  font-weight: 600;
+}
+
+.ag-offer {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 18px;
+  border: 1px solid color-mix(in srgb, var(--sl-fg) 22%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--sl-fg) 8%, transparent);
+  color: var(--sl-fg);
+  font-size: 13.5px;
+}
+
+.ag-offer > div {
+  flex: 1;
+}
+
+.ag-offer b {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.ag-offer small {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--sl-fg) 14%, transparent);
+  font-size: 11px;
+  vertical-align: 1px;
+}
+
+.ag-offer div p {
+  margin: 6px 0 0;
+  color: inherit;
+  font-size: inherit;
+  line-height: 1.45;
+}
+
+.ag-offer button {
+  flex: none;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--sl-accent);
+  border-radius: 6px;
+  color: var(--sl-accent);
+  font-weight: 600;
+}
+
+.ag-offer button:hover {
+  background: color-mix(in srgb, var(--sl-accent) 12%, transparent);
 }
 
 /* With Background off: what an agent writes waits while Scrawl is closed, and Keep running beside it. */
@@ -14895,43 +15029,6 @@ div.ol-cal {
   margin-top: 6px;
 }
 
-/* How an agent answers when it is mentioned (design/agent-wake.md 12.1): where it stands, and what to press. */
-.st-li.ag-answer-li {
-  padding: 8px 10px;
-}
-
-.st-li.ag-answer-li .nm small {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.st-li.ag-answer-li .nm small .dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #3fb950;
-}
-
-.st-li.ag-answer-li.on .nm small {
-  color: var(--sl-dim);
-}
-
-.st-li.ag-answer-li > button {
-  flex: none;
-  padding: 4px 11px;
-  border: 1px solid var(--sl-line);
-  border-radius: 6px;
-  color: var(--sl-dim);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.st-li.ag-answer-li > button:hover {
-  color: var(--sl-fg);
-}
-
 /* The windows that set each up, their steps in them (design/agent-wake.md 12.2–12.4). */
 .dialog.ag-steps-dlg {
   width: min(560px, calc(100vw - 32px));
@@ -14991,7 +15088,12 @@ div.ol-cal {
   padding: 9px 10px;
   border: 1px solid var(--sl-line);
   border-radius: 6px;
-  background: var(--sl-bg);
+  /* Darker than the window, so that it reads as text to copy. */
+  background: color-mix(in srgb, #000 32%, var(--sl-code));
+}
+
+:root[data-theme='light'] .ag-copy {
+  background: color-mix(in srgb, #000 8%, var(--sl-bg));
 }
 
 .ag-copy .q {
