@@ -2,6 +2,18 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.47
+
+Agents in one list, and a changed name that reaches everyone.
+
+- Settings › Agents lists each agent once, wherever it is connected. Connect an agent asks which one, then shows only its steps and says when it has connected.
+- An agent's window shows what it is connected to, each server apart, and whether it replies in Scrawl there, with Rename and Disconnect.
+- An agent can be connected to more than one server; the second no longer takes the first one's place.
+- ChatGPT's replies are turned on step by step, beginning with switching it to Work.
+- A name changed in Profile reaches Chat, your spaces and your other devices.
+- The box for a card's comment looks as Chat's does, with Send inside it.
+- The start page's Recent no longer lists a call that is over, which opened an empty page.
+
 ## 0.1.46
 
 Apps keep working when you rename their parts, and a lighter app.
