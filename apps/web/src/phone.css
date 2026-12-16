@@ -12124,6 +12124,10 @@ html.is-phone .ch-view .go.next {
   font-size: 15px;
 }
 
+.mb-ag .ag-lines {
+  gap: 8px;
+}
+
 .mb-ag .ag-picks {
   grid-template-columns: minmax(0, 1fr);
 }

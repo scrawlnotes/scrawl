@@ -165,7 +165,7 @@ export function Agents(values: Pick<SettingsValues, 'folder' | 'onSection' | 'co
       ) : list.ready ? (
         <>
           <b className="ag-ask">{t('agents.which')}</b>
-          <AppPicks chosen={null} onPick={(app) => setConnecting({ app })} />
+          <AppPicks onPick={(app) => setConnecting({ app })} />
         </>
       ) : (
         <p className="st-note">{t('sync.loading')}</p>
@@ -189,11 +189,11 @@ export function Agents(values: Pick<SettingsValues, 'folder' | 'onSection' | 'co
   );
 }
 
-function AppPicks({ chosen, onPick }: { chosen: ConnectApp | null; onPick: (app: ConnectApp) => void }) {
+function AppPicks({ onPick }: { onPick: (app: ConnectApp) => void }) {
   return (
     <div className="ag-picks" role="group" aria-label={t('agents.which')}>
       {APPS.map((app) => (
-        <button key={app} type="button" aria-pressed={app === chosen} onClick={() => onPick(app)}>
+        <button key={app} type="button" onClick={() => onPick(app)}>
           {appName(app)}
         </button>
       ))}
@@ -207,7 +207,7 @@ function PlacePicks({ places, chosen, onPick }: { places: (string | null)[]; cho
   return (
     <>
       <b className="ag-ask">{t('agents.connectTo')}</b>
-      <div className="ag-picks" role="group" aria-label={t('agents.connectTo')}>
+      <div className="ag-picks places" role="group" aria-label={t('agents.connectTo')}>
         {places.map((url) => (
           <button key={url ?? ''} type="button" aria-pressed={url === chosen} onClick={() => onPick(url)}>
             {url === null ? t('agents.thisComputer') : hostOf(url)}
@@ -219,8 +219,9 @@ function PlacePicks({ places, chosen, onPick }: { places: (string | null)[]; cho
 }
 
 /**
- * Connect an agent: which app, what to connect it to where there is a choice, and only that app's
- * steps. Opened for one server, from an agent's window, it has only the steps.
+ * Connect an agent: first which app, then, in the same window, only that app's steps, with what to
+ * connect it to over them where there is a choice. Opened for one server, from an agent's window,
+ * it has only the steps.
  */
 function ConnectWindow({ app: first, url, computer, onServer, onClose }: { app: ConnectApp | null; url: string | undefined; computer: boolean; onServer: (() => void) | undefined; onClose: () => void }) {
   const servers = useKnownServers();
@@ -229,34 +230,44 @@ function ConnectWindow({ app: first, url, computer, onServer, onClose }: { app: 
   const [done, setDone] = useState(false);
   const places = app ? placesFor(app, computer, servers) : [];
   const place = picked !== undefined && places.includes(picked) ? picked : places[0];
-  const title = app && url ? t('agents.connectOneTo', { name: appName(app), host: hostOf(url) }) : t('agents.connect');
+  const name = app === 'other' ? t('agents.yourAgent') : app ? APP_NAMES[app] : '';
+  const title = !app ? t('agents.which') : url ? t('agents.connectOneTo', { name, host: hostOf(url) }) : t('agents.connectOne', { name });
+  const pick = (next: ConnectApp | null) => {
+    setApp(next);
+    setPicked(undefined);
+    setDone(false);
+  };
+  // Whether it has connected is said between the buttons, always in sight however long the steps are.
+  const foot = (status?: ReactNode) => (
+    <div className="dialog-actions">
+      {app && !url && !done && (
+        <button type="button" onClick={() => pick(null)}>
+          {t('dialog.back')}
+        </button>
+      )}
+      <div className="ag-state">{status}</div>
+      <button type="button" className={done ? 'primary' : undefined} onClick={onClose}>
+        {done || (app && place === null) ? t('agents.done') : t('dialog.cancel')}
+      </button>
+    </div>
+  );
   return (
     <Dialog label={title} className="ag-wake ag-steps-dlg ag-flow" onClose={onClose}>
       <h2>{title}</h2>
-      {!url && (
-        <>
-          <b className="ag-ask">{t('agents.which')}</b>
-          <AppPicks
-            chosen={app}
-            onPick={(next) => {
-              setApp(next);
-              setPicked(undefined);
-              setDone(false);
-            }}
-          />
-          <PlacePicks
-            places={places}
-            chosen={place}
-            onPick={(next) => {
-              setPicked(next);
-              setDone(false);
-            }}
-          />
-        </>
+      {!app && <AppPicks onPick={pick} />}
+      {app && !url && (
+        <PlacePicks
+          places={places}
+          chosen={place}
+          onPick={(next) => {
+            setPicked(next);
+            setDone(false);
+          }}
+        />
       )}
       {app && place === undefined && (
         <div className="ag-none">
-          <span>{t(WEB_APPS.some((web) => web === app) ? 'agents.needsServer' : 'agents.needsComputer', { name: app === 'other' ? t('agents.yourAgent') : appName(app) })}</span>
+          <span>{t(WEB_APPS.some((web) => web === app) ? 'agents.needsServer' : 'agents.needsComputer', { name })}</span>
           {onServer && (
             <button type="button" className="primary" onClick={onServer}>
               {t('server.connect')}
@@ -264,12 +275,8 @@ function ConnectWindow({ app: first, url, computer, onServer, onClose }: { app: 
           )}
         </div>
       )}
-      {app && place !== undefined && <ConnectSteps key={`${app} ${place}`} app={app} url={place} more={places.length > 1} onConnected={() => setDone(true)} />}
-      <div className="dialog-actions">
-        <button type="button" className={done ? 'primary' : undefined} onClick={onClose}>
-          {done || place === null ? t('agents.done') : t('dialog.cancel')}
-        </button>
-      </div>
+      {app && place !== undefined && <ConnectSteps key={`${app} ${place}`} app={app} url={place} more={places.length > 1} foot={foot} onConnected={() => setDone(true)} />}
+      {!(app && place !== undefined) && foot()}
     </Dialog>
   );
 }
@@ -304,7 +311,7 @@ function useConnecting(url: string | null): ServerAgent | null {
  * Scrawl waits and says when it has connected. On this computer there is nothing to sign in to, and
  * an agent is known only once it has changed something.
  */
-function ConnectSteps({ app, url, more, onConnected }: { app: ConnectApp; url: string | null; more: boolean; onConnected: () => void }) {
+function ConnectSteps({ app, url, more, foot = (status) => status, onConnected }: { app: ConnectApp; url: string | null; more: boolean; foot?: (status: ReactNode) => ReactNode; onConnected: () => void }) {
   const [copied, copy] = useCopy();
   const found = useConnecting(url);
   const told = useRef(onConnected);
@@ -316,7 +323,13 @@ function ConnectSteps({ app, url, more, onConnected }: { app: ConnectApp; url: s
   const host = url ? hostOf(url) : '';
   const key = addedAs(url, more);
   // What a person writes as its name: each server's apart where there are more.
-  const called = url && more ? `Scrawl ${host}` : 'Scrawl';
+  const called = url && more ? `Scrawl ${host.replace(/^scrawl\./, '')}` : 'Scrawl';
+  // Waiting is said once the last thing to press is pressed: before it, there is nothing to wait for.
+  const [started, setStarted] = useState(false);
+  const onPress = (event: MouseEvent<HTMLOListElement>) => {
+    const last = [...event.currentTarget.querySelectorAll('button')].pop();
+    if (last?.contains(event.target as Node)) setStarted(true);
+  };
   const box = (id: string, text: string) => <CopyBox code text={text} copied={copied === id} onCopy={() => copy(id, text)} />;
   const steps = () => {
     if (app === 'claude-code' || app === 'codex') {
@@ -339,7 +352,7 @@ function ConnectSteps({ app, url, more, onConnected }: { app: ConnectApp; url: s
           <Step title={t('agents.stepCursor')} how={t('agents.stepCursorHow')}>
             <OpenButton label={t('agents.openCursor')} href={cursorLink(key, url)} />
           </Step>
-          {url && <Step title={t('agents.stepSignIn')} how={t('agents.signInCursor', { host })} />}
+          {url && <Step title={t('agents.stepSignIn')} how={t('agents.signInCursor', { key, host })} />}
         </>
       );
     }
@@ -379,24 +392,24 @@ function ConnectSteps({ app, url, more, onConnected }: { app: ConnectApp; url: s
       </>
     );
   };
+  const status = found ? (
+    <div className="ag-watch ok" role="status">
+      <Icon name="check" />
+      <b>{t('agents.isConnected', { name: app === 'other' ? found.client || t('agents.unnamedAgent') : name })}</b>
+    </div>
+  ) : started ? (
+    <div className="ag-watch" role="status">
+      <span className="spin" aria-hidden="true" />
+      <span>{t('agents.waiting', { name })}</span>
+    </div>
+  ) : null;
   return (
     <>
-      <ol className="ag-answer-steps">{steps()}</ol>
-      {url === null ? (
-        <p className="ag-note">{t('agents.hereNote')}</p>
-      ) : found ? (
-        <div className="ag-watch ok" role="status">
-          <Icon name="check" />
-          <span>
-            <b>{t('agents.isConnected', { name: app === 'other' ? found.client || t('agents.unnamedAgent') : name })}</b>
-          </span>
-        </div>
-      ) : (
-        <div className="ag-watch">
-          <span className="spin" aria-hidden="true" />
-          <span>{t('agents.waiting', { name })}</span>
-        </div>
-      )}
+      <ol className="ag-answer-steps" onClick={onPress}>
+        {steps()}
+      </ol>
+      {url === null && <p className="ag-note">{t('agents.hereNote')}</p>}
+      {foot(status)}
     </>
   );
 }
@@ -633,13 +646,24 @@ const CLAUDE_TASK = /^https:\/\/api\.anthropic\.com\/v1\/claude_code\/routines\/
 const chatgptAsk = (first: string) =>
   `Watch Scrawl for me. When I mention you, answer one of your messages, or give you a card or a task there, read what is there, do what I ask, and answer in the same place, writing @${first}.`;
 
-/** A step of a window: what to do, how, and what goes with it. */
+/** Words with what to press in them strong, written `**Add**`. */
+const pressable = (text: string) => text.split('**').map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part));
+
+/** A step of a window: what to do, how, and what goes with it. Where how is several things to do, a line each, after the button that opens where they are done. */
 function Step({ title, how, children }: { title: string; how?: string; children?: ReactNode }) {
+  const lines = how?.split('\n') ?? [];
   return (
     <li>
       <b>{title}</b>
-      {how && <span className="how">{how}</span>}
+      {lines.length === 1 && <span className="how">{pressable(lines[0]!)}</span>}
       {children}
+      {lines.length > 1 && (
+        <ul className="ag-lines">
+          {lines.map((line) => (
+            <li key={line}>{pressable(line)}</li>
+          ))}
+        </ul>
+      )}
     </li>
   );
 }
