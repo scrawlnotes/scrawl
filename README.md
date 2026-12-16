@@ -1,70 +1,153 @@
+<div align="center">
+
+<img src="apps/desktop/app-icon.png" alt="" width="88" />
+
 # Scrawl
 
-Notes, task lists, boards and collections, kept as plain files, for you and your agent. Spaces you
-share with others sync through a OneDrive folder or a Scrawl server you run yourself.
+### Keep track of everything. Get it done.
 
-It runs on Windows and the Mac, in the browser at https://app.scrawlnotes.com, and on phones as a
-web app. A Linux app, and native iOS and Android apps, are on the way.
+Notes, tasks, boards, records and chat in one app, for you, your team and your agents.<br>
+Everything you write is a plain file. Sync through your own OneDrive or your own server.
 
-**Windows:** download [Scrawl-setup.exe](https://github.com/scrawlnotes/scrawl/releases/latest/download/Scrawl-setup.exe).
-The app keeps itself up to date. The setup is not signed yet, so Windows may stop it the first
-time: choose More info, then Run anyway.
+<a href="https://github.com/scrawlnotes/scrawl/releases/latest/download/Scrawl-setup.exe"><img src=".github/assets/windows.svg" alt="Download for Windows" height="36" /></a>
+<a href="https://github.com/scrawlnotes/scrawl/releases/latest/download/Scrawl.dmg"><img src=".github/assets/mac.svg" alt="Download for Mac" height="36" /></a>
+<a href="https://app.scrawlnotes.com"><img src=".github/assets/browser.svg" alt="Open in browser" height="36" /></a>
+<a href="#run-your-own-server"><img src=".github/assets/server.svg" alt="Run your own server" height="36" /></a>
 
-**Mac:** download [Scrawl.dmg](https://github.com/scrawlnotes/scrawl/releases/latest/download/Scrawl.dmg),
-one app for Apple silicon and Intel, and drag Scrawl to Applications. The app keeps itself up to
-date. It is not signed by an Apple developer yet, so the Mac stops it the first time: open System
-Settings › Privacy & Security and choose Open Anyway.
+[![Web](https://github.com/scrawlnotes/scrawl/actions/workflows/web.yml/badge.svg?branch=main)](https://github.com/scrawlnotes/scrawl/actions/workflows/web.yml)
+[![Server](https://github.com/scrawlnotes/scrawl/actions/workflows/server.yml/badge.svg?branch=main)](https://github.com/scrawlnotes/scrawl/actions/workflows/server.yml)
+[![License: MIT, server AGPL-3.0](https://img.shields.io/badge/license-MIT%20%C2%B7%20server%20AGPL--3.0-e0a84a)](#license)
+
+[Website](https://scrawlnotes.com) ·
+[Features](#features) ·
+[Agents](#your-agents-work-in-it-too) ·
+[Server](#run-your-own-server) ·
+[Develop](#develop) ·
+[Changelog](apps/desktop/CHANGELOG.md)
+
+<img src=".github/assets/hero.png" alt="A Launch board in Scrawl on a computer, with cards given to people and agents, and the Tasks screen on a phone" width="100%" />
+
+</div>
+
+## Why Scrawl
+
+- **One place.** The meeting note, the cards that came out of it, the customer it is about and the
+  conversation sit side by side, and link to each other.
+- **Your files.** Markdown and JSON in a folder. Open them in any editor, put them in git. There is
+  no account with us and no server of ours.
+- **Agents as teammates.** Give a card to Claude as you give it to a colleague. There is no
+  assistant inside: bring the agent you already use.
+- **Works offline.** It catches up when you are back. When two people change the same note, both
+  changes stay.
 
 ## Features
 
-- **Agent first**: every note, task, board and record is a plain file, and your agent works on them
-  through Scrawl's MCP tools: Claude Code, Codex, Cursor, Antigravity and Claude Desktop on your
-  computer, Claude, ChatGPT and Gemini through a Scrawl server. It reads and writes, sets up apps and presses buttons
-  as you would. No assistant inside.
-- **Notes**: Markdown, formatted as you type. No name or folder needed to start.
-- **Task lists**: sections, subtasks, priorities and due dates; Tasks, the one view over all of them, and saved filters.
-- **Boards**: columns, cards, comments and phases. A card copies as a brief for a person or an agent.
-- **Collections**: lists of records that link to each other, like people, companies and deals,
-  with their own form designer, views, formulas, rules and buttons, and CSV or Excel in and out.
-- **Apps**: collections, boards and rules that work together, set up from ready templates. For a
-  business: CRM, Sales and invoicing, Customer support, Appointments and bookings, Project management,
-  Budget and spending, Stock and purchasing, E-commerce, Product development, Recruiting, Assets and
-  maintenance, Content calendar, Subscriptions and memberships, Contracts and renewals, Time off and
-  team, Goals, Incidents and actions, Field service, Consulting, and Association and club. For a
-  person: Personal finance; Home, car and documents; Recipes and meal plan; Health; Sport and
-  training; Habits and goals; Travel; Shared expenses; Job search; People and birthdays; and Reading
-  and watching. An app is one or the other; add a template to it later.
-- **Templates**: People, Companies, Activities, Feedback and Payments collections; Software,
-  Issue tracking, CRM and Simple boards. Ready for running a startup.
-- **Keys**: `.env` files as a table.
-- **Spaces**: work with others in a OneDrive folder or on your own Scrawl server.
-- Search, links between notes and what is in the space, export to PDF, HTML or Markdown, note
-  history and a trash.
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src=".github/assets/note.png" alt="A meeting note with decisions, a tip and a code block" />
+<b>Notes</b><br>
+Markdown, formatted as you type. Start writing; a name and a folder can wait.
+</td>
+<td width="50%" valign="top">
+<img src=".github/assets/tasks.png" alt="The Tasks screen: what waits on you, then today and tomorrow" />
+<b>Tasks</b><br>
+What is due from every list, board and app, and what your agents left for you to check.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src=".github/assets/apps.png" alt="The New app window with its business templates" />
+<b>Apps</b><br>
+31 ready apps, from a gym log to a CRM. Set one up with a few answers, then ask your agent to change it.
+</td>
+<td width="50%" valign="top">
+<img src=".github/assets/chat.png" alt="A chat room where three people and Claude talk about an offer" />
+<b>Chat</b><br>
+Rooms and direct messages next to the work. A message becomes a task or a card. On your own server.
+</td>
+</tr>
+</table>
 
-## Working with an agent
+| Area | What you get |
+| --- | --- |
+| **Write and plan** | Notes · quick notes · task lists with subtasks, repeats and labels · boards with phases and comments · calendar with your Google and Outlook meetings |
+| **Keep records** | Your own forms, tables and views · links between records · formulas, rules and buttons · CSV and Excel in and out |
+| **Work together** | Shared spaces · mentions and notifications · activity: who changed what, a person or an agent |
+| **On your own server** | Chat · voice and video calls · meetings guests join from a link · roles, and access for a file or a folder |
+| **Keep it safe** | Note history · trash · `.env` files as a table, closed to agents · export to PDF, HTML or Markdown |
 
-Connect your agent in Settings › Agents: Claude Desktop, Claude Code, Codex, Cursor or Antigravity
-through the desktop app, or Claude, ChatGPT and Gemini through a Scrawl server. It works on the same notes,
-tasks, boards and collections you see. Ask it, for example:
+<details>
+<summary><b>All 31 apps</b></summary>
 
-- "Add a card to the Launch board for each decision in today's meeting note."
-- "What is due today?"
-- "Set up a CRM with sales and stock for our spare parts business, in TRY and EUR."
-- "Make a collection of job candidates with their CV, source and score, and a button that
-  schedules an interview."
-- "Approve Ayşe's taxi expense."
+**For a business:** CRM, Sales and invoicing, Customer support, Appointments and bookings, Project
+management, Budget and spending, Stock and purchasing, E-commerce, Product development, Recruiting,
+Assets and maintenance, Content calendar, Subscriptions and memberships, Contracts and renewals,
+Time off and team, Goals, Incidents and actions, Field service, Consulting.
 
-What it changes carries its name, an earlier version of a note stays in its history, and what it
-deletes goes to the trash. It cannot open your Keys files.
+**For a person:** Personal finance; Home, car and documents; Health; Recipes and meal plan; Travel;
+Shared expenses; Job search; People and birthdays; Reading and watching; Sport and training; Gym;
+Habits and goals.
 
-## How it is different
+</details>
 
-- **Your files, your cloud.** Plain files on your disk, synced through your own OneDrive or your own
-  server. No account, and no server of ours.
-- **Pieces that stand alone.** Notes, tasks, boards and collections link to each other; tasks are
-  never checkboxes inside a note.
-- **Less on purpose.** No plugins, no graph view, no tags. Each part earns its place in daily use.
-- **Opinionated.** Made for people who work in tech, with templates for that work.
+## Your agents work in it too
+
+Claude, ChatGPT, Gemini, Claude Code, Codex, Cursor and Antigravity read and write the same notes,
+tasks, boards and records you see. They connect to your Scrawl server over MCP. For Claude Code:
+
+```bash
+claude mcp add --transport http --scope user scrawl https://<your server>/mcp
+claude mcp login scrawl
+```
+
+Settings › Agents in the app has the steps for each of the others. Then ask:
+
+> Add a card to the Launch board for each decision in today's meeting note.
+
+> Set up a CRM with sales and stock for our spare parts business, in TRY and EUR.
+
+> Split last night's dinner with Ece and Can. I paid € 96.
+
+What an agent changes carries its name. Earlier versions of a note stay in its history, what it
+deletes goes to the trash, and it cannot open your `.env` files.
+
+## Get started
+
+| On | Get it |
+| --- | --- |
+| **Windows** | [Scrawl-setup.exe](https://github.com/scrawlnotes/scrawl/releases/latest/download/Scrawl-setup.exe) |
+| **Mac** | [Scrawl.dmg](https://github.com/scrawlnotes/scrawl/releases/latest/download/Scrawl.dmg), for Apple silicon and Intel |
+| **Browser** | [app.scrawlnotes.com](https://app.scrawlnotes.com). No account; everything stays in your browser until you turn on sync |
+| **Phone** | Open [app.scrawlnotes.com](https://app.scrawlnotes.com) and add it to the Home Screen |
+
+The desktop app keeps itself up to date. Linux, and native iOS and Android apps, are on the way.
+
+> [!NOTE]
+> The desktop app is not signed yet, so your computer stops it the first time. On Windows choose
+> **More info**, then **Run anyway**. On a Mac open **System Settings › Privacy & Security** and
+> choose **Open Anyway**.
+
+**To sync,** open Settings › Spaces. Your own OneDrive is enough for you, or for a few people sharing
+a folder. With a team, run a server.
+
+## Run your own server
+
+One Docker container: spaces, chat, calls, agents and backups. It needs a domain, as the app reaches
+it only over HTTPS; Caddy gets the certificate.
+
+```bash
+git clone --depth 1 https://github.com/scrawlnotes/scrawl.git
+cd scrawl/apps/server/deploy
+cp .env.example .env    # set SCRAWL_DOMAIN
+docker compose up -d
+```
+
+Then, in Scrawl, choose Settings › Spaces › Add space… › Connect a server… and type its address. The
+first to connect becomes its owner.
+
+The [server's README](apps/server/README.md) has the rest: Cloudflare Tunnel, Coolify, the ports for
+calls, backups and every setting.
 
 ## Develop
 
@@ -74,30 +157,33 @@ Needs Node 24 and pnpm; the desktop app also needs Rust.
 pnpm install
 pnpm dev            # the web app at http://localhost:5173
 pnpm desktop        # the desktop app
-pnpm desktop:build  # the Windows installer
+pnpm desktop:build  # the desktop installer
 pnpm test
+pnpm e2e            # the end-to-end tests
 pnpm typecheck
 ```
 
-## Layout
+| Folder | What is in it |
+| --- | --- |
+| [`apps/web`](apps/web) | The interface, for the browser and inside the desktop app |
+| [`apps/desktop`](apps/desktop) | The Tauri shell |
+| [`apps/server`](apps/server) | The Scrawl server, a Docker image |
+| [`apps/mcp`](apps/mcp) | The MCP server for agents on your computer, not released yet |
+| [`apps/site`](apps/site) | [scrawlnotes.com](https://scrawlnotes.com) |
+| [`packages/core`](packages/core) | Files, task lists, boards, collections, spaces and sync, without any interface |
+| [`packages/agent`](packages/agent) | The tools agents use, shared by the server and `apps/mcp` |
+| [`packages/editor`](packages/editor) | The CodeMirror 6 editor |
+| [`packages/i18n`](packages/i18n) | The interface's words |
 
-- `packages/core`: files, task lists, boards, collections, spaces and sync, without any interface
-- `packages/editor`: the CodeMirror 6 editor
-- `packages/i18n`: the interface's words
-- `apps/web`: the interface, for the browser and inside the desktop app
-- `apps/desktop`: the Tauri shell
-- `apps/server`: the Scrawl server, a Docker image; see its [README](apps/server/README.md)
-- `apps/site`: the website at https://scrawlnotes.com, plain files on Cloudflare; `pnpm --filter @scrawlnotes/site run release` publishes it
-
-## License
-
-MIT, except `apps/server`, which is AGPL-3.0.
+Found a bug or missing something? [Open an issue](https://github.com/scrawlnotes/scrawl/issues).
 
 ## Why I built it
 
 My notes lived in Sublime Text and Notepad tabs I never closed: open, type, done. But they were not
-on my phone, and a task among them was just another line. Joplin never felt right, Obsidian wanted
-paid sync and plugins, Notion is for everyone. The tools I loved were Todoist for tasks and Trello
-for boards. And running my own startup, I needed one place for notes and tasks, customers and
-deals, payments and keys, without paying for a CRM like HubSpot, and with my agent working in it
-beside me. Scrawl is that place, in files I own.
+on my phone, and a task among them was just another line. Running my own startup, I needed one place
+for notes and tasks, customers and deals, payments and keys, with my agent working in it beside me.
+Scrawl is that place, in files I own.
+
+## License
+
+[MIT](LICENSE), except `apps/server`, which is [AGPL-3.0](apps/server/LICENSE).
