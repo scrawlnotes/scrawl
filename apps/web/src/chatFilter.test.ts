@@ -1,6 +1,6 @@
 import type { ChatInfo } from '@scrawlnotes/core';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { alertsElsewhere, chosen, fits, inSpace, loadChip, loadSpace, saveChip, saveSpace, spaceChoices, within } from './chatFilter';
+import { alertsElsewhere, chosen, fits, inSpace, loadChip, loadSpace, saveChip, saveSpace, spaceChoices, spaceHues, spaceLetters, within } from './chatFilter';
 import type { ChatServer } from './chatStore';
 
 const person = (id: string) => ({ id, name: id.toUpperCase() });
@@ -57,6 +57,20 @@ describe('inSpace', () => {
   it('puts the person’s own agent, and a space whose people are not known, everywhere', () => {
     expect(inSpace(one, byId('d-agent'), 'ozbi')).toBe(true);
     expect(inSpace(one, byId('d-ben'), 'elsewhere')).toBe(true);
+  });
+});
+
+describe('a space’s mark', () => {
+  it('gives no two spaces one colour up to six, on any server, and a new one takes none of the others’', () => {
+    const at = (url: string, spaces: [string, number][]) => server(url, spaces.map(([space, createdAt]) => ({ ...general(space, space, []), createdAt })));
+    const before = spaceHues([at('https://a.test', [['b', 2], ['a', 1]]), at('https://b.test', [['a', 3], ['c', 3], ['d', 5]])]);
+    const after = spaceHues([at('https://b.test', [['d', 5], ['c', 3], ['a', 3]]), at('https://a.test', [['e', 9], ['a', 1], ['b', 2]])]);
+    expect(new Set(after.values()).size).toBe(6);
+    for (const [key, hue] of before) expect(after.get(key)).toBe(hue);
+  });
+
+  it('has two letters of its name', () => {
+    expect(['Kuadron', 'E-nabız', 'Design team', '🚀 launch', 'İş', 'X', '🚀'].map(spaceLetters)).toEqual(['KU', 'EN', 'DT', 'LA', 'İŞ', 'X', '🚀']);
   });
 });
 

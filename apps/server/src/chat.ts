@@ -1244,6 +1244,11 @@ export class Chats {
     return { title, body: body.length > 140 ? `${body.slice(0, 139)}…` : body, direct: chat.kind === 'direct' };
   }
 
+  /** The name of the space a room is in; none for a direct message or a meeting's. */
+  private spaceName(chat: ChatRow): string {
+    return (chat.space_id && (this.db.prepare('SELECT name FROM spaces WHERE id = ?').get(chat.space_id) as { name: string } | undefined)?.name) || '';
+  }
+
   /** A notification's title for someone: who did it, and where unless it is a direct message of two. */
   private titleFor(chat: ChatRow, who: string, account: string, agent: string | null = null): string {
     const nameOf = (id: string) => {
@@ -1251,8 +1256,8 @@ export class Chats {
       return found ? found.name || found.email : 'Someone';
     };
     const name = (agent && (this.db.prepare('SELECT name FROM agent_identities WHERE id = ?').get(agent) as { name: string } | undefined)?.name) || nameOf(who);
-    // It says first that it is Chat (design/mentions.html): a room by its name, then who wrote.
-    if (chat.kind !== 'direct') return `💬 #${chat.name} · ${name}`;
+    // It says first that it is Chat (design/mentions.html): a room by its name and its space's, then who wrote.
+    if (chat.kind !== 'direct') return `💬 ${[`#${chat.name}`, this.spaceName(chat), name].filter(Boolean).join(' · ')}`;
     const others = this.listeners(chat).filter((each) => each !== account);
     return others.length > 1 ? `💬 ${name} · ${others.map((each) => nameOf(each).split(/\s+/)[0]).join(', ')}` : `💬 ${name}`;
   }
@@ -1718,7 +1723,7 @@ export class Chats {
       id: chat.id,
       kind: chat.kind,
       space: chat.space_id,
-      spaceName: chat.space_id ? ((this.db.prepare('SELECT name FROM spaces WHERE id = ?').get(chat.space_id) as { name: string } | undefined)?.name ?? '') : '',
+      spaceName: this.spaceName(chat),
       name: chat.name,
       topic: chat.topic,
       general: chat.general === 1,

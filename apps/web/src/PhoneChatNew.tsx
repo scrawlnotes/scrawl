@@ -2,7 +2,7 @@ import { type ChatInfo, type ChatPerson, fold, ServerError } from '@scrawlnotes/
 import { locale, t } from '@scrawlnotes/i18n';
 import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { type ChatLinks, Composer } from './Chat';
-import { Face, namesOf, others, titleOf } from './ChatFaces';
+import { Face, messageTo, namesOf, others } from './ChatFaces';
 import { peopleOf, spacesOf } from './ChatRooms';
 import { type ChatServer, store } from './chatStore';
 import type { MenuItem } from './dialogs';
@@ -477,7 +477,7 @@ export function PhoneNewMessage({ server, menu, links, onDone, onClose }: {
     reads: null,
   };
   const target = roomChat ? `room ${roomChat.id}` : picked.length ? `people ${picked.join(' ')}` : 'none';
-  const placeholder = roomChat ? t('chat.messageTo', { name: `#${roomChat.name}` }) : picked.length ? t('chat.messageTo', { name: titleOf(to, server.me) }) : t('chat.writeMessage');
+  const placeholder = roomChat || picked.length ? messageTo(to, server.me) : t('chat.writeMessage');
   // A message to a room, or to people already written to, goes as one in a conversation does, kept until the server has it.
   const ready = roomChat ?? existing;
   const make = ready ? async () => ready : picked.length ? () => store.server(server.url)!.direct(picked) : null;

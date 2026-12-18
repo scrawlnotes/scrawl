@@ -3280,6 +3280,7 @@ export const en = {
   'chat.startRoom': 'This is the start of #{name}.',
   'chat.startDirect': 'This is the start of your conversation with {name}.',
   'chat.messageTo': 'Message {name}',
+  'chat.messageToIn': 'Message {name} in {space}',
   'chat.send': 'Send',
   'chat.format': 'Formatting',
   'chat.mention': 'Mention someone',

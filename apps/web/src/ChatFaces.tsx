@@ -31,6 +31,12 @@ export function titleOf(chat: ChatInfo, me: string): string {
   return others.map((person) => person.name.split(/\s+/)[0]).join(', ');
 }
 
+/** What the box to write in says: whom a message goes to, a room with its space, since many have a general. */
+export function messageTo(chat: ChatInfo, me: string): string {
+  if (chat.kind === 'direct') return t('chat.messageTo', { name: titleOf(chat, me) });
+  return chat.spaceName ? t('chat.messageToIn', { name: `#${chat.name}`, space: chat.spaceName }) : t('chat.messageTo', { name: `#${chat.name}` });
+}
+
 export const others = (chat: ChatInfo, me: string) => chat.members.filter((person) => person.id !== me);
 
 export { hueOf };

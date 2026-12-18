@@ -869,3 +869,14 @@ Info sayfası olduğu gibi kalır. Son iki grup: [Export…, Archive room] ve [L
 
 - **Sunucu (`chat.test.ts`):** Elif silemez; `general` silinmez; arşivli room silinir; room listeden, Browse rooms'tan, mesajlardan ve aramadan gider; yalnız onda olan foto diskten silinir, başka yerde kullanılan dosya kalır; ad yeniden kullanılır; açmadığı room'u Manager siler.
 - **E2E:** bilgisayarda Rename room ve Edit topic pencereleri, Settings'te kutu işaretlenmeden Delete room çalışmaz, silinen room listeden gider; telefonda Delete room sheet'le sorar ve room listeden gider; zilin `Muted until` düğmesinden Unmute.
+
+## 32. Odanın space'i her yerde yazar (18 Aralık)
+
+Kaan telefon listesinde hangi odanın hangi space'te olduğunu bulamıyordu; birden çok space'te `general` olunca açtığı konuşmada da neye yazdığı belli değildi. Space ve sunucu aynı yerde, aynı soluk yazıyla duruyordu, sunucu adresi de her DM'de tekrar ediyor ve sığmıyordu. Fable'a da danışıldı; space'in harfleriyle rengi ve başlıktaki ikinci satır ondan da geldi. Kaan `general`'in ayrı yazılmasını istemedi: bütün odalar aynı biçimde. Bu bölüm 26'daki ve 6.4'teki ilgili yerlerin yerine geçer.
+
+- **Oda satırı (telefon):** `general · Kuadron`. Sığmazsa odanın adı kısalır, space'in adı değil. Tek space varken ya da bir space seçiliyken space yazmaz (26 ve 30.2'deki gibi).
+- **Space'in işareti:** odanın kutusunda space'in iki harfi ve rengi, köşede `#` ya da kilit. Aynı işaret Spaces sheet'inde ve telefonda odanın Info sayfasında. Renkler yüzlerin altı rengidir; space'lere en eskiden başlayarak sırayla verilir, altıya kadar aynı renk iki kez çıkmaz ve kişinin her cihazında aynıdır. Daha eski bir space'e sonradan katılınca ondan yenilerin rengi kayar.
+- **DM:** sunucunun adresi yalnız aynı adda biri iki sunucuda da varsa, o satırlarda yazar.
+- **Açık konuşma:** telefonda başlığın altında space (private odada `Kuadron · 4 people`), bilgisayarda adın yanında ` · Kuadron`. Yazma kutusu `Message #general in Kuadron`; telefondaki New message'da da öyle.
+- **Bildirim:** `💬 #general · Kuadron · Mert`; sunucunun push'unda ve masaüstünün kendi bildiriminde, tepkilerde de.
+- **Kod:** `chatFilter.ts` (`spaceHues`, `spaceLetters`), `PhoneChat.tsx` (`PhoneLead`, liste, Spaces sheet'i), `ChatFaces.tsx` (`messageTo`), `Chat.tsx` (başlıklar), `notify.ts`; sunucuda `chat.ts` (`titleFor`).

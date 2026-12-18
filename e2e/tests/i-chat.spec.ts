@@ -337,6 +337,19 @@ test('a space chosen over Chat’s list shows its rooms and people, and a dot te
   await expect(list.getByRole('button', { name: /general/ })).toHaveCount(2);
 });
 
+test('two general rooms are told apart by their spaces, in the list, over the conversation and in the box', async ({ app, phone }) => {
+  const { alpha, beta } = await twoSpaces(app, phone);
+  const list = app.locator(phone ? '.chp-list' : '.chat-list');
+  await expect(list.getByRole('button', { name: /general/ })).toHaveCount(2, { timeout: 20_000 });
+  for (const space of [alpha, beta]) {
+    if (phone) await list.getByRole('button', { name: `general · ${space.name}` }).click();
+    else await list.locator('.chat-group', { hasText: space.name }).locator('.chat-row', { hasText: 'general' }).click();
+    await expect(app.locator(phone ? '.chp-mid' : '.ch-head')).toContainText(space.name);
+    await expect(app.getByRole('textbox', { name: `Message #general in ${space.name}` })).toBeVisible();
+    if (phone) await app.getByRole('button', { name: 'Back to Chat' }).click();
+  }
+});
+
 test('a folded heading keeps its unread conversations, stays folded, and Direct shows the latest ten', async ({ app, phone }) => {
   test.skip(phone, 'A phone’s list is one list, with no headings.');
   const { beta, me, ben } = await twoSpaces(app, phone);

@@ -6,7 +6,7 @@ import { Face, namesOf, others, shortDay, timeOf, titleOf } from './ChatFaces';
 import { clock } from './chatMedia';
 import { isAudio, isImage, isVideo, NotifyBanner } from './ChatParts';
 import { InfoBody, type InfoTab, MediaThumb, useChatInfo } from './ChatRooms';
-import { alertsElsewhere, CHIPS, chosen, fits, listed, loadChip, loadSpace, saveChip, saveSpace, type SpaceChoice, spaceChoices, type Where, within } from './chatFilter';
+import { alertsElsewhere, CHIPS, chosen, fits, listed, loadChip, loadSpace, saveChip, saveSpace, type SpaceChoice, spaceChoices, spaceHues, spaceLetters, type Where, within } from './chatFilter';
 import { notWrittenTo, teammatesOf } from './ChatStart';
 import { type ChatServer, draftOf, store, useChat } from './chatStore';
 import type { MenuItem } from './dialogs';
@@ -45,10 +45,16 @@ function whenOf(at: number): string {
   return shortDay(at);
 }
 
-/** The mark before a conversation on a phone: a room's # or lock in its tile, the other's face, two faces for a group. */
-function PhoneLead({ chat, server, size = 'list' }: { chat: ChatInfo; server: ChatServer; size?: 'list' | 'big' }) {
+/** The mark before a conversation on a phone: a room's space, its letters in its colour, with # or a lock in its corner; the other's face, two faces for a group. */
+function PhoneLead({ chat, server, hues, size = 'list' }: { chat: ChatInfo; server: ChatServer; hues: Map<string, number>; size?: 'list' | 'big' }) {
   const people = others(chat, server.me);
-  if (chat.kind !== 'direct') return <span className={size === 'big' ? 'chp-ic big' : 'chp-ic'}>{chat.kind === 'private' ? <Icon name="lock" /> : '#'}</span>;
+  if (chat.kind !== 'direct')
+    return (
+      <span className={`chp-ic chp-space h${hues.get(`${server.url} ${chat.space}`) ?? 0}${size === 'big' ? ' big' : ''}`} aria-hidden="true">
+        {spaceLetters(chat.spaceName || chat.name)}
+        <i>{chat.kind === 'private' ? <Icon name="lock" /> : '#'}</i>
+      </span>
+    );
   if (people.length === 1) return <Face id={people[0]!.id} name={people[0]!.name} size="lg" online={server.active.includes(people[0]!.id)} />;
   return (
     <span className="chp-g">
@@ -62,9 +68,11 @@ function PhoneLead({ chat, server, size = 'list' }: { chat: ChatInfo; server: Ch
 /**
  * The Spaces sheet (design/chat.md 30.2): All spaces, then each space with its rooms and people
  * and what is unread and tells in it, under its server's name when there are more; a tap chooses.
+ * Each has the mark its rooms have in the list.
  */
-function SpacesSheet({ choices, where, many, onPick, onClose }: {
+function SpacesSheet({ choices, hues, where, many, onPick, onClose }: {
   choices: SpaceChoice[];
+  hues: Map<string, number>;
   where: Where | null;
   many: boolean;
   onPick: (where: Where | null) => void;
@@ -72,6 +80,9 @@ function SpacesSheet({ choices, where, many, onPick, onClose }: {
 }) {
   const row = (key: string, name: string, sub: string | null, alerts: number, on: boolean, pick: () => void) => (
     <button type="button" role="radio" aria-checked={on} key={key} className={on ? 'chn-r on' : 'chn-r'} onClick={pick}>
+      <span className={sub ? `chp-ic chp-space h${hues.get(key) ?? 0}` : 'chp-ic'} aria-hidden="true">
+        {sub ? spaceLetters(name) : <Icon name="space" />}
+      </span>
       <span className="nm">
         {name}
         {sub && <small>{sub}</small>}
@@ -114,7 +125,7 @@ function SpacesSheet({ choices, where, many, onPick, onClose }: {
 
 /**
  * Chat's first page (design/chat.md, 26 and 30): the rooms and the direct messages in one list, the
- * latest message first, a room with its space after its name; a space chosen, and All, Unread,
+ * latest message first, a room with its space's mark and its name after its own; a space chosen, and All, Unread,
  * Rooms and Direct, over it. The conversations with no message and the people to write to come
  * last, under No messages yet.
  */
@@ -140,10 +151,18 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
   if (!snapshot.servers.length) return <p className="chp-none">{t('chat.loading')}</p>;
   const many = snapshot.servers.length > 1;
   const choices = spaceChoices(snapshot.servers);
+  const hues = spaceHues(snapshot.servers);
   const where = chosen(kept, choices);
   const shown = snapshot.servers.flatMap((server) => listed(server).filter((chat) => within(where, server, chat)).map((chat) => ({ server, chat })));
   // A room's space is said only when there is more than one to tell apart.
   const spaced = !where && new Set(shown.filter(({ chat }) => chat.kind !== 'direct' && chat.space).map(({ server, chat }) => `${server.url} ${chat.space}`)).size > 1;
+  // A direct message's server only when one of the same name is on another: the same person, most often.
+  const serversOf = new Map<string, Set<string>>();
+  for (const { server, chat } of shown) {
+    if (chat.kind !== 'direct') continue;
+    const name = titleOf(chat, server.me).toLowerCase();
+    serversOf.set(name, (serversOf.get(name) ?? new Set()).add(server.url));
+  }
   const listedNow = shown.filter(({ chat }) => fits(chat, chip));
   const latest = listedNow.filter(({ chat }) => chat.last).sort((a, b) => b.chat.last!.at - a.chat.last!.at);
   const empty = chip === 'unread' ? [] : listedNow.filter(({ chat }) => !chat.last).sort((a, b) => a.chat.name.localeCompare(b.chat.name, locale()));
@@ -163,13 +182,14 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
           : solo
             ? whatOf(last)
             : `${nameOf(last.author).split(/\s+/)[0]}: ${whatOf(last)}`;
-    const where = chat.kind === 'direct' ? (many ? hostOf(server.url) : null) : spaced ? chat.spaceName || chat.space : null;
+    const title = titleOf(chat, server.me);
+    const where = chat.kind === 'direct' ? ((serversOf.get(title.toLowerCase())?.size ?? 0) > 1 ? hostOf(server.url) : null) : spaced ? chat.spaceName || chat.space : null;
     return (
       <HeldButton key={`${server.url} ${chat.id}`} className={off ? 'chp-c off' : 'chp-c'} onClick={() => onOpen(server.url, chat.id)} onHold={(held) => onMenu(server, chat, held)}>
-        <PhoneLead chat={chat} server={server} />
+        <PhoneLead chat={chat} server={server} hues={hues} />
         <span className="tx">
           <b className={chat.unread > 0 && !off ? 'un' : ''}>
-            {titleOf(chat, server.me)}
+            <span className="nm">{title}</span>
             {where && <span className="at"> · {where}</span>}
           </b>
           {line ? <small className={draft ? 'dr' : ''}>{line}</small> : <small className="none">{t('chat.noMessagesYet')}</small>}
@@ -191,7 +211,9 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
                   <Icon name="plus" />
                 </span>
                 <span className="tx">
-                  <b>{t('chat.invitePeople')}</b>
+                  <b>
+                    <span className="nm">{t('chat.invitePeople')}</span>
+                  </b>
                   <small>{t('chat.aloneSoFar')}</small>
                 </span>
               </button>,
@@ -202,7 +224,9 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
                 <button type="button" key={`${server.url} ${person.id}`} className="chp-c" onClick={() => onWrite(server.url, person.id)}>
                   <Face id={person.id} name={person.name} size="lg" online={server.active.includes(person.id)} />
                   <span className="tx">
-                    <b>{person.name}</b>
+                    <b>
+                      <span className="nm">{person.name}</span>
+                    </b>
                     <small>{where ? t('chat.sayHelloHere') : t('chat.sayHello', { space: person.space })}</small>
                   </span>
                 </button>
@@ -245,6 +269,7 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
       {picking && (
         <SpacesSheet
           choices={choices}
+          hues={hues}
           where={where}
           many={many}
           onPick={(next) => {
@@ -356,6 +381,7 @@ function InfoPage({ server, chat, menu, say, onPart, onLeft, onClose }: {
   onClose: () => void;
 }) {
   const info = useChatInfo({ server, chat, say, onLeft, onClose });
+  const hues = spaceHues(useChat().servers);
   const direct = chat.kind === 'direct';
   const count = (n: number) => (info.shared ? String(n) : '');
   const row = (icon: Parameters<typeof Icon>[0]['name'], label: string, value: string, run: (event: MouseEvent) => void, red = false) => (
@@ -369,7 +395,7 @@ function InfoPage({ server, chat, menu, say, onPart, onLeft, onClose }: {
   return (
     <>
       <div className="chp-ih">
-        <PhoneLead chat={chat} server={server} size="big" />
+        <PhoneLead chat={chat} server={server} hues={hues} size="big" />
         <b>{titleOf(chat, server.me)}</b>
         <small>{direct ? t('count.people', { count: chat.members.length }) : chat.topic || chat.spaceName}</small>
       </div>

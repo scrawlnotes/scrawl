@@ -242,8 +242,8 @@ const nameIn = (chat: ChatInfo, id: string) => chat.members.find((person) => per
 function titleOf(server: ChatServer, chat: ChatInfo, message: ChatMessage): string {
   // An agent's message under its name, as its notification from the server has it.
   const author = (message.agent && message.agentName) || nameIn(chat, message.author);
-  // It says first that it is Chat (design/mentions.html): a room by its name, then who wrote.
-  if (chat.kind !== 'direct') return `💬 #${chat.name} · ${author}`;
+  // It says first that it is Chat (design/mentions.html): a room by its name and its space's, then who wrote.
+  if (chat.kind !== 'direct') return `💬 ${[`#${chat.name}`, chat.spaceName, author].filter(Boolean).join(' · ')}`;
   const others = chat.members.filter((person) => person.id !== server.me);
   return others.length > 1 ? `💬 ${author} · ${others.map((person) => person.name.split(/\s+/)[0]).join(', ')}` : `💬 ${author}`;
 }

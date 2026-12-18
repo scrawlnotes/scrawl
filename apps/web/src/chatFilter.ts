@@ -73,6 +73,26 @@ export function spaceChoices(servers: ChatServer[]): SpaceChoice[] {
   });
 }
 
+// The faces' colours (hue.ts) in the order spaces take them; the last, a teal, is close to the green.
+const SPACE_HUES = [0, 3, 2, 1, 4, 5];
+
+/**
+ * Each space's colour, by `url space`: handed out in turn, the oldest space first, so that no two
+ * are alike up to six and every device of a person has the same.
+ */
+export function spaceHues(servers: ChatServer[]): Map<string, number> {
+  const generals = servers.flatMap((server) => server.chats.filter((chat) => chat.general && chat.space).map((chat) => ({ key: `${server.url} ${chat.space}`, at: chat.createdAt })));
+  generals.sort((a, b) => a.at - b.at || (a.key < b.key ? -1 : 1));
+  return new Map(generals.map(({ key }, index) => [key, SPACE_HUES[index % SPACE_HUES.length]!]));
+}
+
+/** A space's two letters: its first two words' first, or its only word's first two. */
+export function spaceLetters(name: string): string {
+  const words = name.match(/[\p{L}\p{N}]+/gu) ?? [name];
+  const [first, second] = words.map((word) => [...word]);
+  return (second ? [first![0], second[0]] : first!.slice(0, 2)).join('').toUpperCase();
+}
+
 /** Whether something unread that tells is outside the space chosen: the chip says so with a dot. */
 export function alertsElsewhere(servers: ChatServer[], where: Where | null): boolean {
   return !!where && servers.some((server) => listed(server).some((chat) => chat.alerts > 0 && !within(where, server, chat)));

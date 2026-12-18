@@ -9822,8 +9822,18 @@ body > .mb-lifted {
   text-align: center;
 }
 
+/* with no room for both, the room's name is cut, not its space's: rooms of one name are told apart by it */
+.chp-c .tx b .nm,
 .chp-c .tx b .at {
-  color: var(--sl-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.chp-c .tx b .at {
+  flex: none;
+  max-width: 70%;
+  color: var(--sl-dim);
   font-weight: 400;
 }
 
@@ -9844,6 +9854,40 @@ body > .mb-lifted {
   height: 18px;
 }
 
+/* a room's space: its letters in its colour, # or a lock in the corner */
+.chp-ic.chp-space {
+  position: relative;
+  background: color-mix(in srgb, var(--fc) 32%, var(--sl-bg));
+  color: var(--sl-fg);
+  font: 600 14px/1 var(--sl-font-ui);
+}
+
+.chp-ic.chp-space i {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--sl-bg);
+  color: var(--sl-dim);
+  font: 500 12px/1 var(--sl-font-mono);
+}
+
+.mb .chp-ic.chp-space i .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.chp-spaces .chp-ic {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
 .chp-ic.big {
   width: 64px;
   height: 64px;
@@ -9852,9 +9896,19 @@ body > .mb-lifted {
   font-size: 30px;
 }
 
-.mb .chp-ic.big .icon {
-  width: 28px;
-  height: 28px;
+.chp-ic.chp-space.big {
+  font-size: 22px;
+}
+
+.chp-ic.chp-space.big i {
+  width: 26px;
+  height: 26px;
+  font-size: 16px;
+}
+
+.mb .chp-ic.chp-space.big i .icon {
+  width: 16px;
+  height: 16px;
 }
 
 .chp-c .ch-face.lg {
@@ -9897,9 +9951,9 @@ body > .mb-lifted {
 }
 
 .chp-c .tx b {
-  overflow: hidden;
+  display: flex;
+  min-width: 0;
   font-weight: 400;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -9989,8 +10043,12 @@ body > .mb-lifted {
 }
 
 .chp-mid small {
+  max-width: 100%;
+  overflow: hidden;
   color: var(--sl-faint);
   font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chp-mid small.act {

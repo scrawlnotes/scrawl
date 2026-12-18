@@ -327,7 +327,7 @@ describe('ringing', () => {
     const design = (await s.call(s.kaan, 'POST', '/chat/rooms', { space: ACME, name: 'design', kind: 'private', members: [MERT] })).body;
     const { call } = (await s.call(s.kaan, 'POST', `/chat/${design.id}/calls`, {})).body;
     expect(s.heard(MERT).some((event) => event.type === 'ring')).toBe(false);
-    expect(s.pushes).toEqual([{ endpoint: `https://push.example.com/${MERT}`, ttl: 86400, payload: expect.objectContaining({ title: '💬 #design · Kaan Arslan', body: 'Started a call' }) }]);
+    expect(s.pushes).toEqual([{ endpoint: `https://push.example.com/${MERT}`, ttl: 86400, payload: expect.objectContaining({ title: '💬 #design · Acme · Kaan Arslan', body: 'Started a call' }) }]);
     // No one came in within 45 seconds: it ends, missed by no one.
     ringRunsOut(s);
     expect((await s.call(s.kaan, 'GET', `/calls/${call.id}`)).body.endedAt).not.toBeNull();

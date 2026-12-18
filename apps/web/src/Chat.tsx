@@ -30,7 +30,7 @@ import { agentChoices } from './mentionChoices';
 import { MentionList, useMentions } from './Mentions';
 import { useWakeable, wakeableKnown } from './wakeable';
 import { Icon, type IconName } from './Icon';
-import { Face, leadOf, namesOf, others, shortDay, timeOf, titleOf, untilOf } from './ChatFaces';
+import { Face, leadOf, messageTo, namesOf, others, shortDay, timeOf, titleOf, untilOf } from './ChatFaces';
 import { BrowseRoomsDialog, ChatInfoDialog, conversationMenu, type InfoTab, NewMessageDialog, NewRoomDialog } from './ChatRooms';
 import { ChatResults } from './ChatSearch';
 import { alertsElsewhere, type Chip, chosen, fits, loadChip, loadFolded, loadSpace, saveChip, saveFolded, saveSpace, spaceChoices, type Where, within } from './chatFilter';
@@ -1106,7 +1106,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
           ) : (
           <button type="button" className="chp-mid" onClick={phone.onInfo}>
             <b>{chat.kind === 'private' ? titleOf(chat, server.me) : chat.kind === 'direct' ? titleOf(chat, server.me) : `# ${chat.name}`}</b>
-            <small className={otherActive ? 'act' : ''}>{chat.agent ? t('chat.yourAgent') : chat.kind === 'direct' ? (otherActive ? t('chat.active') : people.length > 1 ? t('count.people', { count: chat.members.length }) : '') : chat.kind === 'private' ? t('count.people', { count: chat.members.length }) : ''}</small>
+            <small className={otherActive ? 'act' : ''}>{chat.agent ? t('chat.yourAgent') : chat.kind === 'direct' ? (otherActive ? t('chat.active') : people.length > 1 ? t('count.people', { count: chat.members.length }) : '') : [chat.spaceName, chat.kind === 'private' && t('count.people', { count: chat.members.length })].filter(Boolean).join(' · ')}</small>
           </button>
           )}
           {callable && !phone.title && <CallButtons server={server} chat={chat} phone />}
@@ -1130,6 +1130,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
         </button>
         {lead}
         <b>{titleOf(chat, server.me)}</b>
+        {chat.spaceName && <span className="at">· {chat.spaceName}</span>}
         {chat.agent ? <span className="tp">{t('chat.yourAgent')}</span> : chat.kind === 'direct' ? otherActive && <span className="tp act">{t('chat.active')}</span> : chat.topic && <span className="tp">{chat.topic}</span>}
         <span className="acts">
           {callable && <CallButtons server={server} chat={chat} />}
@@ -2004,7 +2005,7 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
   const [recording, setRecording] = useState(false);
   // On a phone the box is a pill until it is tapped, a card with the words over Aa, emoji, @ and Send while in use.
   const [focused, setFocused] = useState(false);
-  const placeholder = fresh ? fresh.placeholder : chat.kind === 'direct' ? t('chat.messageTo', { name: titleOf(chat, server.me) }) : t('chat.messageTo', { name: `#${chat.name}` });
+  const placeholder = fresh ? fresh.placeholder : messageTo(chat, server.me);
   // Send held while New message's conversation is being made.
   const making = useRef(false);
 
@@ -2228,7 +2229,7 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
       },
     });
     editor.current = made;
-    // "Message #general" names the box for a screen reader too, which has no label to read.
+    // "Message #general in Acme" names the box for a screen reader too, which has no label to read.
     made.view.contentDOM.setAttribute('aria-label', placeholder);
     if (!phone) made.view.focus();
     made.view.dispatch({ selection: { anchor: made.view.state.doc.length } });

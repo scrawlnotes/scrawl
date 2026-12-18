@@ -18745,12 +18745,12 @@ div.ol-cal {
   font-weight: 400;
 }
 
-:is(.ch-face, .vc-pring).h0 { --fc: #6aa5f0; }
-:is(.ch-face, .vc-pring).h1 { --fc: #4cc3a0; }
-:is(.ch-face, .vc-pring).h2 { --fc: #c792ea; }
-:is(.ch-face, .vc-pring).h3 { --fc: #f0a54a; }
-:is(.ch-face, .vc-pring).h4 { --fc: #f0706a; }
-:is(.ch-face, .vc-pring).h5 { --fc: #5ccfc0; }
+:is(.ch-face, .vc-pring, .chp-ic).h0 { --fc: #6aa5f0; }
+:is(.ch-face, .vc-pring, .chp-ic).h1 { --fc: #4cc3a0; }
+:is(.ch-face, .vc-pring, .chp-ic).h2 { --fc: #c792ea; }
+:is(.ch-face, .vc-pring, .chp-ic).h3 { --fc: #f0a54a; }
+:is(.ch-face, .vc-pring, .chp-ic).h4 { --fc: #f0706a; }
+:is(.ch-face, .vc-pring, .chp-ic).h5 { --fc: #5ccfc0; }
 
 .ch-face.md {
   width: 26px;
@@ -18849,6 +18849,18 @@ div.ol-cal {
   overflow: hidden;
   font-size: 15px;
   font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* the space a room is in */
+.ch-head .at {
+  flex: none;
+  max-width: 40%;
+  margin-left: -2px;
+  overflow: hidden;
+  color: var(--sl-dim);
+  font-size: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
