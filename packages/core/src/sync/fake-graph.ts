@@ -18,6 +18,8 @@ interface Item {
   data?: Blob;
   cTag?: string;
   hash?: string;
+  /** What it was before, newest first. */
+  was?: { cTag: string; data: Blob }[];
   eTag: string;
   /** When it last changed, as the list of changes counts. */
   seq: number;
@@ -223,6 +225,7 @@ export class FakeGraph {
 
   private async store(parent: string, name: string, data: Blob): Promise<Item> {
     const item = this.child(parent, name) ?? this.create(parent, name, false);
+    if (item.data) item.was = [{ cTag: item.cTag!, data: item.data }, ...(item.was ?? [])];
     item.data = data;
     item.cTag = `c${++this.tags}`;
     item.hash = await quickXorHash(data);
@@ -271,9 +274,10 @@ export class FakeGraph {
 
   private download(url: string): Response {
     this.count('download');
-    const item = this.items.get(url.slice(DOWNLOAD.length).split('?')[0]!);
+    const [id, version] = url.slice(DOWNLOAD.length).split('?v=');
+    const item = this.items.get(id!);
     if (!item?.data || item.deleted) return error(404, 'itemNotFound');
-    return new Response(item.data, { status: 200 });
+    return new Response(item.was?.find((each) => each.cTag === version)?.data ?? item.data, { status: 200 });
   }
 
   private async graph(url: string, init: RequestInit): Promise<Response> {
@@ -326,6 +330,14 @@ export class FakeGraph {
       const item = this.at(base, names);
       if (!item) return error(404, 'itemNotFound');
       return json({ value: this.children(item.id).map((child) => this.shape(child)) });
+    }
+    if (method === 'GET' && action === 'versions') {
+      this.count('versions');
+      const item = this.at(base, names);
+      if (!item?.data) return error(404, 'itemNotFound');
+      // The one there now comes first; none has a digest.
+      const all = [{ cTag: item.cTag!, data: item.data }, ...(item.was ?? [])];
+      return json({ value: all.map(({ cTag, data }, at) => ({ id: `${all.length - at}.0`, size: data.size, '@microsoft.graph.downloadUrl': `${DOWNLOAD}${item.id}?v=${cTag}` })) });
     }
     if (method === 'GET' && action === '') {
       this.count('item');

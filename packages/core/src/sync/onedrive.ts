@@ -1,4 +1,5 @@
 import { basename, dirname, type VaultFs } from '../fs';
+import { sha256 } from './hash';
 import { keyOf } from './paths';
 import { quickXorHash } from './quickxor';
 import {
@@ -510,6 +511,24 @@ export class OneDriveRemote implements RemoteStore {
 
   hashOf(data: Blob): Promise<string> {
     return quickXorHash(data);
+  }
+
+  // OneDrive gives its older versions' sizes and no digest of them: those of the same size are read.
+  async had(path: string, data: Blob): Promise<boolean> {
+    const mine = await sha256(data);
+    for (let url: string | undefined = this.at(path, 'versions'); url; ) {
+      const response = await this.graph.request(url);
+      if (!response.ok) return false;
+      const page = (await response.json()) as { value: Pick<DriveItem, 'size' | '@microsoft.graph.downloadUrl'>[]; '@odata.nextLink'?: string };
+      for (const version of page.value) {
+        const from = version['@microsoft.graph.downloadUrl'];
+        if (version.size !== data.size || !from) continue;
+        const content = await this.graph.request(from, {}, false);
+        if (content.ok && (await sha256(await content.blob())) === mine) return true;
+      }
+      url = page['@odata.nextLink'];
+    }
+    return false;
   }
 
   accepts(path: string): boolean {

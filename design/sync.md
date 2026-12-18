@@ -105,7 +105,7 @@ Bunun için `VaultFs`'in listesine dosyaların değişme zamanı eklenir (`Entry
 
 ## 5. İkisi birden değiştiyse
 
-**Kaydı olmayan cihazdaki eski kopya:** cihazın bu dosya için sync kaydı yoksa ve elindeki içerik dosyanın sunucudaki eski bir sürümüyse bu bir değişiklik sayılmaz, yeni sürüm iner. Sağlayıcı eski sürümleri söyleyemiyorsa (OneDrive) aşağıdaki kurallar işler.
+**Kaydı olmayan cihazdaki eski kopya:** cihazın bu dosya için sync kaydı yoksa ve elindeki içerik dosyanın sunucudaki eski bir sürümüyse bu bir değişiklik sayılmaz, yeni sürüm iner. Scrawl sunucusu bunu her sürümün özetinden söyler. OneDrive eski sürümlerin özetini vermez; `/versions` listesinden boyutu aynı olanlar indirilip karşılaştırılır. Eski sürüm artık saklanmıyorsa ya da sağlayıcı söyleyemiyorsa aşağıdaki kurallar işler.
 
 **Notlar (`.md`):** satır bazında 3-yollu birleştirme.
 - Değişiklikler farklı satırlardaysa birleşir, satırlar yan yana olsa da; sonuç iki tarafa da yazılır.

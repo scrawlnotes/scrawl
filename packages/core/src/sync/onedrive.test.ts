@@ -467,6 +467,38 @@ describe('sync through OneDrive', () => {
     expect(graph.calls.download ?? 0).toBe(1);
   });
 
+  it('takes the newer version over an old copy on a device with no record, reading only versions of its size', async () => {
+    const { graph, laptop, phone, syncLaptop, syncPhone } = setup();
+    for (const text of ['A=1\n', 'A=1\nB=2\n', 'A=2\nB=2\n']) {
+      await laptop.writeText('Keys.env', text);
+      await syncLaptop();
+    }
+    // The phone has it as it was first, from before its record went.
+    await phone.writeText('Keys.env', 'A=1\n');
+    const report = await syncPhone();
+    expect(report).toMatchObject({ conflicts: [], uploaded: [], merged: [] });
+    expect(await phone.readText('Keys.env')).toBe('A=2\nB=2\n');
+    expect(graph.paths('Scrawl')).toEqual([LEVEL_FILE, 'Keys.env']);
+    // The space's level, the old version of that size, and the one there now.
+    expect(graph.calls.download).toBe(3);
+  });
+
+  it('keeps both when what a device with no record has was never there, or OneDrive does not tell its versions', async () => {
+    for (const [text, tells] of [['A=3\n', true], ['A=1\n', false]] as const) {
+      const { graph, folder, laptop, phone, syncLaptop } = setup();
+      for (const was of ['A=1\n', 'A=1\nB=2\n']) {
+        await laptop.writeText('Keys.env', was);
+        await syncLaptop();
+      }
+      await phone.writeText('Keys.env', text);
+      const answer: typeof fetch = async (input, init) => (!tells && String(input).endsWith(':/versions') ? new Response(null, { status: 403 }) : graph.fetch(input, init));
+      const remote = new OneDriveRemote({ folder, fs: phone, fetch: answer, token: async () => graph.token });
+      const report = await syncOnce(phone, remote, PHONE, { now, saveEveryMs: 0 });
+      expect(report.conflicts).toHaveLength(1);
+      expect(Object.values(await contents(phone)).sort()).toEqual(['A=1\nB=2\n', text].sort());
+    }
+  });
+
   it('keeps a name OneDrive does not take on the device, and tells it', async () => {
     const { graph, laptop, syncLaptop } = setup();
     await laptop.writeText('Inbox/What: now?.md', 'x');
