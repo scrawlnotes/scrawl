@@ -2,6 +2,17 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.48
+
+Messages and notifications that did not come, and old copies that took a file's name.
+
+- Messages come by themselves after the connection was lost or the computer slept, without you writing first or coming back to the window.
+- A message that came while the connection was gone has its notification too.
+- A picture whose download stalls is tried again.
+- A conversation opened from a notification shows at once, from what is kept on the computer.
+- After your personal space moved, or sync was connected again, a file's old copy on this computer takes the new version, instead of taking its name and leaving the new one as a conflict. On OneDrive too.
+- A room says which space it is in: over the conversation, in the box and in its notifications.
+
 ## 0.1.47
 
 Agents in one list, and a changed name that reaches everyone.
