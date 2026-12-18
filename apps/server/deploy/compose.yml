@@ -22,7 +22,9 @@ services:
     ports:
       - "80:80"
       - "443:443"
-      - "443:443/udp"
+    sysctls:
+      # Some mobile networks drop full-size packets and say nothing: smaller ones are tried then.
+      net.ipv4.tcp_mtu_probing: 1
     environment:
       SCRAWL_DOMAIN: ${SCRAWL_DOMAIN}
     volumes:

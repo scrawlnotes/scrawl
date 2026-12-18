@@ -119,6 +119,7 @@ Hepsi `https://<sunucu>/api/v1` altında, JSON; her istek `Authorization: Bearer
 |---|---|---|
 | `GET /spaces/:id/changes?cursor=N` | `changes` | `{ changed, removed, cursor, full?, more? }`, sayfada en çok 1000; `more` varsa adaptör devam eder |
 | `GET /spaces/:id/files/<yol>` | `read` | içerik, `ETag: <tag>` |
+| `GET /spaces/:id/had/<yol>?hash=` | `had` | `{ had }`: dosya daha önce bu içerikte miydi |
 | `PUT /spaces/:id/files/<yol>` + `If-Match` ya da `If-None-Match: *` | `write` | `{ path, kind, tag, size, hash }` |
 | `POST /spaces/:id/move` `{ from, to, ifMatch }` | `move` | dosya; `to`'da bir şey varsa 412 |
 | `DELETE /spaces/:id/files/<yol>` + `If-Match` | `remove` | 204 |

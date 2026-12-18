@@ -1,3 +1,12 @@
+{
+	# No HTTP/3: where UDP 443 is closed, as a cloud's own firewall has it, phones told of it stall on it.
+	servers {
+		protocols h1 h2
+	}
+}
+
 {$SCRAWL_DOMAIN} {
+	# Phones told of HTTP/3 before remember it for a month.
+	header Alt-Svc clear
 	reverse_proxy scrawl:8080
 }

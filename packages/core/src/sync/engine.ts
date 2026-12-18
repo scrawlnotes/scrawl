@@ -868,6 +868,8 @@ class Turn {
       await this.keep(key, entry.path, file.tag, mine, entry.modified);
       return;
     }
+    // No record of this device's turns, and what is here the file there once was: an old copy, not a change.
+    if (!this.state.files[key] && (await this.remote.had?.(file.path, mine))) return this.download(key);
     const theirs = await this.remote.read(file.path, this.sent);
     if ((await sha256(theirs)) === (await sha256(mine))) {
       await this.keep(key, entry.path, file.tag, mine, entry.modified);

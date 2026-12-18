@@ -39,7 +39,7 @@ import type { ChatLinks } from './Chat';
 import { type AccessList, AccessWindow, useAccessChoice } from './AccessWindow';
 import type { MenuHead, MenuItem } from './dialogs';
 import { canAddPeople, conversationMenu, type InfoTab } from './ChatRooms';
-import { store as chatStore, useChat } from './chatStore';
+import { canOpen, store as chatStore, useChat } from './chatStore';
 import { partName, PhoneChatConversation, PhoneChatInfo, PhoneChatList, PhoneChatPart } from './PhoneChat';
 import { PhoneAddPeople, PhoneBrowseRooms, PhoneNewMessage, PhoneNewRoom } from './PhoneChatNew';
 import { ringFromNotice } from './calls/callStore';
@@ -2085,7 +2085,7 @@ export function Phone(props: PhoneProps) {
   // A message's link followed in a note or a task's description opens Chat at it.
   const followed = useRef(0);
   const goToLink = props.chat.goTo ? parseChatLink(props.chat.goTo.href) : null;
-  const goToReady = goToLink ? chat.servers.some((each) => each.url === goToLink.server && each.ready) : false;
+  const goToReady = canOpen(chat.servers, goToLink);
   useEffect(() => {
     const goTo = props.chat.goTo;
     if (!goTo || goTo.at <= followed.current || !goToLink) return;
@@ -2104,7 +2104,7 @@ export function Phone(props: PhoneProps) {
     openChat(goToLink.server, goToLink.chat, goToLink.message);
     // A call's notification (design/calls.md 2.7): the call rings here if it still rings, else it has ended; the conversation is under it.
     if (goTo.notified && !goToLink.message) void ringFromNotice(goToLink.server, goToLink.chat).then((rings) => rings || props.chat.links.say(t('call.hasEnded')));
-    // Each link once, when its server's conversations are in: a notification opens the app before they are.
+    // Each link once, when its conversation can open: a notification opens the app before any is in.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.chat.goTo?.at, goToReady]);
   /** A conversation from New room, Browse rooms or New message: one this person is in opens; a room they are not in is read. */

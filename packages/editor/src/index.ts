@@ -149,6 +149,10 @@ export function revealCursor(dom: Element): boolean {
 // start on a capital. So a hidden field takes the keyboard and hands it back to the editor.
 const touchViews = new WeakSet<EditorView>();
 const handing = new WeakSet<EditorView>();
+/** Editors a finger is held on, or was last held on and not tapped, by when it came down. */
+const heldSince = new WeakMap<EditorView, number>();
+/** A finger down for this long holds; it does not tap. */
+const HOLD_MS = 400;
 
 function handKeyboard(view: EditorView) {
   // Once: a tap that the editor and what holds it both answer hands it over one time.
@@ -273,6 +277,14 @@ function tapToWrite(view: EditorView, event: MouseEvent) {
  */
 const capitalsOnTouch = [
   EditorView.domEventHandlers({
+    touchstart(_event, view) {
+      heldSince.set(view, Date.now());
+      return false;
+    },
+    touchend(_event, view) {
+      if (Date.now() - (heldSince.get(view) ?? 0) < HOLD_MS) heldSince.delete(view);
+      return false;
+    },
     mousedown(event, view) {
       // Tapped while it kept the focus with the keyboard down, as after a photo picker or a sheet (an
       // iPhone does not take the focus to a button tapped): handed over all the same. With the
@@ -287,7 +299,9 @@ const capitalsOnTouch = [
       return true;
     },
     // Focused from code, whatever called it; the editor's own focus as the field hands it back is let be.
+    // So is one the phone gives as the box is held for Paste: the focus gone for a moment takes that menu away.
     focus(_event, view) {
+      if (heldSince.delete(view)) return false;
       if (view.state.doc.length === 0) handKeyboard(view);
       return false;
     },

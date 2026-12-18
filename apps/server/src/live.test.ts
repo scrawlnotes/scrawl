@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '@hono/node-server';
 import { ServerAccount, ServerLive, ServerRemote } from '@scrawlnotes/core';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
 import { makeServer } from './server';
 
@@ -105,6 +105,46 @@ describe('the live channel', () => {
     await until(() => device.state.live);
     await new ServerRemote({ url, token: () => token, space: SPACE }).write('After.md', new Blob(['z']), null);
     await until(() => device.heard.length === 1);
+  });
+
+  it('gives up a connection gone quiet, or never answered, without waiting for its close', async () => {
+    vi.useFakeTimers();
+    try {
+      const opened: { onmessage?: (event: { data: string }) => void }[] = [];
+      // A connection that is dead: closing it says nothing.
+      class Dead {
+        readyState = 1;
+        constructor() {
+          opened.push(this as never);
+        }
+        send() {}
+        close() {}
+      }
+      const said: boolean[] = [];
+      const live = new ServerLive({ url: 'http://localhost', token: () => 'key', onChanged: () => undefined, onLive: (on) => said.push(on), WebSocket: Dead as never });
+      live.start();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(opened).toHaveLength(1);
+      // Never answered.
+      await vi.advanceTimersByTimeAsync(17_000);
+      expect(opened).toHaveLength(2);
+      opened[1]!.onmessage!({ data: '{"type":"ready"}' });
+      // Quiet: past a ping that did not come.
+      await vi.advanceTimersByTimeAsync(47_000);
+      expect(opened).toHaveLength(3);
+      opened[2]!.onmessage!({ data: '{"type":"ready"}' });
+      // In front again: one alive stays; after a sleep, its timers asleep too, another opens at once.
+      live.wake();
+      expect(opened).toHaveLength(3);
+      vi.setSystemTime(Date.now() + 60_000);
+      live.wake();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(opened).toHaveLength(4);
+      expect(said).toEqual([false, true, false, true, false]);
+      live.stop();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ends a connection that no longer answers its ping: a phone locked in use stops being in use', async () => {

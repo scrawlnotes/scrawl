@@ -10416,32 +10416,43 @@ body > .mb-lifted {
   height: 24px;
 }
 
+/* The room around the words is the editor's own, up to the pill's or the card's edge: held there, the phone offers Paste. */
 .mb .chp-box .chp-row .in {
+  --chp-over: 10px;
   min-height: 0;
-  max-height: calc(6 * 24px + 4px);
-  padding: 5px 2px 3px 6px;
+  max-height: calc(6 * 24px + 20px);
+  margin: -4px 0;
+  padding: 0;
   border: 0;
   border-radius: 0;
   background: none;
+}
+
+.mb .chp-box .chp-row .in .cm-content {
+  padding: var(--chp-over) 2px 8px 6px;
 }
 
 .mb .chp-box .chp-row.open {
   flex-wrap: wrap;
   gap: 0;
   margin: 4px 8px 8px;
-  padding: 8px 8px 6px 12px;
+  padding: 0 0 6px;
   border-radius: 16px;
 }
 
 /* the files chosen, inside the card over the words */
 .mb .chp-box .chp-row .ch-tray {
   flex: 1 1 100%;
-  padding: 0 0 8px;
+  padding: 8px 8px 0 12px;
 }
 
 .mb .chp-box .chp-row.open .in {
   flex: 1 1 100%;
-  padding: 2px 4px 2px 0;
+  margin: 0;
+}
+
+.mb .chp-box .chp-row.open .in .cm-content {
+  padding: var(--chp-over) 12px 10px;
 }
 
 .chp-row .bar {
@@ -10450,7 +10461,7 @@ body > .mb-lifted {
   flex: 1 1 100%;
   align-items: center;
   gap: 2px;
-  margin-top: 8px;
+  padding: 2px 14px 6px 18px;
 }
 
 .mb .chp-box .chp-row .bar .pl {

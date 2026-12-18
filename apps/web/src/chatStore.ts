@@ -10,7 +10,9 @@ import {
   type ChatMessage,
   type ChatNoticeEvent,
   type ChatOpenedEvent,
+  fetchFile,
   newMessageId,
+  type parseChatLink,
   RemoteOffline,
   ServerAccount,
   ServerError,
@@ -60,24 +62,44 @@ export interface Upload {
 /** How long a file that did not reach the server waits before it is sent again; after the last, the message says Not sent with Retry. */
 const UPLOAD_AGAIN_MS = [2000, 5000, 15_000, 30_000, 60_000];
 
+/** How long a file's sending may stand still before it is begun again. */
+const UPLOAD_STILL_MS = 60_000;
+
+/** How long a file read from the server waits before it is asked for again, when it did not come. */
+const FILE_AGAIN_MS = [2000, 5000, 15_000, 30_000];
+
+/** How long what is written here waits to be sent again, the server out of reach. */
+const SEND_AGAIN_MS = 10_000;
+/** How long what changed is waited for. */
+const TURN_MS = 30_000;
+/** Asked this long ago and not answered as the app comes back, it was asked on a connection gone with the device's sleep. */
+const TURN_OLD_MS = 4000;
+
 /** Where a file not uploaded yet is kept on the device, so that a message closed with the app goes when it opens again. */
 const unsentAddress = (url: string, key: string) => `${url}/unsent/${key}`;
 
 /** Waits, or less once the device is back online. */
-const waitOrOnline = (ms: number, stop: AbortSignal) =>
+const waitOrOnline = (ms: number, stop?: AbortSignal) =>
   new Promise<void>((done) => {
     const end = () => {
       window.clearTimeout(timer);
       window.removeEventListener('online', end);
-      stop.removeEventListener('abort', end);
+      stop?.removeEventListener('abort', end);
       done();
     };
     const timer = window.setTimeout(end, ms);
     window.addEventListener('online', end);
-    stop.addEventListener('abort', end);
+    stop?.addEventListener('abort', end);
   });
 
 /** One server's messaging, as the screens read it. */
+/**
+ * Whether a link's conversation can open: its server has answered, or the message's conversation is
+ * kept on this device, the message itself read once it is open. A call's link waits for the server.
+ */
+export const canOpen = (servers: ChatServer[], link: ReturnType<typeof parseChatLink>) =>
+  link !== null && servers.some((each) => each.url === link.server && (each.ready || (link.message !== '' && each.chats.some((chat) => chat.id === link.chat))));
+
 export interface ChatServer {
   url: string;
   /** Who this device is there. */
@@ -246,6 +268,16 @@ class OneServer {
   private cursor: number | null = null;
   private turning: Promise<void> | null = null;
   private again = false;
+  /** Turns in a row that did not reach the server, and the next try. */
+  private missed = 0;
+  private retrying = 0;
+  private resending = 0;
+  /** Each conversation's latest message as the last turn left it: what is past it is new here. */
+  private latest = new Map<string, number>();
+  /** What came since then, not told yet: a turn may stop halfway. */
+  private came: ChatMessage[] = [];
+  /** What changed, as it is being asked: since when, and what gives it up. */
+  private asking = { at: 0, stop: new AbortController() };
   private saving = 0;
   private typedAt = new Map<string, number>();
 
@@ -267,6 +299,7 @@ class OneServer {
     const kept = await readKept(this.url);
     if (kept && kept.me === this.state.me) {
       this.cursor = kept.cursor;
+      for (const chat of kept.chats) this.latest.set(chat.id, chat.lastSeq);
       // A picture's address does not outlive the page: it is made again from the file kept on the device.
       const pending = kept.pending.filter((each) => !each.failed).map((each) => (each.uploads ? { ...each, uploads: each.uploads.map(({ preview: _, ...upload }) => upload) } : each));
       this.set({ chats: kept.chats, messages: kept.messages, pending });
@@ -277,13 +310,14 @@ class OneServer {
       token: () => serverKey(this.url),
       onChanged: () => undefined,
       onLive: (on) => {
-        if (!on) return;
+        // Closed, or could not open, as behind an office's proxy: asked the other way, each time it is tried.
+        if (!on) return void this.turn();
         if (this.unconfirmed) {
           this.unconfirmed = false;
           void store.confirm(this.url);
         }
         // Back on the channel: what changed meanwhile, what waits to go, and whether this device is in use.
-        void this.turn();
+        this.askAfresh();
         void this.flush();
         store.tellUse(true);
       },
@@ -297,6 +331,8 @@ class OneServer {
 
   stop() {
     window.clearTimeout(this.saving);
+    window.clearTimeout(this.retrying);
+    window.clearTimeout(this.resending);
     this.live?.stop();
     this.live = null;
     for (const pending of this.urls.values()) void pending.then((href) => URL.revokeObjectURL(href)).catch(() => undefined);
@@ -306,7 +342,7 @@ class OneServer {
 
   wake() {
     this.live?.wake();
-    void this.turn();
+    this.askAfresh();
   }
 
   say(message: object) {
@@ -338,27 +374,36 @@ class OneServer {
     void writeKept({ url: this.url, me: this.state.me, chats: this.state.chats, messages, cursor: this.cursor, pending: this.state.pending, maxFileMb: this.state.maxFileMb, push: this.state.push, calls: this.state.calls });
   }
 
-  /** Asks what changed since the last number seen, as many pages as there are; one turn at a time. */
+  /**
+   * Asks what changed since the last number seen, as many pages as there are; one turn at a time.
+   * One that did not reach the server is made again in a while: nothing else would ask until the
+   * next message. Then each conversation's new messages are told, however they came.
+   */
   turn(): Promise<void> {
     if (this.turning) {
       this.again = true;
       return this.turning;
     }
+    window.clearTimeout(this.retrying);
     this.turning = (async () => {
       try {
         do {
           this.again = false;
           let more = true;
           while (more) {
-            const changes = await this.client.changes(this.cursor);
+            const changes = await this.ask();
             const kept = applyChatChanges({ chats: this.state.chats, messages: this.state.messages, cursor: this.cursor }, changes);
             this.cursor = kept.cursor;
             this.set({ chats: kept.chats, messages: kept.messages });
+            this.came.push(...changes.messages);
             more = changes.more === true;
           }
         } while (this.again);
-      } catch {
-        // Out of reach or signed out: what is kept stays, and the channel's return asks again.
+        this.missed = 0;
+        this.tellNew();
+      } catch (error) {
+        // Signed out: what is kept stays.
+        if (error instanceof RemoteOffline && this.live) this.retrying = window.setTimeout(() => void this.turn(), Math.min(30_000, 2000 * 2 ** this.missed++));
       } finally {
         this.turning = null;
       }
@@ -366,14 +411,39 @@ class OneServer {
     return this.turning;
   }
 
+  private async ask() {
+    const stop = new AbortController();
+    this.asking = { at: Date.now(), stop };
+    const timer = window.setTimeout(() => stop.abort(), TURN_MS);
+    try {
+      return await this.client.changes(this.cursor, stop.signal);
+    } finally {
+      window.clearTimeout(timer);
+    }
+  }
+
+  /** Asks what changed as the app or the channel comes back: not behind a question from before, whose answer may never come. */
+  private askAfresh() {
+    if (!this.turning || Date.now() - this.asking.at < TURN_OLD_MS) return void this.turn();
+    this.asking.stop.abort();
+    void this.turning.then(() => this.turn());
+  }
+
+  /** New messages, not ones changed, once the counts are in: one a conversation, the latest that tells the person. */
+  private tellNew() {
+    const told = new Set<string>();
+    for (const message of this.came.splice(0).sort((a, b) => b.seq - a.seq)) {
+      if (told.has(message.chat) || message.seq <= (this.latest.get(message.chat) ?? 0)) continue;
+      if (store.onNew?.(this.url, message)) told.add(message.chat);
+    }
+    for (const chat of this.state.chats) this.latest.set(chat.id, chat.lastSeq);
+  }
+
   private heard(event: ChatEvent) {
     if (event.type === 'message') {
-      // New, not a message changed: past the conversation's latest when it came.
-      const before = this.state.chats.find((each) => each.id === event.chat);
-      const fresh = !before || event.message.seq > before.lastSeq;
       this.put([event.message]);
       // The counts are the server's: they come with the next turn, and a notification after them.
-      void this.turn().then(() => fresh && store.onNew?.(this.url, event.message));
+      void this.turn();
       if (event.reacted) store.onReacted?.(this.url, event.message, event.reacted);
     } else if (event.type === 'chat') void this.turn();
     else if (event.type === 'notice') store.onNotice?.(this.url, event);
@@ -553,7 +623,11 @@ class OneServer {
           const sent = await this.client.send(pending.chat, { id: pending.id, body: pending.body, replyTo: pending.replyTo, files });
           this.put([sent]);
         } catch (error) {
-          if (error instanceof RemoteOffline) break;
+          if (error instanceof RemoteOffline) {
+            window.clearTimeout(this.resending);
+            if (this.live) this.resending = window.setTimeout(() => void this.flush(), SEND_AGAIN_MS);
+            break;
+          }
           const why = error instanceof ServerError ? error.code || 'server' : 'server';
           this.set({ pending: this.state.pending.map((each) => (each.id === pending.id ? { ...each, failed: why } : each)) });
         }
@@ -716,7 +790,17 @@ class OneServer {
           const request = new XMLHttpRequest();
           request.open('POST', `${this.url}/api/v1/chat/files`);
           if (key) request.setRequestHeader('Authorization', `Bearer ${key}`);
-          request.upload.onprogress = (event) => progress(event.loaded);
+          let still = 0;
+          const goes = () => {
+            window.clearTimeout(still);
+            still = window.setTimeout(() => request.abort(), UPLOAD_STILL_MS);
+          };
+          goes();
+          request.onloadend = () => window.clearTimeout(still);
+          request.upload.onprogress = (event) => {
+            goes();
+            progress(event.loaded);
+          };
           request.onload = () => {
             if (request.status >= 200 && request.status < 300) resolve(JSON.parse(request.responseText) as { hash: string; size: number });
             else reject(new Error(request.status === 413 ? 'too-large' : 'upload'));
@@ -777,6 +861,18 @@ class OneServer {
     return url;
   }
 
+  /** Reads a file from the server, again in a while when it did not come; one refused is not asked for again. */
+  private async askFile(address: string): Promise<Blob> {
+    for (let tries = 0; ; tries++) {
+      const key = await serverKey(this.url);
+      const read = await fetchFile((signal) => fetch(address, { headers: key ? { Authorization: `Bearer ${key}` } : {}, signal })).catch(() => null);
+      if (read instanceof Blob) return read;
+      const wait = FILE_AGAIN_MS[tries];
+      if ((read && read.status < 500) || wait === undefined) throw new Error(read ? `The server answered ${read.status}` : 'offline');
+      await waitOrOnline(wait);
+    }
+  }
+
   /** A file of a message as it is, from what is kept on the device or else the server. */
   async fileBlob(hash: string, type = ''): Promise<Blob> {
     const address = `${this.url}/api/v1/chat/files/${hash}`;
@@ -785,10 +881,7 @@ class OneServer {
       .then((cache) => cache.match(address))
       .catch(() => undefined);
     if (kept) return kept.blob();
-    const key = await serverKey(this.url);
-    const response = await fetch(address, { headers: key ? { Authorization: `Bearer ${key}` } : {} });
-    if (!response.ok) throw new Error(`The server answered ${response.status}`);
-    const blob = await response.blob();
+    const blob = await this.askFile(address);
     const typed = type && !blob.type.startsWith(type.split('/')[0]!) ? new Blob([blob], { type }) : blob;
     void caches
       .open(FILES)
@@ -931,8 +1024,8 @@ class ChatStore {
     return this.servers.get(url);
   }
 
-  /** Told of a new message of someone else's, once the counts are in: what shows it as a notification on the desktop. */
-  onNew: ((url: string, message: ChatMessage) => void) | null = null;
+  /** Told of a new message, once the counts are in: what shows it as a notification on the desktop. Whether it tells the person. */
+  onNew: ((url: string, message: ChatMessage) => boolean) | null = null;
   /** Told of a reaction put on a message: what shows it as a notification on the desktop, when the message is the person's. */
   onReacted: ((url: string, message: ChatMessage, reacted: { by: string; emoji: string }) => void) | null = null;
   /** Told of a card's or a task's notice for this person (design/notifications.md): what shows it here. */

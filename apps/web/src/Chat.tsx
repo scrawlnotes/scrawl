@@ -23,7 +23,7 @@ import { locale, type MessageKey, t } from '@scrawlnotes/i18n';
 import { type DragEvent, type KeyboardEvent, memo, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { clock, measure, Recording } from './chatMedia';
 import { Attachments, copyImage, ForwardDialog, type Going, isImage, LinkCard, NotifyBanner, NotifyBell, RecorderBar, saveChatFile, Tray, Uploads } from './ChatParts';
-import { type ChatServer, type ChatSnapshot, draftOf, keepDraft, keepOpen, lastOpen, type Pending, store, type Woke } from './chatStore';
+import { canOpen, type ChatServer, type ChatSnapshot, draftOf, keepDraft, keepOpen, lastOpen, type Pending, store, type Woke } from './chatStore';
 import { ConfirmDialog, type MenuItem, selectionIn } from './dialogs';
 import { isChunkError, reportChunkError } from './LazyBoundary';
 import { agentChoices } from './mentionChoices';
@@ -331,10 +331,9 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
     // A conversation's own link opens it where it was left.
     if (link.message) setTarget({ message: link.message, at: Date.now() });
   };
-  const goToServer = goTo ? parseChatLink(goTo.href)?.server : undefined;
-  const goToReady = snapshot.servers.some((each) => each.url === goToServer && each.ready);
+  const goToReady = goTo ? canOpen(snapshot.servers, parseChatLink(goTo.href)) : false;
   useEffect(() => {
-    // Once each, when its server's conversations are in: Chat opened again later does not go back to it.
+    // Once each, when its conversation can open: Chat opened again later does not go back to it.
     if (!goTo || goTo.at <= followedAt || !goToReady) return;
     followedAt = goTo.at;
     follow(goTo.href);
@@ -2252,7 +2251,7 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
       const page = frame.getBoundingClientRect();
       const lines = view.dom.getBoundingClientRect();
       const extra = frame.classList.contains('keyboard') ? Math.max(0, Math.round(lines.top + lines.bottom - page.top - page.bottom)) : 0;
-      field.style.paddingTop = `${extra}px`;
+      field.style.paddingTop = `calc(var(--chp-over) + ${extra}px)`;
       field.style.marginTop = `${-extra}px`;
     };
     centre();

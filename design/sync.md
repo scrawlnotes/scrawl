@@ -105,6 +105,8 @@ Bunun için `VaultFs`'in listesine dosyaların değişme zamanı eklenir (`Entry
 
 ## 5. İkisi birden değiştiyse
 
+**Kaydı olmayan cihazdaki eski kopya:** cihazın bu dosya için sync kaydı yoksa ve elindeki içerik dosyanın sunucudaki eski bir sürümüyse bu bir değişiklik sayılmaz, yeni sürüm iner. Sağlayıcı eski sürümleri söyleyemiyorsa (OneDrive) aşağıdaki kurallar işler.
+
 **Notlar (`.md`):** satır bazında 3-yollu birleştirme.
 - Değişiklikler farklı satırlardaysa birleşir, satırlar yan yana olsa da; sonuç iki tarafa da yazılır.
 - İki taraf da aynı yere satır eklediyse ikisi de kalır: önce öbür taraftan gelen, sonra bu cihazınki. Bir tarafın eklediği öbürünün eklediğinin başında ya da sonunda zaten varsa (buradan gönderilen gitmiş, yanıtı gelmemiş, üstüne yazılmış) yalnız uzun olan kalır, hiçbir satır iki kez yazılmaz. Taban boşsa (ilk sync) bu kural uygulanmaz; iki bütün not alt alta konmaz.

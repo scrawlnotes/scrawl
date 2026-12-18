@@ -296,9 +296,9 @@ export class ChatClient {
     this.client = new ServerClient(options);
   }
 
-  /** Every conversation, without a cursor; with one, what changed after it. */
-  changes(cursor: number | null): Promise<ChatChanges> {
-    return this.client.json(cursor === null ? '/chat' : `/chat/changes?cursor=${cursor}`);
+  /** Every conversation, without a cursor; with one, what changed after it. `signal`: how it is given up, in place of after a time. */
+  changes(cursor: number | null, signal?: AbortSignal): Promise<ChatChanges> {
+    return this.client.json(cursor === null ? '/chat' : `/chat/changes?cursor=${cursor}`, signal && { signal });
   }
 
   chat(id: string): Promise<ChatInfo> {

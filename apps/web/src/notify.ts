@@ -275,9 +275,9 @@ function groupOf(url: string): string {
 /** The conversations with a notification on screen, by server and conversation. */
 const shown = new Map<string, { url: string; chat: string }>();
 
-/** A new message as the computer's own notification, when it tells this person and is not on screen here. */
-function heardNew(url: string, message: ChatMessage) {
-  if (!isDesktop || stateNow() !== 'on') return;
+/** A new message as the computer's own notification, when it tells this person and is not on screen here; whether it does. */
+function heardNew(url: string, message: ChatMessage): boolean {
+  if (!isDesktop || stateNow() !== 'on') return false;
   const tells = () => {
     const server = store.read().servers.find((each) => each.url === url);
     const chat = server?.chats.find((each) => each.id === message.chat);
@@ -296,10 +296,11 @@ function heardNew(url: string, message: ChatMessage) {
     void invoke('chat_notify', { alert: { title: titleOf(server, chat, message), body: bodyOf(message), more, tag: chat.id, group: groupOf(url), href: chatLink(url, chat.id, message.id) } }).catch(() => undefined);
   };
   const first = tells();
-  if (!first) return;
+  if (!first) return false;
   // In use on another of the person's devices: a minute to read it there first.
   if (!store.inUse() && first.server.active.includes(first.server.me)) window.setTimeout(show, ELSEWHERE_MS);
   else show();
+  return true;
 }
 
 /**

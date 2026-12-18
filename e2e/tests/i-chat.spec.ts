@@ -1,6 +1,6 @@
 import { type Page } from '@playwright/test';
 import { expect, joinSpace, test, typeInto } from '../fixtures';
-import { directMessage, invite, joinByLink, person, spaceWithInvite } from '../server';
+import { directMessage, invite, joinByLink, person, SERVER, spaceWithInvite } from '../server';
 
 // Two people who join and talk take longer than one device.
 test.describe.configure({ timeout: 90_000 });
@@ -31,6 +31,55 @@ test('a message in #general reaches the other person, and their answer comes bac
   await expect(second.getByText('Lunch at noon?', { exact: true })).toBeVisible({ timeout: 20_000 });
   await send(second, phone, '#general', 'Yes, see you there');
   await expect(app.getByText('Yes, see you there', { exact: true })).toBeVisible({ timeout: 20_000 });
+});
+
+test('a message missed while the connection was gone comes by itself, though asking for it fails at first', async ({ app, second, phone }) => {
+  const space = await spaceWithInvite('Chat');
+  let gone = false;
+  const open = new Set<{ close: () => Promise<void> }>();
+  await second.routeWebSocket(/\/api\/v1\/live$/, (page) => {
+    open.add(page);
+    const server = page.connectToServer();
+    page.onMessage((message) => server.send(message));
+    server.onMessage((message) => gone || page.send(message));
+  });
+  let fails = 0;
+  await second.route(/\/api\/v1\/chat\/changes/, (route) => (fails > 0 ? (fails--, route.abort()) : route.continue()));
+  await joinSpace(app, space.link, person('Ada'), phone);
+  await joinSpace(second, await invite(space.id), person('Ben'), phone);
+  await openChat(app, phone);
+  await openChat(second, phone);
+  await send(app, phone, '#general', 'Before');
+  await expect(second.getByText('Before', { exact: true })).toBeVisible({ timeout: 20_000 });
+
+  gone = true;
+  await send(app, phone, '#general', 'Missed meanwhile');
+  await expect(app.locator('.ch-m[data-id]', { hasText: 'Missed meanwhile' })).toBeVisible();
+  fails = 2;
+  gone = false;
+  for (const each of open) await each.close();
+  await expect(second.getByText('Missed meanwhile', { exact: true })).toBeVisible({ timeout: 15_000 });
+});
+
+test('a notification opens its conversation from what the device keeps, before the server answers', async ({ app, second, phone }) => {
+  const space = await spaceWithInvite('Chat');
+  await joinSpace(app, space.link, person('Ada'), phone);
+  await joinSpace(second, await invite(space.id), person('Ben'), phone);
+  await openChat(app, phone);
+  await openChat(second, phone);
+  await send(app, phone, '#general', 'On its way');
+  const message = second.locator('.ch-m[data-id]', { hasText: 'On its way' });
+  await expect(message).toBeVisible({ timeout: 20_000 });
+  const id = await message.getAttribute('data-id');
+  const chat = await second.evaluate(async (id) => (await import('/src/chatStore.ts')).store.read().servers.flatMap((each) => Object.values(each.messages).flat()).find((each) => each.id === id)!.chat, id);
+  // What this device keeps is written a moment after.
+  await second.waitForTimeout(2000);
+
+  // Scrawl closed, and a server that does not answer: the link is the one push-sw.js opens it with.
+  await second.route(/\/api\/v1\/chat/, () => undefined);
+  await second.goto(`/?chat=${encodeURIComponent(`scrawl:chat/${encodeURIComponent(SERVER)}/${encodeURIComponent(chat)}/${id}`)}`);
+  await expect(second.getByText('On its way', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(second.getByRole('textbox', { name: 'Message #general' })).toBeVisible();
 });
 
 test('a message is found by a word in it', async ({ app, phone }) => {

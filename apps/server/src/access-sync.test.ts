@@ -344,3 +344,25 @@ describe('what names things and what is attached', () => {
     expect((JSON.parse(await (await s.remote(DENIZ).read('.scrawl/trash/index.json')).text()) as { items: unknown[] }).items).toHaveLength(2);
   });
 });
+
+describe('a device with no record of its turns', () => {
+  it('takes the newer version over its old copy, and is told nothing of a file kept from it', async () => {
+    const s = await start();
+    const [deniz, elif] = [s.fs(DENIZ), s.fs(ELIF)];
+    await deniz.writeText('Keys.env', 'A=1\n');
+    await deniz.writeText('Budget.md', 'One');
+    await s.sync(DENIZ);
+    await deniz.writeText('Keys.env', 'A=1\nB=2\n');
+    await deniz.writeText('Budget.md', 'Two');
+    await s.sync(DENIZ);
+    expect((await s.restrict(DENIZ, 'Budget.md', [DENIZ])).status).toBe(200);
+    expect(await s.remote(DENIZ).had('Budget.md', new Blob(['One']))).toBe(true);
+    expect(await s.remote(ELIF).had('Budget.md', new Blob(['One']))).toBe(false);
+
+    await elif.writeText('Keys.env', 'A=1\n');
+    const report = await s.sync(ELIF);
+    expect(report.conflicts).toEqual([]);
+    expect(report.uploaded).not.toContain('Keys.env');
+    expect(await elif.readText('Keys.env')).toBe('A=1\nB=2\n');
+  });
+});

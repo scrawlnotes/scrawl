@@ -57,6 +57,58 @@ export async function errorOf(response: Response): Promise<ServerError> {
 /** Answers that say the server is down or busy: nothing was done, the next turn tries again. */
 const DOWN = new Set([500, 502, 503, 504]);
 
+/** How long a small answer is waited for: on a connection gone dead one never comes, and no error says so. */
+const ANSWER_MS = 30_000;
+/** How long a file's next bytes are waited for. */
+const STALLED_MS = 30_000;
+
+/** An answer's JSON; one cut off on its way is a server out of reach. */
+async function bodyOf<T>(response: Response): Promise<T> {
+  try {
+    return (await response.json()) as T;
+  } catch {
+    throw new RemoteOffline();
+  }
+}
+
+/**
+ * Asks for a file and reads it to its end, for as long as something comes: a connection gone dead
+ * is given up as out of reach. An answer that is not the file comes back as it is.
+ */
+export async function fetchFile(ask: (signal: AbortSignal) => Promise<Response>, onBytes?: (done: number) => void, stalledMs = STALLED_MS): Promise<Blob | Response> {
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const heard = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => stop.abort(), stalledMs);
+  };
+  heard();
+  try {
+    const response = await ask(stop.signal);
+    if (!response.ok) return response;
+    heard();
+    try {
+      if (!response.body) return await response.blob();
+      const parts: Uint8Array[] = [];
+      let done = 0;
+      const reader = response.body.getReader();
+      for (;;) {
+        const { value, done: end } = await reader.read();
+        if (end) break;
+        heard();
+        parts.push(value);
+        done += value.length;
+        onBytes?.(done);
+      }
+      return new Blob(parts as BlobPart[], { type: response.headers.get('Content-Type') ?? '' });
+    } catch {
+      throw new RemoteOffline();
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const encodePath = (path: string) => path.split('/').map(encodeURIComponent).join('/');
 
 /** Requests to the server: its address, this device's key, and an unreachable server told as offline. */
@@ -92,16 +144,16 @@ export class ServerClient {
   }
 
   async json<T>(path: string, init: RequestInit = {}, signed = true): Promise<T> {
-    const response = await this.request(path, init, signed);
+    const response = await this.request(path, { signal: AbortSignal.timeout(ANSWER_MS), ...init }, signed);
     if (!response.ok) throw await errorOf(response);
-    return (await response.json()) as T;
+    return bodyOf<T>(response);
   }
 }
 
 /** Why a server refuses the restriction a new file or folder was to be made with (design/permissions.md 4.7), with 400; with 403, `personal`. */
 const ACCESS_REFUSED = new Set(['bad-people', 'not-member', 'not-on-list', 'bad-access', 'no-access']);
 
-const jsonBody = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+const jsonBody = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(ANSWER_MS) });
 
 interface ChangesPage {
   changed: RemoteEntry[];
@@ -144,20 +196,8 @@ export class ServerRemote implements RemoteStore {
   }
 
   async read(path: string, onBytes?: (done: number) => void): Promise<Blob> {
-    const response = await this.client.request(`${this.base}/files/${encodePath(path)}`);
-    if (!response.ok) return this.fail(response, path);
-    if (!onBytes || !response.body) return response.blob();
-    const parts: Uint8Array[] = [];
-    let done = 0;
-    const reader = response.body.getReader();
-    for (;;) {
-      const { value, done: end } = await reader.read();
-      if (end) break;
-      parts.push(value);
-      done += value.length;
-      onBytes(done);
-    }
-    return new Blob(parts as BlobPart[]);
+    const read = await fetchFile((signal) => this.client.request(`${this.base}/files/${encodePath(path)}`, { signal }), onBytes);
+    return read instanceof Blob ? read : this.fail(read, path);
   }
 
   async write(path: string, data: Blob, ifMatch: string | null, onBytes?: (done: number) => void, access?: string[]): Promise<RemoteFile> {
@@ -169,6 +209,8 @@ export class ServerRemote implements RemoteStore {
         ...(access && { 'Scrawl-Access': access.map(encodeURIComponent).join(',') }),
       },
       body: data,
+      // Nothing says how far it went: given up once it would have gone at 10 KB a second, and a minute more.
+      signal: AbortSignal.timeout(60_000 + Math.ceil(data.size / 10)),
     });
     if (!response.ok) return this.fail(response, path);
     onBytes?.(data.size);
@@ -205,10 +247,16 @@ export class ServerRemote implements RemoteStore {
     return sha256(data);
   }
 
+  async had(path: string, data: Blob): Promise<boolean> {
+    const response = await this.client.request(`${this.base}/had/${encodePath(path)}?hash=${await sha256(data)}`, { signal: AbortSignal.timeout(ANSWER_MS) });
+    // A server from before it was asked this does not know the address.
+    return response.ok && (await bodyOf<{ had: boolean }>(response)).had;
+  }
+
   private async call<T>(path: string): Promise<T> {
-    const response = await this.client.request(path);
+    const response = await this.client.request(path, { signal: AbortSignal.timeout(ANSWER_MS) });
     if (!response.ok) return this.fail(response);
-    return (await response.json()) as T;
+    return bodyOf<T>(response);
   }
 
   /**
@@ -612,7 +660,9 @@ export interface LiveOptions {
 }
 
 /** How long a quiet connection is kept: the server pings every 30 seconds. */
-const QUIET_MS = 75_000;
+const QUIET_MS = 45_000;
+/** How long a connection has to open and the key to be taken. */
+const OPEN_MS = 15_000;
 
 /**
  * The server's live channel (design/server.md, section 5.3): a WebSocket kept open, the key sent
@@ -628,6 +678,8 @@ export class ServerLive {
   private tries = 0;
   private retry: ReturnType<typeof setTimeout> | undefined;
   private quiet: ReturnType<typeof setTimeout> | undefined;
+  /** When the connection last said something, or began to open. */
+  private heardAt = 0;
 
   constructor(private readonly options: LiveOptions) {}
 
@@ -654,9 +706,16 @@ export class ServerLive {
     return true;
   }
 
-  /** Opens again at once what is closed: the network came back, or the app came to the front. */
+  /**
+   * Opens again at once what is closed, or what went quiet while the device slept and its timers
+   * with it: the network came back, or the app came to the front.
+   */
   wake() {
-    if (this.stopped || this.socket) return;
+    if (this.stopped) return;
+    if (this.socket) {
+      if (Date.now() - this.heardAt < QUIET_MS) return;
+      this.lost(this.socket);
+    }
     clearTimeout(this.retry);
     this.tries = 0;
     void this.open();
@@ -678,8 +737,10 @@ export class ServerLive {
       return;
     }
     this.socket = socket;
+    this.heard(socket, OPEN_MS);
     socket.onopen = () => socket.send(JSON.stringify({ type: 'hello', token }));
     socket.onmessage = (event: MessageEvent) => {
+      if (this.socket !== socket) return;
       this.heard(socket);
       let message: { type?: string; space?: string; seq?: number; [key: string]: unknown } = {};
       try {
@@ -697,21 +758,26 @@ export class ServerLive {
         this.options.onSignedOut?.(false);
       } else if (typeof message.type === 'string' && message.type !== 'ping') this.options.onEvent?.(message as { type: string });
     };
-    socket.onclose = () => {
-      if (this.socket !== socket) return;
-      this.socket = null;
-      this.ready = false;
-      clearTimeout(this.quiet);
-      this.options.onLive?.(false);
-      this.later();
-    };
+    socket.onclose = () => this.lost(socket);
     socket.onerror = () => undefined;
   }
 
   /** Something came: the connection is alive for a while more. */
-  private heard(socket: WebSocket) {
+  private heard(socket: WebSocket, ms = QUIET_MS) {
+    this.heardAt = Date.now();
     clearTimeout(this.quiet);
-    this.quiet = setTimeout(() => socket.close(), QUIET_MS);
+    this.quiet = setTimeout(() => this.lost(socket), ms);
+  }
+
+  /** The connection is gone. Not left to its own close, which on a dead connection comes a minute later or never. */
+  private lost(socket: WebSocket) {
+    if (this.socket !== socket) return;
+    this.socket = null;
+    this.ready = false;
+    clearTimeout(this.quiet);
+    socket.close();
+    this.options.onLive?.(false);
+    this.later();
   }
 
   private later() {

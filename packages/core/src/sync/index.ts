@@ -62,6 +62,7 @@ export { isSynced, keyOf as pathKey } from './paths';
 export { quickXorHash } from './quickxor';
 export {
   type LiveOptions,
+  fetchFile,
   readServerInput,
   ServerAccount,
   type ServerAccountInfo,

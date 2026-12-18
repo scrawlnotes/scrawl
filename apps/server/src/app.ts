@@ -72,8 +72,8 @@ const json = async (c: Context): Promise<Record<string, unknown>> => {
 };
 
 /** The file's path in a request to `/spaces/:id/files/<path>`, each part as it was written. */
-function pathIn(c: Context, space: string): string {
-  const raw = new URL(c.req.url).pathname.slice(`/api/v1/spaces/${space}/files/`.length);
+function pathIn(c: Context, space: string, under = 'files'): string {
+  const raw = new URL(c.req.url).pathname.slice(`/api/v1/spaces/${space}/${under}/`.length);
   try {
     return checkPath(raw.split('/').map(decodeURIComponent).join('/'));
   } catch (error) {
@@ -519,6 +519,11 @@ export function createApp(parts: Parts) {
     if (!file) throw new Refused(404, 'no-file', 'No such file in this space');
     const stream = Readable.toWeb(blobs.open(file.hash)) as ReadableStream<Uint8Array>;
     return c.body(stream, 200, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(file.size), ETag: `"${file.hash}"` });
+  });
+
+  app.get('/api/v1/spaces/:id/had/*', (c) => {
+    const space = c.req.param('id');
+    return c.json({ had: files.had(space, pathIn(c, space, 'had'), c.req.query('hash') ?? '', c.get('account').id) });
   });
 
   app.put('/api/v1/spaces/:id/files/*', syncing, async (c) => {

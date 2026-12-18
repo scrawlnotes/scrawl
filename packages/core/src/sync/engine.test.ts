@@ -871,6 +871,29 @@ describe('sync', () => {
     expect(Object.values(report).every((list: string[]) => list.length === 0)).toBe(true);
     expect(remote.calls).toEqual(calls);
   });
+
+  it('33. takes the newer version over an old copy on a device with no record, and keeps one it never had beside it', async () => {
+    const { remote, laptop, phone, syncLaptop, syncPhone } = setup();
+    const was: string[] = [];
+    const server = Object.assign(remote, { had: async (path: string, data: Blob) => path === 'Keys.env' && was.includes(await data.text()) });
+    await laptop.writeText('Keys.env', 'A=1\n');
+    await syncLaptop();
+    was.push('A=1\n');
+    await laptop.writeText('Keys.env', 'A=1\nB=2\n');
+    await syncLaptop();
+    // The phone has it as it was first, from before its record went.
+    await phone.writeText('Keys.env', 'A=1\n');
+    const report = await syncPhone(server);
+    expect(report).toMatchObject({ conflicts: [], uploaded: [], merged: [] });
+    expect(report.downloaded).toContain('Keys.env');
+    expect(await phone.readText('Keys.env')).toBe('A=1\nB=2\n');
+    expect((await syncLaptop()).downloaded).toEqual([]);
+
+    // Changed here since: it is no old copy, and neither version goes.
+    const tablet = new MemoryFs();
+    await tablet.writeText('Keys.env', 'A=3\n');
+    expect((await syncOnce(tablet, server, { id: 'tablet', name: 'Tablet' }, { now, saveEveryMs: 0 })).conflicts).toHaveLength(1);
+  });
 });
 
 describe('changedHere', () => {

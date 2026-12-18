@@ -164,7 +164,7 @@ export class Push {
 
   /** A message was written: those it tells hear of it now, or in a minute if they use Scrawl elsewhere and have not read it. */
   sent(chat: string, message: string) {
-    for (const { account } of this.chats.alertsFor(message)) this.soon(account, chat, () => this.tell(account, chat, message));
+    for (const { account } of this.chats.alertsFor(message)) this.soon(account, () => this.tell(account, chat, message));
   }
 
   /**
@@ -180,7 +180,7 @@ export class Push {
   /** A reaction was put on a message: whoever wrote it hears of it as of a message, unless it is taken off before. */
   reacted(chat: string, message: string, by: string, emoji: string) {
     const account = this.chats.reactionAlertFor(message, by, emoji);
-    if (account) this.soon(account, chat, () => this.tellReaction(account, chat, message, by, emoji));
+    if (account) this.soon(account, () => this.tellReaction(account, chat, message, by, emoji));
   }
 
   /**
@@ -240,9 +240,11 @@ export class Push {
     await Promise.all(rows.map((row) => this.deliver(row, payload, 'high')));
   }
 
-  /** Now, not while the conversation is on their screen, and after a minute while they use Scrawl on a device. */
-  private soon(account: string, chat: string, run: () => Promise<void>) {
-    if (this.live.isViewing(account, chat)) return;
+  /**
+   * Now, or after a minute while they use Scrawl on a device, the conversation on its screen or not:
+   * a phone just locked or out of reach still counts as showing it, and is found out within the minute.
+   */
+  private soon(account: string, run: () => Promise<void>) {
     if (!this.live.isActive(account)) {
       void run();
       return;

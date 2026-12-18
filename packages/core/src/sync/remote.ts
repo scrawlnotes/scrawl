@@ -73,6 +73,8 @@ export interface RemoteStore {
   removeDir(path: string): Promise<void>;
   /** The provider's digest of some content, to compare with `RemoteFile.hash`. */
   hashOf?(data: Blob): Promise<string>;
+  /** Whether the file there had this content before, where the provider keeps what its files were. */
+  had?(path: string, data: Blob): Promise<boolean>;
   /** Whether the provider takes a path as it is; one it does not is not synced (no name is changed silently). */
   accepts?(path: string): boolean;
 }

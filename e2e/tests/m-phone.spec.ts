@@ -659,10 +659,51 @@ test.describe('in an iPhone’s Safari', () => {
     await app.keyboard.insertText('ello\nWorld');
     await expect.poll(() => box.locator('.cm-line').count()).toBe(2);
     await expect.poll(position).toEqual({ scroll: 0, top: 267, bottom: 291 });
-    expect(await app.locator('.chp-row .in').evaluate((row) => row.scrollHeight)).toBe(52);
+    expect(await app.locator('.chp-row .in').evaluate((row) => row.scrollHeight)).toBe(68);
     await box.blur();
     await keyboard(app.viewportSize()!.height);
-    await expect.poll(() => box.evaluate((field) => field.getBoundingClientRect().height)).toBe(48);
+    await expect.poll(() => box.evaluate((field) => field.getBoundingClientRect().height)).toBe(68);
+  });
+
+  test('Chat’s box takes a finger up to its edges, and held while empty it keeps the focus, so that Paste shows', async ({ app, phone }) => {
+    test.skip(!phone);
+    const space = await spaceWithInvite('Paste');
+    await joinSpace(app, space.link, person('Ada'), phone);
+    await phoneChat(app);
+    const box = app.getByRole('textbox', { name: 'Message #general' });
+    // How far over and under its words the box is the one touched.
+    const room = () =>
+      box.evaluate((field) => {
+        const line = field.querySelector('.cm-line')!.getBoundingClientRect();
+        const touched = (y: number) => field.contains(document.elementFromPoint((line.left + line.right) / 2, y));
+        let [over, under] = [0, 0];
+        while (touched(line.top - over - 1)) over++;
+        while (touched(line.bottom + under + 1)) under++;
+        return over + line.height + under;
+      });
+    expect(await room()).toBeGreaterThanOrEqual(40);
+
+    await app.evaluate(() => {
+      (window as any).__fields = 0;
+      document.addEventListener('focusin', (event) => (event.target as Element).matches('.cm-editor > input') && (window as any).__fields++);
+    });
+    const fields = () => app.evaluate(() => (window as any).__fields as number);
+    // Held: an iPhone gives the focus with the finger still down, and no mouse event.
+    const cdp = await app.context().newCDPSession(app);
+    const at = (await box.boundingBox())!;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x + 60, y: at.y + 4 }] });
+    await box.evaluate((field) => field.focus());
+    await expect(app.locator('.chp-row.open')).toBeVisible();
+    await expect(box).toBeFocused();
+    expect(await fields()).toBe(0);
+    expect(await room()).toBeGreaterThanOrEqual(43);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
+
+    // Tapped, the keyboard is still handed over, to start on a capital.
+    await box.blur();
+    await box.tap();
+    await expect(box).toBeFocused();
+    expect(await fields()).toBe(1);
   });
 
   test('Add to Home Screen is over the tab bar until closed, stays at Browse’s foot, and tells of Safari’s notes before its steps', async ({ app, phone }) => {

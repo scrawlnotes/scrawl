@@ -151,6 +151,17 @@ describe('push', () => {
     expect(s.sent).toHaveLength(0);
   });
 
+  it('tells a phone that went away with the conversation on its screen, once its connection is found gone', async () => {
+    const s = await start();
+    await s.subscribe(s.mert, 'mert');
+    const dm = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [MERT] })).body;
+    const phone = s.using(MERT, s.deviceOf(MERT), dm.id);
+    await s.say(s.kaan, dm.id, 'Just locked');
+    s.server.live.remove(phone);
+    await s.minutePasses();
+    expect(s.sent.map((each) => each.payload.body)).toEqual(['Just locked']);
+  });
+
   it('tells whoever wrote a message of a reaction someone else put on, not one taken off before the minute ends', async () => {
     const s = await start();
     await s.subscribe(s.kaan, 'kaan');

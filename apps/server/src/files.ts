@@ -223,6 +223,12 @@ export class SpaceFiles {
     return { path: seen.path, hash: seen.hash!, size: seen.size };
   }
 
+  /** Whether a file the person sees had this content before: a device with no record of its turns asks whether what it has is only old. */
+  had(space: string, path: string, hash: string, account: string): boolean {
+    const now = this.file(space, path, account);
+    return now !== undefined && this.db.prepare('SELECT 1 FROM versions WHERE space_id = ? AND path = ? AND hash = ?').get(space, now.path, hash) !== undefined;
+  }
+
   /**
    * Writes what was taken to `path`, while the file there has the tag `ifMatch`, or with null
    * while there is none; its folders are made as needed. A new file may come restricted to
