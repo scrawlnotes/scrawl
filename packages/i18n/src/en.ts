@@ -3295,6 +3295,7 @@ export const en = {
   'chat.notifyRoom': 'Notify everyone in {name}',
   'chat.replying': 'Replying to {name}',
   'chat.react': 'React',
+  'chat.reactions': 'Reactions',
   'chat.reply': 'Reply',
   'chat.more': 'More',
   'chat.allEmoji': 'All emoji',

@@ -10213,6 +10213,15 @@ body > .mb-lifted {
   height: 16px;
 }
 
+/* who put each reaction on a message */
+.chp-reacted .chn-lb {
+  font-size: 20px;
+}
+
+.chp-reacted .chn-r:active {
+  background: none;
+}
+
 /* a message held: lifted over the dimmed page, the reactions above it, what can be done under it */
 .chp-hold-layer {
   position: fixed;

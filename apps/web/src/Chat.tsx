@@ -20,7 +20,8 @@ import {
   toggleStrike,
 } from '@scrawlnotes/editor';
 import { locale, type MessageKey, t } from '@scrawlnotes/i18n';
-import { type DragEvent, type KeyboardEvent, memo, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type DragEvent, Fragment, type KeyboardEvent, memo, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { clock, measure, Recording } from './chatMedia';
 import { Attachments, copyImage, ForwardDialog, type Going, isImage, LinkCard, NotifyBanner, NotifyBell, RecorderBar, saveChatFile, Tray, Uploads } from './ChatParts';
 import { canOpen, type ChatServer, type ChatSnapshot, draftOf, keepDraft, keepOpen, lastOpen, type Pending, store, type Woke } from './chatStore';
@@ -37,10 +38,10 @@ import { alertsElsewhere, type Chip, chosen, fits, loadChip, loadFolded, loadSpa
 import { ChatIntro, notWrittenTo } from './ChatStart';
 import { type Hit, type HitFilters, useMessageSearch } from './messageSearch';
 import { hostOf } from './servers';
-import { suppressClick } from './sheets';
+import { Sheet, suppressClick } from './sheets';
 import { ITEM_DRAG_TYPE } from './Sidebar';
 import { clipboardFilesOnDesktop, isDesktop, openUrlOnDesktop } from './storage';
-import { isPhone, onIos } from './device';
+import { isPhone, onIos, pageBox, pageWindow } from './device';
 import { backFromEdge, haptic } from './motion';
 import { CallButtons, CallCard, callIn } from './calls/CallParts';
 import { ringFromNotice } from './calls/callStore';
@@ -685,6 +686,8 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
   const [reacting, setReacting] = useState<string | null>(null);
   const [flash, setFlash] = useState<string | null>(null);
   // On a phone: a message held, lifted over the dimmed page as it showed.
+  /** On a phone: the message whose reactions are shown with who put them on. */
+  const [reacted, setReacted] = useState<ChatMessage | null>(null);
   const [lifted, setLifted] = useState<{ message: ChatMessage; html: string; top: number; image?: ChatFile } | null>(null);
   // Files dragged over the conversation go in the box to write in.
   const [dropping, setDropping] = useState(false);
@@ -1234,7 +1237,8 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
                     onLink={(href) => acts.current.onLink(href)}
                     seen={!phone && message.id === seenAt}
                     {...(phone && {
-                      onHold: (row: HTMLElement, target: EventTarget | null) => !message.deleted && setLifted({ message, html: row.outerHTML, top: row.getBoundingClientRect().top, image: imageAt(message, target) ?? onlyImage(message) }),
+                      onHold: (row: HTMLElement, target: EventTarget | null) =>
+                        target instanceof Element && target.closest('.ch-rx button') ? setReacted(message) : !message.deleted && setLifted({ message, html: row.outerHTML, top: row.getBoundingClientRect().top, image: imageAt(message, target) ?? onlyImage(message) }),
                       onSwipe: () => !message.deleted && setReplyTo(message),
                     })}
                   />
@@ -1306,6 +1310,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
           onClose={() => setLifted(null)}
         />
       )}
+      {reacted && <ReactedSheet reactions={(messages.find((each) => each.id === reacted.id) ?? reacted).reactions} me={server.me} nameOf={nameOf} onClose={() => setReacted(null)} />}
       {forwarding && (
         <ForwardDialog
           server={server}
@@ -1475,16 +1480,7 @@ const MessageRow = memo(function MessageRow(props: {
         {message.reactions.length > 0 && (
           <div className="ch-rx">
             {message.reactions.map((reaction) => (
-              <button
-                type="button"
-                key={reaction.emoji}
-                className={reaction.people.includes(me) ? 'me' : ''}
-                title={reaction.people.map(nameOf).join(', ')}
-                onClick={() => props.onReact(reaction.emoji)}
-              >
-                {reaction.emoji}
-                <b>{reaction.people.length}</b>
-              </button>
+              <ReactionChip key={reaction.emoji} {...reaction} me={me} nameOf={nameOf} phone={!!props.onHold} onReact={() => props.onReact(reaction.emoji)} />
             ))}
           </div>
         )}
@@ -1509,6 +1505,75 @@ const MessageRow = memo(function MessageRow(props: {
     </div>
   );
 }, sameRow);
+
+/** How wide the box of who put a reaction on may be, as its style says. */
+const REACTED_WIDTH = 240;
+
+/** A reaction under a message (design/chat.md, 3.6): a click puts yours on or takes it off; the pointer on it, or the keyboard, shows who put it on. */
+function ReactionChip({ emoji, people, me, nameOf, phone, onReact }: { emoji: string; people: string[]; me: string; nameOf: (id: string) => string; phone: boolean; onReact: () => void }) {
+  const [at, setAt] = useState<CSSProperties | null>(null);
+  const mine = people.includes(me);
+  // You come last: "Mert, Eren, and you".
+  const names = mine && people.length === 1 ? t('card.you') : new Intl.ListFormat(locale(), { type: 'conjunction' }).format([...people.filter((id) => id !== me).map(nameOf), ...(mine ? [t('chat.you')] : [])]);
+  const show = (chip: Element) => {
+    if (phone) return;
+    const box = pageBox(chip);
+    const page = pageWindow();
+    // Over it, or under it near the window's top.
+    setAt({ left: Math.max(8, Math.min(box.left, page.width - REACTED_WIDTH - 12)), ...(box.top > 160 ? { bottom: page.height - box.top + 6 } : { top: box.bottom + 6 }) });
+  };
+  return (
+    <button
+      type="button"
+      className={mine ? 'me' : ''}
+      aria-label={`${emoji} ${people.length}: ${names}`}
+      // The box to write in keeps its focus: losing it moves the page, and the tap would miss.
+      onMouseDown={(event) => event.preventDefault()}
+      onPointerEnter={(event) => show(event.currentTarget)}
+      onPointerLeave={() => setAt(null)}
+      onFocus={(event) => event.currentTarget.matches(':focus-visible') && show(event.currentTarget)}
+      onBlur={() => setAt(null)}
+      onClick={onReact}
+    >
+      {emoji}
+      <b>{people.length}</b>
+      {at &&
+        createPortal(
+          <div className="hover-tip ch-rxtip" role="tooltip" style={at}>
+            <i>{emoji}</i>
+            {names}
+          </div>,
+          document.body,
+        )}
+    </button>
+  );
+}
+
+/** On a phone, a reaction held: each reaction of the message with the people who put it on. */
+function ReactedSheet({ reactions, me, nameOf, onClose }: { reactions: ChatMessage['reactions']; me: string; nameOf: (id: string) => string; onClose: () => void }) {
+  return (
+    <Sheet label={t('chat.reactions')} className="chp-reacted" onClose={onClose}>
+      <div className="mb-sh three">
+        <span />
+        <b>{t('chat.reactions')}</b>
+        <span />
+      </div>
+      {reactions.map(({ emoji, people }) => (
+        <Fragment key={emoji}>
+          <p className="chn-lb">
+            {emoji} <small>{people.length}</small>
+          </p>
+          {people.map((id) => (
+            <div key={id} className="chn-r">
+              <Face id={id} name={nameOf(id)} />
+              <span className="nm">{id === me ? t('card.you') : nameOf(id)}</span>
+            </div>
+          ))}
+        </Fragment>
+      ))}
+    </Sheet>
+  );
+}
 
 /**
  * A message is drawn again only as what it shows changes. What is done on it is not compared: it is

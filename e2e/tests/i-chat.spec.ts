@@ -33,6 +33,50 @@ test('a message in #general reaches the other person, and their answer comes bac
   await expect(app.getByText('Yes, see you there', { exact: true })).toBeVisible({ timeout: 20_000 });
 });
 
+test('a reaction tells who put it on: a box under the pointer, on a phone a sheet when held', async ({ app, second, phone }) => {
+  const space = await spaceWithInvite('Chat');
+  await joinSpace(app, space.link, person('Ada'), phone);
+  await joinSpace(second, await invite(space.id), person('Ben'), phone);
+  await openChat(app, phone);
+  await openChat(second, phone);
+  await send(app, phone, '#general', 'Lunch at noon?');
+  const on = (page: Page) => page.locator('.ch-m[data-id]', { hasText: 'Lunch at noon?' });
+  await expect(on(second)).toBeVisible({ timeout: 20_000 });
+
+  if (phone) {
+    await on(second).locator('.bd').click({ button: 'right' });
+    await second.locator('.chp-rxbar').getByRole('button', { name: '👍' }).click();
+  } else {
+    await on(second).hover();
+    await on(second).getByRole('button', { name: 'React', exact: true }).click();
+    await on(second).getByRole('button', { name: '👍' }).first().click();
+  }
+  const chip = on(app).locator('.ch-rx button');
+  await expect(chip).toHaveText('👍1', { timeout: 20_000 });
+
+  if (!phone) {
+    await chip.hover();
+    await expect(app.getByRole('tooltip')).toHaveText(/^👍Ben/);
+    await chip.click();
+    await expect(app.getByRole('tooltip')).toHaveText(/^👍Ben.* and you$/);
+    await app.mouse.move(0, 0);
+    await expect(app.getByRole('tooltip')).toHaveCount(0);
+    return;
+  }
+  // A tap puts yours on; a finger resting on it opens who did, which stays as the finger leaves.
+  await chip.tap();
+  await expect(chip).toHaveText('👍2');
+  const box = (await chip.boundingBox())!;
+  const touch = await app.context().newCDPSession(app);
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
+  const sheet = app.getByRole('dialog', { name: 'Reactions' });
+  await expect(sheet).toBeVisible();
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await app.waitForTimeout(400);
+  await expect(sheet.locator('.nm')).toHaveText([/^Ben/, 'You']);
+  await expect(chip).toHaveText('👍2');
+});
+
 test('a message missed while the connection was gone comes by itself, though asking for it fails at first', async ({ app, second, phone }) => {
   const space = await spaceWithInvite('Chat');
   let gone = false;

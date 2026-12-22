@@ -3292,6 +3292,9 @@ p { margin: 0; max-width: 68ch; }
 .chp-msgs .ch-lc .im { width: 64px; height: 64px; }
 .ch-rx span.me { border-color: color-mix(in srgb, var(--m-accent) 60%, transparent); background: color-mix(in srgb, var(--m-accent) 14%, transparent); }
 .ch-rx span.me b { color: var(--m-accent); }
+/* who put a reaction on: a box over it under the pointer; on a phone, held, a sheet (Dec 22) */
+.ch-rx .ch-rxtip { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 4px; width: max-content; max-width: 240px; padding: 8px 12px; border: 1px solid var(--m-line); border-radius: 7px; background: var(--m-bg); box-shadow: 0 4px 12px rgb(0 0 0 / .25); color: var(--m-fg); font-size: 12.5px; font-style: normal; text-align: center; }
+.ch-rx .ch-rxtip i { font-size: 28px; font-style: normal; line-height: 1.15; }
 .ch-seen { flex: none; padding: 0 20px 2px 62px; color: var(--m-faint); font-size: 11px; }
 .ch-typing { flex: none; height: 20px; padding: 2px 20px 0; color: var(--m-faint); font-size: 11.5px; }
 /* hovering a message: its buttons at its top right, ··· opens the rest */
@@ -6290,6 +6293,8 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-chview="ciarch">Info: arşivli</button>
         <button type="button" data-chview="cidm">Info: DM</button>
         <button type="button" data-chview="chphone10">Telefon: Delete room</button>
+        <button type="button" data-chview="chreact">Tepki: kim koydu</button>
+        <button type="button" data-chview="chphone11">Telefon: kim koydu</button>
       </span>
     </div>
     <div class="scroller"><div class="mock dir-a"></div></div>
@@ -15236,7 +15241,7 @@ p { margin: 0; max-width: 68ch; }
       '<div class="bx">' + (o.cont ? '' : '<div class="hd"><b>' + name + '</b><span class="t">' + o.t + '</span></div>') +
       (o.fw ? '<div class="ch-fw">' + CI.fwd + o.fw + '</div>' : '') + (o.q ? '<div class="ch-q"><b>' + CH_P[o.q[0]].name + '</b><span>' + o.q[1] + '</span></div>' : '') +
       (o.body ? '<div class="bd' + (o.fold ? ' fold' : '') + '">' + o.body + (o.edited ? '<span class="ch-ed">(edited)</span>' : '') + '</div>' + (o.fold ? '<span class="ch-more">Show more</span>' : '') : '') + (o.extra || '') +
-      (o.rx ? '<div class="ch-rx">' + o.rx.map(function (r) { return '<span' + (r[2] ? ' class="me"' : '') + '>' + r[0] + '<b>' + r[1] + '</b></span>'; }).join('') + '</div>' : '') +
+      (o.rx ? '<div class="ch-rx">' + o.rx.map(function (r) { return '<span' + (r[2] ? ' class="me"' : '') + (r[3] ? ' style="position:relative"' : '') + '>' + r[0] + '<b>' + r[1] + '</b>' + (r[3] ? '<em class="ch-rxtip"><i>' + r[0] + '</i>' + r[3] + '</em>' : '') + '</span>'; }).join('') + '</div>' : '') +
       '</div>' + (o.over || '') + '</div>';
   }
   function chFile(name, sub) {
@@ -15951,12 +15956,34 @@ p { margin: 0; max-width: 68ch; }
     ].join('');
   }
 
+  // Who put a reaction on (Dec 22): on a computer a box over it as the pointer comes on it, you last;
+  // on a phone the reaction held opens a sheet of all of the message's, each with its people.
+  CH_VIEWS.chreact = function () {
+    var msgs = '<div class="ch-day">Today</div>' +
+      chM({ who: 'M', t: '10:12', body: 'Server 0.2.80 is live.', rx: [['👍', 1]] }) +
+      chM({ who: 'E', t: '10:20', body: 'The office is closed on Friday. Shall we move the review to Thursday at 14:00?', rx: [['👍', 3, true, 'Mert Kaya, Eren, and you'], ['🎉', 2], ['👀', 1]] });
+    return chApp(10, chCrowdList('dev', { chip: 'All', spchip: true, chips: ['All', 'Unread'], recent: 10, fold: ['Game Development', 'Klinitra', 'OZBI'] }), chConv(CH_DEV_HEAD, msgs, { typing: '' }), '#dev · 6 people');
+  };
+  function chPhone11() {
+    function group(emoji, who) {
+      return '<div class="chn-lb">' + emoji + ' <small>' + who.length + '</small></div>' +
+        who.map(function (k) { return '<div class="chn-r">' + chF(k, { sz: 'md' }) + '<span class="nm">' + (k === 'K' ? 'You' : CH_P[k].name) + '</span></div>'; }).join('');
+    }
+    function sheet(groups) { return MB_DIM + '<div class="mb-sheet"><span class="grab"></span><div class="mb-sh three"><span></span><b>Reactions</b><span></span></div>' + groups + '</div>'; }
+    var one = { who: 'E', t: '10:20', body: 'Shall we move the review to Thursday at 14:00?' };
+    function page(rx) { return chpConv(chpWith({ msgs: '<div class="ch-day">Today</div>' + chM({ who: one.who, t: one.t, body: one.body, rx: rx }) })); }
+    return [
+      mbPhone('Tepkiye basılı tutunca: kim koydu', page([['👍', 3, true], ['🎉', 2]]), sheet(group('👍', ['M', 'ER', 'K']) + group('🎉', ['M', 'AG']))),
+      mbPhone('Tek tepki', page([['👍', 1]]), sheet(group('👍', ['M'])))
+    ].join('');
+  }
+
   function renderCh(section, view) {
     var mock = section.querySelector('.mock');
     mock.dataset.mode = document.documentElement.dataset.theme || 'dark';
     if (/^chphone\d*$/.test(view)) {
       mock.className = 'mock dir-a phones mbs chm four';
-      mock.innerHTML = { chphone: chPhone, chphone2: chPhone2, chphone3: chPhone3, chphone4: chPhone4, chphone5: chPhone5, chphone6: chPhone6, chphone7: chPhone7, chphone8: chPhone8, chphone9: chPhone9, chphone10: chPhone10 }[view]();
+      mock.innerHTML = { chphone: chPhone, chphone2: chPhone2, chphone3: chPhone3, chphone4: chPhone4, chphone5: chPhone5, chphone6: chPhone6, chphone7: chPhone7, chphone8: chPhone8, chphone9: chPhone9, chphone10: chPhone10, chphone11: chPhone11 }[view]();
     } else {
       mock.className = 'mock dir-a wider chm';
       mock.innerHTML = CH_VIEWS[view]();

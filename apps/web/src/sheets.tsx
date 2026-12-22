@@ -399,14 +399,16 @@ export function liftUntilTouch(row: HTMLElement) {
   window.setTimeout(() => window.addEventListener('pointerdown', drop, true), 0);
 }
 
-/** Takes the click that comes after a finger lifted from a hold: what is under it now is the menu the hold opened. */
+/** Takes the press and the click that come after a finger lifted from a hold: what is under it now is the menu or the sheet the hold opened. */
 export function suppressClick() {
   const take = (event: Event) => {
     event.preventDefault();
     event.stopPropagation();
   };
-  window.addEventListener('click', take, { capture: true, once: true });
-  window.setTimeout(() => window.removeEventListener('click', take, { capture: true }), 250);
+  for (const each of ['mousedown', 'click']) {
+    window.addEventListener(each, take, { capture: true, once: true });
+    window.setTimeout(() => window.removeEventListener(each, take, { capture: true }), 250);
+  }
 }
 
 /**

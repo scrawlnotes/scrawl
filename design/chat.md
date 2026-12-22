@@ -127,7 +127,8 @@ Chat sekmesi bütün sunucuları birlikte gösterir: önce her sunucunun space'l
 ### 3.6 Tepki
 
 - Üstüne gelince çıkan ilk düğmedir. Altı hızlı tepki vardır (👍 ❤️ 😂 🎉 👀 ✅), sonra aramalı tam liste.
-- Mesajın altında çip olarak durur: emoji ve sayı. Üstüne gelince kimlerin bıraktığı görünür. Kendi tepkin vurguludur, tıklayınca kalkar.
+- Mesajın altında çip olarak durur: emoji ve sayı. Kendi tepkin vurguludur, tıklayınca kalkar.
+- Kimin bıraktığı (22 Aralık): bilgisayarda üstüne gelince beklemeden bir kutuda büyük emoji ve adlar, sen en sonda (`Mert, Eren, and you`). Telefonda çipe basılı tutunca Reactions sheet'i: her emojinin altında bırakanlar, yüzleri ve adlarıyla.
 - Başkasının mesajına koyduğu tepki mesajın sahibine bildirim verir (6.1). Kendi mesajına koyduğun ve kaldırılan tepki vermez.
 
 ### 3.7 Scrawl'la bağ
@@ -257,7 +258,7 @@ Mockup: `design/mockups.html`, Mesajlaşma.
 - Tab bar'da beş sekme: Recent, Browse, Today, Search, Chat. Chat'te rozet. Sunucu space'i yoksa Chat sekmesi yoktur.
 - Chat sayfası: büyük başlık ve yanında +, arama, bildirim şeridi, çipler ve room'larla DM'lerin tek listesi (26. bölüm). + New message, New room ve Browse rooms'u açar.
 - Konuşma bir sayfadır. Başlığa dokununca Info sayfası açılır.
-- Mesaja basılı tutunca mesaj öne çıkar; üstte tepkiler, altta işlemler. Sağa kaydırmak cevaplar.
+- Mesaja basılı tutunca mesaj öne çıkar; üstte tepkiler, altta işlemler. Tepkinin çipine basılı tutunca kimin bıraktığı açılır (3.6). Sağa kaydırmak cevaplar.
 - Ses kaydı: basılı tut, sola kaydır, yukarı kaydır (4).
 - Forward bir sheet'tir.
 

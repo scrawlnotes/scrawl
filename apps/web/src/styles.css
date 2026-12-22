@@ -19335,6 +19335,25 @@ button.ch-q {
   color: var(--sl-accent);
 }
 
+/* who put a reaction on, over it under the pointer */
+.hover-tip.ch-rxtip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: 240px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.ch-rxtip i {
+  font-size: 28px;
+  font-style: normal;
+  line-height: 1.15;
+}
+
 .ch-seen {
   padding: 0 20px 2px 66px;
   color: var(--sl-faint);
