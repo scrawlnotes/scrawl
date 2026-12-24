@@ -2,6 +2,13 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.49
+
+Who put a reaction on, and larger emoji in Chat.
+
+- Point at a reaction under a message to see who put it on.
+- A message of one, two or three emoji and nothing else is drawn large.
+
 ## 0.1.48
 
 Messages and notifications that did not come, and old copies that took a file's name.
