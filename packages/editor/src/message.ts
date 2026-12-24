@@ -91,8 +91,14 @@ reader.use({
   },
 });
 
-/** A message's Markdown as HTML for its conversation. */
+const PICTURE = String.raw`\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier})?`;
+/** One to three emoji and nothing else: flags, keycaps, skin tones and joined ones (a family) each count as one. */
+const EMOJI_ONLY = new RegExp(String.raw`^(?:(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|${PICTURE}(?:\u200D${PICTURE})*[\u{E0020}-\u{E007F}]*)\s*){1,3}$`, 'u');
+
+/** A message's Markdown as HTML for its conversation; a few emoji alone are drawn large (design/chat.md, 3.1). */
 export function messageHtml(markdown: string): string {
+  const alone = markdown.trim();
+  if (EMOJI_ONLY.test(alone)) return `<p><span class="msg-emoji">${alone}</span></p>`;
   return reader.parse(markdown, { async: false });
 }
 

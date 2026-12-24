@@ -20,6 +20,11 @@ describe('a message as HTML', () => {
     expect(html).toContain('a cat');
   });
 
+  it('draws one to three emoji alone large, and no other text', () => {
+    for (const alone of ['😰', ' 😰\n', '❤️', '👍🏽', '👨‍👩‍👧', '🇹🇷', '1️⃣', '🏴󠁧󠁢󠁥󠁮󠁧󠁿', '😂😂 🎉']) expect(messageHtml(alone)).toBe(`<p><span class="msg-emoji">${alone.trim()}</span></p>`);
+    for (const text of ['', '1', '123', '#', 'ok 👍', '😂😂😂😂', '`😰`', '- 😰']) expect(messageHtml(text)).not.toContain('msg-emoji');
+  });
+
   it('keeps a code block as it was written, with its language and Copy, folded past fifteen lines', () => {
     const short = messageHtml('```ts\nconst a = "<b>";\n```');
     expect(short).toContain('<pre class="msg-code" data-lang="ts"><code>const a = &quot;&lt;b&gt;&quot;;</code></pre>');

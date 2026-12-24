@@ -19235,6 +19235,13 @@ div.ol-cal {
   text-underline-offset: 3px;
 }
 
+/* one to three emoji with no words */
+.ch-m .bd .msg-emoji {
+  display: inline-block;
+  font-size: 36px;
+  line-height: 44px;
+}
+
 .ch-m .bd .msg-at {
   padding: 0 3px;
   border-radius: 3px;

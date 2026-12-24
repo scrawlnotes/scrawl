@@ -95,6 +95,7 @@ Chat sekmesi bütün sunucuları birlikte gösterir: önce her sunucunun space'l
 - Yazma kutusu kart yorumlarının editörüdür. Live preview ve "yazılan yazıldığı gibi kalır" kuralı burada da geçerlidir. Biçim çubuğu Aa düğmesiyle açılır. Notlardaki `/` menüsü yoktur (7 Kasım): mesaj başlık, tablo, callout ve çizgi göstermez; liste, alıntı ve kod Aa'da ve +'da. Telefonda cümle büyük harfle başlar.
 - Masaüstünde Enter gönderir, Shift+Enter alt satıra geçer; kod bloğunda Enter alt satıra geçer. Telefonda Enter alt satıra geçer, Send düğmesi gönderir. Arayüzde kısayol anlatılmaz.
 - Yazılıp gönderilmeyen metin konuşmada taslak olarak kalır, bu cihazda. Listede konuşmanın altında "Draft" yazar.
+- Yalnız emojiden oluşan mesaj (en çok üç emoji) büyük çizilir; yazının içindeki emoji yazı boyundadır.
 - 20 satırdan uzun mesaj katlanır, altında "Show more".
 - Gönderilirken saatin yerinde soluk bir saat simgesi durur. İnternet yoksa mesaj kuyrukta bekler, bağlanınca gider. Gidemezse "Not sent", yanında Retry ve Delete.
 
