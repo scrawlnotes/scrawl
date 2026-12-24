@@ -808,7 +808,8 @@ test('on a phone a photo opened and a message held are over the whole screen, th
   await expect(app.getByRole('textbox', { name: 'Message #general' })).toBeFocused();
   await app.keyboard.type('Hold me');
   await app.getByRole('button', { name: 'Send', exact: true }).click();
-  const message = app.locator('.ch-m', { hasText: 'Hold me' });
+  // Sent, not still on its way: only then does it take a hold.
+  const message = app.locator('.ch-m[data-id]', { hasText: 'Hold me' });
   const place = (await message.boundingBox())!;
   await message.locator('.bd').dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 5, isPrimary: true, clientX: place.x + 60, clientY: place.y + 12 });
   await expectWholeScreen(app, '.chp-hold-layer');
@@ -956,7 +957,7 @@ test('on a phone Chat’s box is over the keyboard as it is tapped, and sending 
   // Reply, with the keyboard down: the same, its quote over the box.
   await taken();
   // Held and swiped by its name: on its words Chromium takes a swipe for a scroll of its own.
-  const message = (await app.locator('.ch-m', { hasText: 'Hello' }).boundingBox())!;
+  const message = (await app.locator('.ch-m[data-id]', { hasText: 'Hello' }).boundingBox())!;
   const from = { x: message.x + 90, y: message.y + 12 };
   const cdp = await app.context().newCDPSession(app);
   const touch = (type: string, at?: { x: number; y: number }) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
