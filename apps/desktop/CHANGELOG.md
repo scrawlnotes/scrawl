@@ -2,6 +2,13 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.50
+
+On a Mac, Scrawl says when macOS blocks its notifications.
+
+- Settings › Notifications tells you when macOS does not let Scrawl show notifications. Open System Settings goes to the page where you turn them on.
+- Send a test notification no longer says it was sent when macOS would not show it.
+
 ## 0.1.49
 
 Who put a reaction on, and larger emoji in Chat.
