@@ -33,6 +33,8 @@ pub fn chat_notify(app: AppHandle, alert: Alert) -> Result<(), String> {
             None => alert.body.clone(),
         };
         let _ = (&alert.tag, &alert.group);
+        #[cfg(target_os = "macos")]
+        mac::TEST.store(alert.tag == "test", std::sync::atomic::Ordering::Relaxed);
         app.notification().builder().title(&alert.title).body(body).extra("href", &alert.href).show().map_err(|error| error.to_string())
     }
 }
@@ -70,6 +72,8 @@ pub fn listen(app: &AppHandle) {
     #[cfg(not(windows))]
     {
         use tauri_plugin_notification::NotificationExt;
+        #[cfg(target_os = "macos")]
+        mac::show_test_in_front();
         let handle = app.clone();
         let _ = app.notification().on_action(move |action| {
             if action.action_id() != "tap" {
@@ -93,8 +97,28 @@ fn open(app: &AppHandle, href: &str) {
 
 #[cfg(target_os = "macos")]
 mod mac {
+    use objc2::{ffi, runtime::{AnyClass, AnyObject, Bool, Imp, Sel}, sel};
     use objc2_user_notifications::{UNAuthorizationStatus, UNNotificationSettings, UNUserNotificationCenter};
-    use std::{ptr::NonNull, sync::mpsc, time::Duration};
+    use std::{ptr::NonNull, sync::{atomic::{AtomicBool, Ordering}, mpsc}, time::Duration};
+
+    /// Whether the last notification sent is the test of Settings.
+    pub static TEST: AtomicBool = AtomicBool::new(false);
+
+    /// macOS asks the app in front whether to show its notification, and without an answer puts it
+    /// in Notification Center unseen: right for a message, not for the test, which is sent from the
+    /// app in front. The plugin's delegate has no answer, so it is given one here, before the first
+    /// notification makes it.
+    pub fn show_test_in_front() {
+        extern "C-unwind" fn shows(_: &AnyObject, _: Sel, _: *mut AnyObject, _: *mut AnyObject) -> Bool {
+            Bool::new(TEST.load(Ordering::Relaxed))
+        }
+        let Some(class) = AnyClass::get(c"NotificationCenterDelegate") else { return };
+        // SAFETY: the function has the arguments and the answer of the method it is added as.
+        unsafe {
+            let answer = std::mem::transmute::<extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject, *mut AnyObject) -> Bool, Imp>(shows);
+            ffi::class_addMethod((class as *const AnyClass).cast_mut(), sel!(userNotificationCenter:shouldPresentNotification:), answer, c"B@:@@".as_ptr());
+        }
+    }
 
     pub fn refused() -> bool {
         // Not in an app bundle, as while it is written: macOS ends a program that asks from there.

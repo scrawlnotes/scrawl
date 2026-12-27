@@ -3724,6 +3724,7 @@ dependencies = [
  "clipboard-win",
  "keyring",
  "notify-debouncer-full",
+ "objc2",
  "objc2-user-notifications",
  "reqwest",
  "serde",
