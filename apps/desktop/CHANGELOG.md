@@ -2,6 +2,12 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.54
+
+On a Mac, notifications and sync go on with the window closed.
+
+- macOS put Scrawl to sleep four minutes after its window was closed, and no notification came until it was opened again. It stays awake in the menu bar now.
+
 ## 0.1.53
 
 On a Mac, notifications show while Scrawl is in front too.
