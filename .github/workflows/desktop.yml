@@ -3,8 +3,9 @@
 # and put on the tag's GitHub release with latest.json, which the installed apps read to update
 # themselves. The release stays a draft until every build is up, then becomes the latest release.
 # Run by hand, it builds both without a release and leaves them as the run's artifacts. Signing the
-# updates needs the TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD secrets; the
-# setup is not signed yet, and the Mac app is signed ad hoc, not by an Apple developer.
+# updates needs the TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD secrets. The Mac
+# app is signed with the Developer ID certificate and notarized by Apple, from the APPLE_ secrets
+# (design/desktop-release.md, 9); the setup is not signed yet.
 name: Desktop
 
 on:
@@ -86,11 +87,24 @@ jobs:
             echo "$notes"
             echo 'END_OF_NOTES'
           } >> "$GITHUB_OUTPUT"
+      - name: The key Apple notarizes with
+        if: matrix.platform == 'macos-latest'
+        env:
+          KEY: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          (umask 077 && printf '%s\n' "$KEY" > "$RUNNER_TEMP/apple-api-key.p8")
+          echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/apple-api-key.p8" >> "$GITHUB_ENV"
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Read on the Mac alone. The identity takes the place of tauri.macos.conf.json's ad hoc one.
+          APPLE_SIGNING_IDENTITY: Developer ID Application
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
         with:
           projectPath: apps/desktop
           tauriScript: pnpm tauri
@@ -102,6 +116,16 @@ jobs:
           # Scrawl-setup.exe and Scrawl.dmg: README links to the latest ones by these names.
           releaseAssetNamePattern: '[name][setup][ext]'
           uploadWorkflowArtifacts: ${{ github.event_name == 'workflow_dispatch' }}
+      # Tauri only warns when it cannot notarize; a release must not go out like that.
+      - name: The Mac app is signed and notarized
+        if: matrix.platform == 'macos-latest'
+        run: |
+          app=apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/Scrawl.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dvv "$app" 2>&1 | tee /dev/stderr | grep -q '^Authority=Developer ID Application: '
+          codesign -d --entitlements - "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=2 "$app"
 
   publish:
     needs: build
