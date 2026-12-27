@@ -2,6 +2,13 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.53
+
+On a Mac, notifications show while Scrawl is in front too.
+
+- A message of another conversation, a card, a task or a call shows as a banner while you are in Scrawl. The conversation you have open stays quiet.
+- The test notification in Settings shows as well.
+
 ## 0.1.52
 
 On a Mac, the keychain stops asking for your password again and again.
