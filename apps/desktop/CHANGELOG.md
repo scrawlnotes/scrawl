@@ -2,6 +2,12 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.52
+
+On a Mac, the keychain stops asking for your password again and again.
+
+- Scrawl moves the keys of OneDrive and your servers to entries of its own. macOS asks for each one last time; Allow is enough.
+
 ## 0.1.51
 
 The Mac app is signed and checked by Apple.
