@@ -2,6 +2,13 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.51
+
+The Mac app is signed and checked by Apple.
+
+- macOS no longer asks for your password again after every update. It asks one last time on the way to this version: choose Always Allow each time.
+- A Mac opens Scrawl the first time without Open Anyway in System Settings.
+
 ## 0.1.50
 
 On a Mac, Scrawl says when macOS blocks its notifications.
