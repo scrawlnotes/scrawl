@@ -122,7 +122,7 @@ jobs:
         run: |
           app=apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/macos/Scrawl.app
           codesign --verify --deep --strict --verbose=2 "$app"
-          codesign -dvv "$app" 2>&1 | tee /dev/stderr | grep -q '^Authority=Developer ID Application: '
+          codesign -dvv "$app" 2>&1 | grep '^Authority=Developer ID Application: '
           codesign -d --entitlements - "$app"
           xcrun stapler validate "$app"
           spctl --assess --type execute --verbose=2 "$app"

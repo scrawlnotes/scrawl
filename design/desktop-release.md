@@ -98,12 +98,13 @@ Updater'ın imzası güncellemeyi korur. Windows'un baktığı imza (Authenticod
 
 ## 9. Mac
 
-**Karar (16 Ekim):** Mac sürümü 0.1.2 ile imzasız çıkar; Apple Developer sonra.
+**Karar (16 Ekim):** Mac sürümü 0.1.2 ile imzasız çıkar; Apple Developer sonra. **27 Aralık:** 0.1.51'den beri Developer ID ile imzalı ve Apple onaylı (notarization).
 
 - Matrix'te `macos-latest`, `--target universal-apple-darwin`: Intel ve Apple Silicon için tek `Scrawl.dmg`; updater için `Scrawl.app.tar.gz` ve `.sig`; `latest.json`'da `darwin-aarch64` ve `darwin-x86_64`. publish adımı üçünü ve dmg'yi arar.
-- `tauri.macos.conf.json`: paketler `app` ve `dmg`, `signingIdentity: "-"`. Ad hoc imza Apple Silicon'da şart: imzasız indirilen uygulama için Mac "hasarlı" der ve açtırmaz; ad hoc imzalıda ilk açılışta System Settings › Privacy & Security › Open Anyway yeter.
-- Ad hoc imza her sürümde değişir. Keychain'deki anahtarlar (OneDrive, sunucu) güncellemeden sonra ilk okunurken Mac izin sorabilir; Always Allow bir daha sordurmaz. Apple Developer imzası gelince biter.
-- Apple Developer Program yılda 99$ (bireysel üyelik Türkiye'den olur). Gelince secret'lar: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` ve notarization için App Store Connect API anahtarı; `signingIdentity` onlardan gelir.
+- `tauri.macos.conf.json`: paketler `app` ve `dmg`, `signingIdentity: "-"`. Ad hoc imza yalnız yerel derlemede kalır; CI'da yerini `APPLE_SIGNING_IDENTITY` (`Developer ID Application`) alır.
+- İmza sürümden sürüme aynı kalır. Ad hoc imza her sürümde değiştiği için Mac, Keychain'deki her anahtarı (OneDrive, sunucular) her güncellemeden sonra yeniden soruyordu; imzalı ilk sürüme geçerken bir kez daha sorar.
+- Secret'lar: `APPLE_CERTIFICATE` (.p12, base64) ve `APPLE_CERTIFICATE_PASSWORD`; notarization için App Store Connect'in takım anahtarı, yetkisi Developer: `APPLE_API_KEY` (Key ID), `APPLE_API_ISSUER`, `APPLE_API_KEY_P8`. Sertifikayı Keychain'e Tauri kurar. İmza ya da onay eksikse derleme durur, release taslakta kalır.
+- Sertifikanın süresi 26 Ocak 2028'de biter; ondan önce yenisi alınır. Yalnız Account Holder alabilir; Xcode sahibi Admin sanıp reddederse developer.apple.com'dan, Keychain Access'in istek dosyasıyla alınır.
 - Koddakiler: Tauri 2 Mac'te varsayılan menüyü (Edit dahil, Cmd+C ve Cmd+V) kendisi kurar; `keyring` 4 Mac'te Keychain'i kendisi seçer.
 - Deneme: evdeki Mac mini (`ssh mac`); yerelde `CI=true pnpm tauri build --target universal-apple-darwin`.
 

@@ -136,9 +136,8 @@ deletes goes to the trash, and it cannot open your `.env` files.
 The desktop app keeps itself up to date. Linux, and native iOS and Android apps, are on the way.
 
 > [!NOTE]
-> The desktop app is not signed yet, so your computer stops it the first time. On Windows choose
-> **More info**, then **Run anyway**. On a Mac open **System Settings › Privacy & Security** and
-> choose **Open Anyway**.
+> The Windows app is not signed yet, so your computer stops it the first time: choose **More info**,
+> then **Run anyway**.
 
 **To sync,** open Settings › Spaces. Your own OneDrive is enough for you, or for a few people sharing
 a folder. With a team, run a server.
