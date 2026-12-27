@@ -46,6 +46,25 @@ pub fn chat_unnotify(app: AppHandle, tag: String, group: String) {
     let _ = (app, tag, group);
 }
 
+/// Whether macOS keeps Scrawl's notifications from showing. It asks the person once, in a
+/// notification of its own, and takes that closed without an answer for a no; it tells the app
+/// nothing. Windows and Linux ask nothing.
+#[tauri::command]
+pub async fn alerts_refused() -> bool {
+    #[cfg(target_os = "macos")]
+    return tauri::async_runtime::spawn_blocking(mac::refused).await.unwrap_or(false);
+    #[cfg(not(target_os = "macos"))]
+    false
+}
+
+/// Scrawl's page in System Settings › Notifications, the only place where a no is taken back.
+#[tauri::command]
+pub async fn alerts_settings(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let page = format!("x-apple.systempreferences:com.apple.Notifications-Settings.extension?id={}", app.config().identifier);
+    app.opener().open_url(page, None::<&str>).map_err(|error| error.to_string())
+}
+
 /// A click on a notification of the plugin's, on macOS and Linux: the window comes back at the message.
 pub fn listen(app: &AppHandle) {
     #[cfg(not(windows))]
@@ -69,6 +88,26 @@ fn open(app: &AppHandle, href: &str) {
     crate::background::show(app);
     if !href.is_empty() {
         let _ = app.emit("chat-open", href.to_string());
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use objc2_user_notifications::{UNAuthorizationStatus, UNNotificationSettings, UNUserNotificationCenter};
+    use std::{ptr::NonNull, sync::mpsc, time::Duration};
+
+    pub fn refused() -> bool {
+        // Not in an app bundle, as while it is written: macOS ends a program that asks from there.
+        if !tauri::utils::platform::current_exe().is_ok_and(|exe| exe.parent().is_some_and(|folder| folder.ends_with("Contents/MacOS"))) {
+            return false;
+        }
+        let (tell, told) = mpsc::channel();
+        let answer = block2::RcBlock::new(move |settings: NonNull<UNNotificationSettings>| {
+            // SAFETY: macOS gives the block settings that live as long as the call.
+            let _ = tell.send(unsafe { settings.as_ref() }.authorizationStatus() == UNAuthorizationStatus::Denied);
+        });
+        UNUserNotificationCenter::currentNotificationCenter().getNotificationSettingsWithCompletionHandler(&answer);
+        told.recv_timeout(Duration::from_secs(2)).unwrap_or(false)
     }
 }
 

@@ -32,3 +32,8 @@ tokio = { version = "1", features = ["net", "time", "io-util", "macros", "rt"] }
 clipboard-win = "5"
 # A message's notification of Scrawl's own, which the next of its conversation replaces and reading it takes away.
 windows = { version = "0.62", features = ["Foundation", "Data_Xml_Dom", "UI_Notifications"] }
+
+# Whether macOS lets Scrawl's notifications show, which the notification plugin does not tell.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNNotificationSettings", "UNUserNotificationCenter"] }

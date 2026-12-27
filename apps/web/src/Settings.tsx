@@ -25,7 +25,7 @@ import { type PictureCut, setMyPicture, usePicture } from './pictures';
 import { PictureCrop } from './PictureCrop';
 import { ActionSheet } from './sheets';
 import { faceText, PictureOr } from './ChatFaces';
-import { notifySnapshot, sendTest, turnOff, turnOn, useNotify } from './notify';
+import { macRefuses, notifySnapshot, openMacSettings, sendTest, turnOff, turnOn, useNotify } from './notify';
 import type { CalendarState } from './calendarAccount';
 import { CALENDAR_ACCOUNTS, useCalendarAccounts } from './calendars';
 import { removeScrawlCalendar, run as runCalendarSync, syncTarget, useCalendarSync } from './calendarSync';
@@ -355,12 +355,20 @@ function General() {
 /**
  * Notifications of new messages (design/chat.md, 6.6): on a computer whether the app shows them; in
  * a browser and on a phone whether this device gets them, which the browser is asked for, and why
- * it cannot when it cannot; a test; the bell of each conversation said.
+ * it cannot when it cannot; on a Mac that macOS blocks them, looked at again when the window is
+ * back from System Settings; a test; the bell of each conversation said.
  */
 function Notifications() {
   const notify = useNotify();
   const [test, setTest] = useState<'sending' | 'sent' | 'notSent' | null>(null);
   const [failed, setFailed] = useState(false);
+  const [refused, setRefused] = useState(false);
+  useEffect(() => {
+    const look = () => void macRefuses().then(setRefused);
+    look();
+    window.addEventListener('focus', look);
+    return () => window.removeEventListener('focus', look);
+  }, []);
   const on = notify.state === 'on';
   const change = async (wanted: boolean) => {
     setTest(null);
@@ -370,6 +378,10 @@ function Notifications() {
   };
   const send = async () => {
     setTest('sending');
+    // Refused since it was last looked at, as when macOS's question was just closed: said, not "Sent".
+    const no = await macRefuses();
+    setRefused(no);
+    if (no) return setTest(null);
     setTest((await sendTest().catch(() => false)) ? 'sent' : 'notSent');
   };
   let note: MessageKey;
@@ -390,9 +402,21 @@ function Notifications() {
             {t(isDesktop ? 'notify.show' : isPhone() ? 'notify.phone' : 'notify.device')}
             <small>{t(note)}</small>
             {failed && <small className="st-bad">{t('notify.failed')}</small>}
+            {on && refused && (
+              <small className="st-bad" role="status">
+                {t('notify.macRefused')}
+              </small>
+            )}
           </span>
         </label>
-        {!cannot && (
+        {on && refused && (
+          <div className="st-test">
+            <button type="button" className="st-btn" onClick={() => void openMacSettings()}>
+              {t('notify.openMacSettings')}
+            </button>
+          </div>
+        )}
+        {!cannot && !(on && refused) && (
           <div className="st-test">
             <button type="button" className="st-btn" disabled={!on || test === 'sending'} onClick={() => void send()}>
               {t('notify.test')}

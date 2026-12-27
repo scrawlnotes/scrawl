@@ -668,6 +668,8 @@ pub fn run() {
             background::tray_start,
             alerts::chat_notify,
             alerts::chat_unnotify,
+            alerts::alerts_refused,
+            alerts::alerts_settings,
             background::tray_status,
             background::background_get,
             background::background_set,

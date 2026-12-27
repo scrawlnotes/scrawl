@@ -209,6 +209,12 @@ export async function turnOff() {
   }
 }
 
+/** Whether macOS keeps the desktop app's notifications from showing: they are sent all the same, and nobody sees them. */
+export const macRefuses = (): Promise<boolean> => (isDesktop ? invoke<boolean>('alerts_refused').catch(() => false) : Promise.resolve(false));
+
+/** Opens Scrawl's page in macOS's notification settings. */
+export const openMacSettings = () => invoke('alerts_settings');
+
 /** Sends a test notification here: on a computer the app shows it; in a browser the first server sends it. Whether it went. */
 export async function sendTest(): Promise<boolean> {
   if (isDesktop) {

@@ -3547,6 +3547,8 @@ export const en = {
   'notify.columns': 'Board columns',
   'notify.columnsNote': 'When a card comes to a column that notifies you.',
   'notify.blocked': 'This browser blocks Scrawl’s notifications. Allow them in its settings for this site, then come back here.',
+  'notify.macRefused': 'macOS blocks Scrawl’s notifications. Turn on Allow notifications for Scrawl in System Settings, then come back here.',
+  'notify.openMacSettings': 'Open System Settings',
   'notify.homeScreen': 'On an iPhone, notifications come to Scrawl on the Home Screen. In Safari, tap Share, then Add to Home Screen, and open Scrawl from there.',
   'notify.unsupported': 'This browser does not show notifications.',
   'notify.failed': 'Notifications could not be turned on in this browser. Try again in a moment.',
