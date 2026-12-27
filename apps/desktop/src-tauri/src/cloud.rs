@@ -207,90 +207,149 @@ pub async fn token_request(
 }
 
 /// The service under which Scrawl's secrets sit in the system's credential store.
+#[cfg(not(target_os = "macos"))]
 const SERVICE: &str = "Scrawl";
+#[cfg(target_os = "macos")]
+const SERVICE: &str = "app.scrawlnotes.desktop";
+
+/// Where the Mac app kept them before it was signed by its developer. macOS asks the person for
+/// every reading of these, twice each, as another app made them, and Allow answers for one reading
+/// alone; so each is read once and moved under `SERVICE`, where it is the signed app's own.
+#[cfg(target_os = "macos")]
+const OLD_SERVICE: &str = "Scrawl";
 
 /// Windows keeps at most 2560 bytes in one credential, and a refresh token can be longer; a
 /// secret is kept in parts, with their count under its own name.
 const PART: usize = 2048;
 
-fn entry(name: &str) -> Result<keyring::Entry, String> {
-    keyring::Entry::new(SERVICE, name).map_err(|e| e.to_string())
+/// One at a time: requests ask for the same secret together, and macOS would ask for each.
+static STORE: Mutex<()> = Mutex::new(());
+
+fn entry(service: &str, name: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new(service, name).map_err(|e| e.to_string())
 }
 
 fn part_name(name: &str, index: usize) -> String {
     format!("{name}#{index}")
 }
 
-fn read_count(name: &str) -> Result<Option<usize>, String> {
-    match entry(name)?.get_password() {
+fn read_count(service: &str, name: &str) -> Result<Option<usize>, String> {
+    match entry(service, name)?.get_password() {
         Ok(text) => Ok(text.parse().ok()),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(error) => Err(error.to_string()),
     }
 }
 
-fn delete(name: &str) -> Result<(), String> {
-    match entry(name)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+fn read_part(service: &str, name: &str, index: usize) -> Result<Option<Vec<u8>>, String> {
+    match entry(service, &part_name(name, index))?.get_secret() {
+        Ok(part) => Ok(Some(part)),
+        Err(keyring::Error::NoEntry) => Ok(None),
         Err(error) => Err(error.to_string()),
     }
+}
+
+fn read(service: &str, name: &str) -> Result<Option<String>, String> {
+    let Some(count) = read_count(service, name)? else {
+        return Ok(None);
+    };
+    let mut bytes = Vec::new();
+    for index in 1..=count {
+        let Some(part) = read_part(service, name, index)? else {
+            return Ok(None);
+        };
+        bytes.extend(part);
+    }
+    Ok(String::from_utf8(bytes).ok())
+}
+
+fn write(service: &str, name: &str, value: &str) -> Result<(), String> {
+    let before = read_count(service, name)?.unwrap_or(0);
+    let parts: Vec<&[u8]> = value.as_bytes().chunks(PART).collect();
+    for (index, part) in parts.iter().enumerate() {
+        entry(service, &part_name(name, index + 1))?.set_secret(part).map_err(|e| e.to_string())?;
+    }
+    entry(service, name)?.set_password(&parts.len().to_string()).map_err(|e| e.to_string())?;
+    for index in parts.len() + 1..=before {
+        delete(service, &part_name(name, index))?;
+    }
+    Ok(())
+}
+
+/// Whether there was one to delete.
+fn delete(service: &str, name: &str) -> Result<bool, String> {
+    match entry(service, name)?.delete_credential() {
+        Ok(()) => Ok(true),
+        Err(keyring::Error::NoEntry) => Ok(false),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Deletes a secret without reading its count, which macOS could ask the person for.
+fn remove(service: &str, name: &str) -> Result<(), String> {
+    delete(service, name)?;
+    let mut index = 1;
+    while delete(service, &part_name(name, index))? {
+        index += 1;
+    }
+    Ok(())
+}
+
+/// A secret of `old`, moved under `service`; its count is not read, so macOS asks half as often.
+#[cfg(target_os = "macos")]
+fn move_from(old: &str, service: &str, name: &str) -> Result<Option<String>, String> {
+    let mut bytes = Vec::new();
+    let mut index = 1;
+    while let Some(part) = read_part(old, name, index)? {
+        bytes.extend(part);
+        index += 1;
+    }
+    let Some(value) = String::from_utf8(bytes).ok().filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    write(service, name, &value)?;
+    // Left behind it does no harm: the new one is read first.
+    let _ = remove(old, name);
+    Ok(Some(value))
+}
+
+/// Runs on the store off the main thread, after whoever is at it.
+async fn with_store<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tokio::task::spawn_blocking(move || {
+        let _turn = STORE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        work()
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// A secret from the credential store, or nothing if it is not there.
 #[tauri::command]
 pub async fn secret_get(name: String) -> Result<Option<String>, String> {
-    tokio::task::spawn_blocking(move || {
-        let Some(count) = read_count(&name)? else {
-            return Ok(None);
-        };
-        let mut bytes = Vec::new();
-        for index in 1..=count {
-            match entry(&part_name(&name, index))?.get_secret() {
-                Ok(part) => bytes.extend(part),
-                Err(keyring::Error::NoEntry) => return Ok(None),
-                Err(error) => return Err(error.to_string()),
-            }
+    with_store(move || {
+        let found = read(SERVICE, &name)?;
+        #[cfg(target_os = "macos")]
+        if found.is_none() {
+            return move_from(OLD_SERVICE, SERVICE, &name);
         }
-        Ok(String::from_utf8(bytes).ok())
+        Ok(found)
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn secret_set(name: String, value: String) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || {
-        let before = read_count(&name)?.unwrap_or(0);
-        let parts: Vec<&[u8]> = value.as_bytes().chunks(PART).collect();
-        for (index, part) in parts.iter().enumerate() {
-            entry(&part_name(&name, index + 1))?
-                .set_secret(part)
-                .map_err(|e| e.to_string())?;
-        }
-        entry(&name)?
-            .set_password(&parts.len().to_string())
-            .map_err(|e| e.to_string())?;
-        for index in parts.len() + 1..=before {
-            delete(&part_name(&name, index))?;
-        }
-        Ok(())
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    with_store(move || write(SERVICE, &name, &value)).await
 }
 
 #[tauri::command]
 pub async fn secret_delete(name: String) -> Result<(), String> {
-    tokio::task::spawn_blocking(move || {
-        let count = read_count(&name)?.unwrap_or(0);
-        delete(&name)?;
-        for index in 1..=count {
-            delete(&part_name(&name, index))?;
-        }
-        Ok(())
+    with_store(move || {
+        #[cfg(target_os = "macos")]
+        remove(OLD_SERVICE, &name)?;
+        remove(SERVICE, &name)
     })
     .await
-    .map_err(|e| e.to_string())?
 }
 
 /// The computer's name, the default name of this device in conflict copies.
@@ -348,7 +407,24 @@ mod tests {
         assert_eq!(secret_get(name.clone()).await.unwrap(), Some(long));
         secret_set(name.clone(), "short".into()).await.unwrap();
         assert_eq!(secret_get(name.clone()).await.unwrap(), Some("short".into()));
-        assert_eq!(read_count(&part_name(&name, 2)).unwrap(), None);
+        assert_eq!(read_part(SERVICE, &name, 2).unwrap(), None);
+        secret_delete(name.clone()).await.unwrap();
+        assert_eq!(secret_get(name).await.unwrap(), None);
+    }
+
+    /// As above: a key kept by a Mac app from before the signed one is moved once, and signing out leaves neither.
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    #[ignore = "writes to the system's credential store"]
+    async fn an_old_secret_is_moved_to_the_signed_app() {
+        let name = format!("test-old-{}", std::process::id());
+        let long: String = (0..5000).map(|i| char::from(b'a' + (i % 26) as u8)).collect();
+        write(OLD_SERVICE, &name, &long).unwrap();
+        assert_eq!(secret_get(name.clone()).await.unwrap(), Some(long.clone()));
+        assert_eq!(read(OLD_SERVICE, &name).unwrap(), None);
+        assert_eq!(read_part(OLD_SERVICE, &name, 1).unwrap(), None);
+        assert_eq!(read(SERVICE, &name).unwrap(), Some(long.clone()));
+        write(OLD_SERVICE, &name, &long).unwrap();
         secret_delete(name.clone()).await.unwrap();
         assert_eq!(secret_get(name).await.unwrap(), None);
     }
