@@ -81,6 +81,7 @@ Bugün indirilen güncelleme Restart'a basılınca ya da uygulama kapanınca kur
 - Pencere gizlenince bugün de bir tur başlıyor (`visibilitychange`). Bu tur yazılan son şeyi de götürür, olduğu gibi kalır.
 - Sunucudaki space'lerin canlı kanalı (`ServerLive`) gizliyken de açık kalır. Sunucuda değişen şey saniyeler içinde iner.
 - Windows'ta WebView2 gizli sayfanın zamanlayıcılarını seyreltebilir. Chromium, beş dakikadan uzun gizli kalan sayfada tekrarlanan zamanlayıcıları dakikada bire indirebilir. Bu durumda OneDrive'daki space'in turu 30 saniye yerine dakikada bir döner, ajan için bu yeterli. Ölçülür (8.2). Yetmezse tur Rust'taki bir zamanlayıcıdan olayla tetiklenir.
+- macOS, gizlenen pencerenin sayfasını dört dakika sonra bütünüyle uyutur; sync, canlı kanal ve bildirimler durur (27 Aralık, WebKit günlüğünde görüldü). `tauri.conf.json`'daki `backgroundThrottling: "disabled"` bunu kapatır, macOS 14'ten beri çalışır.
 - macOS'ta App Nap görünmeyen uygulamanın zamanlayıcılarını seyreltir. Mac mini'de ölçülür. Tur birkaç dakikadan seyrek kalırsa, arka plandayken `NSProcessInfo.beginActivity` ile App Nap'ten çıkılır.
 - Bellek: gizli pencerenin WebView'i açık kalır. Bir saat gizli kaldıktan sonra Windows'ta ve macOS'ta ölçülür, sonuç bu belgeye yazılır.
 
