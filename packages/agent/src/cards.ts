@@ -71,7 +71,7 @@ export function pickColumn(board: Board, ref: string): Column {
     const column = firstColumn(board, fold(wanted) as ColumnKind);
     if (column) return column;
   }
-  throw new Refusal(`No column called ${ref}; give a column's name or kind`, { columns: board.columns });
+  throw new Refusal(`No column called ${ref}; give a column's name or kind. If none of them fits, leave the card where it is and ask the person: adding a column, using another one or trashing the card is theirs to choose, not yours`, { columns: board.columns });
 }
 
 /** The phase `ref` names: by id or name; "none" for no phase. */

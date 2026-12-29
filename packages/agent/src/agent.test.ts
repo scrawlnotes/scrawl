@@ -196,6 +196,14 @@ describe('writing files', () => {
 });
 
 describe('boards', () => {
+  it('has the agent ask before a column the board has not is added', async () => {
+    const { agent, fs, board } = await sample();
+    await saveCardTool(agent, CLIENT, { board, title: 'Export to PDF' });
+    const refused = await refusal(saveCardTool(agent, CLIENT, { board, id: 'SCR-1', column: 'dropped' }));
+    expect(refused.message).toBe("No column called dropped; give a column's name or kind. If none of them fits, leave the card where it is and ask the person: adding a column, using another one or trashing the card is theirs to choose, not yours");
+    expect((refused.details.columns as unknown[]).length).toBe((await loadBoard(fs, board)).columns.length);
+  });
+
   it('adds a card as the actor, moves it by its column kind, comments, and gives a brief', async () => {
     const { agent, fs, board } = await sample();
     const added = await saveCardTool(agent, CLIENT, { board: 'Scrawl', title: 'Write the MCP tools', description: 'Fourteen tools', priority: 2, due: '2026-10-20', labels: ['agent'] });
