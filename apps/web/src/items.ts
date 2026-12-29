@@ -7,6 +7,8 @@ import type { IconName } from './Icon';
 /** A view no more: Today and Upcoming are one, Scheduled, `UPCOMING`; a tab of it kept from before closes. */
 export const TODAY = 'view:today';
 export const UPCOMING = 'view:upcoming';
+/** Calendar: the days of everything dated, a day, a week or a month at a time (design/calendar-and-menus.html). */
+export const CALENDAR = 'view:calendar';
 export const TRASH = 'view:trash';
 export const FILES = 'view:files';
 /** Views no more (design/tasks.md 6): Filters & Labels and a filter being made; a tab of either kept from before closes. */
@@ -218,6 +220,7 @@ export function collectionLabel(dir: string): string {
 }
 
 export function iconOf(id: string): IconName {
+  if (id === CALENDAR) return 'calendar';
   if (id === TRASH) return 'trash';
   if (id === FILES) return 'clip';
   if (id === CHAT) return 'chat';
@@ -242,6 +245,7 @@ export function labelOf(id: string, titles: Record<string, string>, filters: Tas
     const { space, name } = splitLabel(label);
     return t('filters.inSpace', { label: name, space: spaceLabel(space) });
   }
+  if (id === CALENDAR) return t('calendar.calendar');
   if (id === TRASH) return t('side.trash');
   if (id === FILES) return t('side.files');
   if (id === CHAT) return t('chat.title');
@@ -285,4 +289,15 @@ export function seenText(at: number, now: number): string {
   if (then.toDateString() === new Date(now).toDateString()) return t('phone.hours', { count: Math.floor(minutes / 60) });
   if (now - at < 6 * 86_400_000) return then.toLocaleDateString(locale(), { weekday: 'short' });
   return then.toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
+}
+
+/**
+ * Where something dragged over a row of the sidebar or of Browse would go, by how far down the row
+ * the pointer is, 0 to 1: before or after it, in a folder in order by hand; into it, a folder.
+ * Under an open folder's row is what it holds, so nothing goes after it there.
+ */
+export function placeOver(at: number, byHand: boolean, folder: boolean, open = false): 'before' | 'after' | 'in' | null {
+  if (!byHand) return folder ? 'in' : null;
+  if (!folder) return at < 0.5 ? 'before' : 'after';
+  return at < 0.25 ? 'before' : at > 0.75 && !open ? 'after' : 'in';
 }

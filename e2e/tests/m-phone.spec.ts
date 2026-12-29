@@ -1,5 +1,5 @@
 import { type Page } from '@playwright/test';
-import { browse, createNote, editor, expect, joinSpace, noteMenu, test, typeInto, vaultFile, wizardTo } from '../fixtures';
+import { browse, createNote, editor, expect, holdAndDrag, joinSpace, noteMenu, phoneSettings, test, typeInto, vaultFile, wizardTo } from '../fixtures';
 import { agentOf, invite, person, spaceFile, spaceWithInvite } from '../server';
 
 // The phone's own ways of what other tests do on a computer: its pages, sheets and share sheet.
@@ -52,7 +52,7 @@ test('on a phone a note goes out to the share sheet as Markdown and as a PDF', a
 test('on a phone the personal space syncs to OneDrive from Settings › Spaces, a note made before going with it', async ({ app, phone }) => {
   test.skip(!phone);
   await createNote(app, phone, 'Before sync');
-  await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Settings' }).click();
+  await phoneSettings(app);
   await app.getByRole('button', { name: /^Spaces/ }).first().click();
   await app.getByRole('button', { name: /^Personal/ }).first().click();
   await app.getByRole('button', { name: /^Location/ }).click();
@@ -83,16 +83,6 @@ async function addTask(page: Page, title: string) {
 }
 
 const inboxFile = async (page: Page) => JSON.parse((await vaultFile(page, 'Inbox.tasks.json')) ?? '{"tasks":[],"sections":[]}') as { tasks: { title: string; order: number }[]; sections?: { name: string }[] };
-
-/** A finger held on `from` until it lifts the row, then moved to `to` and let go, as a phone sends touches. */
-async function holdAndDrag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
-  const cdp = await page.context().newCDPSession(page);
-  const touch = (type: string, at?: { x: number; y: number }) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [{ x: at.x, y: at.y }] : [] });
-  await touch('touchStart', from);
-  await page.waitForTimeout(600);
-  for (let step = 1; step <= 8; step++) await touch('touchMove', { x: from.x + ((to.x - from.x) * step) / 8, y: from.y + ((to.y - from.y) * step) / 8 });
-  await touch('touchEnd');
-}
 
 test('on a phone a section is added from the list’s menu', async ({ app, phone }) => {
   test.skip(!phone);
@@ -325,15 +315,14 @@ test('on a phone Gym sets up from Create and opens on its Home', async ({ app, p
   await expect(app.getByRole('heading', { name: 'Gym', level: 1 })).toBeVisible();
 });
 
-test('on a phone a task in Tasks’s Day goes to tomorrow from its Date row', async ({ app, phone }) => {
+test('on a phone a task on Calendar’s day goes to tomorrow from its Date row', async ({ app, phone }) => {
   test.skip(!phone);
-  await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Tasks' }).click();
+  await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Calendar' }).click();
   await app.getByRole('button', { name: 'Create', exact: true }).last().click();
   const sheet = app.getByRole('dialog', { name: 'Add task' });
   await sheet.getByRole('textbox', { name: 'Task name' }).fill('Pay rent');
   await sheet.getByRole('button', { name: 'Add', exact: true }).click();
   await app.keyboard.press('Escape');
-  await app.getByRole('tab', { name: 'Day', exact: true }).or(app.getByRole('button', { name: 'Day', exact: true })).first().click();
   await app.getByRole('button', { name: /Pay rent/ }).first().click();
   await app.getByRole('button', { name: /^Date/ }).click();
   await app.getByRole('button', { name: /^Tomorrow/ }).first().click();
@@ -531,6 +520,44 @@ test('on a phone a message with @ and a file reach the other person', async ({ a
   await expect(second.getByText('agenda.pdf').first()).toBeVisible({ timeout: 20_000 });
 });
 
+test('on a phone a new version opens where the old one was, a conversation or a card; opened anew it is Browse', async ({ app, phone }) => {
+  test.skip(!phone);
+  app.setDefaultTimeout(15_000);
+  await joinSpace(app, (await spaceWithInvite('Updates')).link, person('Ada'), true);
+  // Dev has no service worker: a page that has one, and a new one taking over just before the reload.
+  await app.addInitScript(() => Object.defineProperty(ServiceWorkerContainer.prototype, 'controller', { get: () => ({}) }));
+  await app.reload();
+  const newVersion = async () => {
+    await app.evaluate(() => navigator.serviceWorker.dispatchEvent(new Event('controllerchange')));
+    await app.reload();
+  };
+  const place = (name: string) => app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name });
+
+  await phoneChat(app);
+  await expect(app.getByRole('textbox', { name: 'Message #general' })).toBeVisible();
+  await newVersion();
+  await expect(app.getByRole('textbox', { name: 'Message #general' })).toBeVisible({ timeout: 20_000 });
+  await app.getByRole('button', { name: 'Back to Chat' }).click();
+  await expect(app.getByRole('button', { name: /general/ }).first()).toBeVisible();
+
+  await boardWithCard(app, 'Launch', 'Book the venue');
+  await expect.poll(async () => (await vaultFile(app, 'Launch.board.json')) ?? '').toContain('Book the venue');
+  await newVersion();
+  const title = app.getByRole('textbox', { name: 'Card title' });
+  await expect(title).toBeVisible({ timeout: 20_000 });
+  // Deleted, its page goes, and the board is under it.
+  await app.locator('.mb-page.top').getByRole('button', { name: 'More', exact: true }).click();
+  await app.getByRole('menuitem', { name: 'Delete' }).or(app.getByRole('button', { name: 'Delete', exact: true })).first().click();
+  await app.getByRole('dialog').or(app.getByRole('alertdialog')).last().getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(title).toHaveCount(0);
+  await expect(app.locator('.mb-page.top .mb-back')).toBeVisible();
+
+  // Opened anew, not by a new version.
+  await app.reload();
+  await expect(place('Browse')).toHaveAttribute('aria-current', 'page', { timeout: 20_000 });
+  await expect(app.locator('.mb-page.top .mb-back')).toHaveCount(0);
+});
+
 test('on a phone a direct message is started from Ben’s row in Chat and reaches him', async ({ app, second, phone }) => {
   test.skip(!phone);
   await phoneTeam(app, second, 'Direct');
@@ -551,7 +578,7 @@ test('on a phone a shared space’s page lists its People', async ({ app, phone 
   test.skip(!phone);
   const space = await spaceWithInvite('Crew');
   await joinSpace(app, space.link, person('Ada'), true);
-  await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Settings' }).click();
+  await phoneSettings(app);
   await app.getByRole('button', { name: /^Spaces/ }).first().click();
   await app.getByRole('button', { name: new RegExp(`^${space.name}`) }).first().click();
   // Each with their email; the one signed in here with · you after the name.

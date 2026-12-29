@@ -21,9 +21,11 @@ Tasks, Search and filters cover every space. Something in another space says it 
 **+** on a space's heading or on a folder makes a note, a list, a board, a keys file, a collection, an app or a folder there. The settings button beside it chooses how the folder is ordered:
 
 - **Group by:** **Type** keeps lists, boards, collections, folders and notes apart; **None** mixes them. **Folders first** keeps folders at the top.
-- **Sort by:** **Name**, **Date created** or **Last modified**, ascending or descending. At first it is **Date created**, the newest on top.
+- **Sort by:** **Custom**, as it is at first, is your own order: drag a row between two others. Something new comes on top. **Name**, **Date created** and **Last modified** put them in order for you, ascending or descending; Group by and Folders first are for those.
 
-Each folder keeps its own order, on this device.
+Each folder has its own. Your Custom order is the same on all your devices, and only yours: the others in a shared space keep theirs.
+
+Right-click the empty space under the list to add something to your personal space, or a space.
 
 ## Moving and renaming
 

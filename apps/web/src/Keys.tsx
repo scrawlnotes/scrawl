@@ -4,7 +4,6 @@ import {
   badLines,
   cleanKey,
   groupText,
-  isSecret,
   type KeyAt,
   type KeyEntry,
   type KeyGroup,
@@ -22,6 +21,7 @@ import { type FocusEvent, type KeyboardEvent, type MouseEvent, useEffect, useMem
 import { isPhone } from './device';
 import type { MenuHead, MenuItem } from './dialogs';
 import { Icon } from './Icon';
+import { useGround, useRightClick, viewItem } from './rightClick';
 import { useNarrow } from './narrow';
 import { PhoneKeysTable } from './PhoneKeys';
 import { quote } from './text';
@@ -65,7 +65,7 @@ interface LineText {
  */
 const openLines = new Map<string, { typing: Typing; text?: LineText }>();
 
-/** A secret value as it shows until asked for: always as long, so that its length is not told. */
+/** A value as it shows until asked for: always as long, so that its length is not told. */
 const DOTS = '••••••••••';
 /** How long "Copied" shows beside what was copied. */
 const COPIED_MS = 1500;
@@ -258,10 +258,9 @@ function NameLine({ start, adding, kept, onType, onSubmit, onClose }: {
   );
 }
 
-/** A key and its value. A click on either changes them; a secret value shows as dots until its eye is clicked. */
-function KeyRow({ entry, secret, shown, copied, onReveal, onCopy, onEdit, onMenu }: {
+/** A key and its value. A click on either changes them; the value shows as dots until its eye is clicked. */
+function KeyRow({ entry, shown, copied, onReveal, onCopy, onEdit, onMenu }: {
   entry: KeyEntry;
-  secret: boolean;
   shown: boolean;
   /** What the copy button says for a moment after it was pressed. */
   copied: string | null;
@@ -270,6 +269,8 @@ function KeyRow({ entry, secret, shown, copied, onReveal, onCopy, onEdit, onMenu
   onEdit: (focus: 'key' | 'value') => void;
   onMenu: (event: MouseEvent) => void;
 }) {
+  // Every value, not only one whose name says secret; an empty one has nothing to hide.
+  const secret = entry.value !== '';
   const hidden = secret && !shown;
   return (
     <div className="kv-row" onContextMenu={onMenu}>
@@ -353,6 +354,28 @@ export function KeysView({ path, name, text, look, onLook, actions, onStatus, ad
   adding?: number;
 }) {
   const view = look?.view ?? 'table';
+  const right = useRightClick();
+  /** The file's ground, under its groups. */
+  const ground = useGround(() => [
+    ...(view === 'table'
+      ? [
+          { label: t('keys.addKey'), icon: 'plus' as const, run: () => setTyping({ kind: 'add', group: NO_GROUP }) },
+          { label: t('keys.addGroup'), icon: 'list' as const, run: () => setTyping({ kind: 'group' }) },
+        ]
+      : []),
+    {
+      ...viewItem(
+        [
+          { value: 'table', label: t('keys.viewTable') },
+          { value: 'text', label: t('keys.viewText') },
+        ],
+        view,
+        (next) => lookAs(next),
+      ),
+      apart: view === 'table',
+    },
+    ...(right?.own(path) ?? []),
+  ]);
   const narrow = useNarrow();
   const groups = useMemo(() => parseKeys(text), [text]);
   const bad = useMemo(() => badLines(text), [text]);
@@ -379,7 +402,7 @@ export function KeysView({ path, name, text, look, onLook, actions, onStatus, ad
     const line = openLines.get(path);
     if (line) line.text = text;
   };
-  // Secret values asked for stay shown until the file is closed, by group and key name.
+  // Values asked for stay shown until the file is closed, by group and key name.
   const [shown, setShown] = useState<Set<string>>(() => new Set());
   const [copied, setCopied] = useState<{ id: string; ok: boolean } | null>(null);
   const [cursor, setCursor] = useState({ line: 1, col: 1 });
@@ -487,6 +510,12 @@ export function KeysView({ path, name, text, look, onLook, actions, onStatus, ad
   const table = (
     <div className="kv">
       <BadLines count={bad.length} onShow={showBad} />
+      {(groups.length > 0 || typing) && (
+        <div className="kv-heads" aria-hidden="true">
+          <span>{t('keys.key')}</span>
+          <span>{t('keys.value')}</span>
+        </div>
+      )}
       {newNoGroup && (
         <div className="kv-grp">
           <div className="kv-h">
@@ -560,7 +589,6 @@ export function KeysView({ path, name, text, look, onLook, actions, onStatus, ad
                 <KeyRow
                   key={keyId}
                   entry={entry}
-                  secret={isSecret(entry)}
                   shown={shown.has(shownId)}
                   copied={copiedText(keyId)}
                   onReveal={() =>
@@ -602,7 +630,7 @@ export function KeysView({ path, name, text, look, onLook, actions, onStatus, ad
   );
 
   return (
-    <section className="bv keys-view">
+    <section className="bv keys-view" onContextMenu={ground}>
       <header className="th">
         <b>{name}</b>
         <span className="vsw" role="tablist">

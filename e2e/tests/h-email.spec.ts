@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, joinSpace, test, vaultFile } from '../fixtures';
+import { expect, joinSpace, phoneSettings, test, vaultFile } from '../fixtures';
 import { invite, person, SERVER, spaceWithInvite } from '../server';
 
 // Two devices that join take longer than one.
@@ -61,7 +61,7 @@ const profile = async (app: Page, phone: boolean) => {
   if (!phone) {
     await app.getByTitle('Settings', { exact: true }).click();
   } else {
-    await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Settings' }).click();
+    await phoneSettings(app);
     const back = app.getByRole('button', { name: 'Back to Settings' });
     if (await back.count()) await back.last().click();
   }

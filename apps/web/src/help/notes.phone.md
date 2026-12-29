@@ -25,7 +25,7 @@ Cells copied from Excel, Google Sheets or Numbers, or a table copied from a web 
 
 ## Images, files and recordings
 
-Add a photo or a file from the bar, or paste an image. A file that is not an image shows as a link. The bar also records your voice.
+Add a photo or a file from the bar, or paste an image. A file that is not an image shows as a link; a Markdown file (`.md`) opens in Scrawl, to read. The bar also records your voice.
 
 Tap an image, a file or a recording to open, rename or delete it. Every file added to a note, a card or a record is listed in **Files**, in **Browse**.
 

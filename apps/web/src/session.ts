@@ -116,6 +116,7 @@ import {
   type KeysLook,
   type ListLook,
   type TasksLook,
+  type CalendarLook,
   TASKS_OPENING,
   isOpening,
   type PlaceChoices,
@@ -243,6 +244,15 @@ import {
   carryCreated,
   guessCreated,
   type FolderLook,
+  type Beside,
+  DEFAULT_LOOK,
+  loadOrders,
+  moveOrders,
+  type NodeTimes,
+  type Orders,
+  placeNode,
+  saveOrders,
+  sortedNodes,
   isDefaultLook,
   readTrashed,
   type Trashed,
@@ -394,8 +404,9 @@ import {
   toggleStrike,
   type TransactionSpec,
 } from '@scrawlnotes/editor';
-import { appPathOf, appTab, boardPathOf, CALL, CHAT, MEETINGS, collectionPathOf, collectionTab, FILES, FILTERS, MENTIONS, NEW_FILTER, filterOf, filterTab, folderLabel, folderOf, isBoardPath, isKeysPath, isNote, isTaskListPath, keysPathOf, listOf, pathOf, QUICK, spaceOfTab, tabOf, TODAY, TRASH, UPCOMING } from './items';
+import { appPathOf, appTab, boardPathOf, CALENDAR, CALL, CHAT, MEETINGS, collectionPathOf, collectionTab, FILES, FILTERS, MENTIONS, NEW_FILTER, filterOf, filterTab, folderLabel, folderOf, isBoardPath, isKeysPath, isNote, isTaskListPath, keysPathOf, listOf, pathOf, QUICK, spaceOfTab, tabOf, TODAY, TRASH, UPCOMING } from './items';
 import { JobQueue } from './jobs';
+import { isMarkdownFile, openMarkdownFile } from './markdownFiles';
 import { type OpeningMeasure, openingMeasure, seconds } from './opening';
 import welcomeComputer from './welcome.md?raw';
 import welcomePhone from './welcome.phone.md?raw';
@@ -565,6 +576,8 @@ export interface Snapshot {
   listLooks: Record<string, ListLook>;
   /** How Tasks is looked at on this device: whose work, what it is filtered by, the text searched for until the app closes, and whether No date is unfolded. */
   tasksLook: TasksLook;
+  /** How Calendar is looked at, its own: whose work, its filter and what of the calendar is turned off. */
+  calendarLook: CalendarLook;
   /** What each label's view is filtered by besides its label, the same way, by the label in its space. */
   labelLooks: Record<string, PlaceChoices>;
   /** How the items of a folder are put in order on this device, by its path; a space's top by its key, the personal one's by ''. */
@@ -585,6 +598,8 @@ export interface Snapshot {
   filters: TaskFilter[];
   /** What the person starred, in the order they put it (design/filters.md 5); what is gone is still here, not shown. */
   favorites: Favorite[];
+  /** The order each folder's items were dragged into, the person's own, the same on every device (core/order.ts). */
+  orders: Orders;
   /** Which of Outlook's calendars the person shows (design/outlook-calendar.md 4.4), the same on every device. */
   calendarChoice: CalendarChoice;
   /** Each space's labels as its `.scrawl/labels.json` keeps them, by the space's key: `''` for the personal one, the others by id. */
@@ -776,7 +791,7 @@ function tabKind(id: string): string {
   if (collectionPathOf(id) !== null) return 'a collection';
   if (appPathOf(id) !== null) return 'an app';
   if (filterOf(id) !== null) return 'a filter';
-  if (VIEWS.has(id)) return id === UPCOMING ? 'Tasks' : id === FILES ? 'Files' : id === CHAT ? 'Chat' : id === MENTIONS ? 'Mentions' : id === MEETINGS ? 'Meetings' : id === CALL ? 'a call' : 'the trash';
+  if (VIEWS.has(id)) return id === UPCOMING ? 'Tasks' : id === CALENDAR ? 'Calendar' : id === FILES ? 'Files' : id === CHAT ? 'Chat' : id === MENTIONS ? 'Mentions' : id === MEETINGS ? 'Meetings' : id === CALL ? 'a call' : 'the trash';
   return isNote(id) ? 'a note' : 'a view';
 }
 
@@ -790,7 +805,13 @@ function titlesOf(nodes: TreeNode[], out: Record<string, string> = {}): Record<s
 
 const RECENT = 'scrawl.recent';
 /** The views over everything, and a call, which is gone once over: on screen, but not something opened, so not in Recent. */
-const VIEWS = new Set([UPCOMING, TRASH, FILES, CHAT, QUICK, MENTIONS, MEETINGS, CALL]);
+/** When things were made, as the app keeps it, and a collection's files written, for the order they show in. */
+export const nodeTimesOf = ({ created, collections }: Pick<Snapshot, 'created' | 'collections'>): NodeTimes => ({
+  created: (node) => created[node.path.toLowerCase()],
+  written: (node) => (node.kind === 'collection' ? collections[node.path]?.written : undefined),
+});
+
+const VIEWS = new Set([UPCOMING, CALENDAR, TRASH, FILES, CHAT, QUICK, MENTIONS, MEETINGS, CALL]);
 
 /** The start page's Recent as this device kept it. */
 function loadRecent(): Seen[] {
@@ -884,6 +905,7 @@ export class Session {
     boardLooks: {},
     listLooks: {},
     tasksLook: { choices: TASKS_OPENING },
+    calendarLook: { choices: TASKS_OPENING, hidden: [] },
     labelLooks: {},
     folderLooks: {},
     created: {},
@@ -894,6 +916,7 @@ export class Session {
     appLooks: {},
     filters: [],
     favorites: [],
+    orders: {},
     calendarChoice: NO_CHOICE,
     labels: {},
     seen: {},
@@ -1049,9 +1072,10 @@ export class Session {
     // stays the user's own.
     this.welcomeClosed = workspace.welcomeClosed === true;
     if (!this.welcomeClosed) await this.personal.writeText(WELCOME_NOTE, this.welcomeText());
-    const [welcomeHere, favorites, calendarChoice, quickOrder, space, me, people, labels] = await Promise.all([
+    const [welcomeHere, favorites, orders, calendarChoice, quickOrder, space, me, people, labels] = await Promise.all([
       welcomeThere(this.personal),
       loadFavorites(this.personal),
+      loadOrders(this.personal),
       loadCalendarChoice(this.personal),
       loadQuickOrder(this.personal),
       loadSpace(this.personal),
@@ -1179,6 +1203,7 @@ export class Session {
       boardLooks: workspace.boards,
       listLooks: workspace.lists ?? {},
       tasksLook: workspace.tasks ?? { choices: TASKS_OPENING },
+      calendarLook: workspace.calendar ?? { choices: TASKS_OPENING, hidden: [] },
       labelLooks: workspace.labelLooks ?? {},
       folderLooks: workspace.folders ?? {},
       keys: {},
@@ -1188,6 +1213,7 @@ export class Session {
       appLooks: workspace.apps ?? {},
       filters,
       favorites,
+      orders,
       calendarChoice,
       labels,
       seen,
@@ -2298,6 +2324,7 @@ export class Session {
   private async openFile(home: string, src: string) {
     try {
       const path = this.attached(home, src);
+      if (isMarkdownFile(path)) return this.readMarkdown(path);
       if (isDesktop) await openFileOnDesktop(path);
       else window.open(URL.createObjectURL(new Blob([await this.fs.readBlob(path)], { type: typeOf(path) })), '_blank', 'noopener');
     } catch {
@@ -2652,7 +2679,7 @@ export class Session {
   }
 
   private saveWorkspace() {
-    const { tabs, active, reading, tasks, boards, boardLooks, listLooks, tasksLook, labelLooks, keys, keysLooks, collections, collectionLooks, folderLooks, appLooks } = this.snapshot;
+    const { tabs, active, reading, tasks, boards, boardLooks, listLooks, tasksLook, calendarLook, labelLooks, keys, keysLooks, collections, collectionLooks, folderLooks, appLooks } = this.snapshot;
     // Lists, boards, keys files and collections that are gone are forgotten; while the spaces are
     // still read, one not read yet is not gone: the opening forgets those once it has them all.
     const there = (path: string, items: Record<string, unknown>) => path in items || this.opening !== null || reading.size > 0;
@@ -2679,6 +2706,7 @@ export class Session {
       ...(Object.keys(lists).length > 0 && { lists }),
       // Tasks as it opens is not kept, nor the text it is searched for.
       ...(!(isOpening({ ...tasksLook.choices, text: '' }) && !tasksLook.noDate && !tasksLook.addTo) && { tasks: { ...tasksLook, choices: { ...tasksLook.choices, text: '' } } }),
+      ...(!(isOpening({ ...calendarLook.choices, text: '' }) && calendarLook.hidden.length === 0) && { calendar: { ...calendarLook, choices: { ...calendarLook.choices, text: '' } } }),
       ...(Object.keys(labelLooks).length > 0 && { labelLooks: Object.fromEntries(Object.entries(labelLooks).map(([label, look]) => [label, { ...look, text: '' }])) }),
       keys: Object.fromEntries(Object.entries(keysLooks).filter(([path]) => there(path, keys))),
       collections: Object.fromEntries(Object.entries(collectionLooks).filter(([path]) => there(path, collections))),
@@ -2724,6 +2752,7 @@ export class Session {
       times[path.toLowerCase()] = time;
     }
     this.set({ created: { ...times, ...this.snapshot.created } });
+    for (const path of paths) if (!isQuickNote(path)) this.placeInOrder(path);
   }
 
   /** A rename or a move in a space: what was made at `from` keeps its time at `to`, with what is under it. */
@@ -2778,6 +2807,12 @@ export class Session {
       JSON.stringify({ ...prev, choices: { ...prev.choices, text: '' } }) ===
       JSON.stringify({ ...look, choices: { ...look.choices, text: '' } });
     if (!samePersisted) this.saveWorkspace();
+  }
+
+  /** Remembers how Calendar is looked at. */
+  lookAtCalendar(look: CalendarLook) {
+    this.set({ calendarLook: look });
+    this.saveWorkspace();
   }
 
   /** Remembers what a label's view is filtered by besides its label, as a list's filter is remembered. */
@@ -3230,6 +3265,7 @@ export class Session {
     const trash = await this.readTrash(reads);
     const filters = reads(PERSONAL) ? await loadFilters(this.personal) : before.filters;
     const favorites = reads(PERSONAL) ? await loadFavorites(this.personal) : before.favorites;
+    const orders = reads(PERSONAL) ? await loadOrders(this.personal) : before.orders;
     const calendarChoice = reads(PERSONAL) ? await loadCalendarChoice(this.personal) : before.calendarChoice;
     const labels = { ...before.labels, ...(await this.readLabels(reads)) };
     const seen = { ...before.seen, ...(await this.readSeen(reads, this.snapshot.me?.id)) };
@@ -3261,6 +3297,7 @@ export class Session {
       trash: [...now.trash.filter((item) => !mine(item.path)), ...trash].sort((a, b) => b.deleted.localeCompare(a.deleted)),
       filters,
       favorites,
+      orders,
       calendarChoice,
       labels,
       seen,
@@ -4039,9 +4076,33 @@ export class Session {
     this.writeFavorites(favorites);
   }
 
-  /** What moved or was renamed, and what was in it, keeps its star. */
+  /** What moved or was renamed, and what was in it, keeps its star, and its place in the order by hand. */
   private moveStars(from: string, to: string) {
     this.writeFavorites(moveFavorites(this.snapshot.favorites, from, to));
+    this.writeOrders(moveOrders(this.snapshot.orders, from, to));
+  }
+
+  /**
+   * Puts something in its folder's order by hand: beside what it was dropped by, or, made or moved
+   * there, on top. The first in its folder needs none.
+   */
+  private placeInOrder(path: string, beside?: Beside) {
+    const { tree, spaces, orders } = this.snapshot;
+    const folder = dirname(path);
+    const top = localPath(folder) === '';
+    const nodes = (top ? (spaceOf(folder) ? spaces.find((space) => space.id === spaceOf(folder))?.tree : tree) : this.nodeAt(folder)?.children) ?? [];
+    const others = nodes.filter((node) => node.path !== path && node.path !== INBOX_TASKS);
+    if (others.length > 0) this.writeOrders(placeNode(orders, path, sortedNodes(others, DEFAULT_LOOK, nodeTimesOf(this.snapshot), orders[folder]), beside));
+  }
+
+  /** Writes the orders by hand, when they changed. */
+  private writeOrders(orders: Orders) {
+    if (orders === this.snapshot.orders) return;
+    this.set({ orders, saved: false });
+    this.taskWrites = this.taskWrites
+      .then(() => saveOrders(this.personal, orders))
+      .catch(() => undefined)
+      .then(() => this.markSaved());
   }
 
   /** Which of Outlook's calendars show, and whether any do: kept in the personal space for every device. */
@@ -5335,8 +5396,22 @@ export class Session {
     return count;
   }
 
-  /** Opens an attached file: on desktop with the program the system uses for it, in the browser in a new tab. */
-  async openAttached(path: string) {
+  /** An attached Markdown file, read in the app; `name` is what it is called where it was opened. */
+  private readMarkdown(path: string, name = basename(path)) {
+    openMarkdownFile({
+      name,
+      size: this.sizes.get(path) ?? this.awayAt(path)?.size,
+      read: async () => {
+        if (this.awayAt(path) && !(await this.download(path))) throw new Error('not here');
+        return this.fs.readBlob(path);
+      },
+      ...(isDesktop && { reveal: () => this.revealAttached(path) }),
+    });
+  }
+
+  /** Opens an attached file: Markdown in the app, another on desktop with the program the system uses for it, in the browser in a new tab. */
+  async openAttached(path: string, name?: string) {
+    if (isMarkdownFile(path)) return this.readMarkdown(path, name);
     try {
       if (this.awayAt(path) && !(await this.download(path))) return;
       if (isDesktop) await openFileOnDesktop(path);
@@ -5741,10 +5816,11 @@ export class Session {
   /**
    * Moves a note, a task list, a board, a keys file, a collection or a folder with everything in
    * it into `folder`: of its own space, or of another one, which is a copy there and the original
-   * in its own trash. A folder does not go into itself or a folder inside it.
+   * in its own trash. A folder does not go into itself or a folder inside it. Dropped between two
+   * rows it takes its place there, in the folder it is in already too.
    */
-  async move(path: string, folder: string) {
-    if (dirname(path) === folder) return;
+  async move(path: string, folder: string, beside?: Beside) {
+    if (dirname(path) === folder) return beside && this.placeInOrder(path, beside);
     const source = this.at(path);
     const into = this.at(folder);
     const isFolder = this.isFolder(path);
@@ -5761,7 +5837,10 @@ export class Session {
       moved = inSpace(source.space, await moveItem(source.fs, source.local, into.local));
       await this.repath(path, moved);
     }
-    if (moved) this.placed?.(folder, moved, isFolder ? path : undefined);
+    if (moved) {
+      this.placeInOrder(moved, beside);
+      this.placed?.(folder, moved, isFolder ? path : undefined);
+    }
     this.changedHere();
   }
 

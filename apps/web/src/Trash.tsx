@@ -6,6 +6,7 @@ import { ChooseBox, groupState, useLetGo } from './choose';
 import { placeLabel, trailOf } from './items';
 import { isPhone } from './device';
 import { Icon, type IconName } from './Icon';
+import { useGround } from './rightClick';
 import { Empty } from './sheets';
 import { clockTime, contentsText, pastDayLabel } from './text';
 
@@ -222,8 +223,9 @@ export function TrashView({ items, today, spaces = [], choice, onOpen, onRestore
       />
     ) : null;
   const allChosen = count === items.length;
+  const ground = useGround(() => [{ label: t('trash.empty'), icon: 'trash', danger: true, run: onEmpty }]);
   return (
-    <section className={phone ? 'tasks mb-tasks' : 'tasks'}>
+    <section className={phone ? 'tasks mb-tasks' : 'tasks'} onContextMenu={(event) => items.length > 0 && ground(event)}>
       {/* On a phone the page's large title; Select and its bars are the page's own. */}
       {!phone && count > 0 ? (
         <header className="th chosen-bar">

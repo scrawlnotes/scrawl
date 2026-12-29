@@ -1,6 +1,8 @@
 import { locale, type MessageKey, t } from '@scrawlnotes/i18n';
 import {
   aboutName,
+  type CardPatch,
+  type TaskPatch,
   type NewTask,
   linesBlocks,
   linkedRecords,
@@ -34,10 +36,10 @@ import {
   basename,
   isUnder,
   shownName,
+  type Beside,
   DEFAULT_LOOK,
   foldersFirst,
   type FolderLook,
-  type NodeTimes,
   isDefaultLook,
   BOARD_EXT,
   boardName,
@@ -162,6 +164,7 @@ import { FormatBar } from './FormatBar';
 import { cutShort, useHoverTip } from './HoverTip';
 import { HistoryDialog, HistoryList, versionLabel, VersionView } from './History';
 import { PhoneCardPage } from './CardPanel';
+import { MarkdownFileWindow } from './MarkdownFile';
 import { MentionsView, type ShownMention } from './MentionsView';
 import type { CardFilesActions } from './CardFiles';
 import { LinkActions, LinkSheet, PhoneFormatBar } from './PhoneNote';
@@ -215,6 +218,7 @@ import { folderLabel, setSpaceNames,
   MENTIONS,
   MEETINGS,
   UPCOMING,
+  CALENDAR,
 } from './items';
 import { PhoneQuickNote, type QuickActions, QuickNotes, quickSortItems, QuickWindow } from './QuickNotes';
 import { choiceHref, type LinkChoice, linkChoices } from './linkChoices';
@@ -228,8 +232,8 @@ import {
   loadNumbers,
   loadSize,
   loadTheme,
+  type CalendarRange,
   loadCalendarRange,
-  loadUpcomingView,
   type Mode,
   type Numbers,
   onSystemShade,
@@ -238,7 +242,6 @@ import {
   saveSize,
   saveTheme,
   saveCalendarRange,
-  saveUpcomingView,
   shadeOfMode,
   systemShade,
 } from './device';
@@ -246,10 +249,10 @@ import { type Notice, Phone } from './Phone';
 import { isChunkError, LazyBoundary, registerChunkReload, reportChunkError, subscribeChunkError } from './LazyBoundary';
 import { PhoneCreate } from './PhoneCreate';
 import { PeopleSheet } from './PhoneSpaces';
-import { type ButtonRun, type FileRow, type RuleEvent, Session, type SpaceView } from './session';
+import { type ButtonRun, type FileRow, nodeTimesOf, type RuleEvent, Session, type SpaceView } from './session';
 import { RemoveSpaceDialog, type Section as SettingsSection, Settings, type SettingsValues } from './Settings';
 import { leaveServerSpace } from './ServerPeople';
-import { setCalendarChoice } from './calendars';
+import { openCalendarEvent, setCalendarChoice } from './calendars';
 import { writeBack } from './calendarBack';
 import { calendarTargetName, forceScrawl, setCalendarBack, setCalendarWork, setSyncChoice } from './calendarSync';
 import { calendarWork } from './calendarWork';
@@ -274,29 +277,32 @@ import type { Exported, ExportFormat } from './exporting';
 import { type SearchAction, SearchWindow, type Target, type Thing, thingsOf } from './Search';
 import { addStart, recordPlace } from './taskPlace';
 import { type Dated, dueLabel, type DueSubtask, isSubtaskRef, splitDueCards, splitDueSubtasks, type SubtaskRef, subtaskRefOf, type TaskActions, TaskList } from './Tasks';
-import { type BriefGo, type BriefMentions, scrollToSection, TodayBrief, Upcoming } from './Upcoming';
+import { CalendarView, type BriefGo, type BriefMentions, overdueOf, scrollToSection, TodayBrief, Upcoming } from './Upcoming';
 import { dateWords } from './TaskComposer';
+import { TaskActivity } from './Activity';
+import { remindLabel, remindOf } from './Remind';
 import { titleOf } from './ChatFaces';
 import { type ChatLinks, type ChipState, ChatView } from './Chat';
 import { store as chatStore, useChat } from './chatStore';
 import { closeSteps, useHome } from './homeScreen';
 import { onNotificationClick, startNotifications } from './notify';
 import { callLabel, startCalls, useCallsPick } from './calls/callStore';
-import { MeetingsView, MeetingWindow } from './calls/Meetings';
+import { MeetingsView, MeetingWindow, ScheduleDialog } from './calls/Meetings';
 import { openMeetingLink, startMeetings } from './calls/meetingStore';
 import { CallMini, CallView, IncomingCall } from './calls/CallView';
 import { showComment } from './commentFocus';
 import type { Hit } from './messageSearch';
-import { PhoneScope, PhoneUpcoming, type PhoneUpcomingView, PhoneViews } from './PhoneUpcoming';
+import { PhoneCalendar, PhoneScope, PhoneUpcoming, PhoneViews } from './PhoneUpcoming';
 import { setMyId, type SpacePeople } from './People';
 import { contentsText, quote, writtenText } from './text';
 import { LabelDot, type Labels, LabelSheet, LabelsContext, LabelsWindow } from './labels';
-import { askedSteps, type Choices, type FilterPlace, FilterSheet, type FilterStep, type FolderChoice as FilterFolder, keepingWho, PhoneFilterChips, ScopeSheet, scopeText, withWho } from './FilterBar';
+import { DayAt, dueItem, giveItem, isGround, labelsItem, priorityItem, type RightClick, RightClickContext } from './rightClick';
+import { askedCount, askedSteps, type Choices, type FilterPlace, FilterSheet, type FilterStep, type FolderChoice as FilterFolder, keepingWho, PhoneFilterChips, ScopeSheet, scopeText, withWho } from './FilterBar';
 import { SaveFilterDialog } from './FiltersPage';
 import { type TrashChoice, type TrashSpace, TrashView } from './Trash';
 import { TrashPreviewDialog, TrashPreviewPage } from './TrashPreview';
 import type { DescriptionHost } from './Description';
-import { type FileActions, type FileSort, FilesView, fileTitle, Thumb, useIcon, useTitle, useWord } from './Files';
+import { type FileActions, fileSortItems, FilesView, fileTitle, Thumb, useIcon, useTitle, useWord } from './Files';
 import { type AskOneDrive, chooseSpaceFolder, clipboardFilesOnDesktop, downloadBlob, isDesktop, isOnDisk, openUrlOnDesktop, saveFile, saveTextFile } from './storage';
 
 type OpenDialog =
@@ -332,7 +338,7 @@ type OpenDialog =
   | { kind: 'renameFilter'; filter: TaskFilter }
   // What a new filter or a label's view picks, saved as a filter by a name; `from` is its tab.
   | { kind: 'saveFilter'; choices: FilterChoices; from: string }
-  | { kind: 'settings'; section?: SettingsSection; space?: string | null }
+  | { kind: 'settings'; section?: SettingsSection; space?: string | null; adding?: boolean }
   | { kind: 'help'; page?: string; heading?: string; back?: SettingsSection }
   | null;
 
@@ -563,7 +569,7 @@ export function App() {
     if (restartWhenDownloaded) restartUpdate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restartWhenDownloaded]);
-  const { ready, reading, folder, defaultFolder, me, tree, quick, quickOrder, quickSort, quickTexts, quickFormat, spaces, tabs, active, recent, titles, tasks, sections, boards, boardLooks, listLooks, tasksLook, labelLooks, folderLooks, created, keys: keyFiles, keysLooks, collections, collectionLooks, appLooks, filters, favorites, calendarChoice, labels: spaceLabels, seen, space, trash, fileCount, downloads, fileVersion, saved, stats, written, format, source, recording, recordError } =
+  const { ready, reading, folder, defaultFolder, me, tree, quick, quickOrder, quickSort, quickTexts, quickFormat, spaces, tabs, active, recent, titles, tasks, sections, boards, boardLooks, listLooks, tasksLook, calendarLook, labelLooks, folderLooks, orders, created, keys: keyFiles, keysLooks, collections, collectionLooks, appLooks, filters, favorites, calendarChoice, labels: spaceLabels, seen, space, trash, fileCount, downloads, fileVersion, saved, stats, written, format, source, recording, recordError } =
     useSyncExternalStore(
     session.subscribe,
     session.getSnapshot,
@@ -662,6 +668,10 @@ export function App() {
   }, [session, tasks, boards, spaceLabels, favorites]);
   // `target` is the sidebar row the menu was opened on, which stays marked while it is open.
   const [menu, setMenu] = useState<{ at: { x: number; y: number }; items: MenuItem[]; target?: string; head?: MenuHead } | null>(null);
+  // What a right-click menu opened: a day being picked, for a task with its time and how it repeats; a task's activity; a meeting being scheduled.
+  const [dayAt, setDayAt] = useState<{ at: { x: number; y: number }; onPick: (day: string | null) => void; due?: string | null; task?: { list: string; id: string } } | null>(null);
+  const [activityOf, setActivityOf] = useState<{ list: string; id: string } | null>(null);
+  const [scheduleOn, setScheduleOn] = useState<string | null>(null);
   const tabBar = useRef<HTMLDivElement>(null);
   // On a narrow window the sidebar is a drawer, open or not.
   const [drawer, setDrawer] = useState(false);
@@ -1261,19 +1271,7 @@ export function App() {
       return count;
     },
     ...(isDesktop && { clipboardFiles: clipboardFilesOnDesktop }),
-    chooseSort: (sort, onPick) => {
-      const pick = (next: FileSort, label: string, icon: IconName): MenuItem => ({
-        label,
-        icon,
-        ...(sort.key === next.key && { value: '✓' }),
-        run: () => onPick(next),
-      });
-      showSheet([pick({ key: 'added', dir: 'desc' }, t('files.newest'), 'clock'), pick({ key: 'size', dir: 'desc' }, t('files.largest'), 'sort'), pick({ key: 'name', dir: 'asc' }, t('files.byName'), 'list')], {
-        icon: 'sort',
-        title: t('files.sort'),
-        sub: t('files.title'),
-      });
-    },
+    chooseSort: (sort, onPick) => showSheet(fileSortItems(sort, onPick), { icon: 'sort', title: t('files.sort'), sub: t('files.title') }),
   };
   const askEmptyTrash = () =>
     ask(t('delete.empty'), t('delete.emptyText', { count: trash.length }), () => void session.emptyTrash(), t('delete.empty'));
@@ -1353,10 +1351,10 @@ export function App() {
    * Moves something into a folder; to another space it is a copy there, the original in its own
    * trash, which is said. Returns why when it could not be moved.
    */
-  const moveTo = async (path: string, folder: string): Promise<string | null> => {
+  const moveTo = async (path: string, folder: string, beside?: Beside): Promise<string | null> => {
     const [from, to] = [spaceOf(path), spaceOf(folder)];
     try {
-      await session.move(path, folder);
+      await session.move(path, folder, beside);
     } catch (error) {
       return t('move.failed', { name: quote(nameOfItem(path) || basename(path)), error: error instanceof Error ? error.message : String(error) });
     }
@@ -1366,7 +1364,7 @@ export function App() {
     return null;
   };
   /** Moves something dropped on a folder or chosen in Move to; why it could not be is said in the status bar. */
-  const moveAndSay = (path: string, folder: string) => void moveTo(path, folder).then((error) => error && setNotice(error));
+  const moveAndSay = (path: string, folder: string, beside?: Beside) => void moveTo(path, folder, beside).then((error) => error && setNotice(error));
   /**
    * A space leaves this device: its sync stops first, a turn running ending before, so that no
    * turn sees its files go and takes that to the cloud; then its copy here may be deleted.
@@ -1605,10 +1603,7 @@ export function App() {
     setImporting({ dir, fileName: file.name, header, rows });
   };
   // When the items were made, as the app keeps it, and a collection's files written, for their order.
-  const nodeTimes: NodeTimes = {
-    created: (node) => created[node.path.toLowerCase()],
-    written: (node) => (node.kind === 'collection' ? collections[node.path]?.written : undefined),
-  };
+  const nodeTimes = nodeTimesOf({ created, collections });
   // A folder, as a space: its + for what can be made in it, and its other button for how its
   // items are put in order and deleting it; a right click, `addFolder`, has Add new over them.
   const folderAdd = (event: MouseEvent, path: string, addFolder: () => void) => openMenu(event, folderMenuItems(path, addFolder), path);
@@ -1731,14 +1726,17 @@ export function App() {
     const look = folderLooks[key] ?? DEFAULT_LOOK;
     const set = (patch: Partial<FolderLook>) => () => session.lookAtFolder(key, { ...look, ...patch });
     const groups = { type: t('side.groupType'), none: t('side.groupNone') };
-    const sorts = { name: t('side.byName'), created: t('side.byCreated'), modified: t('side.byModified') };
+    // By hand nothing is grouped, and it goes one way only.
+    const custom = look.by === 'custom';
+    const sorts = { custom: t('quick.sortCustom'), name: t('side.byName'), created: t('side.byCreated'), modified: t('side.byModified') };
     return [
       {
         label: t('side.groupBy'),
         icon: 'list',
-        value: groups[look.group],
+        value: custom ? undefined : groups[look.group],
         apart: true,
         run: () => undefined,
+        ...(custom && { disabled: '' }),
         items: [
           ...(['type', 'none'] as const).map((group) => ({ label: groups[group], checked: look.group === group, run: set({ group }) })),
           // Apart from the grouping: the folders on top, or among the rest.
@@ -1751,9 +1749,9 @@ export function App() {
         value: sorts[look.by],
         run: () => undefined,
         items: [
-          ...(['name', 'created', 'modified'] as const).map((by) => ({ label: sorts[by], checked: look.by === by, run: set({ by }) })),
-          { label: t('side.ascending'), checked: look.dir === 'asc', apart: true, run: set({ dir: 'asc' }) },
-          { label: t('side.descending'), checked: look.dir === 'desc', run: set({ dir: 'desc' }) },
+          ...(['custom', 'name', 'created', 'modified'] as const).map((by) => ({ label: sorts[by], checked: look.by === by, run: set({ by }) })),
+          { label: t('side.ascending'), checked: !custom && look.dir === 'asc', apart: true, run: set({ dir: 'asc' }), ...(custom && { disabled: '' }) },
+          { label: t('side.descending'), checked: !custom && look.dir === 'desc', run: set({ dir: 'desc' }), ...(custom && { disabled: '' }) },
         ],
       },
       { label: t('side.resetOrder'), icon: 'undo', run: () => session.lookAtFolder(key, DEFAULT_LOOK), ...(isDefaultLook(look) && { disabled: '' }) },
@@ -1925,15 +1923,26 @@ export function App() {
   const [scopeSheet, setScopeSheet] = useState<string | null>(null);
   // A filter being made, until it is saved; a saved filter changed on its page, until it is saved or put back.
   const [filterDrafts, setFilterDrafts] = useState<Record<string, FilterChoices>>({});
-  const [quickAdd, setQuickAdd] = useState<{ list: string; section: string | null; due: string | null; priority?: 1 | 2 | 3 | 4; labels?: string[]; tasks?: true } | null>(null);
+  const [quickAdd, setQuickAdd] = useState<{ list: string; section: string | null; due: string | null; priority?: 1 | 2 | 3 | 4; labels?: string[]; tasks?: string } | null>(null);
   const serverUpdates = useServerUpdates();
-  // On a phone, how Upcoming shows, and the day chosen in its month, which + adds to there; tomorrow until one is chosen.
-  const [upcomingView, setUpcomingView] = useState(loadUpcomingView);
+  // How much Calendar shows, and the day it is on, which a phone's + adds to; today until one is chosen.
   // A phone shows a day or the month; a week chosen on a computer is a day there.
   const [calendarRange, setCalendarRange] = useState(loadCalendarRange);
-  const phoneUpcoming = upcomingView === 'list' ? 'list' : calendarRange === 'month' ? 'month' : 'day';
-  const [upcomingDay, setUpcomingDay] = useState<string | null>(null);
-  const upDay = upcomingDay ?? today;
+  const phoneCalendar = calendarRange === 'month' ? 'month' : 'day';
+  const [calendarDay, setCalendarDay] = useState<string | null>(null);
+  const onDay = calendarDay ?? today;
+  const showRange = (range: CalendarRange) => {
+    setCalendarRange(range);
+    saveCalendarRange(range);
+  };
+  // When Calendar was last asked for on a day, as from Today's summary: a phone brings its tab.
+  const [calendarAsked, setCalendarAsked] = useState(0);
+  const openCalendarOn = (day: string) => {
+    showRange('day');
+    setCalendarDay(day);
+    setCalendarAsked(Date.now());
+    if (!phone) void session.open(CALENDAR);
+  };
   // On a phone a day for some tasks at once is chosen in a sheet: what is overdue, rescheduled.
   const [dayPicker, setDayPicker] = useState<{ title: string; onPick: (due: string | null) => void } | null>(null);
   // On a phone a section is named in a sheet: a new one from the list's menu, or one renamed.
@@ -2020,7 +2029,8 @@ export function App() {
     { id: 'tasks', label: t('create.newList'), icon: 'tasks', run: () => setDialog({ kind: 'new', start: 'tasks' }) },
     { id: 'board', label: t('create.newBoard'), icon: 'board', run: () => setDialog({ kind: 'new', start: 'board' }) },
     { id: 'collection', label: t('create.newCollection'), icon: 'collection', run: () => setDialog({ kind: 'new', start: 'collection' }) },
-    { id: 'upcoming', label: t('side.scheduled'), icon: 'calendar', run: () => void session.open(UPCOMING) },
+    { id: 'upcoming', label: t('side.scheduled'), icon: 'tasks', run: () => void session.open(UPCOMING) },
+    { id: 'calendar', label: t('calendar.calendar'), icon: 'calendar', run: () => void session.open(CALENDAR) },
     { id: 'files', label: t('side.files'), icon: 'clip', run: () => void session.open(FILES) },
     { id: 'trash', label: t('side.trash'), icon: 'trash', run: () => void session.open(TRASH) },
     { id: 'settings', label: t('side.settings'), icon: 'settings', run: () => setDialog({ kind: 'settings' }) },
@@ -2209,7 +2219,7 @@ export function App() {
     // On a phone Chat is a tab of its own, which opens at the message.
     if (!phone) void session.open(CHAT);
   };
-  // The morning's notification opens Scheduled on its list, at today: a tab on a computer, the Scheduled tab on a phone.
+  // The morning's notification opens Tasks at today: a tab on a computer, the Tasks tab on a phone.
   const [todayAsked, setTodayAsked] = useState(0);
   const openToday = useRef(() => undefined as void);
   /** Tasks as it opens, the person's own work with nothing picked: what a due notification and the start page's Open Tasks lead to, whatever it was left showing (design/tasks.md 13). */
@@ -2218,8 +2228,6 @@ export function App() {
     void session.open(UPCOMING);
   };
   openToday.current = () => {
-    saveUpcomingView('list');
-    setUpcomingView('list');
     setTodayAsked(Date.now());
     if (!phone) openMyTasks();
   };
@@ -2277,11 +2285,11 @@ export function App() {
       const view = schema?.views?.find((v) => v.id === (viewId === undefined ? schema.defaultView : viewId));
       return setNewRecord({ dir: collectionDir, ...(schema && view && { values: viewValues(view, schema) }) });
     }
-    if (id === UPCOMING) {
+    if (id === UPCOMING || id === CALENDAR) {
       // Filtered, a task added from Tasks starts with what is picked (design/tasks.md 7.3).
-      const asked = tasksLook.choices;
+      const asked = (id === CALENDAR ? calendarLook : tasksLook).choices;
       const start = isOpening(asked) ? {} : { ...(asked.labels?.length && { labels: asked.labels }), ...(asked.priorities.length === 1 && { priority: asked.priorities[0]! }) };
-      return setQuickAdd({ ...addStart(tasksLook.addTo, allPlaces()), due: upcomingView === 'calendar' ? upDay : today, ...start, tasks: true });
+      return setQuickAdd({ ...addStart(tasksLook.addTo, allPlaces()), due: id === CALENDAR ? onDay : today, ...start, tasks: id });
     }
     const list = listOf(id);
     if (list === null) return;
@@ -2549,7 +2557,7 @@ export function App() {
       pickAssignee: (list: string, id: string) => setTaskPicker({ kind: 'assignee', list, id }),
       pickLabels: (list: string, id: string) => setTaskPicker({ kind: 'labels', list, id }),
       pickFilter: (list: string, step: FilterStep | null = null) => setFilterSheet({ tab: tasksOf(list), step }),
-      quickAdd: (due: string) => setQuickAdd({ ...addStart(tasksLook.addTo, allPlaces()), due, tasks: true }),
+      quickAdd: (due: string) => setQuickAdd({ ...addStart(tasksLook.addTo, allPlaces()), due, tasks: CALENDAR }),
       nameSection: (list: string, section: Section | null) => setSectionSheet({ list, section }),
       pickDay: (title: string, onPick: (due: string | null) => void) => setDayPicker({ title, onPick }),
     }),
@@ -2772,7 +2780,7 @@ export function App() {
     return {
       image: (src) => session.imageOf(pathOf(src)),
       pathOf,
-      open: (file) => void session.openAttached(pathOf(file.path)),
+      open: (file) => void session.openAttached(pathOf(file.path), file.name),
       download: (file) =>
         phone ? void share(file) : isDesktop ? session.revealAttached(pathOf(file.path)) : void session.attachedBlob(pathOf(file.path)).then((blob) => downloadBlob(file.name, blob), () => undefined),
       downloadLabel: phone ? t('files.share') : isDesktop ? t('files.reveal') : t('files.download'),
@@ -2844,6 +2852,98 @@ export function App() {
     ask: (title, message, run, action) => ask(title, message, run, action),
     saveBoardFields: (board, fields, renames) => session.setBoardFields(board, fields, renames),
   };
+  // The right click on a computer (rightClick.tsx). Each view takes the same ones for good: they read what is there now.
+  const rightNow: Omit<RightClick, 'schedule'> = {
+    open: (event, items) => openMenu(event, items.map((item) => ({ ...item, mark: true }))),
+    own: (path) =>
+      path === INBOX_TASKS
+        ? []
+        : itemMenuItems(path)
+            .filter((item) => item.icon && ['star', 'move', 'pen', 'trash'].includes(item.icon))
+            .map((item, i) => ({ ...item, apart: i === 0 })),
+    files: (path) => {
+      const items = itemMenuItems(path);
+      return [{ label: t('menu.exportAs'), icon: 'export', apart: true, run: () => undefined, items: items.filter((item) => item.icon === 'export') }, ...items.filter((item) => item.icon === 'import')];
+    },
+    task: (event, list, task, subtask) => {
+      const at = { x: event.clientX, y: event.clientY };
+      const update = (patch: TaskPatch) => taskActions.update(list, task.id, patch);
+      const team = peopleOf(list);
+      const remind = remindOf(task, team, task.done, onServer(list));
+      rightNow.open(event, [
+        dueItem(t('tasks.dueDate'), task.due, today, (due) => update({ due }), () => setDayAt({ at, due: task.due, onPick: (due) => update({ due }), task: { list, id: task.id } })),
+        priorityItem(task.priority, (priority) => update({ priority })),
+        ...giveItem(team, task.assignee, (assignee) => update({ assignee })),
+        labelsItem(labelsApi, list, task.labels ?? [], (labels) => update({ labels })),
+        ...(subtask ? [{ label: t('tasks.addSubtask'), icon: 'subtask' as const, run: subtask }] : []),
+        { label: t('tasks.moveTo'), icon: 'move', apart: true, run: () => taskActions.moveTo(list, task.id) },
+        ...(remind ? [{ label: remindLabel(remind), icon: 'bell' as const, run: () => session.remindTask(list, task.id), ...(remind.ago !== null && { disabled: t('remind.wait') }) }] : []),
+        { label: t('tasks.activityMenu'), icon: 'clock', run: () => setActivityOf({ list, id: task.id }) },
+        { label: t('tasks.delete'), icon: 'trash', danger: true, apart: true, run: () => deleteTask(list, task.id) },
+      ]);
+    },
+    card: (event, board, card, open) => {
+      const at = { x: event.clientX, y: event.clientY };
+      const whole = boards[board];
+      if (!whole) return;
+      const update = (patch: CardPatch) => session.updateCard(board, card.id, patch);
+      rightNow.open(event, [
+        { label: t('menu.open'), icon: 'open', run: open },
+        {
+          label: t('card.status'),
+          icon: 'board',
+          apart: true,
+          value: whole.columns.find((column) => column.id === card.column)?.name,
+          run: () => undefined,
+          items: whole.columns.map((column) => ({ label: column.name, checked: column.id === card.column, run: () => column.id !== card.column && boardActions.moveToColumn(board, card.id, column.id) })),
+        },
+        priorityItem(card.priority, (priority) => update({ priority })),
+        ...giveItem(peopleOf(board), card.assignee, (assignee) => update({ assignee })),
+        dueItem(t('card.due'), card.due, today, (due) => update({ due }), () => setDayAt({ at, due: card.due, onPick: (due) => update({ due }) })),
+        labelsItem(labelsApi, board, card.labels ?? [], (labels) => update({ labels })),
+        { label: t('card.copyBrief'), icon: 'copy', apart: true, run: () => void copyBrief(board, card.id) },
+        { label: t('menu.delete'), icon: 'trash', danger: true, run: () => boardActions.removeCard(board, card) },
+      ]);
+    },
+    event: (event, shown, word) =>
+      rightNow.open(event, [
+        { label: word, icon: 'open', run: () => openCalendarEvent(shown) },
+        { label: t('menu.calendars'), icon: 'cog', run: () => setDialog({ kind: 'settings', section: 'calendars' }) },
+      ]),
+    pickDay: (event, onPick) => setDayAt({ at: { x: event.clientX, y: event.clientY }, onPick }),
+  };
+  const rightRef = useRef(rightNow);
+  rightRef.current = rightNow;
+  const rightClick = useMemo<RightClick | null>(
+    () =>
+      phone
+        ? null
+        : {
+            open: (event, items) => rightRef.current.open(event, items),
+            own: (path) => rightRef.current.own(path),
+            files: (path) => rightRef.current.files(path),
+            task: (event, list, task, subtask) => rightRef.current.task(event, list, task, subtask),
+            card: (event, board, card, open) => rightRef.current.card(event, board, card, open),
+            event: (event, shown, word) => rightRef.current.event(event, shown, word),
+            pickDay: (event, onPick) => rightRef.current.pickDay(event, onPick),
+            ...(meetingsOn && { schedule: setScheduleOn }),
+          },
+    [phone, meetingsOn],
+  );
+  /** The sidebar's ground, under its list. */
+  const sideGround = (event: MouseEvent, addFolder: () => void) =>
+    rightNow.open(event, [
+      { label: t('menu.addNew'), icon: 'plus', value: space.name ?? t('settings.personal'), run: () => undefined, items: folderMenuItems('', addFolder, true) },
+      { label: t('quick.new'), icon: 'quick', run: newQuick },
+      { label: t('menu.addSpace'), icon: 'people', apart: true, run: () => setDialog({ kind: 'settings', section: 'spaces', adding: true }) },
+      { label: t('menu.settings'), icon: 'cog', run: () => setDialog({ kind: 'settings' }) },
+    ]);
+  /** The ground beside the tabs. */
+  const tabsGround = (event: MouseEvent) =>
+    rightNow.open(event, [
+      { label: t('create.newNote'), icon: 'note', run: () => setDialog({ kind: 'new', start: 'note' }) },
+      ...(tabs.length > 0 ? [{ label: t('tab.closeAll'), icon: 'close' as const, run: () => void session.closeAll() }] : []),
+    ]);
   const keysActions: KeysActions = {
     change: (path, text) => session.changeKeys(path, text),
     menu: (event, items, head) => (phone ? showSheet(items, head) : openMenu(event, items)),
@@ -3031,7 +3131,7 @@ export function App() {
   };
   // And under what shows tasks, and in Search, the spaces still read.
   const still = stillOpening(reading, new Map([['', space.name ?? t('settings.personal')], ...spaces.map((each) => [each.id, each.name] as const)]));
-  const isDueView = active === UPCOMING;
+  const isDueView = active === UPCOMING || active === CALENDAR;
   // Where a filter over everything can look: the personal space as a whole and its top folders, then every other space as a whole.
   const filterFolders: FilterFolder[] = ['', ...tree.filter((node) => node.kind === 'folder').map((node) => node.path), ...spaces.map((each) => inSpace(each.id, ''))].map(
     (value) => ({ value, text: folderLabel(value), space: value === '' || (spaceOf(value) !== null && localPath(value) === '') }),
@@ -3102,12 +3202,12 @@ export function App() {
    * whose work is asked beside the title, not here, and when it is due is what the list is by. A
    * label's view does not ask for its label, nor where. The saved filters are under the questions.
    */
-  const tasksPlace = (page: FilterPageModel | null): FilterPlace => ({
+  const tasksPlace = (page: FilterPageModel | null, chosen: FilterChoices = page ? page.choices : tasksLook.choices): FilterPlace => ({
     path: page?.label ?? '',
     team: null,
     folders: filterFolders,
     ...(page?.label ? { skip: ['labels', 'in', 'due'] } : { labels: everyLabel(), skip: ['due'] }),
-    fields: filterFields({ ...(page ? page.choices : tasksLook.choices), ...page?.base }, boards),
+    fields: filterFields({ ...chosen, ...page?.base }, boards),
     used: (key) => [...new Set(Object.entries(boards).flatMap(([path, whole]) => boardPlace(path, whole, null).used!(key)))],
     // A phone shows it as a page, also when it was the last thing open.
     saved: filters.map((each) => ({
@@ -3117,6 +3217,8 @@ export function App() {
       menu: (event) => filterMenu(event, each),
     })),
   });
+  /** What Filter asks in Calendar: what it shows first, then the same; a saved filter is a list, so they are not under it. */
+  const calendarPlace = (): FilterPlace => ({ ...tasksPlace(null, calendarLook.choices), saved: [], show: { hidden: calendarLook.hidden, onHidden: (hidden) => session.lookAtCalendar({ ...session.getSnapshot().calendarLook, hidden }) } });
   /** What Filter's sheet filters on a phone, by the tab it was opened for: a list, a board, Tasks or a saved view of it. */
   const sheetOf = (tab: string): { place: FilterPlace; about: string; choices: Choices; onChange: (choices: Choices) => void } | null => {
     const list = listOf(tab);
@@ -3128,6 +3230,9 @@ export function App() {
     if (tab === UPCOMING) {
       return { place: tasksPlace(null), about: t('side.scheduled'), choices: tasksLook.choices, onChange: (next) => session.lookAtTasks({ ...tasksLook, choices: keepingWho(tasksLook.choices, next) }) };
     }
+    if (tab === CALENDAR) {
+      return { place: calendarPlace(), about: t('calendar.calendar'), choices: calendarLook.choices, onChange: (next) => session.lookAtCalendar({ ...calendarLook, choices: keepingWho(calendarLook.choices, next) }) };
+    }
     const page = pageOf(tab);
     return page ? { place: tasksPlace(page), about: page.title, choices: page.choices, onChange: (next) => page.onChange(keepingWho(page.choices, next)) } : null;
   };
@@ -3136,8 +3241,8 @@ export function App() {
   // opens that is the user's own, as the sidebar counts it, with the calendars' records and events.
   // A saved filter's and a label's tab are the same view, kept: what they pick is theirs. A phone
   // shows the same, worked out when its page is drawn.
-  const tasksViewOf = (page: FilterPageModel | null) => {
-    const chosen = page ? page.choices : tasksLook.choices;
+  const tasksViewOf = (page: FilterPageModel | null, look: { choices: FilterChoices } = tasksLook) => {
+    const chosen = page ? page.choices : look.choices;
     const asked: FilterChoices = { ...chosen, ...page?.base };
     const plain = !page && isOpening(chosen);
     const lists = plain ? myTasks : Object.fromEntries(Object.entries(tasks).map(([path, list]) => [path, list.filter((task) => matchesFilter(asked, path, task, today, me?.id))]));
@@ -3154,7 +3259,7 @@ export function App() {
     // No date's lists and boards in the sidebar's order: Inbox, then each space's tree as its folders are put in order on this device.
     const order: string[] = [INBOX_TASKS];
     const walk = (key: string, nodes: TreeNode[]) => {
-      for (const node of sortedNodes(nodes, folderLooks[key] ?? DEFAULT_LOOK, nodeTimes)) {
+      for (const node of sortedNodes(nodes, folderLooks[key] ?? DEFAULT_LOOK, nodeTimes, orders[key])) {
         if (node.kind === 'folder') walk(node.path, node.children ?? []);
         else order.push(node.path);
       }
@@ -3200,18 +3305,23 @@ export function App() {
       ...(page?.base && { base: page.base }),
     };
   };
+  /** The same for Calendar, by its own look: without the tasks and cards, or the records, turned off in its Filter. */
+  const calendarViewOf = () => {
+    const { lists, boards: shown, actions, plain, chosen, team } = tasksViewOf(null, calendarLook);
+    const noTasks = calendarLook.hidden.includes('tasks');
+    return {
+      lists: noTasks ? {} : lists,
+      boards: noTasks ? {} : shown,
+      actions: { ...actions, ...(noTasks && { dueSubtasks: () => [] }), ...(calendarLook.hidden.includes('records') && { dueRecords: () => [] }) },
+      plain,
+      chosen,
+      team,
+    };
+  };
+  const calendarView = !phone && active === CALENDAR ? calendarViewOf() : null;
   const tasksView = phone ? null : active === UPCOMING ? tasksViewOf(null) : filterPageOn ? tasksViewOf(filterPageOn) : null;
 
   // ---- Tasks on a phone (design/tasks.md 5) ----
-  const setPhoneView = (view: PhoneUpcomingView) => {
-    const shown = view === 'list' ? 'list' : 'calendar';
-    setUpcomingView(shown);
-    saveUpcomingView(shown);
-    if (view !== 'list') {
-      setCalendarRange(view);
-      saveCalendarRange(view);
-    }
-  };
   /** What the ··· of Tasks, or of a saved view of it, has besides its own: how it is grouped, Save as filter, and a day for everything late. */
   const tasksMenuItems = (page: FilterPageModel | null): MenuItem[] => {
     const view = tasksViewOf(page);
@@ -3220,11 +3330,7 @@ export function App() {
       const { group: _group, ...rest } = view.chosen;
       view.onLook({ ...view.look, choices: group ? { ...rest, group } : rest });
     };
-    const late: Dated[] = [
-      ...dueToday(view.lists, today).overdue.map(({ list, task }) => ({ list, id: task.id })),
-      ...splitDueCards(view.boards, today).overdue.map(({ board, card }) => ({ board, id: card.id })),
-      ...splitDueSubtasks(view.actions.dueSubtasks(), today).overdue.map(subtaskRefOf),
-    ];
+    const late = overdueOf(view.lists, view.boards, view.actions, today);
     return [
       ...(view.team && !(who.length === 1 && who[0] === GIVEN.me)
         ? [
@@ -3238,32 +3344,55 @@ export function App() {
         : []),
     ];
   };
-  /** Under a phone's title of Tasks or of a saved view of it: whose work, List, Day or Month, and what it is filtered by. */
+  /** Under a phone's title of Tasks or of a saved view of it: whose work, and what it is filtered by. */
   const phoneTasksHead = (tab: string, page: FilterPageModel | null) => {
     const chosen = page ? page.choices : tasksLook.choices;
     const team = page?.label ? peopleOf(page.label) : everyone;
     const place = tasksPlace(page);
     const target = sheetOf(tab);
     const view = tasksViewOf(page);
-    // A part of the summary: a day or Overdue in the list, a day in Day.
-    const go = (to: BriefGo, day: string) => {
-      if (to === 'calendar') setUpcomingDay(day);
-      setPhoneView(to === 'calendar' ? 'day' : 'list');
-      if (to !== 'calendar') scrollToSection(to === 'list' ? day : to);
-    };
+    // A part of the summary: a day or Overdue in the list, a day in Calendar.
+    const go = (to: BriefGo, day: string) => (to === 'calendar' ? openCalendarOn(day) : scrollToSection(to === 'list' ? day : to));
     return {
       scope: team && <PhoneScope text={scopeText(assigneesOf(chosen), team)} onOpen={() => setScopeSheet(tab)} />,
       brief: view.plain && <TodayBrief lists={view.lists} boards={view.boards} waiting={view.waiting} today={today} actions={view.actions} mentions={briefMentions} onGo={go} onPlace={openPlace} />,
-      views: <PhoneViews view={phoneUpcoming} onView={setPhoneView} />,
       chips: target && <PhoneFilterChips place={place} choices={chosen} onChange={target.onChange} onOpen={(step) => setFilterSheet({ tab, step })} />,
       asked: askedSteps(place, chosen).length,
     };
+  };
+  /** Under a phone's title of Calendar: whose work, Day or Month, and what it is filtered by. */
+  const phoneCalendarHead = () => {
+    const chosen = calendarLook.choices;
+    const target = sheetOf(CALENDAR)!;
+    return {
+      scope: everyone && <PhoneScope text={scopeText(assigneesOf(chosen), everyone)} onOpen={() => setScopeSheet(CALENDAR)} />,
+      views: <PhoneViews view={phoneCalendar} onView={showRange} />,
+      chips: <PhoneFilterChips place={target.place} choices={chosen} onChange={target.onChange} onOpen={(step) => setFilterSheet({ tab: CALENDAR, step })} />,
+      asked: askedCount(target.place, chosen),
+      filter: () => setFilterSheet({ tab: CALENDAR, step: null }),
+    };
+  };
+  const phoneCalendarView = () => {
+    const view = calendarViewOf();
+    return (
+      <PhoneCalendar
+        view={phoneCalendar}
+        lists={view.lists}
+        boards={view.boards}
+        plain={view.plain}
+        hidden={calendarLook.hidden}
+        today={today}
+        actions={view.actions}
+        day={onDay}
+        onDay={setCalendarDay}
+        still={still}
+      />
+    );
   };
   const phoneTasksView = (page: FilterPageModel | null) => {
     const view = tasksViewOf(page);
     return (
       <PhoneUpcoming
-        view={phoneUpcoming}
         lists={view.lists}
         boards={view.boards}
         plain={view.plain}
@@ -3275,8 +3404,6 @@ export function App() {
         team={view.team}
         today={today}
         actions={view.actions}
-        day={upDay}
-        onDay={setUpcomingDay}
         still={still}
       />
     );
@@ -3613,6 +3740,29 @@ export function App() {
         still={still}
         mentions={briefMentions}
         onPlace={openPlace}
+        onCalendar={openCalendarOn}
+      />
+    )}
+    {calendarView && (
+      <CalendarView
+        lists={calendarView.lists}
+        boards={calendarView.boards}
+        look={calendarLook}
+        onLook={(look) => session.lookAtCalendar(look)}
+        place={calendarPlace()}
+        team={calendarView.team}
+        today={today}
+        actions={calendarView.actions}
+        places={allPlaces()}
+        addFrom={addStart(tasksLook.addTo, allPlaces())}
+        onAdd={addFromTasks}
+        onStatus={setViewStatus}
+        still={still}
+        range={calendarRange}
+        onRange={showRange}
+        focus={onDay}
+        onFocus={setCalendarDay}
+        onCalendars={() => setDialog({ kind: 'settings', section: 'calendars' })}
       />
     )}
     {filterPageOn && active && phone && (
@@ -3629,7 +3779,6 @@ export function App() {
           return (
             <>
               {head.scope}
-              {head.views}
               {head.chips}
             </>
           );
@@ -3763,6 +3912,7 @@ export function App() {
     onHelp: (page, heading, back) => setDialog({ kind: 'help', page, ...(heading && { heading }), ...(back && { back }) }),
     onChangeSpaceFolder: isDesktop ? (id, ask) => void changeSpaceFolder(id, ask) : undefined,
     initialSpace: dialog?.kind === 'settings' ? dialog.space : undefined,
+    initialAdding: dialog?.kind === 'settings' && !!dialog.adding,
     addingAs: sync.adding,
     folder,
     defaultFolder,
@@ -3776,6 +3926,7 @@ export function App() {
 
   return (
     <LabelsContext.Provider value={labelsApi}>
+    <RightClickContext.Provider value={rightClick}>
     <div className={phone ? 'app phone-app' : drawer ? 'app drawer-open' : 'app'}>
       <BootGoes waits={phone} read={ready && reading.size === 0} />
       {phone ? (
@@ -3801,9 +3952,7 @@ export function App() {
                 ...(items.length > 0 && { menu: () => showSheet(items) }),
               };
             }}
-            upcomingView={phoneUpcoming}
-            upcomingDay={upDay}
-            onUpcomingView={setPhoneView}
+            calendar={{ view: phoneCalendarView, head: phoneCalendarHead, day: onDay, by: phoneCalendar, asked: calendarAsked }}
             canAdd={(id) => listOf(id) !== null || boardPathOf(id) !== null || (keysPathOf(id) !== null && keysLooks[keysPathOf(id)!]?.view !== 'text') || (collectionPathOf(id) !== null && (collections[collectionPathOf(id)!]?.schema.fields.length ?? 0) > 0)}
             onAdd={phoneAdd}
             trashView={<TrashView items={trash} today={today} spaces={trashSpaces} choice={trashChoice} onOpen={setTrashOpen} onRestore={restoreTrashed} onDelete={(item) => deleteForever(item)} onEmpty={askEmptyTrash} />}
@@ -3924,6 +4073,8 @@ export function App() {
             movedFolder={revealFolder?.from !== undefined && revealFolder.item !== undefined ? { from: revealFolder.from, to: revealFolder.item, at: revealFolder.at } : null}
             onSpaceOrder={(key) => showSheet(orderItems(key), { icon: 'tune', title: key === '' ? (space.name ?? t('settings.personal')) : folderLabel(key) })}
             folderLooks={folderLooks}
+            orders={orders}
+            onMove={moveAndSay}
             times={nodeTimes}
             menuOpen={menu !== null}
             quick={{
@@ -4086,6 +4237,8 @@ export function App() {
             })()}
           {scopeSheet &&
             (() => {
+              if (scopeSheet === CALENDAR && everyone)
+                return <ScopeSheet team={everyone} who={assigneesOf(calendarLook.choices)} onChange={(who) => session.lookAtCalendar({ ...calendarLook, choices: withWho(calendarLook.choices, who) })} onClose={() => setScopeSheet(null)} />;
               const page = scopeSheet === UPCOMING ? null : pageOf(scopeSheet);
               const team = page?.label ? peopleOf(page.label) : everyone;
               if (!team || (scopeSheet !== UPCOMING && !page)) return null;
@@ -4169,9 +4322,10 @@ export function App() {
                 const id = session.addTask(list, task);
                 if (quickAdd.tasks) rememberAddTo(list, task.section ?? null);
                 // Added from a filtered Tasks that then hides it: said, with Show, which opens it (design/day-planning.md 6).
-                const asked = tasksLook.choices;
-                const shows = matchesFilter(asked, list, { id: '', title: task.title, done: false, priority: task.priority, due: task.due, parent: null, order: 0, created: '', updated: '', completed: null, ...(task.labels && { labels: task.labels }) }, today, me?.id);
-                if (quickAdd.tasks && !isOpening(asked) && !shows) {
+                const calendar = quickAdd.tasks === CALENDAR;
+                const asked = (calendar ? calendarLook : tasksLook).choices;
+                const shows = !(calendar && calendarLook.hidden.includes('tasks')) && matchesFilter(asked, list, { id: '', title: task.title, done: false, priority: task.priority, due: task.due, parent: null, order: 0, created: '', updated: '', completed: null, ...(task.labels && { labels: task.labels }) }, today, me?.id);
+                if (quickAdd.tasks && !shows && (!isOpening(asked) || calendar)) {
                   taskActions.notify?.(t('filter.hidden', { list: listName(list) }), { label: t('tasks.show'), run: () => showTask(list, id) });
                 }
               }}
@@ -4209,6 +4363,7 @@ export function App() {
           onMove={moveAndSay}
           onNewFolder={(name, parent, access) => session.newFolder(name, parent, access ?? undefined)}
           onItemMenu={itemMenu}
+          onGround={sideGround}
           appIcons={appIcons}
           appFiles={new Set(Object.entries(appLooks).flatMap(([path, look]) => (look.files ? [path] : [])))}
           onFolderMenu={folderMenu}
@@ -4220,6 +4375,7 @@ export function App() {
           onSpaceAdd={spaceAdd}
           onOrderSpaces={(ids) => void session.orderSpaces(ids)}
           folderLooks={folderLooks}
+          orders={orders}
           times={nodeTimes}
           onSettings={() => {
             setDrawer(false);
@@ -4251,6 +4407,7 @@ export function App() {
             onDragOver={onTabDragOver}
             onDrop={onTabDrop}
             onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && setTabGap(null)}
+            onContextMenu={(event) => isGround(event) && tabsGround(event)}
             // A mouse wheel scrolls the tabs sideways when they do not fit.
             onWheel={(event) => {
               if (!event.shiftKey && event.deltaY) event.currentTarget.scrollLeft += event.deltaY;
@@ -4535,6 +4692,7 @@ export function App() {
           />
         </LazyBoundary>
       )}
+      <MarkdownFileWindow />
       {update && <UpdateDialog onReload={goToUpdate} />}
       {home.steps && (
         <HomeStepsDialog
@@ -4950,7 +5108,39 @@ export function App() {
       )}
       {labelsOpen !== null && !phone && <LabelsWindow path={labelsOpen} onClose={() => setLabelsOpen(null)} />}
       {menu && <ContextMenu at={menu.at} items={menu.items} head={menu.head} onClose={closeMenu} />}
+      {dayAt && (
+        <DayAt
+          at={dayAt.at}
+          today={today}
+          {...(dayAt.due !== undefined && { current: dayAt.due })}
+          {...(() => {
+            // A task's time and rule, as they are now: both can be set before the day is.
+            const at = dayAt.task;
+            const task = at && tasks[at.list]?.find((each) => each.id === at.id);
+            if (!at || !task) return {};
+            return {
+              current: task.due,
+              time: task.time,
+              duration: task.duration,
+              onTime: (due: string | null, time: string | null, duration: number | null) => taskActions.update(at.list, at.id, { due, time, duration }),
+              repeat: task.recurrence,
+              onRepeat: (recurrence: string | null) => taskActions.update(at.list, at.id, { recurrence }),
+            };
+          })()}
+          onPick={(day) => {
+            dayAt.onPick(day);
+            setDayAt(null);
+          }}
+          onClose={() => setDayAt(null)}
+        />
+      )}
+      {(() => {
+        const task = activityOf && tasks[activityOf.list]?.find((each) => each.id === activityOf.id);
+        return task && <TaskActivity task={task} team={peopleOf(activityOf.list)} today={today} onClose={() => setActivityOf(null)} />;
+      })()}
+      {scheduleOn !== null && <ScheduleDialog meeting={null} day={scheduleOn} say={toast} onClose={() => setScheduleOn(null)} />}
     </div>
+    </RightClickContext.Provider>
     </LabelsContext.Provider>
   );
 }

@@ -1,4 +1,4 @@
-import { expect, joinSpace, test } from '../fixtures';
+import { expect, joinSpace, phoneSettings, test } from '../fixtures';
 import { directMessage, joinByLink, invite, PASSWORD, person, SERVER, spaceWithInvite } from '../server';
 
 test.describe.configure({ timeout: 120_000 });
@@ -15,7 +15,7 @@ test('someone deletes their own account on a server, once its email is typed', a
   const adaKey = await (await fetch(`${SERVER}/api/v1/sessions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: ada.email, password: PASSWORD, device: 'e2e' }) })).json();
   const dm = await directMessage(adaKey.token, [ben.id], 'something Ada said');
 
-  if (phone) await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Settings' }).click();
+  if (phone) await phoneSettings(app);
   else await app.getByRole('button', { name: 'Settings', exact: true }).click();
   await app.getByRole('button', { name: /^Spaces/ }).first().click();
   // The server's row: on a phone it says the account, on a computer how many of its spaces are here.

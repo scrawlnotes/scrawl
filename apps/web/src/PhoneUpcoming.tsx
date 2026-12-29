@@ -1,4 +1,4 @@
-import { addDays, type Board, type Card, dayOf, dayRuns, dueToday, dueUpcoming, eventsOn, keyOf, minutesOfDay, monthDays, movedValues, recordLabel, type Task, type TasksLook, timedOn, type Undated, type Waiting, weekDays, withoutWaiting } from '@scrawlnotes/core';
+import { addDays, type Board, type CalendarPart, type Card, dayOf, dayRuns, dueToday, dueUpcoming, eventsOn, keyOf, minutesOfDay, monthDays, movedValues, recordLabel, type Task, type TasksLook, timedOn, type Undated, type Waiting, weekDays, withoutWaiting } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
 import { type CSSProperties, Fragment, useState } from 'react';
 import { type CalendarBox, choiceColor, PhoneHours } from './Calendar';
@@ -9,29 +9,33 @@ import { dateWords } from './TaskComposer';
 import { CardRow, type Dated, type DueSubtask, placeOf, RecordRow, recordKey, recordsByDay, splitDueCards, splitDueSubtasks, SubtaskRow, subtaskRefOf, type TaskActions, TaskItem, TaskPage } from './Tasks';
 import type { SpacePeople } from './People';
 import { aheadBox, CompletedToday, countOf, datedByDay, RepeatAheadRow, RepeatChip, repeatsAhead, dayHeading, type Entry, entryKey, EntryRow, freeWords, LoadLine, monthWords, NoDate, NoMatch, PeopleRows, useDayLoads, useNoDate, WaitingOnYou } from './Upcoming';
-import { calendarColor, openCalendarEvent, useCalendarEvents } from './calendars';
+import { calendarColor, eventsShown, openCalendarEvent, useCalendarEvents } from './calendars';
 import { EventBox, eventBoxes, openEventBox } from './OutlookEvents';
 
 // Tasks on a phone (design/tasks.md 5; Scheduled before, and Today and Upcoming before that): what
 // its look asks for, as on a computer. Not as it opens, only what matches shows, without the
 // calendars' events and records, and No date is unfolded; other work than one's own can go under
 // whom it is given to. As it opens it is after the Phone views of the Upcoming and
-// Calendar mockups, in three views chosen beside its title. List: what is late first, with
-// Reschedule, then today, always, with what was completed today, then only the days that have something, the free days between them in one faint line. Day: the week's strip,
-// the day's tasks and cards, then its hours with what has a time; swiped to the next day. Month:
-// the month with a dot under each day that has something, and under it the tasks of the day
-// chosen, which + adds to.
+// Calendar mockups: what is late first, with Reschedule, then today, always, with what was
+// completed today, then only the days that have something, the free days between them in one faint
+// line. Calendar is a tab of its own (design/calendar-and-menus.html), a day or the month. Day: the
+// week's strip, the day's tasks and cards, then its hours with what has a time; swiped to the next
+// day. Month: the month with a dot under each day that has something, and under it the tasks of the
+// day chosen. + adds to the day it is on.
 
-/** What a phone's Scheduled shows. */
-export type PhoneUpcomingView = 'list' | 'day' | 'month';
-
-interface Props {
-  view: PhoneUpcomingView;
+interface Shown {
   /** What is shown of every list and board: whose work the look asks for, filtered as it asks. */
   lists: Record<string, Task[]>;
   boards: Record<string, Board>;
-  /** As Tasks opens: the user's own work with nothing picked. */
+  /** As it opens: the user's own work with nothing picked. */
   plain: boolean;
+  today: string;
+  actions: TaskActions;
+  /** The spaces still read as the app opens, said under the days read so far. */
+  still?: string | null;
+}
+
+interface Props extends Shown {
   /** How it is looked at; it keeps whether No date is unfolded. */
   look: TasksLook;
   onLook: (look: TasksLook) => void;
@@ -43,18 +47,22 @@ interface Props {
   people: boolean;
   /** Everyone of every space, for whom work is given to. */
   team: SpacePeople | null;
-  today: string;
-  actions: TaskActions;
-  /** The day chosen in the month, which + adds to there. */
-  day: string;
-  onDay: (day: string) => void;
-  /** The spaces still read as the app opens, said under the days read so far. */
-  still?: string | null;
 }
 
+/** What a phone's Calendar shows. */
+export type PhoneCalendarView = 'day' | 'month';
+
+interface CalendarProps extends Shown {
+  /** What its Filter turned off. */
+  hidden: readonly CalendarPart[];
+  /** The day it is on, which + adds to. */
+  day: string;
+  onDay: (day: string) => void;
+}
+
+export const PhoneCalendar = ({ view, ...props }: CalendarProps & { view: PhoneCalendarView }) => (view === 'month' ? <PhoneMonth {...props} /> : <PhoneDay {...props} />);
+
 export function PhoneUpcoming(props: Props) {
-  if (props.view === 'month') return <PhoneMonth {...props} />;
-  if (props.view === 'day') return <PhoneDay {...props} />;
   if (!props.people) return <PhoneDays {...props} />;
   return (
     <TaskPage title={t('side.scheduled')} bare footer={<StillOpening text={props.still ?? null} />}>
@@ -73,13 +81,13 @@ function TodayButton({ onClick }: { onClick: () => void }) {
 }
 
 /** A day on a phone: its week's strip, a dot under each day that has something; the day's tasks and cards; its hours. */
-function PhoneDay({ lists, boards, today, actions, day, onDay, plain, still = null }: Props) {
+function PhoneDay({ lists, boards, today, actions, day, onDay, plain, hidden, still = null }: CalendarProps) {
   const { byDay, records, tasks } = datedByDay(lists, boards, today, actions.dueSubtasks(), actions.dueRecords());
   const [target, setTarget] = useState<string | null>(null);
   // Outlook's events of the week shown: hollow on the hours, all day above them, a dot under their day.
   const week = weekDays(day);
   const fetched = useCalendarEvents(week[0]!, week.at(-1)!);
-  const events = plain ? fetched : [];
+  const events = plain ? eventsShown(fetched, hidden) : [];
   const load = useDayLoads(lists, events, plain)(day);
   // What has a time is on the hours; the rest above them.
   const timed = records.filter((due) => minutesOfDay(due.start) !== null && due.start.slice(0, 10) === day);
@@ -156,8 +164,9 @@ function PhoneDay({ lists, boards, today, actions, day, onDay, plain, still = nu
       </button>
     );
   };
+  const nothing = entries.length + aheadChips.length + allDay.length + boxes.length === 0;
   return (
-    <TaskPage title={t('side.scheduled')} bare footer={<StillOpening text={still} />}>
+    <TaskPage title={t('calendar.calendar')} bare footer={<StillOpening text={still} />}>
       <div className="mb-wstrip">
         {week.map((each) => {
           const busy = byDay.has(each) || eventsOn(events, each).length > 0;
@@ -170,7 +179,7 @@ function PhoneDay({ lists, boards, today, actions, day, onDay, plain, still = nu
           );
         })}
       </div>
-      {load && (
+      {load && !nothing && (
         <div className="mb-dload">
           <LoadLine load={load} />
         </div>
@@ -189,7 +198,7 @@ function PhoneDay({ lists, boards, today, actions, day, onDay, plain, still = nu
           ))}
         </div>
       )}
-      <PhoneHours day={day} today={today} boxes={boxes} onOpen={openBox} onSwipe={(by) => onDay(addDays(day, by))} onMove={move} onTarget={setTarget} />
+      <PhoneHours day={day} today={today} boxes={boxes} onOpen={openBox} onSwipe={(by) => onDay(addDays(day, by))} onMove={move} onTarget={setTarget} empty={nothing && <NothingOn day={day} today={today} actions={actions} />} />
       {day !== today && <TodayButton onClick={() => onDay(today)} />}
     </TaskPage>
   );
@@ -285,7 +294,20 @@ function PhoneDays({ lists, boards, today, actions, plain, look, onLook, undated
   );
 }
 
-function PhoneMonth({ lists, boards, today, actions, day, onDay, plain, still = null }: Props) {
+/** What a day with nothing on it says, and the row that adds a task to it. */
+function NothingOn({ day, today, actions }: { day: string; today: string; actions: TaskActions }) {
+  return (
+    <>
+      <p className="task-empty">{t('tasks.nothingOnDay')}</p>
+      <button type="button" className="qa mb-addday" onClick={() => actions.quickAdd?.(day)}>
+        <Icon name="plus" />
+        {t('tasks.addOn', { day: dateWords(day, today) })}
+      </button>
+    </>
+  );
+}
+
+function PhoneMonth({ lists, boards, today, actions, day, onDay, plain, hidden, still = null }: CalendarProps) {
   const [month, setMonth] = useState(day.slice(0, 7));
   const { byDay } = datedByDay(lists, boards, today, actions.dueSubtasks(), actions.dueRecords());
   const entries = byDay.get(day) ?? [];
@@ -293,7 +315,7 @@ function PhoneMonth({ lists, boards, today, actions, day, onDay, plain, still = 
   // Outlook's events: a dot under their days, and the chosen day's at the head of its list.
   const shown = monthDays(month);
   const fetched = useCalendarEvents(shown[0]! < day ? shown[0]! : day, shown.at(-1)! > day ? shown.at(-1)! : day);
-  const events = plain ? fetched : [];
+  const events = plain ? eventsShown(fetched, hidden) : [];
   const dayEvents = eventsOn(events, day);
   const shift = (by: number) => {
     const [y, m] = month.split('-').map(Number) as [number, number];
@@ -304,7 +326,7 @@ function PhoneMonth({ lists, boards, today, actions, day, onDay, plain, still = 
   const row = (entry: Entry) => <EntryRow key={entryKey(entry)} entry={entry} lists={lists} boards={boards} today={today} actions={actions} />;
 
   return (
-    <TaskPage title={t('side.scheduled')} bare footer={<StillOpening text={still} />}>
+    <TaskPage title={t('calendar.calendar')} bare footer={<StillOpening text={still} />}>
       <div className="mb-month">
         <div className="mh">
           {monthWords(month)}
@@ -338,20 +360,12 @@ function PhoneMonth({ lists, boards, today, actions, day, onDay, plain, still = 
       <div className="sec">
         {dayHeading(day, today)} {entries.length > 0 && <small>{entries.length}</small>}
       </div>
-      {plain && <EventBox day={day} today={today} />}
+      {plain && <EventBox day={day} today={today} hidden={hidden} />}
       {entries.map(row)}
       {ahead.map((each) => (
         <RepeatAheadRow key={each.task.id} ahead={each} lists={lists} today={today} actions={actions} />
       ))}
-      {entries.length === 0 && ahead.length === 0 && dayEvents.length === 0 && (
-        <>
-          <p className="task-empty">{t('tasks.nothingOnDay')}</p>
-          <button type="button" className="qa mb-addday" onClick={() => actions.quickAdd?.(day)}>
-            <Icon name="plus" />
-            {t('tasks.addOn', { day: dateWords(day, today) })}
-          </button>
-        </>
-      )}
+      {entries.length === 0 && ahead.length === 0 && dayEvents.length === 0 && <NothingOn day={day} today={today} actions={actions} />}
       {(day !== today || month !== today.slice(0, 7)) && (
         <TodayButton
           onClick={() => {
@@ -374,13 +388,13 @@ export function PhoneScope({ text, onOpen }: { text: string; onOpen: () => void 
   );
 }
 
-/** List, Day or Month, as chips in a row of their own under the title. */
-export function PhoneViews({ view, onView }: { view: PhoneUpcomingView; onView: (view: PhoneUpcomingView) => void }) {
+/** Day or Month, as chips in a row of their own under Calendar's title. */
+export function PhoneViews({ view, onView }: { view: PhoneCalendarView; onView: (view: PhoneCalendarView) => void }) {
   return (
     <div className="mb-tk-views" role="tablist">
-      {(['list', 'day', 'month'] as const).map((each) => (
+      {(['day', 'month'] as const).map((each) => (
         <button key={each} type="button" role="tab" aria-selected={view === each} onClick={() => onView(each)}>
-          {each === 'list' ? t('tasks.viewList') : t(`calendar.${each}`)}
+          {t(`calendar.${each}`)}
         </button>
       ))}
     </div>

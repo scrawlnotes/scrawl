@@ -97,6 +97,16 @@ export interface TasksLook {
   addTo?: { list: string; section: string | null };
 }
 
+/** What Calendar shows, each turned off in its Filter by who does not want it there. */
+export const CALENDAR_PARTS = ['tasks', 'events', 'meetings', 'records'] as const;
+export type CalendarPart = (typeof CALENDAR_PARTS)[number];
+
+/** How Calendar was last looked at on this device, apart from Tasks: whose work, what of it, and what is turned off. */
+export interface CalendarLook {
+  choices: FilterChoices;
+  hidden: CalendarPart[];
+}
+
 /** How a keys file was last looked at on this device: as a table or as its text. */
 export interface KeysLook {
   view: 'table' | 'text';
@@ -141,6 +151,8 @@ export interface Workspace {
   labelLooks?: Record<string, PlaceChoices>;
   /** How Tasks is looked at; none when it is as it opens. */
   tasks?: TasksLook;
+  /** How Calendar is looked at; none when it is as it opens. */
+  calendar?: CalendarLook;
   /** By the path of each keys file. */
   keys: Record<string, KeysLook>;
   /** By the path of each collection's folder. */
@@ -1265,12 +1277,21 @@ export async function loadWorkspace(fs: VaultFs): Promise<Workspace> {
       }
     }
     const tasksRaw = data.tasks && typeof data.tasks === 'object' ? (data.tasks as { choices?: { folders?: unknown }; noDate?: unknown; addTo?: { list?: unknown; section?: unknown } }) : null;
-    const tasksFolders = tasksRaw?.choices?.folders;
     const addTo = tasksRaw?.addTo;
+    const readFilter = (choices: { folders?: unknown } | undefined): FilterChoices => ({
+      ...readChoices(choices),
+      text: '',
+      folders: Array.isArray(choices?.folders) ? choices.folders.filter((f): f is string => typeof f === 'string') : [],
+    });
     const tasksLook: TasksLook | null = tasksRaw && {
-      choices: { ...readChoices(tasksRaw.choices), text: '', folders: Array.isArray(tasksFolders) ? tasksFolders.filter((f): f is string => typeof f === 'string') : [] },
+      choices: readFilter(tasksRaw.choices),
       ...(tasksRaw.noDate === true && { noDate: true as const }),
       ...(addTo && typeof addTo.list === 'string' && { addTo: { list: addTo.list, section: typeof addTo.section === 'string' ? addTo.section : null } }),
+    };
+    const calendarRaw = data.calendar && typeof data.calendar === 'object' ? (data.calendar as { choices?: { folders?: unknown }; hidden?: unknown }) : null;
+    const calendarLook: CalendarLook | null = calendarRaw && {
+      choices: readFilter(calendarRaw.choices),
+      hidden: CALENDAR_PARTS.filter((part) => Array.isArray(calendarRaw.hidden) && calendarRaw.hidden.includes(part)),
     };
     const keys: Record<string, KeysLook> = {};
     if (data.keys && typeof data.keys === 'object') {
@@ -1321,6 +1342,7 @@ export async function loadWorkspace(fs: VaultFs): Promise<Workspace> {
       ...(Object.keys(lists).length > 0 && { lists }),
       ...(Object.keys(labelLooks).length > 0 && { labelLooks }),
       ...(tasksLook && { tasks: tasksLook }),
+      ...(calendarLook && { calendar: calendarLook }),
       keys,
       collections,
       ...(data.welcomeClosed === true && { welcomeClosed: true }),

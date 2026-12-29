@@ -27,7 +27,7 @@ Cells copied from Excel, Google Sheets or Numbers, or a table copied from a web 
 
 ## Images, files and recordings
 
-Paste an image, or drop any file on the note. A file that is not an image shows as a link and opens in its own program. The bar also records your voice.
+Paste an image, or drop any file on the note. A file that is not an image shows as a link and opens in its own program; a Markdown file (`.md`) opens in Scrawl, to read. The bar also records your voice.
 
 Click an image, a file or a recording to open, rename or delete it. Every file added to a note, a card or a record is listed in **Files**, at the foot of the sidebar.
 

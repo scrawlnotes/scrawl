@@ -55,6 +55,7 @@ import { assigneeLabel, CardWho, hasCardWho, initialOf, type SpacePeople, WhoOf 
 import { PictureOr } from './ChatFaces';
 import { type FilterPlace, type FilterStep, PhoneFilterChips, SearchBox, useFilter } from './FilterBar';
 import { Cell, usedValues, type ValueContext } from './Collection';
+import { isGround, useGround, useRightClick, viewItem } from './rightClick';
 import { LazyBoundary } from './LazyBoundary';
 const BoardFieldsDialog = lazy(() => import('./Fields').then((m) => ({ default: m.BoardFieldsDialog })));
 import { ColumnNotify } from './ColumnNotify';
@@ -309,6 +310,7 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
   /** Pre-computed next activity record for this card (undefined when finished or no board.next). */
   step?: ReturnType<typeof nextStep> | undefined;
 }) {
+  const right = useRightClick();
   const comments = card.timeline.filter((entry) => entry.kind === 'comment').length;
   // How many of its subtasks are done, beside its day.
   const subtasks = card.subtasks?.length ? <SubtaskCount list={card.subtasks} /> : null;
@@ -336,17 +338,6 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
         {step === null ? (board.next!.none ?? t('board.noNextStep')) : `${(board.next!.say && valueText(step.values[board.next!.say] ?? null)) || recordTitle(step)} · ${when}`}
       </span>
     );
-  const menu = (event: MouseEvent) =>
-    actions.menu(event, [
-      ...board.columns
-        .filter((column) => column.id !== card.column)
-        .map((column) => ({
-          label: t('board.moveToColumn', { column: column.name }),
-          run: () => actions.moveCard(path, card.id, { column: column.id, after: columnCards(board, column.id).pop()?.id ?? null }),
-        })),
-      { label: t('card.copyBrief'), run: () => actions.copyBrief(path, card.id) },
-      { label: t('menu.delete'), run: () => actions.removeCard(path, card) },
-    ]);
   if (isPhone()) {
     // Held and let go where it lifted: it stays lifted over the dim, with its actions.
     const held = (element: HTMLElement) => {
@@ -428,7 +419,7 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
       onDragStart={(event) => onGrab(event, card)}
       onDragEnd={onRelease}
       onPointerDown={(event) => onHold(event, card)}
-      onContextMenu={menu}
+      onContextMenu={(event) => right?.card(event, path, card, () => actions.openCard(path, card.id))}
     >
       <button type="button" className="kc-main" onClick={() => actions.openCard(path, card.id)}>
         {/* A deal is its title, as Pipedrive shows it: no key, no priority. */}
@@ -494,7 +485,7 @@ interface Drop {
 /** Finished cards older than this many days fold away under the column's last recent card. */
 const OLD_AFTER_DAYS = 7;
 
-function ColumnBlock({ board, path, column, cards, shown, lane, today, actions, drop, onGrab, onRelease, onHold, onStatus, onAddHere, peek, onDragOver, onDrop, onGrabColumn, openCard, computer, nextSteps }: {
+function ColumnBlock({ board, path, column, cards, shown, lane, today, actions, drop, onGrab, onRelease, onHold, onStatus, onAddHere, addAsked, peek, onDragOver, onDrop, onGrabColumn, openCard, computer, nextSteps }: {
   board: Board;
   path: string;
   column: Column;
@@ -516,6 +507,8 @@ function ColumnBlock({ board, path, column, cards, shown, lane, today, actions, 
   peek?: boolean;
   /** On a phone: + for this column, from its empty state. */
   onAddHere?: () => void;
+  /** Counts the times the board's own menu asked for a card here. */
+  addAsked?: number;
   onDragOver: (event: DragEvent<HTMLDivElement>, column: Column, lane: string | null | undefined) => void;
   onDrop: (event: DragEvent<HTMLDivElement>) => void;
   /** The column's header is dragged to another place; not in the lanes. */
@@ -524,6 +517,10 @@ function ColumnBlock({ board, path, column, cards, shown, lane, today, actions, 
   nextSteps?: Map<string, ReturnType<typeof nextStep>>;
 }) {
   const [composing, setComposing] = useKept(`open\u0000${path}\u0000${column.id}\u0000${lane ?? ''}`, false);
+  const right = useRightClick();
+  useEffect(() => {
+    if (addAsked) setComposing(true);
+  }, [addAsked]);
   const [renaming, setRenaming] = useState(false);
   const [showOld, setShowOld] = useState(false);
   const [notifying, setNotifying] = useState(false);
@@ -541,20 +538,26 @@ function ColumnBlock({ board, path, column, cards, shown, lane, today, actions, 
   const lastDone = column.kind === 'done' && board.columns.filter((c) => c.kind === 'done').length === 1;
   const phone = isPhone();
   const menu = (event: MouseEvent) =>
-    actions.menu(
+    (right?.open ?? actions.menu)(
       event,
       [
-        { label: t('menu.rename'), icon: 'pen', run: () => setRenaming(true) },
-        ...COLUMN_KINDS.map((kind, i) => ({
-          // On a phone the kind set is ticked; on a computer it has a dot.
-          label: phone ? t('board.kindOf', { kind: t(`board.kind.${kind}`) }) : `${kind === column.kind ? '● ' : '○ '}${t('board.kindOf', { kind: t(`board.kind.${kind}`) })}`,
-          value: phone && kind === column.kind ? '✓' : undefined,
-          apart: i === 0,
-          run: () => actions.setColumnKind(path, column.id, kind),
-        })),
+        ...(phone ? [] : [{ label: t('board.addCard'), icon: 'plus' as const, run: () => setComposing(true) }]),
+        { label: t('menu.rename'), icon: 'pen', apart: !phone, run: () => setRenaming(true) },
+        // On a phone the kinds are in the sheet itself, the one set ticked.
+        ...(phone
+          ? COLUMN_KINDS.map((kind, i) => ({ label: t('board.kindOf', { kind: t(`board.kind.${kind}`) }), value: kind === column.kind ? '✓' : undefined, apart: i === 0, run: () => actions.setColumnKind(path, column.id, kind) }))
+          : [
+              {
+                label: t('menu.kind'),
+                icon: 'tune' as const,
+                value: t(`board.kind.${column.kind}`),
+                run: () => undefined,
+                items: COLUMN_KINDS.map((kind) => ({ label: t(`board.kind.${kind}`), checked: kind === column.kind, run: () => actions.setColumnKind(path, column.id, kind) })),
+              },
+            ]),
         ...(notifies
           ? [
-              { label: t('board.notifyMe'), icon: 'bell' as const, apart: true, checked: mine, run: toggleMe },
+              { label: t('board.notifyMe'), icon: 'bell' as const, apart: phone, checked: mine, run: toggleMe },
               { label: t('board.notifyOthersMenu'), icon: 'people' as const, value: phone && told.length ? String(told.length) : undefined, run: () => setNotifying(true) },
             ]
           : []),
@@ -606,7 +609,7 @@ function ColumnBlock({ board, path, column, cards, shown, lane, today, actions, 
       data-lane={lane === undefined ? undefined : (lane ?? '')}
       onDragOver={(event) => onDragOver(event, column, lane)}
       onDrop={onDrop}
-      onContextMenu={(event) => event.target === event.currentTarget && menu(event)}
+      onContextMenu={(event) => right && isGround(event) && menu(event)}
     >
       <h3
         onContextMenu={menu}
@@ -1228,6 +1231,7 @@ function BoardList({ board, path, today, actions, openCard, visible, toggled, in
   onInFull: (group: string, full: boolean) => void;
 }) {
   const [sort, setSort] = useState<Sort | null>(null);
+  const right = useRightClick();
   const people = actions.people?.(path)?.people;
   /**
    * The group a card is being typed into, and the card added last from its line: the next goes
@@ -1304,20 +1308,13 @@ function BoardList({ board, path, today, actions, openCard, visible, toggled, in
   const sums = own.map((field) => (isNumber(field) ? sumOf(field) : null));
   const row = (card: Card) => {
     const column = board.columns.find((c) => c.id === card.column);
-    const menu = (event: MouseEvent) =>
-      actions.menu(event, [
-        ...board.columns
-          .filter((c) => c.id !== card.column)
-          .map((c) => ({ label: t('board.moveToColumn', { column: c.name }), run: () => actions.moveToColumn(path, card.id, c.id) })),
-        { label: t('menu.delete'), run: () => actions.removeCard(path, card) },
-      ]);
     return (
       <div
         key={card.id}
         className={`lrow${isFinished(board, card) ? ' done' : ''}${card.id === openCard ? ' on' : ''}`}
         role="row"
         onClick={() => actions.openCard(path, card.id)}
-        onContextMenu={menu}
+        onContextMenu={(event) => right?.card(event, path, card, () => actions.openCard(path, card.id))}
       >
         <span className="key">{keyOf(board, card)}</span>
         <span className="tt">
@@ -1694,6 +1691,9 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
   const [quickAdding, setQuickAdding] = useState<string | null>(null);
   /** + Column asking for the new column's name, in its place at the end of the columns. */
   const [addingColumn, setAddingColumn] = useState(false);
+  /** A card asked for from the board's own menu: its first column's line to type one opens. */
+  const [cardAsked, setCardAsked] = useState(0);
+  const right = useRightClick();
   useEffect(() => {
     if (adding) setQuickAdding(board.columns[Math.min(onScreen, board.columns.length - 1)]?.id ?? null);
     // Only a press of + opens it, for the column on screen then.
@@ -1947,10 +1947,32 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
       { label: t('board.addColumn'), run: () => setAddingColumn(true) },
     ]);
 
+  /** The board's ground, outside its columns: what the header does, and what is done with the board. A card goes in the first column, in the lanes the first one's. */
+  const ground = useGround(() => [
+    ...(view === 'board' && board.columns.length > 0 ? [{ label: t('board.addCard'), icon: 'plus' as const, run: () => setCardAsked((n) => n + 1) }] : []),
+    ...(view === 'board' && !lanes ? [{ label: t('board.addColumn'), icon: 'board' as const, run: () => setAddingColumn(true) }] : []),
+    {
+      ...viewItem(
+        [
+          { value: 'board', label: t('board.viewBoard') },
+          { value: 'list', label: t('board.viewList') },
+          { value: 'calendar', label: t('calendar.calendar') },
+        ],
+        view,
+        chooseView,
+      ),
+      apart: true,
+    },
+    { label: t('menu.filter'), icon: 'filter', run: filter.openAll },
+    { label: board.phasesOn ? t('board.phasesOff') : t('board.phasesOn'), icon: 'phase', run: () => actions.setPhasesOn(path, !board.phasesOn) },
+    { label: t('phone.fieldsMenu'), icon: 'settings', run: () => setDesigning(true) },
+    ...(right?.own(path) ?? []),
+  ]);
+
   const counts = Object.fromEntries(board.columns.map((column) => [column.id, columnCards(board, column.id).filter(visible).length]));
   return (
     <div className="bwrap">
-    <section ref={root} className={phone ? 'bv mb-bv' : 'bv'}>
+    <section ref={root} className={phone ? 'bv mb-bv' : 'bv'} onContextMenu={ground}>
       {phone ? (
         <header className="mb-head split">
           <div>
@@ -2051,16 +2073,17 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
               <small>· {t('count.cards', { count: closedCards })}</small>
             </button>
           )}
-          {lanes.map((lane) => (
+          {lanes.map((lane, row) => (
             <div key={lane.id ?? 'none'} className="lane">
               <div className="lane-head">
                 <b>{lane.name}</b>
                 {lane.detail && <small>{lane.detail}</small>}
               </div>
               <div className="lane-cols">
-                {board.columns.map((column) => (
+                {board.columns.map((column, i) => (
                   <ColumnBlock
                     key={column.id}
+                    addAsked={row === 0 && i === 0 ? cardAsked : 0}
                     board={board}
                     path={path}
                     column={column}
@@ -2136,6 +2159,7 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
             openCard={openCard}
             onStatus={setStatusFor}
             onAddHere={() => setQuickAdding(column.id)}
+            addAsked={i === 0 ? cardAsked : 0}
             peek={phone && i !== onScreen}
             computer={boardComputer}
             nextSteps={nextSteps}
@@ -2227,6 +2251,7 @@ function BoardCalendar({ board, path, month, today, actions, visible }: {
   /** The cards the filter shows. */
   visible: (card: Card) => boolean;
 }) {
+  const right = useRightClick();
   const chipsOf = (day: string): MonthChip[] =>
     board.cards
       .filter((card) => card.due === day && !isFinished(board, card) && visible(card))
@@ -2238,6 +2263,7 @@ function BoardCalendar({ board, path, month, today, actions, visible }: {
         cardKey: keyOf(board, card),
         late: day < today,
         onOpen: () => actions.openCard(path, card.id),
+        onMenu: (event) => right?.card(event, path, card, () => actions.openCard(path, card.id)),
       }));
   return <MonthCalendar month={month} today={today} chipsOf={chipsOf} onMove={(chip, _from, to) => actions.moveDue(path, chip.key, to)} />;
 }

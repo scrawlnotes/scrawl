@@ -16,7 +16,7 @@ Tasks, Search and filters cover every space. Something in another space says it 
 
 ## Folders
 
-In **Browse** or in a folder, **+** at the bottom right makes a note, a list, a board, a keys file, a collection, an app or a folder there. A folder's **···** menu chooses how it is ordered: **Group by** and **Sort by**. At first it is by **Date created**, the newest on top.
+In **Browse** or in a folder, **+** at the bottom right makes a note, a list, a board, a keys file, a collection, an app or a folder there. A folder's **···** menu chooses how it is ordered: **Group by** and **Sort by**. At first it is **Custom**, your own order: hold a row and drag it between two others. Something new comes on top. It is the same on all your devices, and only yours.
 
 ## Moving and renaming
 

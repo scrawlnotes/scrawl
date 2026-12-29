@@ -31,8 +31,9 @@ import { agentChoices } from './mentionChoices';
 import { MentionList, useMentions } from './Mentions';
 import { useWakeable, wakeableKnown } from './wakeable';
 import { Icon, type IconName } from './Icon';
+import { isGround, useGround, useRightClick } from './rightClick';
 import { Face, leadOf, messageTo, namesOf, others, shortDay, timeOf, titleOf, untilOf } from './ChatFaces';
-import { BrowseRoomsDialog, ChatInfoDialog, conversationMenu, type InfoTab, NewMessageDialog, NewRoomDialog } from './ChatRooms';
+import { BrowseRoomsDialog, ChatInfoDialog, conversationMenu, type InfoTab, NewMessageDialog, NewRoomDialog, spacesOf } from './ChatRooms';
 import { ChatResults } from './ChatSearch';
 import { alertsElsewhere, type Chip, chosen, fits, loadChip, loadFolded, loadSpace, saveChip, saveFolded, saveSpace, spaceChoices, type Where, within } from './chatFilter';
 import { isNewRoom, roomsTold, type Told, withRooms } from './chatOpened';
@@ -302,6 +303,22 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
       { label: t('chat.browseRoomsDots'), icon: 'search', run: () => setMaking({ kind: 'browse', url, space }) },
     ]);
   };
+  /** The list's ground: a message or a room on the server of the conversation open, else on the first. */
+  const listGround = useGround(() => {
+    const server = shownServer ?? snapshot.servers[0];
+    const rooms = server ? spacesOf(server) : [];
+    const space = shownChat?.space ?? null;
+    return [
+      ...(server ? [{ label: t('chat.newMessageDots'), icon: 'pen' as const, run: () => setMaking({ kind: 'newMessage', url: server.url }) }] : []),
+      ...(server && rooms.length > 0
+        ? [
+            { label: t('chat.newRoomDots'), icon: 'plus' as const, run: () => setMaking({ kind: 'newRoom', url: server.url, space }) },
+            { label: t('chat.browseRoomsDots'), icon: 'search' as const, run: () => setMaking({ kind: 'browse', url: server.url, space }) },
+          ]
+        : []),
+      { label: t('menu.settings'), icon: 'cog', apart: !!server, run: links.notifications },
+    ];
+  });
   const makingServer = making ? snapshot.servers.find((each) => each.url === making.url) : undefined;
   // Settings… from a conversation's menu in the list: it opens, with its Settings over it.
   const [settingsAsked, setSettingsAsked] = useState<{ url: string; chat: string; at: number } | null>(null);
@@ -365,6 +382,7 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
         onWrite={(url, person) => void store.server(url)?.direct([person]).then((made) => pick({ url, chat: made.id }), () => links.say(t('chat.notChanged')))}
         box={searchBox(listBox, 'ch-find')}
         menu={menu}
+        onGround={listGround}
       />
       {finding ? (
         <ChatResults
@@ -397,6 +415,7 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
           onFollow={follow}
           onList={() => setListShown(true)}
           onSearch={() => searchIn(shownServer.url, shownChat, shownServer.me)}
+          onGround={(event) => rowMenu(event, shownServer, shownChat)}
         />
       ) : (
         <div className="chat-conv chat-none">
@@ -441,7 +460,7 @@ const LATEST_DIRECT = 10;
  * latest first (design/chat.md 25 and 30). Over them a space is chosen, and All or Unread; a heading
  * folds, keeping its unread ones in sight; Direct shows the latest ten and the rest on asking.
  */
-function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box, menu }: {
+function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box, menu, onGround }: {
   servers: ChatServer[];
   open: Open | null;
   onOpen: (open: Open) => void;
@@ -454,6 +473,8 @@ function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box, menu }: 
   /** The box to search messages in, at the top. */
   box: ReactNode;
   menu: Props['menu'];
+  /** A right click under the conversations. */
+  onGround: (event: MouseEvent) => void;
 }) {
   const [chip, setChip] = useState(() => loadChip(DESK_CHIPS));
   const [kept, setKept] = useState(loadSpace);
@@ -568,7 +589,7 @@ function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box, menu }: 
     });
   const nothing = chip === 'unread' && lists.every((each) => each.groups.every((group) => group.chats.length === 0) && each.direct.length === 0);
   return (
-    <nav className="chat-list" aria-label={t('chat.title')}>
+    <nav className="chat-list" aria-label={t('chat.title')} onContextMenu={onGround}>
       {box}
       <div className="chat-chips">
         {choices.length > 1 && (
@@ -643,7 +664,7 @@ export interface PhoneMode {
 }
 
 /** One conversation: its head, its messages with the days between them and the line before what is new, and the box to write in. */
-export function Conversation({ server, chat, menu, links, target, settingsAt, onFollow, onList, onSearch, phone, inCall }: {
+export function Conversation({ server, chat, menu, links, target, settingsAt, onFollow, onList, onSearch, onGround, phone, inCall }: {
   server: ChatServer;
   chat: ChatInfo;
   menu: Props['menu'];
@@ -653,12 +674,15 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
   settingsAt?: number;
   /** The magnifier over it: the search opens in it. */
   onSearch?: () => void;
+  /** A right click between its messages: its menu, as in the list. */
+  onGround?: (event: MouseEvent) => void;
   onFollow: (href: string) => void;
   onList: () => void;
   phone?: PhoneMode;
   /** Beside a call's pictures (design/calls.md 2.5): its head is the call's Chat, which closes it. */
   inCall?: () => void;
 }) {
+  const right = useRightClick();
   const one = store.server(server.url);
   // Made again only as a name changes: a read or a turn makes the chats anew, and every message would be drawn again.
   const names = server.chats.flatMap((each) => each.members.map((person) => `${person.id} ${person.name}`)).join('\n');
@@ -1186,6 +1210,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
       <div
         className="ch-msgs"
         ref={scroller}
+        onContextMenu={(event) => right && isGround(event) && onGround?.(event)}
         onScroll={onScroll}
         onTouchStart={() => (touched.current = Infinity)}
         onTouchEnd={() => (touched.current = Date.now())}

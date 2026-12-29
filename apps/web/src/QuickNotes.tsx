@@ -4,6 +4,7 @@ import { t } from '@scrawlnotes/i18n';
 import { type CSSProperties, type DragEvent, Fragment, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Dialog, type MenuHead, type MenuItem } from './dialogs';
 import { Icon } from './Icon';
+import { useGround } from './rightClick';
 import type { QuickOpened } from './session';
 import { writtenText } from './text';
 import { holdToDrag } from './touchDrag';
@@ -652,6 +653,10 @@ export function QuickNotes({ notes, texts, order, sort, created, open, bar, acti
 
   const sortItems = quickSortItems(sort, actions.sort);
   const sortLabel = sortItems.find((item) => item.checked)?.label;
+  const ground = useGround(() => [
+    { label: t('quick.new'), icon: 'plus', run: () => setTaking(true) },
+    { label: t('quick.sort'), icon: 'sort', value: sortLabel, run: () => undefined, items: sortItems },
+  ]);
   const shownCount = pinned.length + others.length;
   const section = (label: string) =>
     phone ? (
@@ -677,7 +682,7 @@ export function QuickNotes({ notes, texts, order, sort, created, open, bar, acti
   );
 
   return (
-    <div className={phone ? 'qn phone' : 'qn'}>
+    <div className={phone ? 'qn phone' : 'qn'} onContextMenu={ground}>
       {phone ? (
         notes.length > 0 && search
       ) : (

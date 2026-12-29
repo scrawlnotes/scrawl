@@ -7,6 +7,7 @@ import { store as chats, useChat } from '../chatStore';
 import { isPhone } from '../device';
 import { ConfirmDialog, Dialog, type MenuItem } from '../dialogs';
 import { Icon } from '../Icon';
+import { useGround } from '../rightClick';
 import { writeClipboard } from '../Keys';
 import { dayHeading } from '../Upcoming';
 import { dueLabel } from '../Tasks';
@@ -54,6 +55,23 @@ async function copyLink(meeting: Meeting, say: (text: string) => void) {
 const failedWords = (error: unknown, fallback: string) => (error instanceof ServerError && error.status === 410 ? t('meet.gone') : fallback);
 
 /** New meeting, and its three ways: Start now, Get a link for later, Schedule… (design/calls.md 3.2). */
+/** Starts a meeting now, its link copied. */
+const startNow = (say: (text: string) => void) => (meeting: Meeting) => {
+  joinMeeting(meeting);
+  void copyLink(meeting, say);
+};
+
+/** Makes a meeting on the server that has them; where it cannot, says why. */
+async function make(say: (text: string) => void, then: (meeting: Meeting) => void) {
+  const url = meetingServer();
+  if (!url) return;
+  try {
+    then(await createMeeting(url, { tz: zone() }));
+  } catch (error) {
+    say(failedWords(error, t('meet.notMade')));
+  }
+}
+
 function NewMeeting({ phone, say, sheet, onLater, onSchedule }: { phone: boolean; say: (text: string) => void; sheet?: (items: MenuItem[]) => void; onLater: (meeting: Meeting) => void; onSchedule: () => void }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -69,16 +87,11 @@ function NewMeeting({ phone, say, sheet, onLater, onSchedule }: { phone: boolean
     if (!url || busy) return;
     setOpen(false);
     setBusy(true);
-    try {
-      then(await createMeeting(url, { tz: zone() }));
-    } catch (error) {
-      say(failedWords(error, t('meet.notMade')));
-    } finally {
-      setBusy(false);
-    }
+    await make(say, then);
+    setBusy(false);
   };
   const ways: { icon: 'video' | 'link' | 'calendar'; label: string; run: () => void }[] = [
-    { icon: 'video', label: t('meet.startNow'), run: () => void made((meeting) => (joinMeeting(meeting), void copyLink(meeting, say))) },
+    { icon: 'video', label: t('meet.startNow'), run: () => void made(startNow(say)) },
     { icon: 'link', label: t('meet.later'), run: () => void made(onLater) },
     { icon: 'calendar', label: t('meet.schedule'), run: () => (setOpen(false), onSchedule()) },
   ];
@@ -119,6 +132,10 @@ export function MeetingsView({ phone = false, say, sheet }: { phone?: boolean; s
   const [later, setLater] = useState<Meeting | null>(null);
   const [scheduling, setScheduling] = useState(false);
   const today = dayIn(new Date(now));
+  const ground = useGround(() => [
+    { label: t('meet.startNow'), icon: 'video', run: () => void make(say, startNow(say)) },
+    { label: t('meet.schedule'), icon: 'calendar', run: () => setScheduling(true) },
+  ]);
   const live = meetings.flatMap((meeting) => {
     const call = meetingCall(meeting);
     return call ? [{ meeting, call }] : [];
@@ -180,7 +197,7 @@ export function MeetingsView({ phone = false, say, sheet }: { phone?: boolean; s
     </div>
     );
   return (
-    <section className={phone ? 'meetings-view phone' : 'meetings-view'}>
+    <section className={phone ? 'meetings-view phone' : 'meetings-view'} onContextMenu={ground}>
       {phone ? (
         <header className="mb-head split">
           <h1>{t('meet.title')}</h1>
@@ -250,13 +267,13 @@ function nextHalfHour(): Date {
 }
 
 /** Schedule…, and Edit: name, when and for how long, repeat, those invited, a password (design/calls.md 3.2). */
-export function ScheduleDialog({ meeting, say, onClose }: { meeting: Meeting | null; say: (text: string) => void; onClose: () => void }) {
+export function ScheduleDialog({ meeting, day: on, say, onClose }: { meeting: Meeting | null; /** The day a new one starts with; today without it. */ day?: string; say: (text: string) => void; onClose: () => void }) {
   const { servers } = useChat();
   const url = meeting?.url ?? meetingServer();
   const server = servers.find((each) => each.url === url);
   const first = new Date(meeting?.startsAt ?? nextHalfHour().getTime());
   const [name, setName] = useState(meeting?.name ?? '');
-  const [day, setDay] = useState(dayIn(first));
+  const [day, setDay] = useState(on ?? dayIn(first));
   const [time, setTime] = useState(clockAt(first.getTime()));
   const [duration, setDuration] = useState(meeting?.durationMin ?? 30);
   const [repeat, setRepeat] = useState<Meeting['repeat']>(meeting?.repeat ?? null);

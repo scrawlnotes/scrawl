@@ -1,4 +1,4 @@
-import { expect, joinSpace, test } from '../fixtures';
+import { expect, joinSpace, phoneSettings, test } from '../fixtures';
 import { invite, makeAdmin, person, spaceWithInvite } from '../server';
 
 test.describe.configure({ timeout: 120_000 });
@@ -17,7 +17,7 @@ test('a space is deleted for everyone by who manages it, once its name is typed'
 
   // The space's page in Settings, on a phone its ··· menu open.
   const openPage = async (page: typeof app) => {
-    if (phone) await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Settings' }).click();
+    if (phone) await phoneSettings(page);
     else await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: /^Spaces/ }).first().click();
     if (phone) {
@@ -53,11 +53,11 @@ test('a space is deleted for everyone by who manages it, once its name is typed'
   await expect(app.getByRole('button', { name: /^Add space/ }).filter({ visible: true })).toBeVisible();
 
   // Ben's device keeps its copy and says the space is no longer on the server; a phone in two words.
-  await expect(second.getByText(phone ? 'Space gone' : /no longer on .*or you were taken out of it/).first()).toBeVisible({ timeout: 30_000 });
+  await expect(second.getByText(phone ? 'Space gone' : /no longer on .*or you were taken out of it/).filter({ visible: true }).first()).toBeVisible({ timeout: 30_000 });
   if (!phone) return;
 
   // On a phone the space's Sync page has Remove in place of Sync now; removed, its pages go with it.
-  await second.getByRole('button', { name: /^Sync/ }).first().click();
+  await second.getByRole('button', { name: /^Sync/ }).filter({ visible: true }).first().click();
   await expect(second.getByText(/Its copy stays on this device\. Remove it to take it off this phone\./)).toBeVisible();
   await expect(second.getByRole('button', { name: 'Sync now' })).toHaveCount(0);
   await second.getByRole('button', { name: 'Remove', exact: true }).click();

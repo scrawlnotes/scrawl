@@ -3,7 +3,8 @@ import { createCollection, loadCollection } from './collection';
 import { carryCreated, guessCreated, markCreated, readCreated } from './created';
 import { MemoryFs } from './fs';
 import { keepVersion } from './history';
-import { DEFAULT_LOOK, sortedNodes } from './order';
+import { DEFAULT_LOOK, mergeOrders, moveOrders, parseOrders, placeNode, serializeOrders, sortedNodes } from './order';
+import { mergeOrder } from './sync/merge-records';
 import { loadWorkspace, readTree, saveWorkspace, type TreeNode } from './vault';
 
 const node = (kind: TreeNode['kind'], name: string, modified: number, children?: TreeNode[]): TreeNode => ({
@@ -34,6 +35,32 @@ describe('a folder’s order', () => {
     expect(names(sortedNodes(items, { group: 'type', by: 'name', dir: 'desc' }))).toEqual(['Old', 'Sprint.tasks.json', 'Roadmap.board.json', 'Brief.md', 'Agenda 10.md', 'Agenda 2.md']);
     // Not grouped and without the folders on top, everything goes together.
     expect(names(sortedNodes(items, { group: 'none', by: 'name', dir: 'asc', foldersFirst: false }))).toEqual(['Agenda 2.md', 'Agenda 10.md', 'Brief.md', 'Old', 'Roadmap.board.json', 'Sprint.tasks.json']);
+  });
+
+  it('goes by hand as it was dragged, what came since on top, the newest first', () => {
+    const start = sortedNodes(items, DEFAULT_LOOK, { created });
+    // Nothing moves until something is dragged: then all of it is in the order, as it shows.
+    const orders = placeNode({}, 'Work/Brief.md', start, { path: 'Work/Sprint.tasks.json', after: false });
+    expect(orders).toEqual({ Work: ['Old', 'Brief.md', 'Sprint.tasks.json', 'Roadmap.board.json', 'Agenda 10.md', 'Agenda 2.md'] });
+    const now = [...items, node('note', 'New.md', 1), node('board', 'Newer.board.json', 1)];
+    const since = (each: TreeNode) => ({ 'Work/New.md': 50, 'Work/Newer.board.json': 60 })[each.path] ?? created(each);
+    expect(names(sortedNodes(now, DEFAULT_LOOK, { created: since }, orders.Work))).toEqual(['Newer.board.json', 'New.md', ...orders.Work!]);
+    // On top of the folder without a place, after another at its end.
+    expect(placeNode(orders, 'Work/New.md', start).Work![0]).toBe('New.md');
+    expect(placeNode(orders, 'Work/Old', sortedNodes(items, DEFAULT_LOOK, { created }, orders.Work), { path: 'Work/Agenda 2.md', after: true }).Work!.at(-1)).toBe('Old');
+  });
+
+  it('keeps the order by hand through a rename and a move, and from both devices', () => {
+    const orders = { '': ['Work', 'Home'], Work: ['a.md', 'b.md', 'Old'], 'Work/Old': ['c.md'] };
+    expect(moveOrders(orders, 'Work/b.md', 'Work/z.md').Work).toEqual(['a.md', 'z.md', 'Old']);
+    expect(moveOrders(orders, 'Work/b.md', 'Home/b.md').Work).toEqual(['a.md', 'Old']);
+    expect(moveOrders(orders, 'Work', 'Office')).toEqual({ '': ['Office', 'Home'], Office: ['a.md', 'b.md', 'Old'], 'Office/Old': ['c.md'] });
+    expect(moveOrders(orders, 'Home/x.md', 'Home/y.md')).toBe(orders);
+    expect(parseOrders(serializeOrders(orders))).toEqual(orders);
+    expect(parseOrders('{"folders":{"Work":["a.md","a.md",3],"Home":7}}')).toEqual({ Work: ['a.md'] });
+    // One device dragged, the other made something and renamed a folder.
+    const merged = mergeOrders(orders, { ...orders, Work: ['b.md', 'a.md', 'Old'] }, { '': ['Work', 'Home'], Work: ['n.md', 'a.md', 'b.md', 'Older'], 'Work/Older': ['c.md'] }, mergeOrder);
+    expect(merged).toEqual({ '': ['Work', 'Home'], Work: ['n.md', 'b.md', 'Older', 'a.md'], 'Work/Older': ['c.md'] });
   });
 
   it('goes by when things were last written, a folder by what is in it', () => {

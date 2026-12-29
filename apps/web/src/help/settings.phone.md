@@ -1,6 +1,6 @@
 # ⚙️ Settings
 
-**Settings**, the last tab at the foot of the screen, is a page with a row for each section. What you choose is used at once.
+**Settings**, the gear at the top right of **Browse**, is a page with a row for each section. What you choose is used at once.
 
 ## Profile
 
@@ -24,7 +24,7 @@ With a Scrawl server: whether messages, mentions and the rest show on this phone
 
 ## Calendars
 
-**Connect Google Calendar** signs in with a Google account, and **Connect Outlook Calendar** with a work or a personal Microsoft account, apart from OneDrive; you can connect one of each. Scrawl asks once, as you connect, to read your calendars and to write a calendar of its own named "Scrawl"; it does not change your other calendars. The account's row says how its sync stands, with the button that puts a problem right. Their meetings then show together in Tasks; a tap opens one in Google Calendar or Outlook, where it is changed. **Show events in Scrawl** turns them all off, and each calendar is ticked to show: Google's as you ticked them in Google Calendar; in Outlook yours ticked, one shared with you not. What you pick is the same on every device; each device connects on its own.
+**Connect Google Calendar** signs in with a Google account, and **Connect Outlook Calendar** with a work or a personal Microsoft account, apart from OneDrive; you can connect one of each. Scrawl asks once, as you connect, to read your calendars and to write a calendar of its own named "Scrawl"; it does not change your other calendars. The account's row says how its sync stands, with the button that puts a problem right. Their meetings then show together in Tasks and Calendar; a tap opens one in Google Calendar or Outlook, where it is changed. **Show events in Scrawl** turns them all off, and each calendar is ticked to show: Google's as you ticked them in Google Calendar; in Outlook yours ticked, one shared with you not. What you pick is the same on every device; each device connects on its own.
 
 **Workday** is how many hours your day has and which days are workdays: 8 hours, Monday to Friday, as it starts. Tasks says how full each day is against it; other days show only their total.
 

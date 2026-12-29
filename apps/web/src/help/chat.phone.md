@@ -15,7 +15,7 @@ Chat is there when you are in a shared space on a Scrawl server: see [What a ser
 
 ## Messages
 
-Write in Markdown, and add photos, videos, files and voice recordings: hold the microphone to record. Press and hold a message to react, **Reply**, **Forward**, edit or delete your own, or make it a task or a card. Swipe a message to the right to reply to it.
+Write in Markdown, and add photos, videos, files and voice recordings: hold the microphone to record. A Markdown file (`.md`) opens in Scrawl, to read. Press and hold a message to react, **Reply**, **Forward**, edit or delete your own, or make it a task or a card. Swipe a message to the right to reply to it.
 
 Write `@` and a name to mention someone, or `@room` for everyone in a room.
 

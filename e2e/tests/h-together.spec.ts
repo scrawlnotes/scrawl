@@ -30,7 +30,8 @@ test('offline, the phone says so, and says it is back once online', async ({ app
   await joinSpace(app, space.link, person('Ada'), phone);
   await app.context().setOffline(true);
   await app.evaluate(() => window.dispatchEvent(new Event('offline')));
-  await expect(app.getByText(/Offline/i).first()).toBeVisible({ timeout: 10_000 });
+  // Browse, under Settings, has it in its Sync row too, out of sight.
+  await expect(app.getByText(/Offline/i).filter({ visible: true }).first()).toBeVisible({ timeout: 10_000 });
   await app.context().setOffline(false);
   await app.evaluate(() => window.dispatchEvent(new Event('online')));
   await expect(app.getByText(/Offline/i)).toHaveCount(0, { timeout: 15_000 });

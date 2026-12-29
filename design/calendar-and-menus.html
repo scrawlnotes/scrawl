@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calendar, sol menü sırası, sağ tık, md eki, anahtarlar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #1e2229; --side: #181b21; --line: #2b303a; --fg: #d5d9e0; --dim: #8b93a1;
+  --faint: #5a6270; --accent: #e0a84a; --page: #101215; --sel: #34435a; --raise: #252a33;
+  --p1: #f0706a; --p2: #f0a54a; --p3: #6aa5f0;
+  --ui: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--fg); font: 13.5px var(--ui); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+svg.ic { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- the page around the mockups ---------- */
+.bar { position: sticky; top: 0; z-index: 9; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 16px; background: var(--page); border-bottom: 1px solid var(--line); }
+.bar .pick { padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim); font-size: 13px; }
+.bar .pick.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.note { margin: 12px 16px 0; max-width: 900px; line-height: 1.55; }
+.stage { padding: 0 16px 16px; }
+.cap { margin: 22px 0 10px; color: var(--dim); font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.legend { max-width: 900px; margin: 0 16px 40px; color: var(--dim); font-size: 13.5px; line-height: 1.6; }
+.legend h3 { margin: 18px 0 4px; color: var(--fg); font-size: 15px; }
+.legend p { margin: 4px 0; }
+.legend b { color: var(--fg); font-weight: 600; }
+.legend ul, .legend ol { margin: 4px 0; padding-left: 20px; }
+
+/* ---------- the computer ---------- */
+.fit { overflow: hidden; }
+.fit > .window { width: 1440px; transform-origin: top left; }
+.window { position: relative; display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 520px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg); }
+.window.crop { max-height: 800px; }
+.window.crop::after { content: ''; position: absolute; left: 220px; right: 0; bottom: 0; height: 90px; background: linear-gradient(transparent, var(--bg)); }
+.app-side { padding: 10px 8px; background: var(--side); border-right: 1px solid var(--line); }
+.app-side .find { display: flex; align-items: center; gap: 6px; margin: 0 2px 10px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--faint); }
+.app-side .it { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 28px; padding: 0 10px; border-radius: 6px; color: var(--dim); }
+.app-side .it.on { background: var(--sel); color: var(--fg); }
+.app-side .it small { margin-left: auto; color: var(--faint); font-size: 12px; }
+.app-side .it small b { color: var(--p1); font-weight: 500; }
+.app-side .it.on small { color: var(--dim); }
+.app-side .grp { padding: 14px 10px 4px; color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: .05em; }
+.app-side .space { margin-top: 10px; color: var(--fg); font-weight: 600; }
+.app-side .l1 { padding-left: 26px; }
+.app-side .chev { display: inline-flex; margin-left: -4px; color: var(--faint); }
+.chev svg { width: 12px; height: 12px; }
+.app-side .gone { margin: 2px 0; padding: 0 10px; min-height: 28px; display: flex; align-items: center; gap: 7px; border: 1px dashed var(--line); border-radius: 6px; color: var(--faint); text-decoration: line-through; }
+.dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--faint)); }
+
+.main { position: relative; min-width: 0; }
+.th { position: relative; display: flex; align-items: center; gap: 10px; padding: 16px 26px 10px; color: var(--dim); font-size: 12px; }
+.th > b { margin-right: 4px; color: var(--fg); font-size: 19px; font-weight: 700; }
+.th .star { color: var(--accent); }
+.scope { position: relative; display: inline-flex; align-items: center; gap: 4px; margin: 0 6px 0 -4px; padding: 3px 6px 3px 9px; border-radius: 6px; color: var(--accent); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.scope.open { background: var(--sel); }
+.scope > svg { width: 12px; height: 12px; }
+.scope .pop { top: 32px; left: 0; right: auto; width: 230px; font-weight: 400; }
+.vsw { display: inline-flex; gap: 1px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; font-size: 11.5px; }
+.vsw i { padding: 1px 9px; border-radius: 4px; color: var(--dim); font-style: normal; }
+.vsw i.on { background: var(--sel); color: var(--fg); }
+.up-month { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
+.up-month .tod { padding: 2px 9px; border: 1px solid var(--line); border-radius: 6px; }
+.up-month .mn { margin-left: 4px; color: var(--fg); font-size: 13px; font-weight: 600; }
+.th .search { display: flex; align-items: center; gap: 6px; margin-left: auto; width: 170px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--faint); }
+.th .btn { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim); white-space: nowrap; }
+.th .btn.on { border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); }
+.th .btn.open { background: var(--sel); color: var(--fg); }
+.th .add { padding: 4px 12px; border-radius: 6px; background: var(--accent); color: var(--bg); font-weight: 600; white-space: nowrap; }
+
+.fx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 26px 10px; font-size: 12px; }
+.fx-chip { display: inline-flex; align-items: center; height: 24px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 13%, transparent); }
+.fx-chip .fx-what { display: inline-flex; align-items: center; gap: 5px; padding: 0 2px 0 10px; color: var(--dim); white-space: nowrap; }
+.fx-chip .fx-what b { color: var(--fg); font-weight: 500; }
+.fx-chip .fx-x { display: grid; place-items: center; width: 20px; height: 20px; margin-right: 2px; border-radius: 50%; color: var(--faint); font-size: 14px; line-height: 1; }
+.fx-add, .fx-clear, .fx-end { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 6px; color: var(--faint); }
+.fx-end { margin-left: auto; color: var(--accent); font-weight: 600; }
+.fx-end.dim { color: var(--faint); font-weight: 400; }
+
+.pop { position: absolute; top: 46px; right: 118px; z-index: 5; width: 250px; padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); box-shadow: 0 10px 28px rgb(0 0 0 / .45); color: var(--fg); font-size: 13px; }
+.pop .r { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 8px; border-radius: 5px; }
+.pop .r.at { background: var(--sel); }
+.pop .r small { margin-left: auto; color: var(--faint); font-size: 12px; }
+.pop .r .go { color: var(--faint); }
+.pop .r .ok { margin-left: auto; color: var(--accent); }
+.pop .r svg { color: var(--dim); }
+.pop .sep { height: 1px; margin: 5px 0; background: var(--line); }
+.pop .pc { padding: 5px 8px 2px; color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: .05em; }
+.pop .back { color: var(--dim); font-weight: 600; }
+.av { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--c, #46566e); color: #fff; font-size: 9.5px; font-weight: 600; }
+.av.bot { border-radius: 4px; }
+
+.tl { padding: 0 26px 26px; }
+.sec { display: flex; align-items: baseline; gap: 8px; padding: 14px 0 6px; border-bottom: 1px solid var(--line); color: var(--dim); font-size: 12px; font-weight: 600; }
+.sec small, .sec .when { color: var(--faint); font-weight: 400; }
+.sec .resch { margin-left: auto; color: var(--accent); }
+.sec.late { color: var(--p1); }
+.sec.person { align-items: center; padding-top: 18px; color: var(--fg); font-size: 13px; }
+.due { color: var(--dim); }
+.due.late { color: var(--p1); }
+.meta .due { min-width: 72px; text-align: right; }
+.sec.fold { margin-top: 22px; color: var(--fg); }
+.sec.fold { align-items: center; }
+.sec.fold .chev { display: inline-flex; margin: 0 -2px 0 -3px; color: var(--dim); }
+.sec.fold .hint { margin-left: auto; color: var(--faint); font-weight: 400; }
+.grp { display: flex; gap: 8px; padding: 14px 0 4px 20px; color: var(--faint); font-size: 12px; }
+.grp b { color: var(--dim); font-weight: 600; }
+.nd .task { padding-left: 20px; }
+.task { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px 10px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.cb { width: 16px; height: 16px; margin-top: 2px; border: 2px solid var(--faint); border-radius: 50%; }
+.cb.p1 { border-color: var(--p1); background: color-mix(in srgb, var(--p1) 14%, transparent); }
+.cb.p2 { border-color: var(--p2); background: color-mix(in srgb, var(--p2) 14%, transparent); }
+.cb.p3 { border-color: var(--p3); background: color-mix(in srgb, var(--p3) 14%, transparent); }
+.cb.card { border-radius: 4px; }
+.key { margin-right: 6px; color: var(--faint); font-size: 12px; }
+.lbls { margin-left: 8px; }
+.lbl { display: inline-flex; align-items: center; gap: 5px; margin-right: 4px; padding: 0 7px; border-radius: 9px; background: var(--raise); color: var(--dim); font-size: 11.5px; vertical-align: 1px; }
+.lbl .dot { width: 6px; height: 6px; }
+.meta { display: flex; align-items: center; gap: 14px; padding-top: 1px; color: var(--faint); font-size: 12px; white-space: nowrap; }
+.meta .who { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); }
+.sub { display: none; }
+.qa { display: block; padding: 8px 0; color: var(--faint); }
+.done-today { padding: 2px 0 0; color: var(--faint); font-size: 12px; }
+.up-gap { padding: 14px 0 2px; color: var(--faint); font-size: 11.5px; }
+.ev { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); color: var(--dim); }
+.ev i { flex: none; width: 3px; height: 16px; margin: 0 6px 0 7px; border-radius: 2px; background: var(--c, var(--p3)); }
+.ev small { margin-left: auto; color: var(--faint); font-size: 12px; }
+.empty { padding: 44px 0; }
+.empty b { display: block; margin-bottom: 4px; color: var(--fg); font-weight: 600; }
+.empty span { color: var(--faint); }
+
+/* the month */
+.cal { margin: 0 26px 12px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.cal .wd { display: grid; grid-template-columns: repeat(7, 1fr); border-bottom: 1px solid var(--line); color: var(--faint); font-size: 11.5px; }
+.cal .wd span { padding: 6px 10px; }
+.cal .grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+.cal .day { min-height: 104px; padding: 6px 8px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.cal .day:nth-child(7n) { border-right: 0; }
+.cal .day:nth-last-child(-n+7) { border-bottom: 0; }
+.cal .day .n { display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-bottom: 4px; color: var(--dim); font-size: 12px; }
+.cal .day.out .n { color: var(--faint); opacity: .6; }
+.cal .day.today .n { border-radius: 11px; background: var(--accent); color: var(--bg); font-weight: 700; }
+.cal-t { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; padding: 2px 6px; border-radius: 4px; background: var(--raise); font-size: 12px; white-space: nowrap; overflow: hidden; }
+.cal-t span { overflow: hidden; text-overflow: ellipsis; }
+.cal-t.late { color: var(--p1); }
+.cal-foot { padding: 0 26px 22px; color: var(--faint); font-size: 12px; }
+.cal-foot b { color: var(--accent); font-weight: 600; }
+
+/* ---------- the phone ---------- */
+.phones { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.ph-wrap { display: flex; flex-direction: column; gap: 8px; }
+.ph-wrap > span { max-width: 340px; color: var(--dim); font-size: 12.5px; }
+.phone { position: relative; width: 340px; height: 690px; overflow: hidden; border: 7px solid #07080a; border-radius: 42px; background: var(--bg); font-size: 16px; }
+.ph-status { display: flex; justify-content: space-between; height: 40px; padding: 12px 26px 0; font-size: 14px; font-weight: 600; }
+.ph-top { display: flex; align-items: center; padding: 6px 12px 4px 16px; }
+.ph-top h1 { margin: 0; font-size: 30px; font-weight: 700; line-height: 1.15; }
+.ph-top .acts { display: flex; margin-left: auto; color: var(--accent); }
+.ph-top .acts span { position: relative; display: grid; place-items: center; width: 44px; height: 44px; font-size: 20px; }
+.ph-top .acts svg { width: 21px; height: 21px; }
+.ph-top .acts .n { position: absolute; top: 5px; right: 3px; display: grid; place-items: center; min-width: 16px; height: 16px; border-radius: 8px; background: var(--accent); color: var(--bg); font-size: 10.5px; font-weight: 700; }
+.ph-scope { height: 34px; padding: 0 16px; color: var(--accent); font-size: 16px; font-weight: 600; }
+.ph-scope span { display: inline-flex; align-items: center; gap: 4px; }
+.ph-seg { display: flex; gap: 8px; padding: 2px 16px 10px; }
+.ph-seg i { padding: 6px 13px; border-radius: 16px; background: var(--raise); color: var(--dim); font-size: 14px; font-style: normal; }
+.ph-seg i.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); font-weight: 600; }
+.fx-mchips { display: flex; gap: 8px; padding: 0 16px 10px; overflow: hidden; }
+.fx-mchip { display: inline-flex; flex: none; align-items: center; height: 32px; border-radius: 16px; background: color-mix(in srgb, var(--accent) 15%, transparent); font-size: 14px; }
+.fx-mchip .fx-what { display: inline-flex; align-items: center; gap: 5px; padding: 0 2px 0 12px; color: var(--dim); white-space: nowrap; }
+.fx-mchip .fx-what b { color: var(--fg); font-weight: 500; }
+.fx-mchip .fx-x { display: grid; place-items: center; width: 30px; height: 30px; color: var(--faint); font-size: 18px; }
+.ph-body { position: relative; height: 434px; overflow: hidden; padding: 0 16px; }
+.ph-body.chips { height: 392px; }
+.ph-body.scrolled::before { content: ''; position: absolute; z-index: 2; left: 0; right: 0; top: 0; height: 26px; background: linear-gradient(var(--bg), transparent); }
+.phone .sec { padding: 16px 0 7px; font-size: 13.5px; }
+.phone .sec.fold { margin-top: 14px; min-height: 44px; align-items: center; padding: 0 0 0; }
+.phone .grp { padding: 12px 0 2px; font-size: 13px; }
+.phone .nd .task { padding-left: 0; }
+.phone .task { grid-template-columns: 24px minmax(0, 1fr); gap: 0 12px; padding: 11px 0; line-height: 1.35; }
+.phone .cb { width: 22px; height: 22px; margin: 0; }
+.phone .meta { display: none; }
+.phone .sub { display: block; margin-top: 2px; color: var(--faint); font-size: 13px; }
+.phone .lbls { display: block; margin: 3px 0 1px; }
+.phone .lbl { font-size: 12px; }
+.phone .key { font-size: 14px; }
+.phone .qa { display: flex; align-items: center; min-height: 44px; padding: 0; font-size: 15px; }
+.phone .up-gap { padding: 14px 0 0; font-size: 13px; }
+.phone .ev { padding: 10px 0; font-size: 15px; }
+.phone .ev small { display: none; }
+.phone .empty { padding: 60px 8px; text-align: center; }
+.phone .done-today { display: none; }
+.fab { position: absolute; right: 16px; bottom: 80px; z-index: 3; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: var(--bg); font-size: 30px; box-shadow: 0 6px 18px rgb(0 0 0 / .35); }
+.tabbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: grid; grid-template-columns: repeat(4, 1fr); height: 64px; padding-top: 8px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 92%, black); }
+.tabbar span { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--faint); font-size: 10.5px; }
+.tabbar span b { font-size: 19px; font-weight: 400; line-height: 1.1; }
+.tabbar span.on { color: var(--accent); }
+.p-dim { position: absolute; inset: 0; z-index: 6; background: rgb(0 0 0 / .5); }
+.p-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 7; padding: 8px 16px 28px; border-radius: 14px 14px 0 0; background: var(--side); }
+.p-sheet .grab { width: 36px; height: 5px; margin: 0 auto 10px; border-radius: 3px; background: var(--faint); }
+.p-sheet .sh { display: grid; grid-template-columns: 60px 1fr 60px; align-items: center; margin-bottom: 10px; }
+.p-sheet .sh h4 { margin: 0; text-align: center; font-size: 16px; }
+.p-sheet .sh span { color: var(--accent); }
+.p-sheet .sh span:last-child { text-align: right; font-weight: 600; }
+.p-sheet .sg { margin: 14px 4px 6px; color: var(--faint); font-size: 13px; font-weight: 600; }
+.p-sheet .group { border-radius: 12px; background: var(--bg); overflow: hidden; }
+.p-sheet .so { position: relative; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 14px; }
+.p-sheet .so + .so::before { content: ''; position: absolute; top: 0; left: 14px; right: 0; border-top: 1px solid var(--line); }
+.p-sheet .so small { margin-left: auto; color: var(--faint); font-size: 15px; }
+.p-sheet .so .go { margin-left: 8px; color: var(--faint); }
+.p-sheet .so .ok { margin-left: auto; color: var(--accent); }
+.p-sheet .so.clear { justify-content: center; color: var(--accent); }
+.p-sheet .av { width: 22px; height: 22px; font-size: 11px; }
+/* ---------- this page's own ---------- */
+.app-side .div { height: 1px; margin: 6px 10px; background: var(--line); }
+.app-side .it .cnt { margin-left: auto; color: var(--accent); font-size: 12px; font-weight: 600; }
+.sides { display: flex; flex-wrap: wrap; gap: 26px; align-items: flex-start; }
+.sidebox { width: 250px; }
+.window.tall { min-height: 720px; }
+.sidebox.wide { width: 440px; }
+.sidebox.wide .app-side > .it { width: 234px; }
+.sidebox .app-side { position: relative; min-height: 290px; border: 1px solid var(--line); border-radius: 10px; }
+.sidebox p { margin: 8px 2px 0; color: var(--dim); font-size: 12.5px; line-height: 1.5; }
+.it.l2 { padding-left: 42px !important; }
+.it.lift { position: relative; z-index: 3; transform: translate(12px, 13px); background: var(--raise) !important; color: var(--fg) !important; box-shadow: 0 8px 22px rgb(0 0 0 / .5); }
+.it.from { opacity: .35; }
+.dropline { position: relative; height: 0; }
+.dropline::before { content: ''; position: absolute; left: 24px; right: 6px; top: -1px; height: 2px; border-radius: 1px; background: var(--accent); }
+.it.into { box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--fg) !important; }
+.menu { position: absolute; z-index: 8; width: 232px; padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); box-shadow: 0 12px 30px rgb(0 0 0 / .55); color: var(--fg); font-size: 13px; }
+.menu .r { display: flex; align-items: center; gap: 9px; min-height: 28px; padding: 0 8px; border-radius: 5px; white-space: nowrap; }
+.menu .r.at { background: var(--sel); }
+.menu .r svg { color: var(--dim); }
+.menu .r small { margin-left: auto; color: var(--faint); font-size: 12px; }
+.menu .r .go { margin-left: auto; color: var(--faint); }
+.menu .r small + .go { margin-left: 0; }
+.menu .r .ok { margin-left: auto; color: var(--accent); }
+.menu .r.red, .menu .r.red svg { color: var(--p1); }
+.menu .r.off { color: var(--faint); }
+.menu .r.new::after { content: ''; width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: var(--accent); }
+.menu .r.new > small, .menu .r.new > .go { margin-left: auto; }
+.menu .r.new > small ~ .go { margin-left: 0; }
+.menu .r.new:has(small)::after, .menu .r.new:has(.go)::after { margin-left: 0; }
+.menu .sep { height: 1px; margin: 5px 0; background: var(--line); }
+.mgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 26px; }
+.shot h4 { margin: 0 0 8px; font-size: 14px; }
+.shot h4 small { color: var(--faint); font-size: 12px; font-weight: 400; }
+.shot .frame { position: relative; height: 440px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); overflow: hidden; }
+.shot .ptr { position: absolute; z-index: 9; width: 13px; height: 19px; }
+.shot .ptr svg { width: 13px; height: 19px; fill: #fff; stroke: #000; stroke-width: 1; }
+.fr-h { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; color: var(--dim); font-size: 12px; }
+.fr-h b { color: var(--fg); font-size: 15px; }
+.cols { display: flex; gap: 10px; padding: 0 14px; }
+.colx { flex: none; width: 150px; }
+.colx h5 { margin: 0 0 8px; color: var(--dim); font-size: 12px; font-weight: 600; }
+.kcx { margin-bottom: 7px; padding: 8px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--raise); font-size: 12.5px; }
+.kcx small { display: block; margin-top: 3px; color: var(--faint); font-size: 11px; }
+.kcx.on { border-color: var(--accent); }
+.lines { padding: 0 14px; }
+.lines .ln { display: flex; align-items: center; gap: 9px; min-height: 32px; border-bottom: 1px solid var(--line); }
+.lines .ln small { margin-left: auto; color: var(--faint); }
+.lines .ln.on { background: var(--sel); margin: 0 -8px; padding: 0 8px; border-radius: 5px; }
+.th .mn { color: var(--fg); font-size: 13px; font-weight: 600; }
+.cal-t.ev { background: color-mix(in srgb, var(--c) 20%, transparent); }
+.cal-t.ev::before { content: ''; flex: none; width: 3px; height: 12px; border-radius: 2px; background: var(--c); }
+.cal-t .ring { flex: none; width: 9px; height: 9px; border: 1.5px solid var(--c, var(--faint)); border-radius: 50%; }
+.cal-t .ring.sq { border-radius: 2px; }
+.cal-t em { color: var(--dim); font-style: normal; font-size: 11px; }
+.shade { position: absolute; inset: 0; z-index: 6; background: rgb(0 0 0 / .5); }
+.md-win { position: absolute; z-index: 7; top: 40px; left: 50%; width: 780px; height: 640px; transform: translateX(-50%); display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); box-shadow: 0 24px 70px rgb(0 0 0 / .6); }
+.md-h { display: flex; align-items: center; gap: 9px; padding: 11px 12px 11px 18px; border-bottom: 1px solid var(--line); }
+.md-h b { font-size: 14px; }
+.md-h small { color: var(--faint); font-size: 12px; }
+.md-h .b { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim); font-size: 12.5px; }
+.md-h .b:first-of-type { margin-left: auto; }
+.md-h .x { display: grid; place-items: center; width: 28px; height: 28px; color: var(--dim); font-size: 18px; }
+.md-b { flex: 1; overflow: hidden; padding: 22px 60px; font-size: 14.5px; line-height: 1.6; position: relative; }
+.md-b h1 { margin: 0 0 10px; font-size: 24px; } .md-b h2 { margin: 20px 0 6px; font-size: 17px; }
+.md-b p { margin: 0 0 10px; } .md-b ul { margin: 0 0 10px; padding-left: 22px; }
+.md-b code { padding: 1px 5px; border-radius: 4px; background: var(--raise); font: 12.5px ui-monospace, Menlo, monospace; }
+.md-b pre { margin: 0 0 12px; padding: 10px 14px; border-radius: 7px; background: var(--side); font: 12.5px/1.6 ui-monospace, Menlo, monospace; }
+.md-b table { border-collapse: collapse; margin-bottom: 12px; } .md-b td, .md-b th { padding: 5px 14px 5px 10px; border: 1px solid var(--line); text-align: left; font-size: 13.5px; }
+.md-b a { color: var(--accent); }
+.md-none { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--dim); font-size: 14px; }
+.md-none .b { padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; color: var(--fg); }
+.chat { padding: 14px 26px; }
+.msg { display: grid; grid-template-columns: 32px 1fr; gap: 0 10px; margin-bottom: 18px; }
+.msg .av { width: 32px; height: 32px; font-size: 13px; border-radius: 8px; }
+.msg b small { margin-left: 6px; color: var(--faint); font-weight: 400; font-size: 12px; }
+.filex { display: inline-flex; align-items: center; gap: 10px; min-width: 280px; margin-top: 6px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); }
+.filex.at { border-color: var(--accent); }
+.filex small { display: block; color: var(--faint); font-size: 12px; }
+.filex .dl { margin-left: auto; color: var(--dim); }
+.kvx { padding: 0 26px 26px; }
+.kvg { margin-top: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); overflow: hidden; }
+.kvg .h { display: flex; align-items: center; gap: 8px; min-height: 35px; padding: 0 12px; border-bottom: 1px solid var(--line); font-weight: 600; }
+.kvg .h small { color: var(--faint); font-weight: 400; }
+.kvg .h span { margin-left: auto; color: var(--faint); font-size: 12px; font-weight: 400; }
+.kvr { display: grid; grid-template-columns: 240px 1fr auto; gap: 12px; align-items: center; min-height: 34px; padding: 0 12px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
+.kvr:last-child { border-bottom: 0; }
+.kvr .v { color: var(--dim); font-family: ui-monospace, Menlo, monospace; letter-spacing: .02em; }
+.kvr .v.hid { color: var(--faint); letter-spacing: 2px; }
+.kvr .ib { display: flex; gap: 12px; color: var(--faint); }
+.kvr .ib .on { color: var(--accent); }
+.kv-heads { display: grid; grid-template-columns: 240px 1fr; gap: 12px; padding: 10px 13px 0; color: var(--faint); font-size: 11.5px; font-weight: 600; }
+.tabbar.five { grid-template-columns: repeat(5, 1fr); }
+.tabbar svg { width: 21px; height: 21px; }
+.ph-page { display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 8px; }
+.ph-page .bk { display: grid; place-items: center; width: 40px; height: 44px; color: var(--accent); }
+.ph-page .bk svg, .ph-page .sh svg { width: 21px; height: 21px; }
+.ph-page b { flex: 1; min-width: 0; text-align: center; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-page .sh { display: grid; place-items: center; width: 40px; height: 44px; color: var(--accent); }
+.phone .md-b { padding: 10px 18px; font-size: 16px; height: 560px; }
+.ph-list { margin: 0 16px 14px; border-radius: 12px; background: var(--side); overflow: hidden; }
+.ph-r { position: relative; display: flex; align-items: center; gap: 12px; min-height: 46px; padding: 0 14px; }
+.ph-r svg { width: 18px; height: 18px; color: var(--dim); }
+.ph-r small { margin-left: auto; color: var(--faint); font-size: 14px; }
+.ph-r + .ph-r::before { content: ''; position: absolute; top: 0; left: 44px; right: 0; border-top: 1px solid var(--line); }
+.ph-r.lift { z-index: 4; border-radius: 12px; background: var(--raise); transform: scale(1.03) translateY(20px); box-shadow: 0 10px 26px rgb(0 0 0 / .55); }
+.ph-sec { padding: 4px 18px 8px; color: var(--dim); font-size: 14px; font-weight: 600; display: flex; }
+.ph-sec span { margin-left: auto; color: var(--accent); }
+.wk { display: grid; grid-template-columns: repeat(7, 1fr); padding: 0 12px 8px; text-align: center; font-size: 12px; color: var(--faint); }
+.wk b { display: grid; place-items: center; width: 34px; height: 34px; margin: 3px auto 2px; border-radius: 50%; color: var(--fg); font-size: 16px; font-weight: 500; }
+.wk .on b { background: var(--accent); color: var(--bg); font-weight: 700; }
+.wk i { display: block; width: 5px; height: 5px; margin: 0 auto; border-radius: 50%; background: var(--dim); } .wk i.no { background: none; }
+.hrs { position: relative; height: 385px; margin: 0 16px; overflow: hidden; }
+.hrs .h { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); color: var(--faint); font-size: 11px; }
+.hrs .bx { position: absolute; right: 0; left: 46px; padding: 5px 9px; border-left: 3px solid var(--c); border-radius: 6px; background: color-mix(in srgb, var(--c) 22%, var(--bg)); font-size: 14px; }
+.hrs .bx small { display: block; color: var(--dim); font-size: 12px; }
+.allday { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 16px 10px; font-size: 13.5px; }
+.allday span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 7px; background: var(--raise); }
+.mdays { display: grid; grid-template-columns: repeat(7, 1fr); padding: 0 10px 8px; text-align: center; }
+.mdays span { height: 44px; padding-top: 6px; font-size: 15px; } .mdays .o { color: var(--faint); opacity: .6; }
+.mdays .t b { display: inline-grid; place-items: center; width: 28px; height: 28px; margin: -3px 0; border-radius: 50%; background: var(--accent); color: var(--bg); }
+.mdays b { font-weight: 500; } .mdays i { display: block; width: 5px; height: 5px; margin: 5px auto 0; border-radius: 50%; background: var(--dim); }
+.ph-cell { border-radius: 12px; margin: 0 16px 14px; background: var(--side); overflow: hidden; }
+.ph-cell .kr { padding: 9px 14px; border-top: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; align-items: center; }
+.ph-cell .kr small { display: block; color: var(--faint); font-size: 14px; } .ph-cell .kr .eye { grid-row: 1 / 3; grid-column: 2; color: var(--dim); } .ph-cell .kr .eye.on { color: var(--accent); }
+.ph-cell .kr .eye svg { width: 20px; height: 20px; }
+.ph-cell .hd { padding: 11px 14px; font-weight: 600; font-size: 15px; } .ph-cell .hd small { color: var(--faint); font-weight: 400; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <button class="pick on" data-show="cal">Calendar</button>
+  <button class="pick" data-show="side">Sol menü sırası</button>
+  <button class="pick" data-show="right">Sağ tık</button>
+  <button class="pick" data-show="md">md eki</button>
+  <button class="pick" data-show="keys">Anahtarlar</button></div>
+<p class="note"><b>29 Aralık: onaylandı ve kodda.</b> Ekibin panosundan gelen beş iş. Üstteki düğmeler işler arasında geçer.</p>
+<div class="stage" id="stage"></div>
+<div class="legend" id="legend"></div>
+<script>
+const P = {
+  search: '<circle cx="6" cy="6" r="4"/><path d="m9.2 9.2 3.3 3.3"/>', filter: '<path d="M2 3h10L8.2 7.6V11l-2.4 1V7.6z"/>', down: '<path d="m4 5.5 3 3 3-3"/>', right: '<path d="m5.5 4 3 3-3 3"/>', left: '<path d="m8.5 4-3 3 3 3"/>',
+  star: '<path d="m7 1.8 1.6 3.3 3.6.5-2.6 2.5.6 3.6L7 10l-3.2 1.7.6-3.6L1.8 5.6l3.6-.5z"/>', cal: '<rect x="1.8" y="2.8" width="10.4" height="9.4" rx="1.6"/><path d="M1.8 5.8h10.4M4.6 1.5v2.4M9.4 1.5v2.4"/>', tasks: '<rect x="2" y="2" width="10" height="10" rx="2"/><path d="m4.6 7.1 1.7 1.7 3.2-3.5"/>',
+  board: '<path d="M2 2.5h3v9H2zM5.6 2.5h3v6h-3zM9.2 2.5h3v7.5h-3z"/>', note: '<path d="M3 1.8h5.5L11 4.3v7.9H3z"/><path d="M5 6.2h4M5 8.6h4"/>', keys: '<circle cx="4.6" cy="9.2" r="2.5"/><path d="m6.4 7.4 5-5M9.4 4.2l1.6 1.6"/>', coll: '<rect x="1.8" y="2.5" width="10.4" height="9" rx="1.4"/><path d="M1.8 5.6h10.4M5.4 5.6v5.9"/>', app: '<path d="M2 2h4v4H2zM8 2h4v4H8zM2 8h4v4H2zM8 8h4v4H8z"/>',
+  folder: '<path d="M1.8 3.2h3.6l1.2 1.5h5.6v6.5H1.8z"/>', plus: '<path d="M7 2.8v8.4M2.8 7h8.4"/>', video: '<rect x="1.5" y="3.5" width="7.5" height="7" rx="1.4"/><path d="m9 6.3 3.5-2v5.4L9 7.7"/>', move: '<path d="M2 7h9M8 4l3 3-3 3"/>', pen: '<path d="m2.5 11.5.7-2.8L9.6 2.3l2.1 2.1-6.4 6.4z"/>', trash: '<path d="M2.5 3.8h9M5.4 3.8V2.2h3.2v1.6M3.6 3.8l.6 8.2h5.6l.6-8.2"/>', list: '<path d="M4.8 3.5h7M4.8 7h7M4.8 10.5h7M2 3.5h.1M2 7h.1M2 10.5h.1"/>', sort: '<path d="M4 2.5v9M2 9.5l2 2 2-2M8 3.5h4M8 6.5h3M8 9.5h2"/>',
+  cog: '<circle cx="7" cy="7" r="2"/><path d="M7 1.6v1.8M7 10.6v1.8M1.6 7h1.8M10.6 7h1.8M3.2 3.2l1.3 1.3M9.5 9.5l1.3 1.3M10.8 3.2 9.5 4.5M4.5 9.5l-1.3 1.3"/>', copy: '<rect x="4.5" y="4.5" width="7.5" height="7.5" rx="1.4"/><path d="M9.5 4.5V2H2v7.5h2.5"/>', undo: '<path d="M4.5 2.5 2 5l2.5 2.5M2 5h6a3.5 3.5 0 0 1 0 7H5"/>', eye: '<path d="M1.2 7S3.4 3 7 3s5.8 4 5.8 4-2.2 4-5.8 4S1.2 7 1.2 7z"/><circle cx="7" cy="7" r="1.7"/>', dl: '<path d="M7 2v7M4 6.4 7 9.4l3-3M2.5 12h9"/>', up: '<path d="M7 9V2M4 4.8l3-3 3 3M2.5 12h9"/>', clip: '<path d="m11.5 6.5-4.8 4.8a2.8 2.8 0 0 1-4-4l5-5a1.9 1.9 0 0 1 2.7 2.7l-5 5"/>', bell: '<path d="M3.2 10h7.6L9.8 8.4V6a2.8 2.8 0 0 0-5.6 0v2.4zM6 11.8h2"/>', people: '<circle cx="5" cy="4.6" r="2"/><path d="M1.5 11.5c0-2 1.6-3.3 3.5-3.3s3.5 1.3 3.5 3.3M9 2.9a2 2 0 0 1 0 3.5M10 8.4c1.5.3 2.5 1.5 2.5 3.1"/>', chat: '<path d="M2 2.8h10v7H6.2L3.4 12V9.8H2z"/>', clock: '<circle cx="7" cy="7" r="5"/><path d="M7 4.2V7l2 1.4"/>', x: '<path d="m3.5 3.5 7 7M10.5 3.5l-7 7"/>', flag: '<path d="M3 12.2V2.2h7.5L8.8 5l1.7 2.8H3"/>', tag: '<path d="M2 2h4.6l5.4 5.4-4.6 4.6L2 6.6z"/><path d="M4.4 4.4h.1"/>', out: '<path d="M8 2h4v4M12 2 6.8 7.2M10.5 8v4H2V3.5h4"/>', check: '<path d="m2.8 7.4 2.8 2.8 5.6-6"/>', share: '<path d="M7 8.5V1.8M4.6 4 7 1.6 9.4 4M4 6H2.8v6.2h8.4V6H10"/>', quick: '<path d="M2.5 2.5h9v6l-3 3h-6z"/><path d="M8.5 11.5v-3h3"/>',
+};
+const ic = (n) => `<svg class="ic" viewBox="0 0 14 14">${P[n]}</svg>`;
+const av = (l, c) => `<span class="av" style="--c:${c}">${l}</span>`;
+
+/* ---------- the sidebar ---------- */
+const it = (name, o = {}) => `<div class="it ${o.cls ?? ''}">${o.icon ? ic(o.icon) : ''}${name}${o.right ?? ''}</div>`;
+const NUM = '<small><b>3</b> · 14</small>';
+const topRows = (on) => it('Tasks', { cls: on === 'Tasks' ? 'on' : '', right: NUM }) + it('Calendar', { cls: on === 'Calendar' ? 'on' : '' }) + '<div class="div"></div>' + it('Chat', { cls: on === 'Chat' ? 'on' : '', right: '<span class="cnt">2</span>' }) + it('Quick notes', { right: '<small>6</small>' });
+const space = (name, open = true) => `<div class="it space"><span class="chev">${ic(open ? 'down' : 'right')}</span>${name}</div>`;
+const sidebar = (on) => `<div class="app-side"><div class="find">${ic('search')} Search</div>${topRows(on)}
+  <div class="grp">FAVORITES</div>${it('Roadmap', { icon: 'board' })}
+  ${space('Personal')}${it('Inbox', { cls: 'l1', icon: 'tasks' })}${it('House', { cls: 'l1', icon: 'tasks' })}${it('Reading', { cls: 'l1', icon: 'note' })}
+  ${space('Studio')}${it('Roadmap', { cls: 'l1', icon: 'board' })}${it('Website', { cls: 'l1', icon: 'folder' })}${it('Clients', { cls: 'l1', icon: 'coll' })}${it('Brand guide', { cls: `l1${on === 'Brand guide' ? ' on' : ''}`, icon: 'note' })}${it('Servers', { cls: `l1${on === 'Servers' ? ' on' : ''}`, icon: 'keys' })}</div>`;
+const win = (on, main, cls = '') => `<div class="window ${cls}">${sidebar(on)}<div class="main">${main}</div></div>`;
+
+/* ---------- 1. Calendar ---------- */
+const OL = '#6aa5f0', GO = '#5cb87a', ME = '#c98be0', RE = '#5ccfc0';
+const ev = (t, c, h = '') => `<div class="cal-t ev" style="--c:${c}"><span>${h ? `<em>${h}</em> ` : ''}${t}</span></div>`;
+const tk = (t, c = 'var(--faint)', sq = '', late = '') => `<div class="cal-t ${late}"><i class="ring ${sq}" style="--c:${c}"></i><span>${t}</span></div>`;
+const EVENTS = { 1: ev('Sprint review', OL, '10:00'), 3: ev('Dentist', GO, '16:30'), 8: ev('Weekly meeting', ME, '11:00'), 9: ev('Client call', OL, '14:00'), 11: ev('Kerem’s birthday', GO), 15: ev('Weekly meeting', ME, '11:00') + ev('Budget talk', OL, '15:00'), 17: ev('Push day', RE), 22: ev('Weekly meeting', ME, '11:00'), 24: ev('Flight to İzmir', GO, '08:15'), 25: ev('Family', GO), 29: ev('Weekly meeting', ME, '11:00') + ev('Year review', OL, '13:30'), 31: ev('Office closed', OL) };
+const TASKS = { 2: tk('Send the invoice', 'var(--p1)'), 4: tk('STU-41 Booking page', 'var(--p3)', 'sq'), 9: tk('Renew the domain', 'var(--p2)'), 14: tk('Draft the newsletter'), 17: tk('STU-44 Login flow', 'var(--p1)', 'sq'), 18: tk('Order new chairs'), 23: tk('Pack for the trip'), 28: tk('Pay the rent', 'var(--p1)', '', 'late'), 29: tk('Backups check', 'var(--p2)'), 30: tk('STU-47 Release notes', 'var(--p2)', 'sq') };
+const EMPTY = {};
+function month(events, tasks) {
+  const cells = Array.from({ length: 35 }, (_, i) => {
+    const d = new Date(2026, 10, 30 + i), here = d.getMonth() === 11, n = d.getDate();
+    return `<div class="day${here ? '' : ' out'}${here && n === 29 ? ' today' : ''}"><span class="n">${n}</span>${here ? (events[n] ?? '') + (tasks[n] ?? '') : ''}</div>`;
+  }).join('');
+  return `<div class="cal"><div class="wd">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => `<span>${d}</span>`).join('')}</div><div class="grid">${cells}</div></div>`;
+}
+const CALPOP = (tasks) => `<div class="pop" style="right:130px"><div class="pc">SHOW</div>
+  <div class="r">${ic('tasks')}Tasks and cards${tasks ? '<span class="ok">✓</span>' : ''}</div><div class="r">${ic('cal')}Events<span class="ok">✓</span></div><div class="r">${ic('video')}Meetings<span class="ok">✓</span></div><div class="r">${ic('coll')}Records<span class="ok">✓</span></div>
+  <div class="sep"></div><div class="r">Labels<small>Any</small><span class="go">›</span></div><div class="r">Priority<small>Any</small><span class="go">›</span></div><div class="r">In<small>Everywhere</small><span class="go">›</span></div></div>`;
+const calHead = (o = {}) => `<div class="th"><b>Calendar</b><span class="scope">Mine${ic('down')}</span>
+  <span class="up-month" style="margin-left:0"><span class="tod">Today</span><span>${ic('left')}</span><span>${ic('right')}</span><span class="mn">December 2026</span></span><span class="vsw"><i>Day</i><i>Week</i><i class="on">Month</i></span>
+  <span class="search">${ic('search')} Search</span><span class="btn${o.pop ? ' open' : ''}${o.n ? ' on' : ''}">${ic('filter')} Filter${o.n ? ` · ${o.n}` : ''}</span><span class="add">Add task</span>${o.pop ?? ''}</div>`;
+const row = (t, where, c = '', key = '') => `<div class="task"><span class="cb ${c}${key ? ' card' : ''}"></span><div>${key ? `<span class="key">${key}</span>` : ''}${t}<small class="sub">${where}</small></div><span class="meta"><span>${where}</span></span></div>`;
+const LIST = `<div class="sec late">Overdue <small>1</small><span class="resch">Reschedule</span></div>${row('Pay the rent', 'Personal › House', 'p1')}
+  <div class="sec">Today <span class="when">Tue 29 Dec</span> <small>1</small></div><div class="ev"><i style="--c:${ME}"></i>11:00 – 11:45 &nbsp;Weekly meeting<small>Studio</small></div>${row('Backups check', 'Personal › Inbox', 'p2')}<div class="qa">+ Add task</div>
+  <div class="sec">Tomorrow <span class="when">Wed 30 Dec</span> <small>1</small></div>${row('Release notes', 'Studio › Roadmap', 'p2', 'STU-47')}<div class="qa">+ Add task</div>
+  <div class="sec fold"><span class="chev">${ic('right')}</span>No date <small>12</small></div>`;
+const tasksHead = `<div class="th"><b>Tasks</b><span class="scope">Mine${ic('down')}</span><span class="search">${ic('search')} Search</span><span class="btn">${ic('filter')} Filter</span><span class="add">Add task</span></div>`;
+
+/* ---------- the phone ---------- */
+const TABS = { Search: 'search', Browse: 'folder', Tasks: 'tasks', Calendar: 'cal', Chat: 'chat' };
+const tabbar = (on) => `<div class="tabbar five">${Object.entries(TABS).map(([n, i]) => `<span class="${n === on ? 'on' : ''}">${ic(i)}${n}</span>`).join('')}</div>`;
+const STATUS = '<div class="ph-status"><span>9:41</span><span>●●● ▮</span></div>';
+const phone = (on, body, over = '', fab = true) => `<div class="phone">${STATUS}${body}${fab ? '<div class="fab">+</div>' : ''}${tabbar(on)}${over}</div>`;
+const pw = (label, html) => `<div class="ph-wrap">${html}<span>${label}</span></div>`;
+const phTop = (h, acts) => `<div class="ph-top"><h1>${h}</h1><span class="acts">${acts}</span></div>`;
+const FA = `<span>${ic('filter')}</span><span>···</span>`;
+const seg = (on) => `<div class="ph-scope"><span>Mine${ic('down')}</span></div><div class="ph-seg"><i class="${on === 'Day' ? 'on' : ''}">Day</i><i class="${on === 'Month' ? 'on' : ''}">Month</i></div>`;
+const week = (busy) => `<div class="wk">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => { const n = [28, 29, 30, 31, 1, 2, 3][i]; return `<span class="${n === 29 ? 'on' : ''}">${d}<b>${n}</b><i class="${busy && [28, 29, 30, 31].includes(n) ? '' : 'no'}"></i></span>`; }).join('')}</div>`;
+const hours = (boxes) => `<div class="hrs">${[10, 11, 12, 13, 14, 15, 16].map((h, i) => `<div class="h" style="top:${i * 56 + 6}px">${h}:00</div>`).join('')}${boxes}</div>`;
+const bx = (t, sub, c, from, len) => `<div class="bx" style="--c:${c};top:${(from - 10) * 56 + 8}px;height:${len * 56 - 4}px">${t}<small>${sub}</small></div>`;
+const phoneDay = phone('Calendar', phTop('Calendar', FA) + seg('Day') + week(true) + `<div class="allday"><span><i class="cb p2" style="width:14px;height:14px"></i>Backups check</span></div>` + hours(bx('Weekly meeting', '11:00 – 11:45 · Studio', ME, 11, .9) + bx('Year review', '13:30 – 15:00 · Outlook', OL, 13.5, 1.5)));
+const phoneDayEmpty = phone('Calendar', phTop('Calendar', FA) + seg('Day') + week(false) + `<div class="empty"><b>Nothing on this day</b><span style="color:var(--accent)">+ Add a task on Tue 29 Dec</span></div>`);
+const phoneMonth = phone('Calendar', phTop('Calendar', FA) + seg('Month') + `<div style="display:flex;padding:0 18px 6px;font-weight:600">December 2026<span style="margin-left:auto;color:var(--accent)">${ic('left')} &nbsp;&nbsp; ${ic('right')}</span></div><div class="mdays">${Array.from({ length: 35 }, (_, i) => { const d = new Date(2026, 10, 30 + i), h = d.getMonth() === 11, n = d.getDate(); return `<span class="${h ? '' : 'o'}${h && n === 29 ? ' t' : ''}"><b>${n}</b>${h && (EVENTS[n] || TASKS[n]) ? '<i></i>' : ''}</span>`; }).join('')}</div>` + `<div class="ph-body" style="height:200px"><div class="sec">Today <span class="when">Tue 29 Dec</span></div><div class="ev"><i style="--c:${ME}"></i>11:00 Weekly meeting</div><div class="ev"><i style="--c:${OL}"></i>13:30 Year review</div>${row('Backups check', 'Personal › Inbox', 'p2')}</div>`);
+const phoneTasks = phone('Tasks', phTop('Tasks', FA) + `<div class="ph-scope"><span>Mine${ic('down')}</span></div><div class="ph-body" style="height:480px">${LIST}</div>`);
+const phr = (icon, name, right = '', cls = '') => `<div class="ph-r ${cls}">${ic(icon)}${name}${right ? `<small>${right}</small>` : ''}</div>`;
+const browse = (list, over = '', gear = true) => phone('Browse', phTop('Browse', `${gear ? `<span>${ic('cog')}</span>` : ''}<span>+</span>`) + `<div class="ph-list">${phr('quick', 'Quick notes', '6')}</div><div class="ph-sec">Studio<span>···</span></div><div class="ph-list" style="overflow:visible">${list}</div>`, over, false);
+const STUDIO = phr('board', 'Roadmap', '14') + phr('folder', 'Website', '›') + phr('coll', 'Clients', '32') + phr('note', 'Brand guide') + phr('keys', 'Servers', '9');
+
+/* ---------- menus ---------- */
+/** [icon, words, right side, flags]: n new here, r red, o checked, s a menu of its own. '-' a line. */
+const menu = (rows, style = '') => `<div class="menu" style="${style}">${rows.map((r) => r === '-' ? '<div class="sep"></div>' : `<div class="r ${/n/.test(r[3] ?? '') ? 'new' : ''} ${/r/.test(r[3] ?? '') ? 'red' : ''} ${/a/.test(r[3] ?? '') ? 'at' : ''} ${/x/.test(r[3] ?? '') ? 'off' : ''}">${r[0] ? ic(r[0]) : '<svg class="ic"></svg>'}${r[1]}${r[2] ? `<small>${r[2]}</small>` : ''}${/s/.test(r[3] ?? '') ? '<span class="go">›</span>' : ''}${/o/.test(r[3] ?? '') ? '<span class="ok">✓</span>' : ''}</div>`).join('')}</div>`;
+const OWN = (n = 'n') => [['star', 'Add to favorites', '', n], ['move', 'Move to…', '', n], ['pen', 'Rename', '', n], ['trash', 'Delete', '', `r${n}`]];
+const PTR = (x, y) => `<span class="ptr" style="left:${x}px;top:${y}px"><svg viewBox="0 0 13 19"><path d="M1 1v14l3.6-3.2 2.3 5.4 2.4-1-2.3-5.3H12z"/></svg></span>`;
+const shot = (title, small, bg, rows, x, y, h) => `<div class="shot"><h4>${title} <small>${small}</small></h4><div class="frame"${h ? ` style="height:${h}px"` : ''}>${bg}${menu(rows, `left:${x}px;top:${y}px`)}${PTR(x - 4, y - 6)}</div></div>`;
+const colx = (n, cards) => `<div class="colx"><h5>${n}</h5>${cards.join('')}</div>`;
+const kcx = (k, t, on) => `<div class="kcx${on ? ' on' : ''}">${t}<small>${k}</small></div>`;
+const BOARD = (on) => `<div class="fr-h"><b>Roadmap</b><span class="vsw"><i class="on">Board</i><i>List</i><i>Calendar</i></span></div><div class="cols">${colx('To do · 2', [kcx('STU-47', 'Release notes', on), kcx('STU-49', 'Price page')])}${colx('Doing · 1', [kcx('STU-44', 'Login flow')])}</div>`;
+const lines = (rows) => `<div class="lines">${rows.map(([l, t, r, on]) => `<div class="ln${on ? ' on' : ''}">${l}${t}${r ? `<small>${r}</small>` : ''}</div>`).join('')}</div>`;
+const RING = '<i class="cb"></i>';
+const fh = (t) => `<div class="fr-h"><b>${t}</b></div>`;
+const SHOTS = () => [
+  shot('Sol menü', 'listenin altındaki boşluk', `<div class="app-side" style="width:230px;height:100%">${space('Personal')}${it('Inbox', { cls: 'l1', icon: 'tasks' })}${space('Studio')}${it('Roadmap', { cls: 'l1', icon: 'board' })}</div>`, [['plus', 'Add new', 'Personal', 'ns'], ['quick', 'New quick note', '', 'n'], '-', ['people', 'Add a space…', '', 'n'], ['cog', 'Settings…', '', 'n']], 90, 200),
+  shot('Pano', 'kolonların dışı', BOARD(), [['plus', 'Add card', '', 'n'], ['board', 'Add column', '', 'n'], '-', ['list', 'View', 'Board', 'ns'], ['filter', 'Filter…', '', 'n'], ['flag', 'Hide phases', '', 'n'], ['coll', 'Fields…', '', 'n'], '-', ...OWN()], 176, 96),
+  shot('Kolon', 'kolonun boş yeri ya da adı', BOARD(), [['plus', 'Add card', '', 'n'], '-', ['pen', 'Rename'], ['check', 'Kind', 'Active', 's'], ['bell', 'Notify me'], ['people', 'Notify others…'], '-', ['plus', 'Add column after'], ['left', 'Move left'], ['right', 'Move right'], ['trash', 'Delete column', '', 'r']], 120, 96),
+  shot('Kart', '', BOARD(true), [['out', 'Open', '', 'n'], '-', ['board', 'Status', 'To do', 's'], ['flag', 'Priority', 'P2', 'ns'], ['people', 'Give to', 'Eren', 'ns'], ['cal', 'Due', 'Tomorrow', 'ns'], ['tag', 'Labels', '', 'ns'], '-', ['copy', 'Copy as brief'], ['trash', 'Delete', '', 'r']], 120, 92),
+  shot('Görev listesi', 'görevlerin altı', fh('House') + lines([[RING, 'Pay the rent', '28 Dec'], [RING, 'Order new chairs', '18 Dec']]), [['plus', 'Add task', '', 'n'], ['list', 'Add section', '', 'n'], '-', ['filter', 'Filter…', '', 'n'], ['check', 'Show 4 completed', '', 'n'], '-', ...OWN()], 110, 122),
+  shot('Görev', 'listede ve Tasks’ta', fh('House') + lines([[RING, 'Pay the rent', '28 Dec', true], [RING, 'Order new chairs', '18 Dec']]), [['cal', 'Due date', '28 Dec', 'ns'], ['flag', 'Priority', 'P1', 'ns'], ['people', 'Give to', '', 'ns'], ['tag', 'Labels', '', 'ns'], ['plus', 'Add subtask', '', 'n'], '-', ['move', 'Move to…'], ['bell', 'Remind me…'], ['clock', 'Activity…'], '-', ['trash', 'Delete', '', 'r']], 130, 64),
+  shot('Tasks', 'günlerin arası ve altı', fh('Tasks') + lines([[RING, 'Backups check', 'Today'], [RING, 'Release notes', 'Tomorrow']]), [['plus', 'Add task', '', 'n'], '-', ['people', 'Show', 'Mine', 'ns'], ['filter', 'Filter…', '', 'n'], ['clock', 'Reschedule overdue', '', 'n']], 120, 124),
+  shot('Calendar', 'bir gün ya da saat', fh('December 2026') + `<div class="cal" style="margin:0 14px"><div class="grid" style="grid-template-columns:repeat(3,1fr)"><div class="day"><span class="n">16</span></div><div class="day"><span class="n">17</span>${ev('Push day', RE)}</div><div class="day"><span class="n">18</span></div></div></div>`, [['plus', 'Add task on Wed 16 Dec', '', 'n'], ['video', 'Schedule a meeting…', '', 'n'], '-', ['cal', 'Open Wed 16 Dec', '', 'n'], ['list', 'View', 'Month', 'ns'], ['filter', 'Filter…', '', 'n'], ['cog', 'Calendars…', '', 'n']], 62, 116),
+  shot('Takvimdeki etkinlik ve görev', 'görevde Görev menüsü açılır', fh('December 2026') + `<div class="cal" style="margin:0 14px"><div class="grid" style="grid-template-columns:repeat(3,1fr)"><div class="day"><span class="n">1</span>${ev('Sprint review', OL, '10:00')}</div><div class="day"><span class="n">2</span></div><div class="day"><span class="n">3</span>${ev('Dentist', GO, '16:30')}</div></div></div>`, [['out', 'Open in Outlook', '', 'n'], ['cog', 'Calendars…', '', 'n']], 82, 104),
+  shot('Koleksiyon', 'tablonun altı', fh('Clients') + lines([['', 'Atlas Studio', 'Active'], ['', 'Meridian', 'Lead']]), [['plus', 'New client', '', 'n'], '-', ['filter', 'Filter…', '', 'n'], ['coll', 'Columns…', '', 'n'], ['pen', 'Fields…', '', 'n'], '-', ['up', 'Export', '', 'ns'], ['dl', 'Import…', '', 'n'], '-', ...OWN()], 120, 118, 470),
+  shot('Anahtarlar', 'grupların altı', fh('Servers') + lines([['', 'DB_HOST', '•••••••'], ['', 'DB_PASSWORD', '•••••••']]), [['plus', 'Add key', '', 'n'], ['folder', 'Add group', '', 'n'], '-', ['list', 'View', 'Table', 'ns'], '-', ...OWN()], 120, 120),
+  shot('Quick notes', 'notların arası', fh('Quick notes') + `<div class="cols"><div class="kcx" style="width:150px">Wi-Fi at the office</div><div class="kcx" style="width:150px">Gift ideas</div></div>`, [['plus', 'New quick note', '', 'n'], ['sort', 'Sort', 'Custom', 'ns']], 130, 110, 300),
+  shot('Chat listesi', 'konuşmaların altı', `<div class="app-side" style="width:250px;height:100%">${space('Studio')}${it('# general', { cls: 'l1' })}${it('# design', { cls: 'l1' })}</div>`, [['pen', 'New message…', '', 'n'], ['plus', 'New room…', '', 'n'], ['search', 'Browse rooms…', '', 'n'], '-', ['cog', 'Settings…', '', 'n']], 100, 130, 300),
+  shot('Konuşma', 'mesajların arasındaki boşluk', fh('# general') + `<div class="chat"><div class="msg">${av('E', '#4a7a5c')}<div><b>Eren<small>10:12</small></b><div>The new page is up.</div></div></div></div>`, [['star', 'Add to favorites', '', 'n'], ['bell', 'Notifications', 'All', 'ns'], ['cog', 'Settings…', '', 'n'], ['x', 'Leave room', '', 'rn']], 190, 120, 300),
+  shot('Files', 'dosyaların arası', fh('Files') + lines([[ic('clip'), 'logo.svg', '12 KB'], [ic('clip'), 'plan.pdf', '1.4 MB']]), [['up', 'Upload…', '', 'n'], ['list', 'Show', 'All', 'ns'], ['sort', 'Sort', 'Newest', 'ns']], 150, 120, 300),
+  shot('Meetings', 'toplantıların altı', fh('Meetings') + lines([[ic('video'), 'Weekly meeting', '11:00']]), [['video', 'Start now', '', 'n'], ['cal', 'Schedule…', '', 'n']], 60, 100, 300),
+].join('');
+
+/* ---------- md ---------- */
+const MD = `<h1>Release plan</h1><p>What goes out in January, and who has it. Questions go to <a>#general</a>.</p><h2>Before the release</h2><ul><li>Freeze the texts on <b>5 January</b></li><li>Run <code>pnpm e2e</code> on both widths</li><li>Tell the clients a day before</li></ul><h2>Who does what</h2><table><tr><th>Part</th><th>Who</th><th>Day</th></tr><tr><td>Booking page</td><td>Eren</td><td>6 Jan</td></tr><tr><td>Login flow</td><td>Mert</td><td>7 Jan</td></tr></table><pre>pnpm build
+pnpm release</pre>`;
+const mdwin = (name, size, body) => `<div class="shade"></div><div class="md-win"><div class="md-h">${ic('note')}<b>${name}</b><small>${size}</small><span class="b">${ic('dl')} Download</span><span class="x">×</span></div><div class="md-b">${body}</div></div>`;
+const filex = (name, size, at) => `<div class="filex${at ? ' at' : ''}">${ic('note')}<span><b>${name}</b><small>${size} · Markdown</small></span><span class="dl">${ic('dl')}</span></div>`;
+const chatMain = `<div class="th"><b># general</b></div><div class="chat"><div class="msg">${av('M', '#7a5a8a')}<div><b>Mert<small>09:58</small></b><div>Here is the plan, have a look before the meeting.</div>${filex('release-plan.md', '4 KB', true)}</div></div><div class="msg">${av('E', '#4a7a5c')}<div><b>Eren<small>10:12</small></b><div>Looks good to me.</div></div></div></div>`;
+const phMd = (name, body) => `<div class="phone">${STATUS}<div class="ph-page"><span class="bk">${ic('left')}</span><b>${name}</b><span class="sh">${ic('share')}</span></div><div class="md-b">${body}</div></div>`;
+
+/* ---------- keys ---------- */
+const kvr = (k, v, open) => `<div class="kvr"><span>${k}</span><span class="v${open ? '' : ' hid'}">${open ? v : '••••••••'}</span><span class="ib"><span class="${open ? 'on' : ''}">${ic('eye')}</span>${ic('copy')}<span>···</span></span></div>`;
+const kvg = (name, n, rows) => `<div class="kvg"><div class="h">${name} <small>${n}</small><span>Copy as .env &nbsp; + Key &nbsp; ···</span></div>${rows}</div>`;
+const keysHead = `<div class="th"><b>Servers</b><span class="vsw"><i class="on">Table</i><i>Text</i></span><span class="search">${ic('search')} Search</span><span class="btn">Add group</span><span class="add">Add key</span></div>`;
+const HEADS = '<div class="kv-heads"><span>Key</span><span>Value</span></div>';
+const kr = (k, v, open) => `<div class="kr">${k}<small>${open ? v : '••••••••'}</small><span class="eye${open ? ' on' : ''}">${ic('eye')}</span></div>`;
+
+const sb = (body, text, wide) => `<div class="sidebox${wide ? ' wide' : ''}"><div class="app-side">${body}</div><p>${text}</p></div>`;
+const L = (n, icon, cls = '') => it(n, { cls: `l1 ${cls}`, icon });
+const VIEWS = {
+  cal: () => ({
+    desk: [['Dolu ay: Calendar, Tasks’ın altında kendi satırı', win('Calendar', calHead() + month(EVENTS, TASKS))], ['Filter açık, görevler kapatılmış', win('Calendar', calHead({ pop: CALPOP(false), n: 1 }) + month(EVENTS, EMPTY))], ['Boş ay', win('Calendar', calHead() + month(EMPTY, EMPTY) + '<div class="cal-foot">Nothing in December. &nbsp;<b>Connect Outlook or Google</b></div>')], ['Tasks: yalnız liste kalır', win('Tasks', tasksHead + `<div class="tl">${LIST}</div>`)]],
+    phones: pw('Calendar kendi sekmesi. Settings, Browse’un üstündeki dişliye geçer.', phoneDay) + pw('Ay', phoneMonth) + pw('Boş gün', phoneDayEmpty) + pw('Tasks: Day ve Month düğmeleri kalkar.', phoneTasks) + pw('Browse: Settings dişlisi sağ üstte.', browse(STUDIO)),
+    legend: `<h3>Ne değişir</h3><ul><li>Sol menüde <b>Tasks</b>’ın altında <b>Calendar</b>. Tasks’taki List | Calendar düğmesi kalkar, Tasks yalnız listedir.</li>
+      <li>Calendar’da bugün ne görünüyorsa o görünür: etkinlikler, toplantılar, app kayıtları, tarihli görev ve kartlar. <b>Filter’ın başına Show gelir</b>: görevleri istemeyen kapatır, seçim cihazda kalır.</li>
+      <li>Tasks listesinde günün etkinlikleri ve toplantıları bugünkü gibi durur; gün planlarken lazım.</li><li>Kayıtlı filtre sekmelerinde takvim kalkar, onlar da listedir.</li><li>Pano ve koleksiyonların kendi takvimi aynı kalır.</li></ul>
+      <h3>Telefon</h3><p>Alt çubukta zaten beş sekme var (Search, Browse, Tasks, Chat, Settings), altıncısı sığmaz. Öneri: Calendar gelir, <b>Settings Browse’un sağ üstündeki dişliye geçer</b>. Öbür yol: çubuk aynı kalır, Calendar Browse’da Quick notes’un üstünde bir satır olur ama her açışta bir dokunuş fazladır.</p>`,
+  }),
+  side: () => ({
+    desk: [['Bilgisayar', `<div class="sides">
+      ${sb(space('Studio') + L('Website', 'folder') + L('Roadmap', 'board') + L('Clients', 'coll') + L('Brand guide', 'note') + L('Servers', 'keys'), 'Açılış: hiçbir şey yer değiştirmez, bugünkü sıra ne ise o.')}
+      ${sb(space('Studio') + L('Website', 'folder') + '<div class="dropline"></div>' + L('Roadmap', 'board') + L('Clients', 'coll') + L('Brand guide', 'note', 'lift') + L('Servers', 'keys'), 'Sürüklerken satırların arasında çizgi çıkar: oraya girer.')}
+      ${sb(space('Studio') + L('Website', 'folder', 'into') + L('Roadmap', 'board') + L('Clients', 'coll') + L('Brand guide', 'note', 'lift') + L('Servers', 'keys'), 'Klasörün üstüne gelince klasör çerçevelenir: içine taşınır, bugünkü gibi.')}
+      ${sb(space('Studio') + L('Website', 'folder') + L('Brand guide', 'note') + L('Roadmap', 'board') + L('Clients', 'coll') + L('Servers', 'keys') + menu([['list', 'Group by', 'Type', 'sx'], ['sort', 'Sort by', 'Custom', 'sa'], ['undo', 'Reset to defaults']], 'left:60px;top:44px;width:196px') + menu([['', 'Custom', '', 'o'], ['', 'Name'], ['', 'Date created'], ['', 'Last modified'], '-', ['', 'Ascending', '', 'x'], ['', 'Descending', '', 'x']], 'left:252px;top:72px;width:170px'), 'Sort by: Custom başta ve varsayılan. Ötekiler duruyor.', true)}
+      ${sb(space('Studio') + L('New note', 'note', 'on') + L('Website', 'folder') + L('Roadmap', 'board') + L('Clients', 'coll'), 'Yeni eklenen en üste gelir, Quick notes’taki gibi.')}
+      ${sb(space('Personal') + L('Inbox', 'tasks') + space('Studio') + '<div class="it l1" style="color:var(--faint)">Empty</div>', 'Seyrek ve boş: sıralanacak bir şey yokken bugünkü gibi.')}</div>`, 'raw']],
+    phones: pw('Basılı tutup sürüklenir; tutup bırakınca bugünkü menüsü açılır.', browse(phr('folder', 'Website', '›') + phr('board', 'Roadmap', '14') + phr('note', 'Brand guide', '', 'lift') + phr('coll', 'Clients', '32') + phr('keys', 'Servers', '9')).replace('class="fab"', 'hidden')) + pw('Space’in ··· menüsünden Sort by', browse(STUDIO, `<div class="p-dim"></div><div class="p-sheet"><div class="grab"></div><div class="sh"><span></span><h4>Sort by</h4><span>Done</span></div><div class="group"><div class="so">Custom<span class="ok">✓</span></div><div class="so">Name</div><div class="so">Date created</div><div class="so">Last modified</div></div></div>`)),
+    legend: `<h3>Adı: Custom</h3><p>Quick notes’ta elle dizilen sıranın adı zaten <b>Custom</b>; aynı iş iki yerde aynı adı taşır.</p>
+      <ul><li><b>Sıra yalnız senin.</b> Ortak space’te başkasının menüsü değişmez. Telefonda ve bilgisayarda aynı sırayı görürsün, Favorites gibi.</li>
+      <li><b>Varsayılan olur.</b> Sıralamasını değiştirmemiş klasörler Custom’a geçer ve bugünkü dizilişle başlar. Name ya da Last modified seçilmişse seçim kalır.</li>
+      <li>Custom’da <b>Group by, Folders first, Ascending ve Descending soluktur</b>: her şeyin yerini sen verirsin. Name’e geçince geri gelirler.</li>
+      <li>Name gibi bir sırada satır araya bırakılamaz, yalnız klasöre taşınır, bugünkü gibi.</li></ul>`,
+  }),
+  right: () => ({
+    desk: [['Sarı nokta: bugün sağ tıkta olmayan', `<div class="mgrid">${SHOTS()}</div>`, 'raw']],
+    phones: '',
+    legend: `<h3>Kural</h3><ul><li><b>Boş yere sağ tık o ekranın menüsüdür:</b> ne eklenir, nasıl gösterilir, sonra o şeyin kendi işleri (favori, taşı, ad, sil).</li>
+      <li><b>Satıra sağ tık onun menüsüdür:</b> kart ve görevde durum, öncelik, kişi, tarih, etiket pencere açmadan değişir.</li>
+      <li>Hepsi uygulamada bugün zaten yapılabilen işler; yeni bir yetenek yok. O an anlamı olmayan satır hiç çıkmaz (sunucu yoksa toplantı, kişi yoksa Give to).</li>
+      <li><b>Yazının, linkin ve resmin üstünde</b> bugünkü menü kalır: kopyala, yapıştır, yazım denetimi.</li><li>Klasör ve space başlığının menüsü aynı kalır, Custom sırası eklenir.</li>
+      <li>Trash’te boş yere sağ tık: Empty trash. App’in ana sayfasında: app’in sol menüdeki menüsü. Sekme çubuğunda: New note, Close all.</li></ul>
+      <h3>Telefon</h3><p>Sağ tık yok. Kart ve göreve basılı tutunca açılan menü aynı kalır; boş yere basmak bir şey açmaz, ekranın işleri + ve ··· düğmelerindedir.</p>`,
+  }),
+  md: () => ({
+    desk: [['Dolu: chat’te dosyaya tıklayınca', win('Chat', chatMain, 'tall').replace(/<\/div>$/, mdwin('release-plan.md', '4 KB', MD) + '</div>')], ['Kısa dosya', win('Chat', chatMain, 'tall').replace(/<\/div>$/, mdwin('todo.md', '64 B', '<ul><li>Call the printer</li><li>Send the logo</li></ul>') + '</div>')], ['Boş dosya', win('Chat', chatMain, 'tall').replace(/<\/div>$/, mdwin('empty.md', '0 B', '<div class="md-none">This file is empty.</div>') + '</div>')], ['Açılamayınca', win('Chat', chatMain, 'tall').replace(/<\/div>$/, mdwin('release-plan.md', '4 KB', '<div class="md-none">The file could not be opened.<span class="b">Try again</span></div>') + '</div>')]],
+    phones: pw('Telefonda sayfa olarak gelir; sağ üstte Paylaş.', phMd('release-plan.md', MD)) + pw('Boş dosya', phMd('empty.md', '<div class="md-none">This file is empty.</div>')) + pw('Açılamayınca', phMd('release-plan.md', '<div class="md-none">The file could not be opened.<span class="b">Try again</span></div>')),
+    legend: `<h3>md eki</h3><ul><li>Dosyaya tıklayınca ortada bir pencere açılır, not gibi biçimli okunur. Yalnız okunur.</li><li><b>Download</b> bugünkü gibi indirir; satırdaki indirme düğmesi de kalır.</li>
+      <li>Her yerde aynı: chat, kartın dosyaları, nottaki ek ve Files. Web’de de masaüstünde de.</li><li>Yalnız <b>.md ve .markdown</b>. Öteki dosyalar bugünkü gibi davranır.</li></ul>`,
+  }),
+  keys: () => ({
+    desk: [['Dolu: bir değer açılmış', win('Servers', keysHead + `<div class="kvx">${HEADS}${kvg('Production', 4, kvr('DB_HOST', 'db.example.com') + kvr('DB_USER', 'app', true) + kvr('DB_PASSWORD', '') + kvr('SITE_URL', ''))}${kvg('Staging', 2, kvr('DB_HOST', '') + kvr('DB_PASSWORD', ''))}</div>`)], ['Seyrek: grupsuz tek anahtar', win('Servers', keysHead + `<div class="kvx">${HEADS}${kvg('<span style="margin:0;color:var(--dim);font-size:13.5px">No group</span>', 1, kvr('wifi', ''))}</div>`)], ['Boş', win('Servers', keysHead + '<div class="kvx"><div class="empty"><span>No keys yet.</span></div></div>')]],
+    phones: pw('Telefonda: ad üstte, değer altında; hepsi gizli gelir.', `<div class="phone">${STATUS}<div class="ph-page"><span class="bk">${ic('left')}</span><b>Servers</b><span class="sh">···</span></div><div class="ph-cell"><div class="hd">Production <small>4</small></div>${kr('DB_HOST')}${kr('DB_USER', 'app', true)}${kr('DB_PASSWORD')}${kr('SITE_URL')}</div><div class="ph-cell"><div class="hd">Staging <small>2</small></div>${kr('DB_HOST')}${kr('DB_PASSWORD')}</div>${tabbar('Browse')}</div>`) + pw('Boş', `<div class="phone">${STATUS}<div class="ph-page"><span class="bk">${ic('left')}</span><b>Servers</b><span class="sh">···</span></div><div class="empty"><span>No keys yet.</span></div><div class="fab">+</div>${tabbar('Browse')}</div>`),
+    legend: `<h3>Anahtarlar</h3><ul><li><b>Bütün değerler gizli gelir.</b> Bugün yalnız adı şifreye benzeyenler gizleniyor; “wifi” gibi bir adın değeri açıkta kalıyordu.</li><li>Göz o satırı açar ve kapar. Kopyalamak için açmak gerekmez. Dosyadan çıkınca hepsi yeniden gizlenir.</li><li>Tablonun başında <b>Key</b> ve <b>Value</b> yazar.</li><li><b>Text</b> görünümü bugünkü gibi her şeyi açık gösterir: orası dosyanın kendisidir, elle seçilir.</li></ul>`,
+  }),
+};
+const stage = document.getElementById('stage'), legend = document.getElementById('legend');
+function fit() { document.querySelectorAll('.fit').forEach((f) => { const w = f.firstElementChild, k = Math.min(1, f.clientWidth / 1440); w.style.transform = `scale(${k})`; f.style.height = `${w.offsetHeight * k}px`; }); }
+function show(name) {
+  const v = VIEWS[name]();
+  document.querySelectorAll('.pick').forEach((b) => b.classList.toggle('on', b.dataset.show === name));
+  stage.innerHTML = v.desk.map(([t, h, raw]) => `<div class="cap">${t}</div>${raw ? h : `<div class="fit">${h}</div>`}`).join('') + (v.phones ? `<div class="cap">Telefon</div><div class="phones">${v.phones}</div>` : '');
+  legend.innerHTML = v.legend;
+  fit();
+}
+document.querySelectorAll('.pick').forEach((b) => b.addEventListener('click', () => { show(b.dataset.show); scrollTo(0, 0); }));
+addEventListener('hashchange', () => show(VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'cal'));
+addEventListener('resize', fit);
+show(VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'cal');
+document.fonts?.ready.then(fit);
+</script>
+</body>
+</html>

@@ -6,6 +6,8 @@ import {
   type Board,
   byPerson,
   type CalendarEvent,
+  type CalendarLook,
+  type CalendarPart,
   type DayLoad,
   dayLoad,
   isOver,
@@ -50,20 +52,21 @@ import {
   withoutWaiting,
 } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
-import { type CSSProperties, Fragment, type ReactElement, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, Fragment, type MouseEvent, type ReactElement, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type CalendarBox, choiceColor, TimeGrid } from './Calendar';
-import { type CalendarRange, loadCalendarRange, loadUpcomingView, pageBox, pageWindow, saveCalendarRange, saveUpcomingView, type UpcomingView } from './device';
+import { type CalendarRange, pageBox, pageWindow } from './device';
 import type { TaskPlaceChoice } from './dialogs';
-import { type FilterPlace, keepingWho, personText, ScopeButton, SearchBox, useFilter, withWho } from './FilterBar';
+import { type FilterPlace, keepingWho, personText, ScopeButton, scopeItem, SearchBox, useFilter, withWho } from './FilterBar';
 import { isBoardPath, isTaskListPath, listLabel, placeHeading, spaceLabel } from './items';
 import { StillOpening } from './Loading';
 import { Icon } from './Icon';
+import { type RightClick, useGround, useRightClick, viewItem } from './rightClick';
 import { clockNow, dateWords, DatePop, TaskComposer, useKept } from './TaskComposer';
-import { openCalendarEvent, useCalendarEvents, useWorkday } from './calendars';
+import { eventsShown, openCalendarEvent, useCalendarAccounts, useCalendarEvents, useWorkday } from './calendars';
 import { mentionWho, type ShownMention } from './MentionsView';
 import { type SpacePeople, WhoOf } from './People';
-import { AllDayEvents, EventBox, eventBoxes, EventChip, openEventBox } from './OutlookEvents';
+import { AllDayEvents, EventBox, eventBoxes, eventBoxMenu, EventChip, openEventBox } from './OutlookEvents';
 import {
   asAdded,
   CardRow,
@@ -92,17 +95,16 @@ import type { Place } from './taskPlace';
 
 // Tasks on a computer (design/tasks.md; Scheduled before, and Today and Upcoming before that): the
 // one view over every list and board. Its header says whose work it shows, the user's own as it
-// opens, and has Search and Filter; as it opens it is as the Upcoming mockups have it, in two views
-// chosen in its header and kept on the device. List: what is late first, with
-// Reschedule, then today, always, with what was completed today under it, then only the days that
-// have something, each with its tasks and cards and a row to add one on it; the free days between
-// two of them are one faint line, which adds on the first of them. Calendar: the month, as many
-// tasks a day as fit and +N more; a day opens in a small window, and a task dragged to another day
-// takes that day. No date, folded, ends the list. With other work than the user's own, or
+// opens, and has Search and Filter; as it opens it is as the Upcoming mockups have it: what is
+// late first, with Reschedule, then today, always, with what was completed today under it, then
+// only the days that have something, each with its tasks and cards and a row to add one on it; the
+// free days between two of them are one faint line, which adds on the first of them. The days as a
+// calendar are Calendar, a view of its own. No date, folded, ends the list. With other work than the user's own, or
 // something picked or searched for, only the days that match show, without the free days, the rows
 // to add on a day, the calendars' events and records; No date is unfolded.
 
-interface Props {
+/** What Tasks and Calendar are both given. */
+interface Common {
   /** What is shown of every list and board: whose work the look asks for, filtered as it asks. */
   lists: Record<string, Task[]>;
   boards: Record<string, Board>;
@@ -113,16 +115,6 @@ interface Props {
   place: FilterPlace;
   /** Everyone of every space, for whose work is shown; null with no space that has people. */
   team: SpacePeople | null;
-  /** What is shown that has no day, by its list or board. */
-  undated: Undated[];
-  /** The cards that wait on the person, as Tasks opens: first in the list, and not again by their day (design/agent-tickets.md 3). */
-  waiting?: readonly Waiting[];
-  /** A saved filter's or a label's view, which is this view kept (design/tasks.md 3 and 4): its name, a label's dot and space. It is never as Tasks opens. */
-  page?: { title: string; lead?: ReactNode; detail?: string };
-  /** What it asks besides what is picked here: a label's view its label, in its space. */
-  base?: Partial<FilterChoices>;
-  /** At the chips' end: Save as filter, or Revert and Save. */
-  end?: ReactNode;
   today: string;
   actions: TaskActions;
   /** Every list and section, for the list a new task goes in. */
@@ -135,6 +127,21 @@ interface Props {
   onStatus: (parts: string[] | null) => void;
   /** The spaces still read as the app opens, said under the days read so far. */
   still?: string | null;
+}
+
+interface Props extends Common {
+  /** What is shown that has no day, by its list or board. */
+  undated: Undated[];
+  /** The cards that wait on the person, as Tasks opens: first in the list, and not again by their day (design/agent-tickets.md 3). */
+  waiting?: readonly Waiting[];
+  /** A saved filter's or a label's view, which is this view kept (design/tasks.md 3 and 4): its name, a label's dot and space. It is never as Tasks opens. */
+  page?: { title: string; lead?: ReactNode; detail?: string };
+  /** What it asks besides what is picked here: a label's view its label, in its space. */
+  base?: Partial<FilterChoices>;
+  /** At the chips' end: Save as filter, or Revert and Save. */
+  end?: ReactNode;
+  /** Opens Calendar on a day, from the summary. */
+  onCalendar: (day: string) => void;
   /** The mentions not read yet, for Today's summary. */
   mentions: BriefMentions;
   /** Opens a list, a board or a collection the summary names. */
@@ -143,7 +150,15 @@ interface Props {
 
 /** What a view of it is given besides: Add task's presses, whether it is as it opens, and what a task added starts with. */
 /** In a view, a task is added with the day it was typed on. */
-type ViewProps = Omit<Props, 'onAdd'> & { onAdd: AddOn; asked: number; plain: boolean; start: TaskStart & Place };
+interface Given {
+  onAdd: AddOn;
+  asked: number;
+  plain: boolean;
+  start: TaskStart & Place;
+}
+type ViewProps = Omit<Props, 'onAdd'> & Given;
+/** Calendar's month and its days besides: what its Filter turned off. */
+type CalendarViewProps = Omit<CalendarProps, 'onAdd'> & Given & { hidden: readonly CalendarPart[]; /** The day adding was asked for. */ askedDay: string };
 type AddOn = (list: string, task: NewTask, on: string | null) => void;
 
 export const countOf = (undated: Undated[]) => undated.reduce((sum, group) => sum + group.tasks.length + group.cards.length, 0);
@@ -287,10 +302,12 @@ export const aheadBox = (ahead: RepeatAhead): CalendarBox => ({
 /** A repeating task's chip on a day ahead: faint and dashed, only to look at; clicked, it opens. */
 export function RepeatChip({ ahead, className = 'cal-t', onOpen }: { ahead: RepeatAhead; className?: string; onOpen: () => void }) {
   const { task } = ahead;
+  const right = useRightClick();
   return (
     <button
       type="button"
       className={`${className} rep-ghost`}
+      onContextMenu={(event) => right?.task(event, ahead.list, task)}
       style={task.priority < 4 ? ({ '--pc': priorityColor(task) } as CSSProperties) : undefined}
       title={`${task.title} · ${repeatWords(task.recurrence!)}`}
       onClick={(event) => {
@@ -556,6 +573,22 @@ function useAsked(asked: number, open: () => void) {
   }, [asked]);
 }
 
+/** The tasks, cards and subtasks that are late, to be given another day at once. */
+export function overdueOf(lists: Record<string, Task[]>, boards: Record<string, Board>, actions: TaskActions, today: string): Dated[] {
+  return [
+    ...dueToday(lists, today).overdue.map(({ list, task }) => ({ list, id: task.id })),
+    ...splitDueCards(boards, today).overdue.map(({ board, card }) => ({ board, id: card.id })),
+    ...splitDueSubtasks(actions.dueSubtasks(), today).overdue.map(subtaskRefOf),
+  ];
+}
+
+/** A task's or a card's right-click menu, from where a calendar shows it; a subtask and a record have none. */
+const entryMenu = (right: RightClick | null, actions: TaskActions, entry: Entry): ((event: MouseEvent) => void) | undefined => {
+  if (!right || 'calendar' in entry || 'subtask' in entry) return undefined;
+  if ('task' in entry) return (event) => right.task(event, entry.list, entry.task);
+  return (event) => right.card(event, entry.board, entry.card, () => actions.openCard(entry.board, entry.card.id));
+};
+
 export function Upcoming(props: Props) {
   const { today, onStatus, look, onLook, team, page } = props;
   const chosen = look.choices;
@@ -572,70 +605,28 @@ export function Upcoming(props: Props) {
   };
   const changeWho = (next: string[]) => onLook({ ...look, choices: withWho(chosen, next) });
   const filter = useFilter(props.place, chosen, change, props.end);
-  const noDate = countOf(props.undated);
   // A task added while it is filtered starts with what is picked (design/filters.md 2.4); one the view then hides says so.
   const asking: FilterChoices = { ...chosen, ...props.base };
   const start = { ...(plain ? {} : filteredStart(asking, today, null)), ...props.addFrom };
   const onAdd: AddOn = (list, task, on) => props.onAdd(list, task, { on, hidden: !plain && !matchesFilter(asking, list, asAdded(task), today, team?.me) });
-  const [view, setView] = useState<UpcomingView>(loadUpcomingView);
-  const [range, setRange] = useState<CalendarRange>(loadCalendarRange);
-  // The day the calendar is on: its week, its month.
-  const [focus, setFocus] = useState(today);
-  const month = focus.slice(0, 7);
   const [asked, setAsked] = useState(0);
-  const choose = (next: UpcomingView) => {
-    setView(next);
-    saveUpcomingView(next);
-  };
-  const chooseRange = (next: CalendarRange) => {
-    setRange(next);
-    saveCalendarRange(next);
-  };
-  const shift = (by: number) => setFocus(range === 'month' ? `${shiftMonth(month, by)}-01` : addDays(focus, range === 'week' ? by * 7 : by));
-  const days = range === 'day' ? [focus] : weekDays(focus);
-  const title =
-    range === 'month'
-      ? monthWords(month)
-      : range === 'day'
-        ? toDate(focus).toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })
-        : new Intl.DateTimeFormat(locale(), { month: 'short', day: 'numeric', year: 'numeric' }).formatRange(toDate(days[0]!), toDate(days[6]!));
   useEffect(() => () => onStatus(null), []);
+  const right = useRightClick();
+  /** The ground between and under the days. */
+  const ground = useGround((event) => {
+    const late = overdueOf(props.lists, withoutWaiting(props.boards, props.waiting ?? []), props.actions, today);
+    return [
+      { label: t('tasks.add'), icon: 'plus', run: () => setAsked(asked + 1) },
+      ...(team ? [{ ...scopeItem(team, who, changeWho), apart: true }] : []),
+      { label: t('menu.filter'), icon: 'filter', apart: !team, run: filter.openAll },
+      ...(late.length > 0 ? [{ label: t('tasks.rescheduleOverdue'), icon: 'calendar' as const, run: () => right?.pickDay(event, (day) => props.actions.reschedule(late, day)) }] : []),
+    ];
+  });
 
   const header = (
     <>
       {team && <ScopeButton team={team} who={who} onChange={changeWho} />}
-      <span className="vsw" role="tablist">
-        <button type="button" role="tab" aria-selected={view === 'list'} onClick={() => choose('list')}>
-          {t('tasks.viewList')}
-        </button>
-        <button type="button" role="tab" aria-selected={view === 'calendar'} onClick={() => choose('calendar')}>
-          {t('tasks.viewCalendar')}
-        </button>
-      </span>
-      {view === 'calendar' && (
-        <>
-          <span className="up-month">
-            <button type="button" className="up-today" onClick={() => setFocus(today)}>
-              {t('day.today')}
-            </button>
-            <button type="button" aria-label={t(`calendar.previous.${range}`)} title={t(`calendar.previous.${range}`)} onClick={() => shift(-1)}>
-              <Icon name="back" />
-            </button>
-            <button type="button" aria-label={t(`calendar.next.${range}`)} title={t(`calendar.next.${range}`)} onClick={() => shift(1)}>
-              <Icon name="chevron" />
-            </button>
-            <span className="mn">{title}</span>
-          </span>
-          <span className="vsw up-range" role="tablist" aria-label={t('calendar.range')}>
-            {(['day', 'week', 'month'] as const).map((each) => (
-              <button key={each} type="button" role="tab" aria-selected={range === each} onClick={() => chooseRange(each)}>
-                {t(`calendar.${each}`)}
-              </button>
-            ))}
-          </span>
-        </>
-      )}
-      {view === 'list' && !!team && !mine && (
+      {!!team && !mine && (
         <span className="vsw" role="tablist" aria-label={t('tasks.grouping')}>
           <button type="button" role="tab" aria-selected={!people} onClick={() => groupBy(null)}>
             {t('tasks.byDay')}
@@ -649,22 +640,8 @@ export function Upcoming(props: Props) {
       {filter.button}
     </>
   );
-  // A part of the summary: a day or Overdue in the list, a day in the calendar's Day.
-  const go = (to: BriefGo, day: string) => {
-    if (to === 'calendar') {
-      choose('calendar');
-      chooseRange('day');
-      setFocus(day);
-      return;
-    }
-    choose('list');
-    scrollToSection(to === 'list' ? day : to);
-  };
-  // Add task adds on today; on the calendar, where today is shown.
-  const add = () => {
-    if (view === 'calendar') setFocus(today);
-    setAsked(asked + 1);
-  };
+  // A part of the summary: a day or Overdue in the list, a day in Calendar.
+  const go = (to: BriefGo, day: string) => (to === 'calendar' ? props.onCalendar(day) : scrollToSection(to === 'list' ? day : to));
   return (
     <TaskPage
       title={page?.title ?? t('side.scheduled')}
@@ -677,27 +654,133 @@ export function Upcoming(props: Props) {
           {plain && <TodayBrief lists={props.lists} boards={props.boards} today={today} actions={props.actions} mentions={props.mentions} onGo={go} onPlace={props.onPlace} {...(props.waiting && { waiting: props.waiting })} />}
         </>
       }
-      onAddClick={add}
+      onAddClick={() => setAsked(asked + 1)}
+      onGround={ground}
       footer={<StillOpening text={props.still ?? null} />}
     >
       {filter.menu}
-      {view === 'list' && people ? (
-        <UpcomingPeople {...props} onAdd={onAdd} asked={asked} plain={plain} start={start} />
-      ) : view === 'list' ? (
-        <UpcomingList {...props} onAdd={onAdd} asked={asked} plain={plain} start={start} />
-      ) : range === 'month' ? (
-        <UpcomingCalendar {...props} onAdd={onAdd} month={month} asked={asked} plain={plain} start={start} />
-      ) : (
-        <UpcomingWeek key={range} {...props} onAdd={onAdd} days={days} asked={asked} plain={plain} start={start} />
-      )}
-      {view === 'calendar' && !plain && noDate > 0 && (
-        <p className="up-foot">
-          {t('tasks.undated', { count: noDate })} ·{' '}
-          <button type="button" onClick={() => choose('list')}>
-            {t('tasks.showInList')}
-          </button>
-        </p>
-      )}
+      {people ? <UpcomingPeople {...props} onAdd={onAdd} asked={asked} plain={plain} start={start} /> : <UpcomingList {...props} onAdd={onAdd} asked={asked} plain={plain} start={start} />}
+    </TaskPage>
+  );
+}
+
+interface CalendarProps extends Omit<Common, 'look' | 'onLook'> {
+  /** How it is looked at, apart from Tasks: whose work, what it is filtered by, and what is turned off in its Filter. */
+  look: CalendarLook;
+  onLook: (look: CalendarLook) => void;
+  /** How much it shows, and the day it is on: its week, its month. */
+  range: CalendarRange;
+  onRange: (range: CalendarRange) => void;
+  focus: string;
+  onFocus: (day: string) => void;
+  /** Opens Settings › Calendars, where Outlook and Google are connected. */
+  onCalendars: () => void;
+}
+
+/**
+ * Calendar on a computer (design/calendar-and-menus.html): the days of everything dated, with the
+ * calendars' events and records; Tasks' own calendar before. The month has as many lines a day as
+ * fit and +N more; a day opens in a small window, and a task dragged to another day takes that day.
+ */
+export function CalendarView(props: CalendarProps) {
+  const { today, onStatus, look, onLook, team, range, focus, onFocus } = props;
+  const chosen = look.choices;
+  const plain = isOpening(chosen);
+  const change = (next: Parameters<typeof keepingWho>[1]) => onLook({ ...look, choices: keepingWho(chosen, next) });
+  const filter = useFilter(props.place, chosen, change);
+  const start = { ...(plain ? {} : filteredStart(chosen, today, null)), ...props.addFrom };
+  const onAdd: AddOn = (list, task, on) =>
+    props.onAdd(list, task, { on, hidden: look.hidden.includes('tasks') || (!plain && !matchesFilter(chosen, list, asAdded(task), today, team?.me)) });
+  /** The times adding was asked for, and the day it is for. */
+  const [asked, setAsked] = useState({ n: 0, day: today });
+  const right = useRightClick();
+  const month = focus.slice(0, 7);
+  const days = range === 'day' ? [focus] : weekDays(focus);
+  const shift = (by: number) => onFocus(range === 'month' ? `${shiftMonth(month, by)}-01` : addDays(focus, range === 'week' ? by * 7 : by));
+  const title =
+    range === 'month'
+      ? monthWords(month)
+      : range === 'day'
+        ? toDate(focus).toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' })
+        : new Intl.DateTimeFormat(locale(), { month: 'short', day: 'numeric', year: 'numeric' }).formatRange(toDate(days[0]!), toDate(days[6]!));
+  useEffect(() => () => onStatus(null), []);
+  const view = { ...props, onAdd, asked: asked.n, askedDay: asked.day, plain, start, hidden: look.hidden };
+  /** The calendar's ground: of the day under the pointer, where there is one. */
+  const ground = useGround((event) => {
+    const day = (event.target as Element).closest<HTMLElement>('[data-day]')?.dataset.day;
+    const ahead = day !== undefined && day >= today;
+    const { schedule } = right!;
+    return [
+      ...(ahead ? [{ label: t('menu.addTaskOn', { day: dateWords(day, today) }), icon: 'plus' as const, run: () => setAsked({ n: asked.n + 1, day }) }] : []),
+      ...(ahead && schedule ? [{ label: t('menu.scheduleMeeting'), icon: 'video' as const, run: () => schedule(day) }] : []),
+      ...(day && range !== 'day'
+        ? [
+            {
+              label: t('tasks.openDay', { day: dateWords(day, today) }),
+              icon: 'open' as const,
+              apart: true,
+              run: () => {
+                onFocus(day);
+                props.onRange('day');
+              },
+            },
+          ]
+        : []),
+      {
+        ...viewItem(
+          (['day', 'week', 'month'] as const).map((value) => ({ value, label: t(`calendar.${value}`) })),
+          range,
+          (next) => {
+            if (day) onFocus(day);
+            props.onRange(next);
+          },
+        ),
+        apart: !day || range === 'day',
+      },
+      { label: t('menu.filter'), icon: 'filter', run: filter.openAll },
+      { label: t('menu.calendars'), icon: 'cog', run: props.onCalendars },
+    ];
+  });
+  return (
+    <TaskPage
+      title={t('calendar.calendar')}
+      extra={
+        <>
+          {team && <ScopeButton team={team} who={assigneesOf(chosen)} onChange={(next) => onLook({ ...look, choices: withWho(chosen, next) })} />}
+          <span className="up-month">
+            <button type="button" className="up-today" onClick={() => onFocus(today)}>
+              {t('day.today')}
+            </button>
+            <button type="button" aria-label={t(`calendar.previous.${range}`)} title={t(`calendar.previous.${range}`)} onClick={() => shift(-1)}>
+              <Icon name="back" />
+            </button>
+            <button type="button" aria-label={t(`calendar.next.${range}`)} title={t(`calendar.next.${range}`)} onClick={() => shift(1)}>
+              <Icon name="chevron" />
+            </button>
+            <span className="mn">{title}</span>
+          </span>
+          <span className="vsw up-range" role="tablist" aria-label={t('calendar.range')}>
+            {(['day', 'week', 'month'] as const).map((each) => (
+              <button key={each} type="button" role="tab" aria-selected={range === each} onClick={() => props.onRange(each)}>
+                {t(`calendar.${each}`)}
+              </button>
+            ))}
+          </span>
+          <SearchBox value={chosen.text} onChange={(typed) => change({ ...chosen, text: typed })} />
+          {filter.button}
+        </>
+      }
+      bar={filter.chips}
+      // Add task adds on today, where today is shown.
+      onAddClick={() => {
+        onFocus(today);
+        setAsked({ n: asked.n + 1, day: today });
+      }}
+      onGround={ground}
+      footer={<StillOpening text={props.still ?? null} />}
+    >
+      {filter.menu}
+      {range === 'month' ? <UpcomingCalendar {...view} month={month} /> : <UpcomingWeek key={range} {...view} days={days} />}
     </TaskPage>
   );
 }
@@ -805,11 +888,7 @@ function UpcomingList({ lists, boards, today, actions, places, onAdd, onStatus, 
   if (!plain) rows.push(...place(true));
   else rows.push(<WaitingOnYou key="sec:waiting" waiting={waiting} boards={boards} today={today} actions={actions} />);
 
-  const late: Dated[] = [
-    ...due.overdue.map(({ list, task }) => ({ list, id: task.id })),
-    ...cards.overdue.map(({ board, card }) => ({ board, id: card.id })),
-    ...subtasks.overdue.map(subtaskRefOf),
-  ];
+  const late = overdueOf(lists, withoutWaiting(boards, waiting), actions, today);
   if (late.length + lateRecords.length > 0) {
     rows.push(
       <div key="sec:late" className="sec" data-day="late">
@@ -1073,7 +1152,8 @@ const NUMBER_HEIGHT = 17;
 const LINE_HEIGHT = 21;
 const CELL_PADDING = 8;
 
-function UpcomingCalendar({ lists, boards, today, actions, places, onAdd, onStatus, month, asked, plain, start }: ViewProps & { month: string }) {
+function UpcomingCalendar({ lists, boards, today, actions, places, onAdd, onStatus, month, asked, askedDay, plain, start, hidden, onCalendars }: CalendarViewProps & { month: string }) {
+  const right = useRightClick();
   const grid = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(3);
   const [opened, setOpened] = useKept<Opened | null>('open\u0000month', null);
@@ -1085,7 +1165,8 @@ function UpcomingCalendar({ lists, boards, today, actions, places, onAdd, onStat
   const ahead = repeatsAhead(lists, today, days[0]!, days.at(-1)!);
   // Outlook's events of the days shown, after each day's own (design/outlook-calendar.md 2.4).
   const fetched = useCalendarEvents(days[0]!, days[days.length - 1]!);
-  const events = plain ? fetched : [];
+  const events = plain ? eventsShown(fetched, hidden) : [];
+  const connected = useCalendarAccounts().some((account) => account.status !== 'off');
 
   // As many lines as a day has room for, however tall the window is.
   useLayoutEffect(() => {
@@ -1105,7 +1186,7 @@ function UpcomingCalendar({ lists, boards, today, actions, places, onAdd, onStat
   const addOn = (day: string) => setOpened((was) => ({ day, adding: true, n: (was?.n ?? 0) + 1 }));
   // Another month closes the day open in this one; Add task, which may come with this month again, opens today after.
   useChanged(month, () => setOpened(null));
-  useAsked(asked, () => addOn(today));
+  useAsked(asked, () => addOn(askedDay));
 
   const inMonth = (day: string) => day.slice(0, 7) === month;
   const taskCount = tasks.filter((each) => inMonth(each.task.due!)).length + subtasks.filter((each) => inMonth(each.subtask.due!)).length;
@@ -1131,11 +1212,14 @@ function UpcomingCalendar({ lists, boards, today, actions, places, onAdd, onStat
       onDragStart={() => setDragging({ item: datedOf(entry), from: day })}
       onDragEnd={end}
       onOpen={() => openDay(day)}
+      onMenu={entryMenu(right, actions, entry)}
     />
   );
 
   const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 1 + i).toLocaleDateString(locale(), { weekday: 'short' }));
+  const nothing = plain && !days.some((day) => inMonth(day) && (byDay.has(day) || ahead.has(day) || eventsOn(events, day).length > 0));
   return (
+    <>
     <div className="up-cal">
       <div className="wd" aria-hidden="true">
         {weekdays.map((name, i) => (
@@ -1246,6 +1330,7 @@ function UpcomingCalendar({ lists, boards, today, actions, places, onAdd, onStat
           actions={actions}
           places={places}
           plain={plain}
+          hidden={hidden}
           start={start}
           onAdd={onAdd}
           onAdding={(adding) => setOpened({ ...opened, adding, n: adding ? opened.n + 1 : opened.n })}
@@ -1253,6 +1338,17 @@ function UpcomingCalendar({ lists, boards, today, actions, places, onAdd, onStat
         />
       )}
     </div>
+    {nothing && (
+      <p className="up-foot">
+        {t('calendar.nothing', { month: toDate(`${month}-01`).toLocaleDateString(locale(), { month: 'long' }) })}{' '}
+        {!connected && (
+          <button type="button" onClick={onCalendars}>
+            {t('calendar.connect')}
+          </button>
+        )}
+      </p>
+    )}
+    </>
   );
 }
 
@@ -1260,7 +1356,7 @@ function UpcomingCalendar({ lists, boards, today, actions, places, onAdd, onStat
 const withAhead = (entries: Entry[] = [], repeats: RepeatAhead[] = []): Entry[] => [...entries, ...repeats.map(({ list, task }) => ({ list, task }))];
 
 /** A task, a card or a subtask on a day of the calendar: dragged to another day, it takes that day; clicked, its day opens. */
-function DayChip({ entry, day, today, boards, lifted, onDragStart, onDragEnd, onOpen }: {
+function DayChip({ entry, day, today, boards, lifted, onDragStart, onDragEnd, onOpen, onMenu }: {
   entry: Entry;
   day: string;
   today: string;
@@ -1269,6 +1365,7 @@ function DayChip({ entry, day, today, boards, lifted, onDragStart, onDragEnd, on
   onDragStart: () => void;
   onDragEnd: () => void;
   onOpen: () => void;
+  onMenu?: (event: MouseEvent) => void;
 }) {
   if ('calendar' in entry) {
     const due = entry.calendar;
@@ -1314,6 +1411,7 @@ function DayChip({ entry, day, today, boards, lifted, onDragStart, onDragEnd, on
         onDragStart();
       }}
       onDragEnd={onDragEnd}
+      onContextMenu={onMenu}
       onClick={(event) => {
         event.stopPropagation();
         onOpen();
@@ -1332,7 +1430,8 @@ function DayChip({ entry, day, today, boards, lifted, onDragStart, onDragEnd, on
  * cell, as many as fit and +N more, dragged to another day to take it; a day's cell opens its
  * window, as the month's does. The hours hold what has a time.
  */
-function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, days, asked, plain, start }: ViewProps & { days: string[] }) {
+function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, days, asked, askedDay, plain, start, hidden }: CalendarViewProps & { days: string[] }) {
+  const right = useRightClick();
   const grid = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useKept<Opened | null>('open\u0000week', null);
   const [dragging, setDragging] = useState<{ item: Dated; from: string } | null>(null);
@@ -1340,7 +1439,7 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
   const { tasks, cards, subtasks, records, byDay } = datedByDay(lists, boards, today, actions.dueSubtasks(), actions.dueRecords());
   // Outlook's events: those with a time hollow on the hours, the rest in the all-day row.
   const fetched = useCalendarEvents(days[0]!, days.at(-1)!);
-  const events = plain ? fetched : [];
+  const events = plain ? eventsShown(fetched, hidden) : [];
   const loadOn = useDayLoads(lists, events, plain);
   const ahead = repeatsAhead(lists, today, days[0]!, days.at(-1)!);
   const one = days.length === 1;
@@ -1350,7 +1449,7 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
   const openDay = (day: string) => setOpened((was) => (was?.day === day ? was : { day, adding: false, n: (was?.n ?? 0) + 1 }));
   const addOn = (day: string) => setOpened((was) => ({ day, adding: true, n: (was?.n ?? 0) + 1 }));
   useChanged(days[0]!, () => setOpened(null));
-  useAsked(asked, () => addOn(days.includes(today) ? today : days[0]!));
+  useAsked(asked, () => addOn(days.includes(askedDay) ? askedDay : days[0]!));
 
   const shown = (day: string) => day >= days[0]! && day <= days.at(-1)!;
   const taskCount = tasks.filter((each) => shown(each.task.due!)).length + subtasks.filter((each) => shown(each.subtask.due!)).length;
@@ -1473,6 +1572,7 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
             onDragStart={() => setDragging({ item: datedOf(entry), from: day })}
             onDragEnd={end}
             onOpen={() => openDay(day)}
+            onMenu={entryMenu(right, actions, entry)}
           />
         ))}
         {visibleRepeats.map((each) => (
@@ -1504,6 +1604,12 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
     if (due) actions.openRecord(due.collection, due.record.id);
   };
 
+  const boxMenu = (event: MouseEvent, box: CalendarBox) => {
+    if (!right || eventBoxMenu(event, box, events, right)) return;
+    const task = taskOf.get(box.key) ?? [...ahead.values()].flat().find((each) => aheadKey(each) === box.key);
+    if (task) right.task(event, task.list, task.task);
+  };
+
   return (
     <div className="up-week">
       <TimeGrid
@@ -1512,6 +1618,7 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
         allDay={cell}
         boxes={boxes}
         onOpen={openBox}
+        onBoxMenu={boxMenu}
         onMove={moveBox}
         onResize={stretchBox}
         onAllDay={allDayBox}
@@ -1534,6 +1641,7 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
           actions={actions}
           places={places}
           plain={plain}
+          hidden={hidden}
           start={start}
           onAdd={onAdd}
           onAdding={(adding) => setOpened({ ...opened, adding, n: adding ? opened.n + 1 : opened.n })}
@@ -1552,7 +1660,7 @@ const OVER = '.menu, .pick-pop, .lbl-picker, .rpick';
  * Upcoming mockups: its date and how many, its tasks and cards as they are in the list, and a row
  * to add one on it.
  */
-function DayWindow({ grid, opened, entries, lists, boards, today, actions, places, plain, start, onAdd, onAdding, onClose }: {
+function DayWindow({ grid, opened, entries, lists, boards, today, actions, places, plain, hidden, start, onAdd, onAdding, onClose }: {
   grid: RefObject<HTMLDivElement | null>;
   opened: Opened;
   entries: Entry[];
@@ -1563,6 +1671,7 @@ function DayWindow({ grid, opened, entries, lists, boards, today, actions, place
   places: TaskPlaceChoice[];
   /** As the view opens: the calendars' events show. */
   plain: boolean;
+  hidden: readonly CalendarPart[];
   start: TaskStart & Place;
   onAdd: AddOn;
   onAdding: (adding: boolean) => void;
@@ -1633,7 +1742,7 @@ function DayWindow({ grid, opened, entries, lists, boards, today, actions, place
           <Icon name="close" />
         </button>
       </h4>
-      {plain && <EventBox day={day} today={today} narrow />}
+      {plain && <EventBox day={day} today={today} narrow hidden={hidden} />}
       <div className="day-rows">
         {entries.map((entry) => (
           <EntryRow key={entryKey(entry)} entry={entry} lists={lists} boards={boards} today={today} actions={actions} />

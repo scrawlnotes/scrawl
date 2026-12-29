@@ -8,9 +8,9 @@ In **Browse** or in a folder, press **+** at the bottom right and pick **Keys**.
 
 Tap a key to change it. Press and hold one for **Copy value**, **Edit** and **Delete**. A group's **···** menu has **Add key**, **Copy as .env**, which copies the group as `.env` text, **Rename** and **Delete**.
 
-## Secret values
+## Hidden values
 
-A value whose name has PASS, PWD, SECRET, TOKEN, KEY or PRIVATE in it, and an address with a password in it, shows as dots. The eye shows it.
+Every value shows as dots. The eye beside one shows it; copying works without showing it.
 
 ## Text
 

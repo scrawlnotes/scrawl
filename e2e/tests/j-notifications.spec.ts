@@ -1,5 +1,5 @@
 import { type Page } from '@playwright/test';
-import { expect, joinSpace, test } from '../fixtures';
+import { expect, joinSpace, phoneSettings, test } from '../fixtures';
 import { person, spaceWithInvite } from '../server';
 
 // Delivering a notification goes through the browser's push service, which a test on this computer
@@ -7,7 +7,7 @@ import { person, spaceWithInvite } from '../server';
 test.describe.configure({ timeout: 90_000 });
 
 async function notificationSettings(page: Page, phone: boolean) {
-  if (phone) await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Settings' }).click();
+  if (phone) await phoneSettings(page);
   else await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: /^Notifications/ }).first().click();
 }

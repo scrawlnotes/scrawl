@@ -143,6 +143,7 @@ import { AttachButton } from './Description';
 import { Sheet } from './Sheet';
 import { Timeline } from './Timeline';
 import { Icon } from './Icon';
+import { useGround, useRightClick } from './rightClick';
 import type { FormSave, StopNote } from './session';
 import { collectionLabel } from './items';
 import { useNarrow } from './narrow';
@@ -2914,6 +2915,8 @@ export function CollectionView({ collection, embedded, screen, today, look, onLo
   const [full, setFull] = useState(false);
   const [open, setOpen] = useState<{ kind: 'new'; values?: Record['values'] } | { kind: 'record'; id: string } | null>(null);
   const [filtering, setFiltering] = useState(false);
+  const [columnsAsked, setColumnsAsked] = useState(0);
+  const right = useRightClick();
   // A new table view from +, named in the filter's window; a Calendar view's window, for a new one or the one edited.
   const [newTable, setNewTable] = useState(false);
   const [calendaring, setCalendaring] = useState<{ view: View | null } | null>(null);
@@ -2952,6 +2955,15 @@ export function CollectionView({ collection, embedded, screen, today, look, onLo
   const closed = toggled && toggled.view === (view?.id ?? null) ? toggled.closed : new Set(view?.closed ?? []);
   // A record made here is what the view asks of it: an anime on the Anime screen (design/more-apps.md 4.8).
   const fresh = () => viewValues(view ?? undefined, schema);
+  /** The collection's ground, under its records. With no fields there is nothing to filter or to show as a column. */
+  const ground = useGround(() => [
+    { label: schema.singular ? t('collection.newOne', { singular: schema.singular }) : t('collection.addRecord'), icon: 'plus', run: () => setOpen({ kind: 'new', values: fresh() }) },
+    ...(noFields ? [] : [{ label: t('menu.filter'), icon: 'filter' as const, apart: true, run: () => setFiltering(true) }]),
+    ...(noFields || narrow || calendarView ? [] : [{ label: t('menu.columns'), icon: 'table' as const, run: () => setColumnsAsked((n) => n + 1) }]),
+    { label: t('phone.fieldsMenu'), icon: 'settings', apart: noFields, run: () => setDesigning(true) },
+    ...(right?.files(dir) ?? []),
+    ...(right?.own(dir) ?? []),
+  ]);
   const calendarView = view?.kind === 'calendar' ? view : null;
   const nav = useCalendarNav(`${dir}#${view?.id ?? ''}`, calendarView ? firstRange(schema, calendarView) : 'week', today);
   const fieldsByKey = useMemo(() => new Map(schema.fields.map((f) => [f.key, f])), [schema]);
@@ -3642,7 +3654,7 @@ export function CollectionView({ collection, embedded, screen, today, look, onLo
   }
 
   return (
-    <section className="bv collection-view">
+    <section className="bv collection-view" onContextMenu={ground}>
       <header className="th">
         {!embedded && <b>{name}</b>}
         {view?.sums ? (
@@ -3715,6 +3727,7 @@ export function CollectionView({ collection, embedded, screen, today, look, onLo
           />}
           {!narrow && !calendarView && (
             <ColumnsPicker
+              asked={columnsAsked}
               options={columnOptions}
               picked={columnsPicked}
               changeable={changeOptions}
@@ -3810,7 +3823,9 @@ export function CollectionView({ collection, embedded, screen, today, look, onLo
  * unless ticked. Once a column was dragged wider or narrower, the list ends with a way back to
  * columns as wide as their values.
  */
-function ColumnsPicker({ options, picked, changeable, changed, sized, onChange, onChanged, onFit }: {
+function ColumnsPicker({ asked, options, picked, changeable, changed, sized, onChange, onChanged, onFit }: {
+  /** Counts the times the collection's right-click menu asked for it. */
+  asked: number;
   options: Option[];
   picked: string[];
   changeable: Option[];
@@ -3821,6 +3836,9 @@ function ColumnsPicker({ options, picked, changeable, changed, sized, onChange, 
   onFit: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (asked) setOpen(true);
+  }, [asked]);
   const box = useRef<HTMLButtonElement>(null);
   const keys = useRef<((event: KeyboardEvent) => void) | null>(null);
   const all: Option[] = [

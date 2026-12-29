@@ -1,12 +1,13 @@
-import { type ChatInfo, DEFAULT_LOOK, type FolderLook, parseChatLink, type Found, type NodeTimes, INBOX_TASKS, isQuickNote, isUnder, sortedNodes, inSpace, listName, shownName, spaceOf, type TaskFilter, type TrashItem, type TreeNode, type Version } from '@scrawlnotes/core';
+import { type Beside, type ChatInfo, DEFAULT_LOOK, dirname, type FolderLook, parseChatLink, type Found, type NodeTimes, type Orders, INBOX_TASKS, isQuickNote, isUnder, sortedNodes, inSpace, listName, shownName, spaceOf, type TaskFilter, type TrashItem, type TreeNode, type Version } from '@scrawlnotes/core';
 import { revealCursor } from '@scrawlnotes/editor';
 import { locale, t } from '@scrawlnotes/i18n';
-import { type FormEvent, Fragment, lazy, type MouseEvent, type ReactNode, type TouchEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type FormEvent, Fragment, lazy, type MouseEvent, type PointerEvent, type ReactNode, type TouchEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import type { PhoneUpcomingView } from './PhoneUpcoming';
+import type { PhoneCalendarView } from './PhoneUpcoming';
 import { BACK_EDGE, haptic, settle, Speed } from './motion';
 import { Icon, type IconName } from './Icon';
-import { boardOf, CHAT, collectionPathOf, collectionTab, countItems, FILES, filterOf, MENTIONS, folderLabel, folderOf, iconOf, isNote, nameOf, pathOf, seenText, spaceLabel, spaceWhere, tabOf, tasksOf, TRASH, UPCOMING } from './items';
+import { holdToDrag } from './touchDrag';
+import { boardOf, CALENDAR, CHAT, collectionPathOf, collectionTab, countItems, FILES, filterOf, MENTIONS, folderLabel, folderOf, iconOf, isNote, nameOf, pathOf, placeOver, seenText, spaceLabel, spaceWhere, tabOf, tasksOf, TRASH, UPCOMING } from './items';
 import type { SpaceView } from './session';
 import { type FavoriteRow, Lock, Locked } from './Sidebar';
 import { restrictionOf, useAccessLists } from './access';
@@ -56,9 +57,9 @@ const HelpPhoneNote = lazy(() => import('./Help').then((m) => ({ default: m.Help
 // is opened or closed as a tab: what was opened last is Search's Recent, and the app closes the
 // rest of the tabs by itself.
 
-/** The places of the tab bar; Chat comes before Settings with a server that has messaging. */
-export type Place = 'search' | 'browse' | 'today' | 'chat' | 'settings';
-const PLACES: Place[] = ['search', 'browse', 'today', 'settings'];
+/** The places of the tab bar; Chat is the last with a server that has messaging. Settings is a page from Browse's gear. */
+export type Place = 'search' | 'browse' | 'today' | 'calendar' | 'chat';
+const PLACES: Place[] = ['search', 'browse', 'today', 'calendar'];
 
 /**
  * What a page of a place shows: its first page, a folder, something open, the trash, the settings
@@ -75,6 +76,7 @@ type PageKind =
   | { kind: 'files' }
   | { kind: 'mentions' }
   | { kind: 'meetings' }
+  | { kind: 'settings' }
   | { kind: 'section'; section: Section }
   // An agent of Settings › Agents, and connecting one: which app, then its steps, for one server from its page (design/agent.md 8.1).
   | { kind: 'agent'; id: string }
@@ -135,7 +137,7 @@ const HOLD_MS = 450;
  * The pages a swipe goes back from anywhere on, as on iOS 26: nothing on them moves sideways. On a
  * task list, a board, a conversation and the rest, rows swipe themselves, and back is from the edge.
  */
-const MIDDLE_BACK = new Set<PageKind['kind']>(['folder', 'trash', 'files', 'mentions', 'meetings', 'section', 'agent', 'connectAgent', 'agentConnected', 'agentReplies', 'help', 'helpTopic', 'helpNote', 'space', 'server', 'sync', 'history', 'trashItem', 'version', 'card', 'record', 'labels', 'quickNote', 'chatInfo', 'chatPart', 'chatSearch']);
+const MIDDLE_BACK = new Set<PageKind['kind']>(['folder', 'trash', 'files', 'mentions', 'meetings', 'settings', 'section', 'agent', 'connectAgent', 'agentConnected', 'agentReplies', 'help', 'helpTopic', 'helpNote', 'space', 'server', 'sync', 'history', 'trashItem', 'version', 'card', 'record', 'labels', 'quickNote', 'chatInfo', 'chatPart', 'chatSearch']);
 const middleBack = (page: Page) => MIDDLE_BACK.has(page.kind) || (page.kind === 'item' && page.id.endsWith('.md'));
 
 /** Whether a touch starts on something that goes sideways itself: a field, or a box scrolling sideways. */
@@ -174,13 +176,10 @@ export interface PhoneProps {
   item: HTMLElement;
   /** Tasks. */
   dueView: () => ReactNode;
-  /** What Tasks' page has around its title (design/tasks.md 5): whose work under it, List, Day or Month, the chips of what it is filtered by and how many, Today's summary as it opens (design/day-planning.md 7), Filter's sheet, and its ··· when that has anything. */
-  dueHead: () => { scope: ReactNode; brief: ReactNode; views: ReactNode; chips: ReactNode; asked: number; filter: () => void; menu?: () => void };
-  /** How Scheduled shows: its days, a day, or the month. */
-  upcomingView: PhoneUpcomingView;
-  onUpcomingView: (view: PhoneUpcomingView) => void;
-  /** The day Upcoming's Day shows. */
-  upcomingDay: string;
+  /** What Tasks' page has around its title (design/tasks.md 5): whose work under it, the chips of what it is filtered by and how many, Today's summary as it opens (design/day-planning.md 7), Filter's sheet, and its ··· when that has anything. */
+  dueHead: () => { scope: ReactNode; brief: ReactNode; chips: ReactNode; asked: number; filter: () => void; menu?: () => void };
+  /** Calendar: its page, what goes around its title, the day it is on, whether it shows that day or its month, and when it was last asked for. */
+  calendar: { view: () => ReactNode; head: () => { scope: ReactNode; views: ReactNode; chips: ReactNode; asked: number; filter: () => void }; day: string; by: PhoneCalendarView; asked: number };
   /** Whether + adds to what is open: a task to a list. */
   canAdd: (id: string) => boolean;
   /** + on what is open, or on Today or Upcoming: a task, typed above the keyboard. */
@@ -258,6 +257,10 @@ export interface PhoneProps {
   onSpaceOrder: (key: string) => void;
   /** How the items of a folder are put in order, by its path; a space's top by its key, the personal one's by ''. */
   folderLooks: Record<string, FolderLook>;
+  /** The order each folder's items were dragged into, by the same keys. */
+  orders: Orders;
+  /** Moves something into a folder, or beside another row of it. */
+  onMove: (path: string, folder: string, beside?: Beside) => void;
   /** When the items were made and their files written, beside what the tree has. */
   times: NodeTimes;
   /** Whether a menu is open: a row held for it stays lifted until it closes. */
@@ -324,8 +327,30 @@ export interface PhoneProps {
 // Started from the clock, so that a page made after the module is loaded again never takes the key of one still on screen.
 let pageKeys = Date.now();
 const root = (): Page => ({ kind: 'root', key: ++pageKeys });
+
+/** Where the phone was as a new version took over, kept for the page that opens in it: its place and every place's pages. */
+interface Left {
+  place: Place;
+  stacks: Record<Place, Page[]>;
+}
+const LEFT = 'scrawl.phoneLeft';
+const readLeft = (): Left | null => {
+  try {
+    return JSON.parse(sessionStorage.getItem(LEFT) ?? 'null') as Left | null;
+  } catch {
+    return null;
+  }
+};
+const writeLeft = (left: Left | null) => {
+  try {
+    if (left) sessionStorage.setItem(LEFT, JSON.stringify(left));
+    else sessionStorage.removeItem(LEFT);
+  } catch {
+    // Not kept: the new version opens on Browse.
+  }
+};
 // Chat, a tab on a computer, is a place of the tab bar here.
-const views = new Set([UPCOMING, TRASH, FILES, CHAT]);
+const views = new Set([UPCOMING, CALENDAR, TRASH, FILES, CHAT]);
 /** Whether a tab is something open, as opposed to a view the tab bar shows. */
 const isItem = (id: string | null): id is string => id !== null && !views.has(id);
 
@@ -446,7 +471,7 @@ export function useHold(onHold?: (row: HTMLElement) => void) {
 }
 
 /** A row of a list: an icon, a name and a line under it, a count or a time, and an arrow. Held, it opens its menu. */
-function Row({ icon, lead, label, lock = false, sub, right, folder, className, onClick, onHold }: {
+function Row({ icon, lead, label, lock = false, sub, right, folder, className, node, onClick, onHold, onPress }: {
   /** None for a row of words only, as Help's. */
   icon?: IconName;
   /** In place of the icon: a label's dot. */
@@ -459,12 +484,23 @@ function Row({ icon, lead, label, lock = false, sub, right, folder, className, o
   folder?: boolean;
   /** Beside mb-row, as the yellow Add to Home Screen. */
   className?: string;
+  /** What it is a row of, for what is dragged over it. */
+  node?: TreeNode;
   onClick: () => void;
   onHold?: (row: HTMLElement) => void;
+  /** Held and moved it is dragged; held and let go where it was, its menu opens. */
+  onPress?: (event: PointerEvent<HTMLElement>) => void;
 }) {
-  const hold = useHold(onHold);
+  const hold = useHold(onPress ? undefined : onHold);
+  const press = onPress && {
+    onPointerDown: onPress,
+    onContextMenu: (event: MouseEvent<HTMLElement>) => {
+      event.preventDefault();
+      onHold?.(event.currentTarget);
+    },
+  };
   return (
-    <button type="button" className={[folder ? 'mb-row fold' : 'mb-row', className].filter(Boolean).join(' ')} onClick={onClick} {...hold}>
+    <button type="button" className={[folder ? 'mb-row fold' : 'mb-row', className].filter(Boolean).join(' ')} data-node={node?.path} data-into={node?.kind === 'folder' || undefined} onClick={onClick} {...hold} {...press}>
       {lead ?? (icon && <Icon name={icon} />)}
       <span className="tx">
         <b>
@@ -714,11 +750,12 @@ const KEYBOARD_SETTLES_MS = 120;
 
 export function Phone(props: PhoneProps) {
   const { ready, tabs, active, titles, tree, filters, counts, item } = props;
-  // The app opens on Browse, with nothing over it but the onboarding note when it comes up.
+  // The app opens on Browse, with nothing over it but the onboarding note when it comes up; gone
+  // over to a new version, it comes back to where it was (`left`, below).
   const [place, setPlace] = useState<Place>('browse');
   // Remember each tab page's scroll offset across tab switches without keeping hidden duplicate DOM trees mounted.
   const scrollPos = useRef(new Map<string, number>());
-  const [stacks, setStacks] = useState<Record<Place, Page[]>>(() => ({ search: [root()], browse: [root()], today: [root()], chat: [root()], settings: [root()] }));
+  const [stacks, setStacks] = useState<Record<Place, Page[]>>(() => ({ search: [root()], browse: [root()], today: [root()], calendar: [root()], chat: [root()] }));
   // Chat is a place with a server that has messaging; its number is what is unread and tells you.
   const chat = useChat();
   const { agents } = useKnownAgents();
@@ -726,7 +763,7 @@ export function Phone(props: PhoneProps) {
   const accessLists = useAccessLists();
   /** Whether this very folder or file is restricted, for the lock after its name. */
   const restricted = (path: string) => restrictionOf(accessLists, path) !== undefined;
-  const places: Place[] = chat.servers.length ? ['search', 'browse', 'today', 'chat', 'settings'] : PLACES;
+  const places: Place[] = chat.servers.length ? [...PLACES, 'chat'] : PLACES;
   // New room, Browse rooms and New message, from Chat's +, for a server.
   const [making, setMaking] = useState<{ kind: 'newRoom' | 'browse' | 'newMessage'; url: string } | null>(null);
   // Info › People's Add: the private room people are added to.
@@ -741,7 +778,13 @@ export function Phone(props: PhoneProps) {
   useEffect(() => {
     if (props.todayAsked) setPlace('today');
   }, [props.todayAsked]);
+  // A day of Today's summary tapped: Calendar, on it.
+  useEffect(() => {
+    if (props.calendar.asked) setPlace('calendar');
+  }, [props.calendar.asked]);
   const [newFolderIn, setNewFolderIn] = useState<string | null>(null);
+  // A row carried by the finger, and the row it is over: where it would go.
+  const [carry, setCarry] = useState<{ path: string; over: { path: string; place: 'before' | 'after' | 'in' } | null } | null>(null);
   // Settings › Spaces: reordering the spaces, adding one, a space's menu and the question before it leaves this phone.
   const [reordering, setReordering] = useState(false);
   // Settings › Logs: what is shown, and Copy in the page's bar.
@@ -778,6 +821,8 @@ export function Phone(props: PhoneProps) {
   const started = useRef(false);
   const stacksNow = useRef(stacks);
   stacksNow.current = stacks;
+  const placeNow = useRef(place);
+  placeNow.current = place;
 
   const stack = stacks[place];
   const top = stack[stack.length - 1]!;
@@ -812,6 +857,7 @@ export function Phone(props: PhoneProps) {
   // Search's actions go where a phone has those places: Scheduled is a tab, Files and the trash pages of Browse.
   const searchActions = props.search.actions.map((action): SearchAction => {
     if (action.id === 'upcoming') return { ...action, run: () => setPlace('today') };
+    if (action.id === 'calendar') return { ...action, run: () => setPlace('calendar') };
     if (action.id === 'files' || action.id === 'trash' || action.id === 'help') {
       const kind = action.id;
       return { ...action, run: () => (setPlace('browse'), setStacks((current) => ({ ...current, browse: [current.browse[0]!, { kind, key: ++pageKeys }] }))) };
@@ -919,6 +965,51 @@ export function Phone(props: PhoneProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, tabs, active]);
 
+  // A new version takes over by reloading the page, often while the app is out of sight: where the
+  // phone is is kept for it. The first service worker of all takes over with no reload.
+  useEffect(() => {
+    const worker = navigator.serviceWorker as ServiceWorkerContainer | undefined;
+    let had = !!worker?.controller;
+    const over = () => {
+      if (had) writeLeft({ place: placeNow.current, stacks: stacksNow.current });
+      had = true;
+    };
+    worker?.addEventListener('controllerchange', over);
+    return () => worker?.removeEventListener('controllerchange', over);
+  }, []);
+  // In the new version, once everything is read: back to it, unless the phone was touched or a
+  // notification opened something first. What is gone meanwhile has no page.
+  const [left, setLeft] = useState(readLeft);
+  const chatThere = (url: string, id: string) => chat.servers.some((each) => each.url === url && (each.ready || each.chats.some((one) => one.id === id)));
+  const leftRead = !!left && ready && props.reading.size === 0 && (left.place !== 'chat' || (chat.servers.length > 0 && left.stacks.chat.every((page) => page.kind !== 'chatConv' || chatThere(page.url, page.chat))));
+  useEffect(() => {
+    if (!left) return;
+    const stay = () => (writeLeft(null), setLeft(null));
+    window.addEventListener('pointerdown', stay, true);
+    return () => window.removeEventListener('pointerdown', stay, true);
+  }, [left]);
+  useEffect(() => {
+    if (!left || !leftRead) return;
+    writeLeft(null);
+    setLeft(null);
+    if (place !== 'browse') return;
+    const there = (page: Page): boolean => {
+      if (page.kind === 'item') return tabs.includes(page.id);
+      if (page.kind === 'record') return props.record.exists(page.dir, page.id);
+      if (page.kind === 'card') return !!props.card.view(page.board, page.id);
+      // A new one: what was written in it is a quick note by now.
+      if (page.kind === 'quickNote') return page.path !== null;
+      // Chat not on screen yet, its servers may still be opening: the page itself says when it is gone.
+      if (page.kind === 'chatConv' && left.place === 'chat') return !!chat.servers.find((each) => each.url === page.url)?.chats.some((each) => each.id === page.chat) || readRoom(page.url, page.chat);
+      return true;
+    };
+    // A conversation opens where it is now, not again at the message it was opened at.
+    const plain = (page: Page): Page => (page.kind === 'chatConv' ? { ...page, target: undefined } : page);
+    setStacks(Object.fromEntries(Object.entries(left.stacks).map(([each, pages]) => [each, pages.filter(there).map(plain)])) as typeof left.stacks);
+    setPlace(left.place);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leftRead]);
+
   // A folder moved or renamed keeps its page, and so does a folder in it, showing it where it is now.
   const moved = props.movedFolder;
   useEffect(() => {
@@ -981,19 +1072,15 @@ export function Phone(props: PhoneProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, tabs, active, seen, stacks]);
 
-  // The settings are a tab: asked for, it comes on screen at its first page, or at a section if
-  // one was asked for; that section already on top stays.
+  // The settings asked for open as a page over the one on screen, at a section if one was asked
+  // for; already on top, they stay.
   const { open: settingsAsked, onShown } = props.settings;
   useEffect(() => {
     if (!settingsAsked) return;
     onShown();
-    const current = stacksNow.current.settings;
-    const shown = current[current.length - 1]!;
     const { section } = settingsAsked;
-    const next: Page[] = !section ? [current[0]!] : shown.kind === 'section' && shown.section === section ? current : [current[0]!, { kind: 'section', section, key: ++pageKeys }];
-    setStacks((stacks) => ({ ...stacks, settings: next }));
-    setPlace('settings');
-    if (next !== current && next.length > 1) slideIn(next[next.length - 1]!.key);
+    if (section ? top.kind === 'section' && top.section === section : top.kind === 'settings') return;
+    push(section ? { kind: 'section', section } : { kind: 'settings' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settingsAsked]);
 
@@ -1030,7 +1117,7 @@ export function Phone(props: PhoneProps) {
   }, [props.menuOpen]);
   /** Lifts a row held for its menu and opens the menu. */
   const holdFor = (open: () => void) => (row: HTMLElement) => {
-    setHeld({ box: row.getBoundingClientRect(), html: row.innerHTML, className: row.className });
+    setHeld({ box: row.getBoundingClientRect(), html: row.innerHTML, className: row.className.replace(' lifted', '') });
     open();
     window.setTimeout(() => !menuOpen.current && setHeld(null), 50);
   };
@@ -1100,9 +1187,10 @@ export function Phone(props: PhoneProps) {
     push({ kind: 'record', dir: recordAsked.dir, id: recordAsked.id });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recordAsked]);
-  // A record deleted, or gone with sync, takes its page with it.
+  // A record deleted, or gone with sync, takes its page with it; so does a card whose page came
+  // back with a new version, which the app does not know as open.
   const goneRecords = stack
-    .filter((page) => page.kind === 'record' && !props.record.exists(page.dir, page.id))
+    .filter((page) => (page.kind === 'record' && !props.record.exists(page.dir, page.id)) || (page.kind === 'card' && !cardOpen && !props.card.view(page.board, page.id)))
     .map((page) => page.key)
     .join(' ');
   useEffect(() => {
@@ -1297,12 +1385,13 @@ export function Phone(props: PhoneProps) {
   // ---------- the pages ----------
 
   const titleOf = (page: Page, of: Place): string => {
-    if (page.kind === 'root') return of === 'today' ? t('side.scheduled') : of === 'settings' ? t('settings.title') : of === 'search' ? t('phone.search') : of === 'chat' ? t('chat.title') : t('phone.browse');
+    if (page.kind === 'root') return of === 'today' ? t('side.scheduled') : of === 'calendar' ? t('calendar.calendar') : of === 'search' ? t('phone.search') : of === 'chat' ? t('chat.title') : t('phone.browse');
     if (page.kind === 'chatConv') {
       const server = chat.servers.find((each) => each.url === page.url);
       const found = server?.chats.find((each) => each.id === page.chat) ?? (server?.visiting?.id === page.chat ? server.visiting : undefined);
       return found && server ? (found.kind === 'direct' ? chatTitle(found, server.me) : found.name) : t('chat.title');
     }
+    if (page.kind === 'settings') return t('settings.title');
     if (page.kind === 'chatInfo') return t('chat.info');
     if (page.kind === 'chatPart') return partName(page.tab);
     if (page.kind === 'chatSearch') return t('chat.search');
@@ -1348,9 +1437,50 @@ export function Phone(props: PhoneProps) {
   /** Recent, under Search's empty box: the things opened last, the latest first, with where each is and when it was looked at. */
   const recentRows = () => <RecentList tabs={tabs} seen={seen} titles={titles} filters={filters} whereOf={whereOf} onOpen={openItem} itemHold={itemHold} />;
 
-  /** A row of Browse for a folder, or for something at a space's top. */
+  /**
+   * A row of Browse or of a folder's page held: moved, it is carried by the finger, to between two
+   * rows of a folder in order by hand or into a folder; let go where it was, its menu opens.
+   */
+  const carryRow = (node: TreeNode, onHold: ((row: HTMLElement) => void) | undefined) => ({
+    node,
+    onHold,
+    className: carry?.path === node.path ? 'lifted' : carry?.over?.path === node.path ? `drop-${carry.over.place}` : undefined,
+    onPress: (event: PointerEvent<HTMLElement>) => {
+      const row = event.currentTarget;
+      let over: NonNullable<typeof carry>['over'] = null;
+      holdToDrag(event, {
+        element: row,
+        onLift: () => setCarry({ path: node.path, over }),
+        onMove: (x, y) => {
+          const target = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-node]');
+          const path = target?.dataset.node;
+          over = null;
+          // Not onto itself, nor into itself, a folder.
+          if (target && path && !isUnder(path, node.path)) {
+            const box = target.getBoundingClientRect();
+            const byHand = (props.folderLooks[dirname(path)] ?? DEFAULT_LOOK).by === 'custom';
+            const place = placeOver((y - box.top) / box.height, byHand, 'into' in target.dataset);
+            if (place) over = { path, place };
+          }
+          setCarry({ path: node.path, over });
+        },
+        onDrop: () => {
+          setCarry(null);
+          if (!over) return;
+          if (over.place === 'in') props.onMove(node.path, over.path);
+          else props.onMove(node.path, dirname(over.path), { path: over.path, after: over.place === 'after' });
+        },
+        onCancel: () => setCarry(null),
+        onStill: () => {
+          setCarry(null);
+          onHold?.(row);
+        },
+      });
+    },
+  });
+  /** A row of Browse, or of a folder's page, for a folder or for something in it. */
   const appRow = (node: TreeNode) => (
-    <Row key={node.path} icon={props.apps.icon(node.path)} label={shownName(node.name)} lock={restricted(node.path)} sub={props.apps.sub(node.path) || undefined} onClick={() => push({ kind: 'app', path: node.path })} onHold={folderHold(node.path)} />
+    <Row key={node.path} icon={props.apps.icon(node.path)} label={shownName(node.name)} lock={restricted(node.path)} sub={props.apps.sub(node.path) || undefined} onClick={() => push({ kind: 'app', path: node.path })} {...carryRow(node, folderHold(node.path))} />
   );
   const browseRow = (node: TreeNode) => {
     if (node.app) return appRow(node);
@@ -1364,7 +1494,7 @@ export function Phone(props: PhoneProps) {
           lock={restricted(node.path)}
           right={countItems(node) || ''}
           onClick={() => push({ kind: 'folder', path: node.path })}
-          onHold={folderHold(node.path)}
+          {...carryRow(node, folderHold(node.path))}
         />
       );
     }
@@ -1378,7 +1508,7 @@ export function Phone(props: PhoneProps) {
         lock={restricted(node.path)}
         right={counted ? counts[id] || '' : undefined}
         onClick={() => openItem(id)}
-        onHold={itemHold(id)}
+        {...carryRow(node, itemHold(id))}
       />
     );
   };
@@ -1415,7 +1545,7 @@ export function Phone(props: PhoneProps) {
   );
 
   /** The items of a folder, or of a space's top, in the order chosen for it on this device. */
-  const inOrder = (key: string, nodes: TreeNode[]) => sortedNodes(nodes, props.folderLooks[key] ?? DEFAULT_LOOK, props.times);
+  const inOrder = (key: string, nodes: TreeNode[]) => sortedNodes(nodes, props.folderLooks[key] ?? DEFAULT_LOOK, props.times, props.orders[key]);
 
   /**
    * A space's section of Browse: its name with the button of how its top is put in order and a +
@@ -1516,40 +1646,6 @@ export function Phone(props: PhoneProps) {
   const folderPage = (path: string) => {
     const node = findFolder([...tree, ...props.spaces.flatMap((space) => space.tree)], path);
     const children = inOrder(path, node?.children ?? []);
-    const rows = (
-      <>
-        {children.map((child) => {
-            if (child.app) return appRow(child);
-            if (child.kind === 'folder') {
-              return (
-                <Row
-                  key={child.path}
-                  icon="folder"
-                  folder
-                  label={child.name}
-                  lock={restricted(child.path)}
-                  right={countItems(child) || ''}
-                  onClick={() => push({ kind: 'folder', path: child.path })}
-                  onHold={folderHold(child.path)}
-                />
-              );
-            }
-            const id = child.kind === 'collection' ? collectionTab(child.path) : tabOf(child.path);
-            const counted = child.kind === 'tasks' || child.kind === 'board' || child.kind === 'collection';
-            return (
-              <Row
-                key={child.path}
-                icon={child.kind}
-                label={titles[child.path] ?? child.title ?? child.name}
-                lock={restricted(child.path)}
-                right={counted ? counts[id] || '' : undefined}
-                onClick={() => openItem(id)}
-                onHold={itemHold(id)}
-              />
-            );
-          })}
-      </>
-    );
     const empty = children.length === 0;
     if (node?.reading || (!node && props.reading.has(spaceOf(path) ?? ''))) return <div className="mb-list">{loadingRow}</div>;
     if (empty && newFolderIn !== path) {
@@ -1558,7 +1654,7 @@ export function Phone(props: PhoneProps) {
     return (
       <div className="mb-list">
         {newFolderIn === path && <FolderForm in={path} onAdd={(name, access) => props.onNewFolder(name, path, access)} onCancel={() => setNewFolderIn(null)} />}
-        {rows}
+        {children.map(browseRow)}
       </div>
     );
   };
@@ -1674,10 +1770,23 @@ export function Phone(props: PhoneProps) {
         </PageFrame>
       );
     }
-    if (page.kind === 'root' && of === 'browse') return <PageFrame title={titleOf(page, of)}>{browsePage()}</PageFrame>;
-    if (page.kind === 'root' && of === 'settings') {
+    if (page.kind === 'root' && of === 'browse') {
+      const settings = (
+        <span className="mb-tk-acts">
+          <button type="button" aria-label={t('settings.title')} title={t('settings.title')} onClick={() => push({ kind: 'settings' })}>
+            <Icon name="cog" />
+          </button>
+        </span>
+      );
       return (
-        <PageFrame title={titleOf(page, of)}>
+        <PageFrame title={titleOf(page, of)} side={settings}>
+          {browsePage()}
+        </PageFrame>
+      );
+    }
+    if (page.kind === 'settings') {
+      return (
+        <PageFrame title={titleOf(page, of)} nav={nav}>
           <div className="mb-list">
             {settingsSections().map((each) => (
               <Row
@@ -1711,6 +1820,34 @@ export function Phone(props: PhoneProps) {
         </PageFrame>
       );
     }
+    if (page.kind === 'root' && of === 'calendar') {
+      const { head: headOf, view, day, by } = props.calendar;
+      const head = headOf();
+      return (
+        <PageFrame
+          title={titleOf(page, of)}
+          // Whose work it shows is under the title; with no one to give work to, the day it is on.
+          {...(!head.scope && by === 'day' && { sub: new Date(`${day}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' }) })}
+          side={
+            <span className="mb-tk-acts">
+              <button type="button" aria-label={t('filter.button')} title={t('filter.button')} onClick={head.filter}>
+                <Icon name="filter" />
+                {head.asked > 0 && <b className="n">{head.asked}</b>}
+              </button>
+            </span>
+          }
+          head={
+            <>
+              {head.scope}
+              {head.views}
+              {head.chips}
+            </>
+          }
+        >
+          <div className="mb-due">{view()}</div>
+        </PageFrame>
+      );
+    }
     if (page.kind === 'root') {
       const day = new Date().toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' });
       const head = props.dueHead();
@@ -1718,7 +1855,7 @@ export function Phone(props: PhoneProps) {
         <PageFrame
           title={t('side.scheduled')}
           // Whose work it shows is under the title; with no one to give work to, the day.
-          {...(!head.scope && { sub: props.upcomingView === 'day' ? new Date(`${props.upcomingDay}T12:00:00`).toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' }) : day })}
+          {...(!head.scope && { sub: day })}
           side={
             <span className="mb-tk-acts">
               <button type="button" aria-label={t('filter.button')} title={t('filter.button')} onClick={head.filter}>
@@ -1735,7 +1872,6 @@ export function Phone(props: PhoneProps) {
           head={
             <>
               {head.scope}
-              {head.views}
               {head.chips}
               {head.brief}
             </>
@@ -2144,8 +2280,7 @@ export function Phone(props: PhoneProps) {
   const addingServer = addingTo ? chat.servers.find((each) => each.url === addingTo.url) : undefined;
   const addingChat = addingTo ? addingServer?.chats.find((each) => each.id === addingTo.chat) : undefined;
 
-  // + adds what the page is for: on Today a task due today, on Upcoming one due tomorrow, or on the
-  // day chosen in its month; in Browse and a folder Create for that folder; in a list a task.
+  // + adds what the page is for: on Tasks a task due today, on Calendar one on the day it is on; in Browse and a folder Create for that folder; in a list a task.
   const fab =
     top.kind === 'quick'
       ? () => {
@@ -2155,6 +2290,8 @@ export function Phone(props: PhoneProps) {
         }
       : top.kind === 'root' && place === 'today'
       ? () => props.onAdd(UPCOMING)
+      : top.kind === 'root' && place === 'calendar'
+      ? () => props.onAdd(CALENDAR)
       : (top.kind === 'root' && place === 'browse') || top.kind === 'folder'
         ? () => props.onCreate(top.kind === 'folder' ? top.path : '')
         : top.kind === 'item' && props.canAdd(top.id)
@@ -2318,8 +2455,8 @@ export function Phone(props: PhoneProps) {
       <nav className={places.length > 4 ? 'mb-tabbar five' : 'mb-tabbar'} aria-label={t('phone.places')}>
         {places.map((each) => (
           <button key={each} type="button" aria-current={each === place ? 'page' : undefined} onClick={() => choose(each)}>
-            {each === 'today' ? <DayIcon /> : <Icon name={each === 'settings' ? 'settings' : each === 'search' ? 'search' : each === 'chat' ? 'chat' : 'folder'} />}
-            <span>{each === 'today' ? t('side.scheduled') : each === 'settings' ? t('side.settings') : each === 'search' ? t('phone.search') : each === 'chat' ? t('chat.title') : t('phone.browse')}</span>
+            {each === 'calendar' ? <DayIcon /> : <Icon name={each === 'today' ? 'tasks' : each === 'search' ? 'search' : each === 'chat' ? 'chat' : 'folder'} />}
+            <span>{each === 'today' ? t('side.scheduled') : each === 'calendar' ? t('calendar.calendar') : each === 'search' ? t('phone.search') : each === 'chat' ? t('chat.title') : t('phone.browse')}</span>
             {each === 'chat' && chat.alerts > 0 && <em className="bdg">{chat.alerts > 99 ? '99+' : chat.alerts}</em>}
           </button>
         ))}

@@ -247,10 +247,3 @@ export function groupText(text: string, group: { line: number; name: string | nu
   const from = target.line >= 0 ? target.line : target.keys[0]!.line;
   return `${linesOf(text).slice(from, target.end).join('\n')}\n`;
 }
-
-const SECRET_NAME = /PASS|PWD|SECRET|TOKEN|KEY|PRIVATE/i;
-/** An address with a password in it: `postgres://user:password@host`. */
-const SECRET_URL = /^[a-z][a-z0-9+.-]*:\/\/[^/\s:@]*:[^/\s@]+@/i;
-
-/** A value that shows as dots until asked for: its name says it is secret, or it is an address with a password. */
-export const isSecret = (entry: { key: string; value: string }) => SECRET_NAME.test(entry.key) || SECRET_URL.test(entry.value);

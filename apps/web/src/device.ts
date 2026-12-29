@@ -15,7 +15,6 @@ const MODE = 'scrawl.mode';
 const THEME = 'scrawl.theme';
 const LANGUAGE = 'scrawl.language';
 const SIZE = { phone: 'scrawl.sizePhone', computer: 'scrawl.sizeComputer' } as const;
-const UPCOMING = 'scrawl.upcoming';
 const CALENDAR_RANGE = 'scrawl.calendarRange';
 /** The side the New app window shows first, kept apart for the personal space and for the others. */
 const APP_SIDE = { personal: 'scrawl.appSidePersonal', other: 'scrawl.appSideOther' } as const;
@@ -191,22 +190,15 @@ export function keepTyping() {
  */
 export const LEAVE_OVER = 10 * 1024 * 1024;
 
-/** How Upcoming shows: the days that have something, one under the other, or the month. */
-export type UpcomingView = 'list' | 'calendar';
-
-export const loadUpcomingView = (): UpcomingView => (read(UPCOMING) === 'calendar' ? 'calendar' : 'list');
-
-export const saveUpcomingView = (view: UpcomingView) => write(UPCOMING, view === 'list' ? null : view);
-
 /** How much the calendar shows: a day, a week or the month. A phone shows a week as its day. */
 export type CalendarRange = 'day' | 'week' | 'month';
 
 export const loadCalendarRange = (): CalendarRange => {
   const range = read(CALENDAR_RANGE);
-  return range === 'day' || range === 'week' ? range : 'month';
+  return range === 'day' || range === 'week' || range === 'month' ? range : isPhone() ? 'day' : 'month';
 };
 
-export const saveCalendarRange = (range: CalendarRange) => write(CALENDAR_RANGE, range === 'month' ? null : range);
+export const saveCalendarRange = (range: CalendarRange) => write(CALENDAR_RANGE, range);
 
 /** Who the New app window's templates are for as it opens: the side last chosen there, else Personal in the personal space, Business in the others. */
 export function loadAppSide(personal: boolean): Audience {

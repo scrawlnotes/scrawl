@@ -6,6 +6,7 @@ import { type ChatServer, store, type Upload } from './chatStore';
 import { Dialog } from './dialogs';
 import { untilOf } from './ChatFaces';
 import { Icon } from './Icon';
+import { isMarkdownFile, openMarkdownFile } from './markdownFiles';
 import { FIT, kept, placeOf, TAP_ZOOM, type Zoom, zoomedAt } from './photoZoom';
 import { askHome } from './homeScreen';
 import { closeBanner, turnOn, useNotify } from './notify';
@@ -541,10 +542,20 @@ export async function copyImage(url: string, file: ChatFile) {
   );
 }
 
-/** Any other file: its name, size and kind. Open shows it where the browser shows it, else saves it. */
+/** Any other file: its name, size and kind. Open shows Markdown in the app, and what the browser shows there, else saves it. */
 export function FileRow({ url, file }: { url: string; file: ChatFile }) {
   const viewable = !isDesktop && (file.type === 'application/pdf' || file.type.startsWith('text/'));
   const open = async () => {
+    if (isMarkdownFile(file.name))
+      return openMarkdownFile({
+        name: file.name,
+        size: file.size,
+        read: async () => {
+          const server = store.server(url);
+          if (!server) throw new Error('no server');
+          return server.fileBlob(file.hash, file.type);
+        },
+      });
     if (!viewable) return void saveChatFile(url, file);
     const blob = await store
       .server(url)

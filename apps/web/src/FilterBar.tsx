@@ -1,5 +1,7 @@
 import {
   assigneesOf,
+  CALENDAR_PARTS,
+  type CalendarPart,
   type Condition,
   type FilterChoices,
   type ConditionOp,
@@ -24,6 +26,7 @@ import {
 import { locale, type MessageKey, t } from '@scrawlnotes/i18n';
 import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import type { MenuItem } from './dialogs';
 import { hueStyle } from './choices';
 import { Icon, type IconName } from './Icon';
 import { useLabels } from './labels';
@@ -70,7 +73,31 @@ export interface FilterPlace {
   skip?: Question[];
   /** In Tasks: the saved filters, under the questions (design/tasks.md 2.3). A click opens one, a right click its menu. */
   saved?: SavedRow[];
+  /** In Calendar: what it shows besides, over the questions, each turned off and on again. */
+  show?: { hidden: readonly CalendarPart[]; onHidden: (hidden: CalendarPart[]) => void };
 }
+
+const PART_NAME: Record<CalendarPart, MessageKey> = { tasks: 'filter.showTasks', events: 'filter.showEvents', meetings: 'meet.title', records: 'filter.showRecords' };
+const PART_ICON: Record<CalendarPart, IconName> = { tasks: 'tasks', events: 'calendar', meetings: 'video', records: 'collection' };
+
+/** What Calendar shows as rows of Filter. */
+const partRows = ({ show }: FilterPlace) =>
+  show
+    ? CALENDAR_PARTS.map((part) => {
+        const on = !show.hidden.includes(part);
+        return { part, on, name: t(PART_NAME[part]), run: () => show.onHidden(on ? [...show.hidden, part] : show.hidden.filter((each) => each !== part)) };
+      })
+    : [];
+
+/** What Calendar still shows, once some of it is turned off; null when all of it is there. */
+const partsWords = (place: FilterPlace) => {
+  const parts = partRows(place);
+  if (parts.every((each) => each.on)) return null;
+  return parts.filter((each) => each.on).map((each) => each.name).join(t('list.separator')) || t('filter.showNothing');
+};
+
+/** How many things a place is filtered by: what is asked, and Show once some of it is turned off. */
+export const askedCount = (place: FilterPlace, choices: Choices) => askedSteps(place, choices).length + (place.show?.hidden.length ? 1 : 0);
 
 /** A saved filter as Filter's menu lists it. */
 export interface SavedRow {
@@ -358,7 +385,10 @@ export function FilterMenu({ anchor, place, start, choices, onChange, onClose }:
   const steps = [...questions, ...fields];
   const saved = place.saved ?? [];
   const { rows, finds, box } = useStep(step, place, choices, onChange, query, first);
-  const count = step ? rows.length : steps.length + saved.length;
+  const parts = partRows(place);
+  const count = step ? rows.length : parts.length + steps.length + saved.length;
+  /** The row the arrows are on, past what Calendar shows. */
+  const past = at - parts.length;
   const openSaved = (row: SavedRow) => {
     onClose();
     row.open();
@@ -382,10 +412,11 @@ export function FilterMenu({ anchor, place, start, choices, onChange, onClose }:
       if (count > 0) setAt((now) => (event.key === 'ArrowDown' ? (now + 1) % count : (now - 1 + count) % count));
     } else if (event.key === 'Enter') {
       if (step) rows[at]?.run();
-      else if (steps[at]) open(steps[at]);
-      else if (saved[at - steps.length]) openSaved(saved[at - steps.length]!);
-    } else if (event.key === 'ArrowRight' && !step && steps[at]) {
-      open(steps[at]);
+      else if (parts[at]) parts[at].run();
+      else if (steps[past]) open(steps[past]);
+      else if (saved[past - steps.length]) openSaved(saved[past - steps.length]!);
+    } else if (event.key === 'ArrowRight' && !step && steps[past]) {
+      open(steps[past]);
     } else if ((event.key === 'ArrowLeft' || event.key === 'Backspace') && step && !query) {
       open(null);
     } else if (event.key === 'Escape' || event.key === 'Tab') {
@@ -400,9 +431,9 @@ export function FilterMenu({ anchor, place, start, choices, onChange, onClose }:
       type="button"
       role="menuitem"
       tabIndex={-1}
-      className={index === at ? 'at' : undefined}
+      className={index === past ? 'at' : undefined}
       onMouseDown={keepFocus}
-      onMouseMove={() => index !== at && setAt(index)}
+      onMouseMove={() => index !== past && setAt(parts.length + index)}
       onClick={() => open(each)}
     >
       <Icon name={isQuestion(each) ? STEP_ICON[each] : 'list'} />
@@ -418,6 +449,31 @@ export function FilterMenu({ anchor, place, start, choices, onChange, onClose }:
     <div ref={pop} className="lbl-picker fx-menu" role="dialog" aria-label={t('filter.button')} tabIndex={-1} style={style ?? { opacity: 0 }} onKeyDown={onKeyDown}>
       {step === null ? (
         <div className="lbl-rows" role="menu">
+          {parts.length > 0 && (
+            <>
+              <div className="fx-cap">{t('scope.show')}</div>
+              {parts.map((each, index) => (
+                <button
+                  key={each.part}
+                  type="button"
+                  role="menuitemcheckbox"
+                  aria-checked={each.on}
+                  tabIndex={-1}
+                  className={index === at ? 'at' : undefined}
+                  onMouseDown={keepFocus}
+                  onMouseMove={() => index !== at && setAt(index)}
+                  onClick={each.run}
+                >
+                  <Icon name={PART_ICON[each.part]} />
+                  <span className="nm">{each.name}</span>
+                  <span className="tick" aria-hidden="true">
+                    {each.on ? '✓' : ''}
+                  </span>
+                </button>
+              ))}
+              <div className="fx-sep" />
+            </>
+          )}
           {questions.map((each, index) => stepRow(each, index))}
           {fields.length > 0 && (
             <>
@@ -436,9 +492,9 @@ export function FilterMenu({ anchor, place, start, choices, onChange, onClose }:
                   type="button"
                   role="menuitem"
                   tabIndex={-1}
-                  className={steps.length + index === at ? 'at' : undefined}
+                  className={steps.length + index === past ? 'at' : undefined}
                   onMouseDown={keepFocus}
-                  onMouseMove={() => steps.length + index !== at && setAt(steps.length + index)}
+                  onMouseMove={() => steps.length + index !== past && setAt(parts.length + steps.length + index)}
                   onClick={() => openSaved(row)}
                   onContextMenu={(event) => {
                     event.preventDefault();
@@ -584,6 +640,15 @@ function scopeRows(team: SpacePeople): { value: string; text: string; lead?: Rea
 /** The one row that is picked; null when an older filter asks for more than one. */
 const pickedScope = (who: string[]) => (who.length === 1 ? who[0]! : who.length === 0 ? '' : null);
 
+/** Whose work Tasks and Calendar show, as a row of their right-click menu: Show ›. */
+export const scopeItem = (team: SpacePeople, who: string[], onChange: (who: string[]) => void): MenuItem => ({
+  label: t('scope.show'),
+  icon: 'eye',
+  value: scopeText(who, team),
+  run: () => undefined,
+  items: scopeRows(team).map((row, i) => ({ label: row.text, apart: i === 4, checked: row.value === pickedScope(who), run: () => onChange(row.value ? [row.value] : []) })),
+});
+
 /** On a phone, whose work Tasks shows, as a sheet (design/tasks.md 5): the four kinds, then People. A touch picks one and closes it. */
 export function ScopeSheet({ team, who, onChange, onClose }: { team: SpacePeople; who: string[]; onChange: (who: string[]) => void; onClose: () => void }) {
   const rows = scopeRows(team);
@@ -726,26 +791,45 @@ function ChipValues({ step, choices, place }: { step: FilterStep; choices: Choic
 export function useFilter(place: FilterPlace, choices: Choices, onChange: (choices: Choices) => void, end?: ReactNode) {
   const [open, setOpen] = useState<{ step: FilterStep | null; anchor: HTMLElement } | null>(null);
   const asked = askedSteps(place, choices);
+  const count = askedCount(place, choices);
+  const parts = partsWords(place);
+  const clear = () => {
+    onChange({ ...NO_CHOICES, text: choices.text });
+    place.show?.onHidden([]);
+  };
   /** Whether the menu is open from this element. */
   const from = (element: HTMLElement | null) => !!open && open.anchor === element;
   const head = useRef<HTMLButtonElement>(null);
   const more = useRef<HTMLButtonElement>(null);
+  /** Opens the menu under its button: a right-click menu's Filter…. */
+  const openAll = () => head.current && setOpen({ step: null, anchor: head.current });
   const toggle = (step: FilterStep | null, anchor: HTMLElement) => setOpen((was) => (was?.anchor === anchor ? null : { step, anchor }));
   const button = (
     <button
       ref={head}
       type="button"
-      className={asked.length > 0 ? 'ghost fbtn on' : 'ghost fbtn'}
+      className={count > 0 ? 'ghost fbtn on' : 'ghost fbtn'}
       aria-haspopup="dialog"
       aria-expanded={from(head.current)}
       onClick={(event) => toggle(null, event.currentTarget)}
     >
       <Icon name="filter" />
-      {asked.length > 0 ? t('filter.buttonCount', { count: asked.length }) : t('filter.button')}
+      {count > 0 ? t('filter.buttonCount', { count }) : t('filter.button')}
     </button>
   );
-  const chips = (asked.length > 0 || !!end) && (
+  const chips = (count > 0 || !!end) && (
     <div className="fx-bar">
+      {parts && (
+        <span className="fx-chip">
+          <button type="button" className="fx-what" onClick={(event) => toggle(null, event.currentTarget.parentElement!)}>
+            {t('filter.chip', { what: t('scope.show') })}
+            <b>{parts}</b>
+          </button>
+          <button type="button" className="fx-x" title={t('filter.showAll')} aria-label={t('filter.showAll')} onClick={() => place.show!.onHidden([])}>
+            ×
+          </button>
+        </span>
+      )}
       {asked.map((step) => (
         <span key={step} data-step={step} className={open?.anchor.dataset.step === step ? 'fx-chip open' : 'fx-chip'}>
           <button type="button" className="fx-what" aria-expanded={open?.anchor.dataset.step === step} onClick={(event) => toggle(step, event.currentTarget.parentElement!)}>
@@ -767,13 +851,13 @@ export function useFilter(place: FilterPlace, choices: Choices, onChange: (choic
         <Icon name="plus" />
         {t('filter.button')}
       </button>
-      {asked.length > 0 && (
+      {count > 0 && (
         <button
           type="button"
           className="fx-clear"
           onClick={() => {
             setOpen(null);
-            onChange({ ...NO_CHOICES, text: choices.text });
+            clear();
           }}
         >
           {t('filter.clear')}
@@ -783,7 +867,7 @@ export function useFilter(place: FilterPlace, choices: Choices, onChange: (choic
     </div>
   );
   const menu = open && <FilterMenu anchor={open.anchor} place={place} start={open.step} choices={choices} onChange={onChange} onClose={() => setOpen(null)} />;
-  return { button, chips, menu };
+  return { button, chips, menu, openAll };
 }
 
 /** A picked label's dot on its chip, in the color its space gives it, or the one every space's labels give it. */
@@ -801,12 +885,24 @@ export function PhoneFilterChips({ place, choices, onChange, onOpen }: {
   place: FilterPlace;
   choices: Choices;
   onChange: (choices: Choices) => void;
-  onOpen: (step: FilterStep) => void;
+  onOpen: (step: FilterStep | null) => void;
 }) {
   const asked = askedSteps(place, choices);
-  if (asked.length === 0) return null;
+  const parts = partsWords(place);
+  if (asked.length === 0 && !parts) return null;
   return (
     <div className="fx-mchips">
+      {parts && (
+        <span className="fx-mchip">
+          <button type="button" className="fx-what" onClick={() => onOpen(null)}>
+            {t('filter.chip', { what: t('scope.show') })}
+            <b>{parts}</b>
+          </button>
+          <button type="button" className="fx-x" aria-label={t('filter.showAll')} onClick={() => place.show!.onHidden([])}>
+            ×
+          </button>
+        </span>
+      )}
       {asked.map((step) => (
         <span key={step} className="fx-mchip">
           <button type="button" className="fx-what" onClick={() => onOpen(step)}>
@@ -818,7 +914,14 @@ export function PhoneFilterChips({ place, choices, onChange, onOpen }: {
           </button>
         </span>
       ))}
-      <button type="button" className="fx-mclear" onClick={() => onChange({ ...NO_CHOICES, text: choices.text })}>
+      <button
+        type="button"
+        className="fx-mclear"
+        onClick={() => {
+          onChange({ ...NO_CHOICES, text: choices.text });
+          place.show?.onHidden([]);
+        }}
+      >
         {t('filter.clear')}
       </button>
     </div>
@@ -885,6 +988,20 @@ export function FilterSheet({ place, about, start = null, choices, onChange, onC
                 onChange={(event) => onChange({ ...choices, text: event.target.value })}
               />
             </label>
+            {place.show && (
+              <>
+                <div className="mb-cap">{t('scope.show')}</div>
+                <div className="mb-group">
+                  {partRows(place).map((each) => (
+                    <button key={each.part} type="button" className="mb-fr pick" aria-pressed={each.on} onClick={each.run}>
+                      <Icon name={PART_ICON[each.part]} />
+                      <span className="in">{each.name}</span>
+                      <span className="tick">{each.on && <Icon name="check" />}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
             <div className="mb-group">{questionsOf(place).map(stepRow)}</div>
             {fields.length > 0 && (
               <>
@@ -892,9 +1009,16 @@ export function FilterSheet({ place, about, start = null, choices, onChange, onC
                 <div className="mb-group">{fields.map(stepRow)}</div>
               </>
             )}
-            {askedSteps(place, choices).length > 0 && (
+            {askedCount(place, choices) > 0 && (
               <div className="mb-group">
-                <button type="button" className="mb-fr fx-sclear" onClick={() => onChange({ ...NO_CHOICES, text: choices.text })}>
+                <button
+                  type="button"
+                  className="mb-fr fx-sclear"
+                  onClick={() => {
+                    onChange({ ...NO_CHOICES, text: choices.text });
+                    place.show?.onHidden([]);
+                  }}
+                >
                   {t('filter.clearFilter')}
                 </button>
               </div>

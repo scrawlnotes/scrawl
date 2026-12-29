@@ -82,12 +82,14 @@ interface Dragging {
  * `data-day` and what it does when clicked or dropped on its own, lit while a task's box is held
  * over it; `boxes` are laid out on the hours.
  */
-export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize, onSlot, onAllDay, onDropAt, dayHead, gridRef }: {
+export function TimeGrid({ days, today, allDay, boxes, onOpen, onBoxMenu, onMove, onResize, onSlot, onAllDay, onDropAt, dayHead, gridRef }: {
   days: string[];
   today: string;
   allDay: (day: string, dropping: boolean) => ReactNode;
   boxes: CalendarBox[];
   onOpen: (box: CalendarBox) => void;
+  /** A right click on a box. */
+  onBoxMenu?: (event: ReactMouseEvent, box: CalendarBox) => void;
   /** A box left at another day or time: its new start, its length kept. */
   onMove?: (box: CalendarBox, start: string) => void;
   /** A box's foot left lower or higher: its new end. */
@@ -234,6 +236,7 @@ export function TimeGrid({ days, today, allDay, boxes, onOpen, onMove, onResize,
         role="button"
         tabIndex={0}
         onPointerDown={(event) => begin(event, laidBox, day, 'move')}
+        onContextMenu={onBoxMenu && ((event) => onBoxMenu(event, box))}
         onKeyDown={(event) => event.key === 'Enter' && onOpen(box)}
       >
         <b>
@@ -356,7 +359,7 @@ const HOLD = 450;
  * another time, or the day of the week's strip it is left on (`[data-day]` in `.mb-wstrip`),
  * which `onTarget` says while it is over one.
  */
-export function PhoneHours({ day, today, boxes, onOpen, onSwipe, onMove, onTarget }: {
+export function PhoneHours({ day, today, boxes, onOpen, onSwipe, onMove, onTarget, empty }: {
   day: string;
   today: string;
   boxes: CalendarBox[];
@@ -364,6 +367,8 @@ export function PhoneHours({ day, today, boxes, onOpen, onSwipe, onMove, onTarge
   onSwipe: (by: number) => void;
   onMove?: (box: CalendarBox, start: string) => void;
   onTarget?: (day: string | null) => void;
+  /** In place of the hours, on a day with nothing on it; swiped the same. */
+  empty?: ReactNode;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -375,10 +380,10 @@ export function PhoneHours({ day, today, boxes, onOpen, onSwipe, onMove, onTarge
   // Today opens an hour above now, as what is next matters; another day at its first box; one with none at the morning.
   const opensAt = day === today ? Math.max(0, Math.floor(now / 60) - 1) : laid.length ? Math.floor(Math.min(...laid.map((box) => box.from)) / 60) : OPENS_AT;
   useLayoutEffect(() => {
-    // A little above the hour, so that its time shows whole. Only as the day changes: not while one scrolls.
+    // A little above the hour, so that its time shows whole. Only as the day changes, or its hours come in place of nothing: not while one scrolls.
     if (scroll.current) scroll.current.scrollTop = Math.max(0, opensAt * PHONE_HOUR - 8);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [day]);
+  }, [day, !empty]);
 
   const hold = (event: ReactPointerEvent, box: DayBox<CalendarBox>) => {
     if (!onMove || box.item.movable === false) return;
@@ -453,6 +458,7 @@ export function PhoneHours({ day, today, boxes, onOpen, onSwipe, onMove, onTarge
         if (Math.abs(dx) > 60 && Math.abs(dy) < 40) onSwipe(dx < 0 ? 1 : -1);
       }}
     >
+      {empty || (
       <div className="mb-hgrid" style={{ height: 24 * PHONE_HOUR }}>
         <div className="mb-hlabels" aria-hidden="true">
           {Array.from({ length: 23 }, (_, i) => (
@@ -500,6 +506,7 @@ export function PhoneHours({ day, today, boxes, onOpen, onSwipe, onMove, onTarge
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }
@@ -532,6 +539,8 @@ export interface MonthChip {
   /** Dragged to another day; one that cannot be is only opened. */
   movable?: boolean;
   onOpen: (event: ReactMouseEvent) => void;
+  /** A right click on it. */
+  onMenu?: (event: ReactMouseEvent) => void;
 }
 
 /** How tall a day's number and each line under it are, and the day's padding, in pixels. */
@@ -555,6 +564,7 @@ function MonthLine({ chip, lifted, onDragStart, onDragEnd }: { chip: MonthChip; 
         onDragStart?.();
       }}
       onDragEnd={onDragEnd}
+      onContextMenu={chip.onMenu}
       onClick={(event) => {
         event.stopPropagation();
         chip.onOpen(event);

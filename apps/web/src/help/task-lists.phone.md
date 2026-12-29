@@ -8,7 +8,7 @@ In **Browse** or in a folder, press **+** at the bottom right and pick **Task li
 
 A new task's name can say more than its name: a day (`fri`, `dec 1`), a time (`10am`, `at 3pm`), how long it takes (`for 45m`, `1h30`), a repeat (`every weekday`, `daily`) and a priority (`p1` to `p3`). Those words light up, go to their chip and leave the name as it is added; × on a chip keeps them in the name. Turkish is read too, as it is typed or said into the keyboard's microphone: `Yarın saat 3'te Ahmet'i ara` is **Ahmet'i ara**, tomorrow at 15:00. A time alone is today, or tomorrow once it has passed. Type `#` to send the task to another list, picked from the list above the keyboard.
 
-Tap a task for its sheet, where everything about it is changed. **Time**, in its date sheet, gives it a time on its day and how long it takes: it comes first in its day, its time turns red once it has passed, and with a Scrawl server you are told at that time. **Repeat**, under it, makes a task repeat: every day, every weekday, every week on its day, every month on its date or on its first Monday, every year, or **Custom…** to write a rule such as `every 2 weeks`, `every mon, thu`, `every last fri` or `every 3 days after done`. Ticked, a repeating task goes on to its next day: **Done · next Fri, Dec 11**, with **Undo**. It keeps its time, duration, labels and who it is given to, and its subtasks open again. Days missed do not pile up: a daily task three days late goes on to tomorrow. Moving its day keeps the rule; **Repeat › Never** stops it. ⟳ after its title says it repeats; the calendar shows its days ahead faintly, and only its next day goes to Google Calendar or Outlook. In **Day**, hold a task and drag it to another hour. In a task's description, `@` mentions someone in the space; with a Scrawl server they are told. See [Working together](working-together).
+Tap a task for its sheet, where everything about it is changed. **Time**, in its date sheet, gives it a time on its day and how long it takes: it comes first in its day, its time turns red once it has passed, and with a Scrawl server you are told at that time. **Repeat**, under it, makes a task repeat: every day, every weekday, every week on its day, every month on its date or on its first Monday, every year, or **Custom…** to write a rule such as `every 2 weeks`, `every mon, thu`, `every last fri` or `every 3 days after done`. Ticked, a repeating task goes on to its next day: **Done · next Fri, Dec 11**, with **Undo**. It keeps its time, duration, labels and who it is given to, and its subtasks open again. Days missed do not pile up: a daily task three days late goes on to tomorrow. Moving its day keeps the rule; **Repeat › Never** stops it. ⟳ after its title says it repeats; the calendar shows its days ahead faintly, and only its next day goes to Google Calendar or Outlook. In **Calendar**'s **Day**, hold a task and drag it to another hour. In a task's description, `@` mentions someone in the space; with a Scrawl server they are told. See [Working together](working-together).
 
 - **Subtasks:** hold a task and move it to the right, under another, to make it a subtask, up to four levels.
 - **Moving:** hold a task and drag it where it should go. **Move to…** in its menu moves it to another list or section.
@@ -23,13 +23,12 @@ Tap a task for its sheet, where everything about it is changed. **Time**, in its
 
 The **Tasks** tab gathers the work of every list, board and collection, in every space, by day. It opens on your own work, and says so under its title: **Mine**. Tasks added in Tasks go to the Inbox.
 
-Under it, a line sums up your day: how many tasks today and how many are done, the meetings from your calendars, the lists the tasks are in, or the tasks by name when there are five or fewer, what is next, the P1s, what is late and who mentioned you. Once all is done, it says tomorrow. Tap a part to go to it: the tasks in the list, a list itself, the meetings in **Day**, a task or a meeting by its name, the late ones under **Overdue**, a mention where it was written.
+Under it, a line sums up your day: how many tasks today and how many are done, the meetings from your calendars, the lists the tasks are in, or the tasks by name when there are five or fewer, what is next, the P1s, what is late and who mentioned you. Once all is done, it says tomorrow. Tap a part to go to it: the tasks in the list, a list itself, the meetings in **Calendar**, a task or a meeting by its name, the late ones under **Overdue**, a mention where it was written.
 
 - Late ones come first, under **Overdue**. **Reschedule** gives them all a new day at once.
 - Then **Today**, even when nothing is due, with what you finished today under it; a tap on its circle opens one again.
 - Then **Tomorrow** and each day after that has something.
 - **No date**, at the end, holds what has no day, under the list or the board it is in. It is folded until you open it.
-- **List**, **Day** and **Month** at the top show the days as a list, one day or the month. Away from today in **Day** or **Month**, **Today** at the bottom left goes back to it.
 - **How full a day is:** on your own work, a day with tasks that take time or with timed meetings says so under its header: `4h 15m / 8h`, red past your workday, and how many of its tasks have no duration. Done tasks still count. Your workday is in Settings › Calendars.
 - With Google Calendar or Outlook connected in Settings › Calendars, your meetings are there too; a tap opens one where it is.
 
@@ -38,6 +37,12 @@ Under it, a line sums up your day: how many tasks today and how many are done, t
 **Filter.** The filter button beside the title narrows Tasks by **Labels**, **Priority** and **In**, a space or a folder, and finds by words. While something is picked, or the work is not your own, only the days that match show, without your meetings, and **No date** is open.
 
 **Saved filters.** **Save as filter**, in the **···** menu, keeps whose work, what is picked and how it is grouped under a name. Saved filters are under **Saved** in the filter's sheet; one opens as a page of its own, and its **···** menu renames it, deletes it or adds it to your favorites.
+
+## The Calendar tab
+
+The **Calendar** tab has the same days as one **Day** or the **Month**: your tasks and cards, the meetings of the calendars you connected, and the records of collections with a calendar. Away from today, **Today** at the bottom left goes back to it. **+** adds a task on the day shown.
+
+The filter button there also has **Show**: turn off **Tasks and cards**, **Events**, **Meetings** or **Records** to see the rest alone.
 
 ## Labels
 

@@ -8,9 +8,9 @@ Press **+** beside the tabs and pick **Keys**. **Add group** starts a group, suc
 
 **Copy as .env**, on a group, copies it as `.env` text, ready to paste into a project. Every value has its own copy button.
 
-## Secret values
+## Hidden values
 
-A value whose name has PASS, PWD, SECRET, TOKEN, KEY or PRIVATE in it, and an address with a password in it, shows as dots. The eye shows it until the tab is closed.
+Every value shows as dots. The eye beside one shows it until the tab is closed; copying works without showing it.
 
 ## Text
 

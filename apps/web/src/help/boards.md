@@ -12,11 +12,11 @@ Click the description to write it; **Ctrl+Enter** (**Cmd+Enter** on a Mac) or **
 
 Type `@` in its description or a comment to mention someone in the space; with a Scrawl server they are told. See [Working together](working-together).
 
-Drag a card to another column to move it. **Board** and **List** at the top switch between the columns and a table of the same cards.
+Drag a card to another column to move it. A right click on a card changes its status, priority, person, due date and labels without opening it; one on the empty space beside the columns has the board's own menu. **Board** and **List** at the top switch between the columns and a table of the same cards.
 
 ## Columns
 
-Columns are added, renamed, deleted and dragged into order. Each has a kind, whatever its name:
+Columns are added, renamed, deleted and dragged into order; a right click on a column has them all. Each has a kind, whatever its name:
 
 - **Backlog:** not taken up yet.
 - **Active:** being worked on, such as Todo or Doing.

@@ -12,6 +12,7 @@ import { RULES_FILE } from '../rules';
 import { mergeMe, parseMe, serializeMe } from '../me';
 import { CALENDARS_FILE, mergeCalendarChoice, parseCalendarChoice } from '../outlook';
 import { mergePeople, parsePeople } from '../people';
+import { mergeOrders, ORDER_FILE, parseOrders, serializeOrders } from '../order';
 import { mergeQuickOrders, parseQuickOrder, QUICK_NOTES_FILE, serializeQuickOrder } from '../quick-notes';
 import { parseSpace, serializeSpace } from '../space';
 import { parseList, serializeList, type Task, type TaskEntry, type Section, TASK_LIST_EXT } from '../tasks';
@@ -20,7 +21,7 @@ import { canonical, mergeFields, mergeOrder, mergeRecords, mergeValue, spreadOrd
 
 // Merging a file changed on both sides, by what kind of file it is. See design/sync.md, section 5.
 
-export type MergeKind = 'text' | 'tasks' | 'board' | 'filters' | 'favorites' | 'calendars' | 'labels' | 'quickNotes' | 'space' | 'me' | 'people' | 'agents' | 'trash' | 'syncLevel' | 'seen' | 'created';
+export type MergeKind = 'text' | 'tasks' | 'board' | 'filters' | 'favorites' | 'calendars' | 'labels' | 'quickNotes' | 'orders' | 'space' | 'me' | 'people' | 'agents' | 'trash' | 'syncLevel' | 'seen' | 'created';
 
 const TRASH_INDEX = '.scrawl/trash/index.json';
 
@@ -37,6 +38,7 @@ export function mergeKindOf(path: string): MergeKind | null {
   if (lower === CALENDARS_FILE) return 'calendars';
   if (lower === LABELS_FILE) return 'labels';
   if (lower === QUICK_NOTES_FILE) return 'quickNotes';
+  if (lower === ORDER_FILE) return 'orders';
   if (lower === '.scrawl/space.json') return 'space';
   if (lower === '.scrawl/me.json') return 'me';
   if (lower === '.scrawl/people.json') return 'people';
@@ -316,6 +318,7 @@ const MERGERS: Record<Exclude<MergeKind, 'text'>, (base: string, local: string, 
   calendars: mergeCalendarChoice,
   labels: mergeLabelsFile,
   quickNotes: (base, local, remote) => serializeQuickOrder(mergeQuickOrders(parseQuickOrder(base), parseQuickOrder(local), parseQuickOrder(remote), mergeOrder)),
+  orders: (base, local, remote) => serializeOrders(mergeOrders(parseOrders(base), parseOrders(local), parseOrders(remote), mergeOrder)),
   space: (base, local, remote) => serializeSpace(mergeFields(parseSpace(base), parseSpace(local), parseSpace(remote))),
   me: (base, local, remote) => {
     const me = mergeMe(parseMe(base), parseMe(local), parseMe(remote), mergeFields);
@@ -338,6 +341,7 @@ const READERS: Record<Exclude<MergeKind, 'text'>, (text: string) => unknown> = {
   calendars: parseCalendarChoice,
   labels: parseLabels,
   quickNotes: parseQuickOrder,
+  orders: parseOrders,
   space: parseSpace,
   me: parseMe,
   people: parsePeople,

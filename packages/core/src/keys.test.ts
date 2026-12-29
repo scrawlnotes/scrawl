@@ -5,7 +5,6 @@ import {
   badLines,
   cleanKey,
   groupText,
-  isSecret,
   keyCount,
   keysName,
   parseKeys,
@@ -135,14 +134,5 @@ describe('keys files', () => {
       expect(parseKeys(`K=${writeValue(value)}`)[0]!.keys[0]!.value).toBe(value);
     }
     expect(cleanKey(' db host=x ')).toBe('db_hostx');
-  });
-
-  it('knows a secret by its name or by a password in an address', () => {
-    expect(isSecret({ key: 'DB_PASSWORD', value: 'x' })).toBe(true);
-    expect(isSecret({ key: 'OPENAI_API_KEY', value: 'x' })).toBe(true);
-    expect(isSecret({ key: 'GITHUB_TOKEN', value: 'x' })).toBe(true);
-    expect(isSecret({ key: 'DB_HOST', value: 'db.example.com' })).toBe(false);
-    expect(isSecret({ key: 'DATABASE_URL', value: 'postgres://app:s3cret@db:5432/main' })).toBe(true);
-    expect(isSecret({ key: 'SITE_URL', value: 'https://example.com/a:b@c' })).toBe(false);
   });
 });

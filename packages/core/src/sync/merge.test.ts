@@ -28,6 +28,7 @@ describe('which files merge', () => {
     expect(mergeKindOf('.scrawl/filters.json')).toBe('filters');
     expect(mergeKindOf('.scrawl/favorites.json')).toBe('favorites');
     expect(mergeKindOf('.scrawl/quick-notes.json')).toBe('quickNotes');
+    expect(mergeKindOf('.scrawl/order.json')).toBe('orders');
     expect(mergeKindOf('.scrawl/space.json')).toBe('space');
     expect(mergeKindOf('.scrawl/trash/index.json')).toBe('trash');
     expect(mergeKindOf('_attachments/photo.png')).toBeNull();

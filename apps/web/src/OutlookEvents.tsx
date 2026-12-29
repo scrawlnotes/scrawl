@@ -1,10 +1,11 @@
-import { dayIn, type CalendarEvent, timedOn } from '@scrawlnotes/core';
+import { dayIn, type CalendarEvent, type CalendarPart, timedOn } from '@scrawlnotes/core';
 import { t } from '@scrawlnotes/i18n';
-import { type CSSProperties, useState } from 'react';
+import { type CSSProperties, type MouseEvent, useState } from 'react';
 import type { CalendarBox } from './Calendar';
 import { isPhone } from './device';
 import { Icon } from './Icon';
-import { accountOf, CALENDAR_ACCOUNTS, calendarColor, openCalendarEvent as openOutlookEvent, useCalendarAccounts, useCalendarDay } from './calendars';
+import { type RightClick, useRightClick } from './rightClick';
+import { accountOf, CALENDAR_ACCOUNTS, calendarColor, eventsShown, openCalendarEvent as openOutlookEvent, useCalendarAccounts, useCalendarDay } from './calendars';
 import { isMeetingEvent, joinMeeting, meetingCall, meetingOfEvent } from './calls/meetingStore';
 
 // Outlook's and Google's events where Scrawl shows a day (design/outlook-calendar.md 2.4 and 11.1,
@@ -34,8 +35,9 @@ const openWord = (event: CalendarEvent) => (isMeetingEvent(event) ? t('meet.open
 function MeetingEvent({ event, day, today }: { event: CalendarEvent; day: string; today: string }) {
   const meeting = meetingOfEvent(event);
   const call = meeting ? meetingCall(meeting) : null;
+  const right = useRightClick();
   return (
-    <div className={isOver(event, day, today) && !call ? 'ol-ev vc-ev past' : 'ol-ev vc-ev'} style={colorStyle(event)}>
+    <div className={isOver(event, day, today) && !call ? 'ol-ev vc-ev past' : 'ol-ev vc-ev'} style={colorStyle(event)} onContextMenu={(click) => right?.event(click, event, openWord(event))}>
       <button type="button" className="vc-eo" title={openWord(event)} onClick={() => openOutlookEvent(event)}>
         <em>{whenOn(event, day, false)}</em>
         <Icon name="video" />
@@ -61,12 +63,13 @@ function whenOn(event: CalendarEvent, day: string, short: boolean): string {
  * A day's events in a box: on a computer two columns read down, by their time, more than six as
  * five and +N more; on a phone a group of rows. `warn`: above it, a line for each account whose
  * sign-in ran out, asking for it again; that account's events are not there. `narrow`: one
- * column, all of them, as in a day's window.
+ * column, all of them, as in a day's window. `hidden`: what Calendar's Filter turned off.
  */
-export function EventBox({ day, today, warn = false, narrow = false }: { day: string; today: string; warn?: boolean; narrow?: boolean }) {
+export function EventBox({ day, today, warn = false, narrow = false, hidden = [] }: { day: string; today: string; warn?: boolean; narrow?: boolean; hidden?: readonly CalendarPart[] }) {
   const accounts = useCalendarAccounts();
-  const events = useCalendarDay(day);
+  const events = eventsShown(useCalendarDay(day), hidden);
   const [all, setAll] = useState(false);
+  const right = useRightClick();
   const lines = warn
     ? accounts
         .filter((account) => account.status === 'signin' && account.choice.events)
@@ -113,6 +116,7 @@ export function EventBox({ day, today, warn = false, narrow = false }: { day: st
             className={isOver(event, day, today) ? 'ol-ev past' : 'ol-ev'}
             style={colorStyle(event)}
             title={openWord(event)}
+            onContextMenu={(click) => right?.event(click, event, openWord(event))}
             onClick={() => openOutlookEvent(event)}
           >
             <em>{whenOn(event, day, false)}</em>
@@ -158,15 +162,25 @@ export function openEventBox(box: CalendarBox, events: readonly CalendarEvent[])
   return true;
 }
 
+/** The menu of the event a box is of; false for a box that is not one. */
+export function eventBoxMenu(click: MouseEvent, box: CalendarBox, events: readonly CalendarEvent[], right: RightClick): boolean {
+  if (!box.key.startsWith(BOX)) return false;
+  const event = events.find((each) => box.key === `${BOX}${each.calendar}|${each.id}|${each.day}`);
+  if (event) right.event(click, event, openWord(event));
+  return true;
+}
+
 /** An event on a day of the month: its time with a hollow mark, or all day with a hollow edge. */
 export function EventChip({ event, day, today }: { event: CalendarEvent; day: string; today: string }) {
   const timed = timedOn(event, day);
+  const right = useRightClick();
   return (
     <button
       type="button"
       className={['cal-t', timed ? 'timed ol' : 'ol all', isOver(event, day, today) && 'past'].filter(Boolean).join(' ')}
       style={colorStyle(event)}
       title={titleOf(event)}
+      onContextMenu={(click) => right?.event(click, event, openWord(event))}
       onClick={(click) => {
         click.stopPropagation();
         openOutlookEvent(event);
@@ -180,12 +194,13 @@ export function EventChip({ event, day, today }: { event: CalendarEvent; day: st
 
 /** The all-day events of a day, in the all-day row of the hours: chips with a hollow edge. */
 export function AllDayEvents({ events, day, today }: { events: readonly CalendarEvent[]; day: string; today: string }) {
+  const right = useRightClick();
   return (
     <>
       {events
         .filter((event) => !timedOn(event, day))
         .map((event) => (
-          <button key={`${event.calendar}|${event.id}`} type="button" className={isOver(event, day, today) ? 'cal-t ol all past' : 'cal-t ol all'} style={colorStyle(event)} title={openWord(event)} onClick={() => openOutlookEvent(event)}>
+          <button key={`${event.calendar}|${event.id}`} type="button" className={isOver(event, day, today) ? 'cal-t ol all past' : 'cal-t ol all'} style={colorStyle(event)} title={openWord(event)} onContextMenu={(click) => right?.event(click, event, openWord(event))} onClick={() => openOutlookEvent(event)}>
             <i />
             <span>{titleOf(event)}</span>
           </button>

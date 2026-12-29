@@ -5,7 +5,9 @@ import { type DragEvent, type MouseEvent, useEffect, useMemo, useRef, useState }
 import { type AccessLists, isUnderRestriction, useAccessLists } from './access';
 import { ChooseBox, groupState, useLetGo } from './choose';
 import { isPhone } from './device';
+import type { MenuItem } from './dialogs';
 import { Icon, type IconName } from './Icon';
+import { useGround } from './rightClick';
 import { useHold } from './Phone';
 import type { FileRow } from './session';
 import { Locked } from './Sidebar';
@@ -82,6 +84,15 @@ export interface FileActions {
 
 export type FileSort = { key: 'added' | 'size' | 'name'; dir: 'asc' | 'desc' };
 const NEWEST: FileSort = { key: 'added', dir: 'desc' };
+
+/** The ways the files are put in order, the one chosen ticked. */
+export const fileSortItems = (sort: FileSort, onSort: (sort: FileSort) => void): MenuItem[] =>
+  ([[NEWEST, 'files.newest', 'clock'], [{ key: 'size', dir: 'desc' }, 'files.largest', 'sort'], [{ key: 'name', dir: 'asc' }, 'files.byName', 'list']] as const).map(([next, label, icon]) => ({
+    label: t(label),
+    icon,
+    checked: sort.key === next.key,
+    run: () => onSort(next),
+  }));
 
 function sorted(files: FileRow[], sort: FileSort): FileRow[] {
   if (sort.key === 'name') {
@@ -376,12 +387,14 @@ export function FilesView({ files, today, spaces, choice, actions, downloads, on
   const putAsked = (list: File[], at: { x: number; y: number }) => {
     if (list.length > 0) actions.chooseSpace(at, (space) => put(space, list));
   };
-  const chooseFiles = (event: MouseEvent<HTMLButtonElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    actions.chooseSpace({ x: box.left, y: box.bottom + 2 }, (space) => {
+  const chooseFilesAt = (at: { x: number; y: number }) =>
+    actions.chooseSpace(at, (space) => {
       pickedFor.current = space;
       picker.current?.click();
     });
+  const chooseFiles = (event: MouseEvent<HTMLButtonElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    chooseFilesAt({ x: box.left, y: box.bottom + 2 });
   };
   const middle = () => {
     const box = view.current?.getBoundingClientRect();
@@ -470,6 +483,15 @@ export function FilesView({ files, today, spaces, choice, actions, downloads, on
     { id: 'audio', label: t('files.recordings') },
     { id: 'file', label: t('files.others') },
   ];
+  const ground = useGround((event) => [
+    { label: t('menu.upload'), icon: 'export', run: () => chooseFilesAt({ x: event.clientX, y: event.clientY }) },
+    ...(all.length > 0
+      ? [
+          { label: t('scope.show'), icon: 'eye' as const, apart: true, value: chips.find((chip) => chip.id === kind)!.label, run: () => undefined, items: chips.map((chip) => ({ label: chip.label, checked: chip.id === kind, run: () => setKind(chip.id) })) },
+          { label: t('files.sort'), icon: 'sort' as const, value: fileSortItems(sort, setSort).find((item) => item.checked)?.label, run: () => undefined, items: fileSortItems(sort, setSort) },
+        ]
+      : []),
+  ]);
   const chipButtons = chips.map((chip) => (
     <button
       key={chip.id}
@@ -591,7 +613,7 @@ export function FilesView({ files, today, spaces, choice, actions, downloads, on
   };
   const chosenFiles = all.filter((file) => chosen.has(file.path));
   return (
-    <section ref={view} className={`tasks files-view${dropping ? ' dropping' : ''}`} {...dragging}>
+    <section ref={view} className={`tasks files-view${dropping ? ' dropping' : ''}`} {...dragging} onContextMenu={ground}>
       {count > 0 ? (
         <header className="th chosen-bar">
           <button type="button" className="let-go" title={t('choose.letGo')} aria-label={t('choose.letGo')} onClick={() => choice.onChoose(every, false)}>

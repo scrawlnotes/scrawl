@@ -57,13 +57,13 @@ test('a key added to a Keys file is kept, its value hidden until shown', async (
   await app.getByRole('textbox', { name: 'Name' }).fill('Servers');
   await app.getByRole('dialog').getByRole('button', { name: 'Create' }).click();
   await app.getByRole('button', { name: 'Add key' }).first().click();
-  await app.getByRole('textbox', { name: 'Key' }).fill('API_TOKEN');
+  await app.getByRole('textbox', { name: 'Key' }).fill('wifi');
   await app.getByRole('textbox', { name: 'Value' }).fill('s3cret-value');
   await app.keyboard.press('Enter');
-  await expect(app.getByText('API_TOKEN').first()).toBeVisible();
-  // Hidden until Show value.
+  await expect(app.getByText('wifi').first()).toBeVisible();
+  // Hidden until Show value, whatever the key is called.
   await expect(app.getByText('s3cret-value')).toHaveCount(0);
   await app.getByRole('button', { name: 'Show value' }).first().click();
   await expect(app.getByText('s3cret-value').first()).toBeVisible();
-  await expect.poll(async () => (await vaultFile(app, 'Servers.env')) ?? '').toContain('API_TOKEN=s3cret-value');
+  await expect.poll(async () => (await vaultFile(app, 'Servers.env')) ?? '').toContain('wifi=s3cret-value');
 });

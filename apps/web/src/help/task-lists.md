@@ -27,22 +27,29 @@ Click a task to change it. The bar under it has **Date**, **Priority**, **Labels
 
 **Tasks**, at the top of the sidebar, gathers the work of every list, board and collection, in every space, by day. It opens on your own work, and says so beside its title: **Mine**. A task added in Tasks starts in the Inbox, due today; its date and list can be changed before it is added.
 
-Under its title, as it opens, a line sums up your day: `14 tasks and 4 meetings today, in Work, Errands and 2 more lists. Next is Standup at 10:00. 5 tasks are late, and Eren mentioned you on KLN-41.` It says how many tasks are due today and how many are done, the meetings from your calendars and how many are left, and the lists most of the tasks are in; five tasks or fewer it says by name, with their time and P1: `3 tasks today: Pay rent, Call the bank at 11:00 and Send the offer (P1).` Then what is next with a time, what is on all day, the P1s, a day longer than your workday, what is late and the mentions you have not read; each is said only when there is one. Once all is done, or on a day with nothing, it says tomorrow: `All 14 done for today. Tomorrow: 8 tasks in Work and Errands, 3 meetings from 9:30.`, or tomorrow's few tasks by name Each part opens what it says: the tasks in the list, a list itself, the meetings in the calendar's **Day**, a task or a meeting by its name, the late ones under **Overdue**, a mention where it was written.
+Under its title, as it opens, a line sums up your day: `14 tasks and 4 meetings today, in Work, Errands and 2 more lists. Next is Standup at 10:00. 5 tasks are late, and Eren mentioned you on KLN-41.` It says how many tasks are due today and how many are done, the meetings from your calendars and how many are left, and the lists most of the tasks are in; five tasks or fewer it says by name, with their time and P1: `3 tasks today: Pay rent, Call the bank at 11:00 and Send the offer (P1).` Then what is next with a time, what is on all day, the P1s, a day longer than your workday, what is late and the mentions you have not read; each is said only when there is one. Once all is done, or on a day with nothing, it says tomorrow: `All 14 done for today. Tomorrow: 8 tasks in Work and Errands, 3 meetings from 9:30.`, or tomorrow's few tasks by name Each part opens what it says: the tasks in the list, a list itself, the meetings in Calendar's **Day**, a task or a meeting by its name, the late ones under **Overdue**, a mention where it was written.
 
 - Late ones come first, under **Overdue**. **Reschedule** gives them all a new day at once.
 - Then **Today**, even when nothing is due, with what you finished today under it; a tick opens one again.
 - Then **Tomorrow** and each day after that has something.
 - **No date**, at the end, holds what has no day, under the list or the board it is in. It is folded until you open it.
-- **List** and **Calendar** at the top show the days as a list or a calendar.
-- **How full a day is:** on your own work, a day with tasks that take time or with timed meetings says so at its right, and in **Week** and **Day** under its date: `4h 15m / 8h`, red past your workday, and how many of its tasks have no duration. Done tasks still count. Your workday is in Settings › Calendars.
+- **How full a day is:** on your own work, a day with tasks that take time or with timed meetings says so at its right, and in Calendar's **Week** and **Day** under its date: `4h 15m / 8h`, red past your workday, and how many of its tasks have no duration. Done tasks still count. Your workday is in Settings › Calendars.
 - The two numbers beside it in the sidebar count what is late or due today, red when something is late, and, faint, what comes after.
-- With Google Calendar or Outlook connected in Settings › Calendars, your meetings are there too, hollow in the calendar; a click opens one where it is.
+- With Google Calendar or Outlook connected in Settings › Calendars, your meetings are there too; a click opens one where it is.
 
 **Whose work.** Click **Mine** for **Given to others**, **Given to nobody**, **Everyone**, or one person's or agent's work. Yours is what is given to you or to your agent, and what you made and gave to no one; in your personal space everything is yours. With other work than your own, **By person** puts it under whom it is given to.
 
 **Filter and Search.** **Filter** narrows Tasks by **Labels**, **Priority** and **In**, a space or a folder; **Search** finds by words. While something is picked, or the work is not your own, only the days that match show, without your meetings, and **No date** is open.
 
 **Saved filters.** **Save as filter** keeps whose work, what is picked and how it is grouped under a name. Saved filters are under **Saved** in Filter's menu; one opens in a tab of its own, and a right click on it there renames it, deletes it or adds it to your favorites.
+
+**From the right click.** Right-click a task to change its date, its priority, who it is given to and its labels, without opening it; **Pick a date…** has the time and the repeat too. Right-click the empty space under the tasks to add one, to filter, or to give all the late ones a new day.
+
+## Calendar
+
+**Calendar**, under **Tasks** in the sidebar, has the same days as a **Day**, a **Week** or a **Month**: your tasks and cards, the meetings of the calendars you connected, and the records of collections with a calendar. Drag a task to another day, or in **Day** and **Week** to another hour. A right click on a day adds a task on it, opens it, or schedules a meeting on a server that has meetings.
+
+**Filter** there also has **Show**: turn off **Tasks and cards**, **Events**, **Meetings** or **Records** to see the rest alone. What you pick in Calendar is its own; Tasks stays as it is.
 
 ## Labels
 

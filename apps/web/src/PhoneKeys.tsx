@@ -3,7 +3,6 @@ import {
   addKey,
   cleanKey,
   groupText,
-  isSecret,
   type KeyEntry,
   type KeyGroup,
   parseKeys,
@@ -20,7 +19,7 @@ import { Empty, liftUntilTouch, Sheet, suppressClick } from './sheets';
 import { quote } from './text';
 
 // Keys on a phone, after the Phone keys view of design/mockups.html. A group is a rounded block
-// of keys, each name over its value; a secret shows dots until its eye is tapped; every value has
+// of keys, each name over its value; a value shows as dots until its eye is tapped; every value has
 // its copy button, and Copied shows at the foot for a moment. A tap opens the key in a sheet: its
 // name, value and group, Delete key under them; + opens the same sheet for a new key. The group's
 // ··· has Add key, Copy as .env, Rename and Delete; Add group ends the list.
@@ -33,7 +32,7 @@ const sameRef = (a: GroupRef, b: GroupRef) => a.line === b.line && a.name === b.
 /** The keys before any heading: No group, always a place for a key. */
 const NO_GROUP: GroupRef = { line: -1, name: null };
 
-/** A secret value as it shows until asked for: always as long, so that its length is not told. */
+/** A value as it shows until asked for: always as long, so that its length is not told. */
 const DOTS = '••••••••••';
 /** How long the copy button shows its tick. */
 const COPIED_MS = 1500;
@@ -95,7 +94,7 @@ function useHold() {
 
 /**
  * A key in a sheet, after the Phone keys view: its name and value typed in place, the value as
- * dots behind its eye when it is a secret, and its group picked in a list of its own. Save, or Add
+ * dots behind its eye, and its group picked in a list of its own. Save, or Add
  * for a new one, at the top; Delete key under a key that is there.
  */
 function KeySheet({ groups, group, entry, revealed, onSave, onDelete, onClose }: {
@@ -103,7 +102,7 @@ function KeySheet({ groups, group, entry, revealed, onSave, onDelete, onClose }:
   group: GroupRef;
   /** Null for a new key. */
   entry: KeyEntry | null;
-  /** A secret whose value the list shows: it shows here too. */
+  /** Its value shows in the list: it shows here too. */
   revealed: boolean;
   onSave: (into: GroupRef, name: string, value: string) => void;
   onDelete: () => void;
@@ -112,11 +111,11 @@ function KeySheet({ groups, group, entry, revealed, onSave, onDelete, onClose }:
   const [name, setName] = useState(entry?.key ?? '');
   const [value, setValue] = useState(entry?.value ?? '');
   const [into, setInto] = useState<GroupRef>(group);
-  const [hidden, setHidden] = useState(entry ? isSecret(entry) && !revealed : false);
+  const [hidden, setHidden] = useState(!!entry?.value && !revealed);
   const [picking, setPicking] = useState(false);
   const valueBox = useRef<HTMLInputElement>(null);
   const ready = cleanKey(name) !== '';
-  const secret = isSecret({ key: name, value });
+  const secret = value !== '';
   const title = entry ? t('keys.key') : t('phone.newKey');
   const save = (event?: FormEvent) => {
     event?.preventDefault();
@@ -384,7 +383,7 @@ export function PhoneKeysTable({ text, latest, change, actions, adding, bad }: {
                   {group.keys.map((entry) => {
                     const keyId = idOf(`${id}/`, entry.key);
                     const shownId = `${group.name ?? ''}\u0000${entry.key}`;
-                    const secret = isSecret(entry);
+                    const secret = entry.value !== '';
                     const hidden = secret && !shown.has(shownId);
                     return (
                       <div key={keyId} className="mb-kv" {...hold((element) => keyMenu(element, group, entry, keyId))}>

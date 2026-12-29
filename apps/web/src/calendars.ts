@@ -1,4 +1,4 @@
-import { type CalendarChoice, type CalendarEvent, eventsOn, WORKDAY, type Workday } from '@scrawlnotes/core';
+import { type CalendarChoice, type CalendarEvent, type CalendarPart, eventsOn, WORKDAY, type Workday } from '@scrawlnotes/core';
 import { useSyncExternalStore } from 'react';
 import type { CalendarState } from './calendarAccount';
 import { isMeetingEvent, openMeetingLink, useMeetingEvents } from './calls/meetingStore';
@@ -26,6 +26,10 @@ export function useCalendarEvents(from: string, to: string): CalendarEvent[] {
   const accounts = fromGoogle.length === 0 ? fromOutlook : fromOutlook.length === 0 ? fromGoogle : [...fromOutlook, ...fromGoogle];
   return meetings.length === 0 ? accounts : [...accounts, ...meetings];
 }
+
+/** Those of them Calendar shows: its Filter can turn the events or the meetings off. */
+export const eventsShown = (events: CalendarEvent[], hidden: readonly CalendarPart[]): CalendarEvent[] =>
+  hidden.length === 0 ? events : events.filter((event) => !hidden.includes(isMeetingEvent(event) ? 'meetings' : 'events'));
 
 /** A day's events of both, in their order: all day first, then by their start. */
 export const useCalendarDay = (day: string): CalendarEvent[] => eventsOn(useCalendarEvents(day, day), day);

@@ -4,6 +4,8 @@ Durum: 28 Kasım 2026'da kullanıcı Filters & Labels sayfasını kullanışsız
 
 Dört dilim de kodda (1–2 Aralık). 1 Aralık'ta dört karar daha verildi (13. bölüm). PLAN'a işlendi (4.1, 4.3, 4.4, 4.9); Roadmap'te ROA-406, dilimler alt görevleri.
 
+29 Aralık'ta takvim Tasks'ten ayrıldı: kenar çubuğunda ve telefonun tab bar'ında kendi yeri vardır, Tasks yalnız listedir (`design/calendar-and-menus.html`, PLAN 4.3). Aşağıda List / Calendar düğmesini anlatan yerler o günden önceki hâlidir.
+
 ## 1. Kapsam
 
 ### 1.1 Bugün

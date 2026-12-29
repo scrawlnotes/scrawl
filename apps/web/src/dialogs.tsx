@@ -1904,7 +1904,7 @@ export interface MenuItem {
   flag?: Priority;
   /** On a phone: a class for its row, as a priority's colour. */
   className?: string;
-  /** On a computer too: its icon before it, coloured by its `className`, as a callout's kind is. */
+  /** On a computer too: its icon before it, coloured by its `className`, as a callout's kind is; a right-click menu's rows, faint. */
   mark?: boolean;
   /** The one of a few that is set, as an image's size: a tick after it. */
   checked?: boolean;
@@ -2111,19 +2111,40 @@ function PointerMenu({ at, items, onClose }: MenuProps) {
       window.removeEventListener('blur', onClose);
     };
   }, [onClose, anchor]);
+  /** A row's class: a priority's colour, its own, or one with a faint icon, red where it takes something away. */
+  const rowClass = (item: MenuItem) => (item.flag ? `prio p${item.flag}` : item.mark ? (item.className ?? (item.danger ? 'mi danger' : 'mi')) : '');
+  // The menu beside its row stays in the window: moved up as far as it needs, scrolled where it is taller.
+  const beside = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!sub || !beside.current) return;
+    const over = pageBox(beside.current).bottom + 8 - pageWindow().height;
+    if (over > 0) beside.current.style.top = `${sub.top - Math.min(over, pageBox(beside.current).top - 8)}px`;
+  }, [sub]);
+  /** What a row of the menu, or of the one beside it, says. */
+  const inside = (item: MenuItem) => (
+    <>
+      {item.flag && <Icon name="flag" />}
+      {item.mark && item.icon && <Icon name={item.icon} />}
+      {item.label}
+      {item.note && <small className="note">{item.note}</small>}
+      {item.flag && item.value && <span className="val">{item.value}</span>}
+      {!!item.count && <span className="cnt">{item.count}</span>}
+      {item.checked && <span className="val">✓</span>}
+    </>
+  );
   return (
     <div ref={menu} className="menu" role="menu" style={{ left: place.x, top: place.y }}>
       {items.map((item, index) => (
         <Fragment key={item.label}>
           {item.apart && index > 0 && <hr />}
           {item.heading && <div className="menu-head">{item.heading}</div>}
-          {item.items ? (
+          {item.items && item.disabled === undefined ? (
             <button
               type="button"
               role="menuitem"
               aria-haspopup="menu"
               aria-expanded={sub?.index === index}
-              className={sub?.index === index ? 'has-sub on' : 'has-sub'}
+              className={['has-sub', sub?.index === index && 'on', rowClass(item)].filter(Boolean).join(' ')}
               onMouseEnter={(event) => openSub(index, event.currentTarget)}
               onClick={(event) => openSub(index, event.currentTarget)}
               onKeyDown={(event) => {
@@ -2132,12 +2153,13 @@ function PointerMenu({ at, items, onClose }: MenuProps) {
                 openSub(index, event.currentTarget);
               }}
             >
+              {item.mark && item.icon && <Icon name={item.icon} />}
               {item.label}
               {item.value && <span className="sub-val">{item.value}</span>}
               <Icon name="chevron" />
             </button>
           ) : item.disabled !== undefined ? (
-            <button type="button" role="menuitem" className="off" disabled>
+            <button type="button" role="menuitem" className={item.mark ? 'off mi' : 'off'} disabled>
               {item.label}
               {item.disabled && <small>{item.disabled}</small>}
             </button>
@@ -2145,28 +2167,22 @@ function PointerMenu({ at, items, onClose }: MenuProps) {
             <button
               type="button"
               role="menuitem"
-              className={item.flag ? `prio p${item.flag}` : item.mark ? item.className : undefined}
+              className={rowClass(item) || undefined}
               onMouseEnter={() => setSub(null)}
               onClick={() => {
                 onClose();
                 item.run();
               }}
             >
-              {item.flag && <Icon name="flag" />}
-              {item.mark && item.icon && <Icon name={item.icon} />}
-              {item.label}
-              {item.note && <small className="note">{item.note}</small>}
-              {item.flag && item.value && <span className="val">{item.value}</span>}
-              {!!item.count && <span className="cnt">{item.count}</span>}
-              {item.checked && <span className="val">✓</span>}
+              {inside(item)}
             </button>
           )}
         </Fragment>
       ))}
       {sub && items[sub.index]?.items && (
-        <div className={sub.left ? 'menu sub left' : 'menu sub'} role="menu" style={{ top: sub.top }} onMouseDown={(event) => event.stopPropagation()}>
-          {items[sub.index]!.items!.map((item) => (
-            <Fragment key={item.label}>
+        <div ref={beside} className={sub.left ? 'menu sub left' : 'menu sub'} role="menu" style={{ top: sub.top }} onMouseDown={(event) => event.stopPropagation()}>
+          {items[sub.index]!.items!.map((item, index) => (
+            <Fragment key={`${index} ${item.label}`}>
               {item.apart && <hr />}
               {item.heading && <div className="menu-head">{item.heading}</div>}
               <button
@@ -2175,13 +2191,13 @@ function PointerMenu({ at, items, onClose }: MenuProps) {
                 role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
                 aria-checked={item.checked === undefined ? undefined : item.checked}
                 disabled={item.disabled !== undefined}
+                className={rowClass(item) || undefined}
                 onClick={() => {
                   onClose();
                   item.run();
                 }}
               >
-                {item.label}
-                {item.checked && <span className="val">✓</span>}
+                {inside(item)}
               </button>
             </Fragment>
           ))}

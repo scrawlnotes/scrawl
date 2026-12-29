@@ -1,8 +1,8 @@
 import { type Page } from '@playwright/test';
-import { expect, test, vaultFile } from '../fixtures';
+import { expect, phoneSettings, test, vaultFile } from '../fixtures';
 
 async function openSettings(page: Page, phone: boolean, section: string) {
-  if (phone) await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Settings' }).click();
+  if (phone) await phoneSettings(page);
   else await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: new RegExp(`^${section}`) }).first().click();
 }
@@ -10,6 +10,11 @@ async function openSettings(page: Page, phone: boolean, section: string) {
 async function openTasks(page: Page, phone: boolean) {
   if (phone) await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Tasks' }).click();
   else await page.getByRole('button', { name: 'Tasks', exact: true }).first().click();
+}
+
+async function openCalendar(page: Page, phone: boolean) {
+  if (phone) await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Calendar' }).click();
+  else await page.locator('.side').getByRole('button', { name: 'Calendar', exact: true }).click();
 }
 
 test("Outlook's meetings of today show in Tasks once it is connected", async ({ app, phone }) => {
@@ -33,17 +38,51 @@ test('a task for today is on today in the calendar', async ({ app, phone }) => {
   await composer.getByRole('textbox', { name: 'Task name' }).fill('Pay rent');
   await composer.getByRole('button', { name: phone ? 'Add' : 'Add task', exact: true }).last().click();
   await app.keyboard.press('Escape');
-  const view = phone ? 'Day' : 'Calendar';
-  await app.getByRole('tab', { name: view, exact: true }).or(app.getByRole('button', { name: view, exact: true })).first().click();
+  await openCalendar(app, phone);
+  await expect(app.getByRole('button', { name: /Pay rent/ }).first()).toBeVisible();
+
+  // Filter's Show leaves the tasks out for who does not want them there; the device keeps it.
+  await app.getByRole('button', { name: /^Filter/ }).first().click();
+  const show = app.getByRole('dialog', { name: 'Filter' }).getByRole(phone ? 'button' : 'menuitemcheckbox', { name: 'Tasks and cards' });
+  await show.click();
+  if (phone) await app.getByRole('dialog', { name: 'Filter' }).getByRole('button', { name: 'Close' }).click();
+  else await app.keyboard.press('Escape');
+  await expect(app.getByRole('button', { name: /Pay rent/ })).toHaveCount(0);
+  await app.reload();
+  await openCalendar(app, phone);
+  await expect(app.getByRole('button', { name: 'Show everything' })).toBeVisible();
+  await expect(app.getByRole('button', { name: /Pay rent/ })).toHaveCount(0);
+  await app.getByRole('button', { name: 'Show everything' }).click();
+  await expect(app.getByRole('button', { name: /Pay rent/ }).first()).toBeVisible();
+  // Tasks is the list alone, whatever Calendar shows.
+  await openTasks(app, phone);
+  await expect(app.locator('.th, .mb-page.top').getByRole('tab', { name: /^(List|Calendar|Day|Month)$/ })).toHaveCount(0);
   await expect(app.getByText('Pay rent').first()).toBeVisible();
 });
 
+test('a month with nothing says so, and leads to connecting a calendar', async ({ app, phone }) => {
+  test.skip(phone, 'A phone says it on the day.');
+  await openCalendar(app, phone);
+  await expect(app.getByText(/^Nothing in \w+\./)).toBeVisible();
+  await app.getByRole('button', { name: 'Connect Outlook or Google' }).click();
+  await expect(app.getByRole('button', { name: 'Connect Outlook Calendar' })).toBeVisible();
+});
+
 test('the calendar opens on today at the hour of now, not at the morning (U7, U9)', async ({ app, phone }) => {
-  await openTasks(app, phone);
-  const view = phone ? 'Day' : 'Calendar';
-  await app.getByRole('tab', { name: view, exact: true }).or(app.getByRole('button', { name: view, exact: true })).first().click();
-  // A computer's calendar opens on Month; its hours are in Week and Day.
-  if (!phone) await app.getByRole('tab', { name: 'Week', exact: true }).click();
+  if (phone) {
+    // An empty day has no hours to open on.
+    await openCalendar(app, phone);
+    await expect(app.getByText('Nothing on this day.')).toBeVisible();
+    await app.getByRole('button', { name: /^Add a task on/ }).click();
+    const sheet = app.getByRole('dialog', { name: 'Add task' });
+    await sheet.getByRole('textbox', { name: 'Task name' }).fill('Call at 23:00');
+    await sheet.getByRole('button', { name: 'Add', exact: true }).click();
+    await app.keyboard.press('Escape');
+  } else {
+    await openCalendar(app, phone);
+    // A computer's calendar opens on Month; its hours are in Week and Day.
+    await app.getByRole('tab', { name: 'Week', exact: true }).click();
+  }
   const hours = app.locator(phone ? '.mb-hours' : '.tg-scroll');
   const line = hours.locator('.tg-now');
   await expect(line).toBeVisible();
@@ -73,7 +112,7 @@ test('a task dragged to another day in the month moves to that day', async ({ ap
   await app.locator('main').getByRole('textbox', { name: 'Task name' }).fill('Pay rent');
   await app.locator('main').getByRole('button', { name: 'Add task', exact: true }).last().click();
   await app.keyboard.press('Escape');
-  await app.getByRole('button', { name: 'Calendar', exact: true }).or(app.getByRole('tab', { name: 'Calendar', exact: true })).first().click();
+  await openCalendar(app, phone);
   // The day after today, as this computer's calendar has it.
   const tomorrow = await app.evaluate(() => {
     const day = new Date();

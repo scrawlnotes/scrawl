@@ -135,6 +135,19 @@ function inactiveNote(people: Person[]): string | null {
 
 type Row = { nobody: true } | { person: Person };
 
+/** Who can be given a task or a card: the user first, the others by name, those without one last; then the agents, the user's own first. */
+export function givable(team: SpacePeople): { humans: Person[]; agents: Person[] } {
+  const rank = (person: Person) => (person.id === team.me ? 0 : person.name ? 1 : 2);
+  const whose = (agent: Person) => ownerName(agent, team.people) ?? '';
+  const active = team.people.filter((person) => person.active);
+  return {
+    humans: active.filter((person) => !isAgent(person)).sort((a, b) => rank(a) - rank(b) || (a.name ?? '').localeCompare(b.name ?? '')),
+    agents: active
+      .filter((person) => isAgent(person))
+      .sort((a, b) => Number(ownerOf(b.id) === team.me) - Number(ownerOf(a.id) === team.me) || whose(a).localeCompare(whose(b)) || (a.name ?? '').localeCompare(b.name ?? '')),
+  };
+}
+
 /**
  * The people a task or a card can be given to, under the button that opened it: Nobody, then
  * the active people of its space, the user said "you", then its agents, each with whose it is,
@@ -158,16 +171,12 @@ export function PersonPicker({ anchor, team, current, width = 310, onPick, onClo
   const close = useRef(onClose);
   close.current = onClose;
   const q = typed.trim().toLowerCase();
-  const rank = (person: Person) => (person.id === team.me ? 0 : person.name ? 1 : 2);
   const whose = (agent: Person) => ownerName(agent, team.people) ?? '';
   const found = (person: Person) =>
     !q || [person.name ?? t('settings.unnamed'), person.email ?? '', isAgent(person) ? whose(person) : ''].some((text) => text.toLowerCase().includes(q));
-  const humans = team.people
-    .filter((person) => person.active && !isAgent(person) && found(person))
-    .sort((a, b) => rank(a) - rank(b) || (a.name ?? '').localeCompare(b.name ?? ''));
-  const agents = team.people
-    .filter((person) => person.active && isAgent(person) && found(person))
-    .sort((a, b) => Number(ownerOf(b.id) === team.me) - Number(ownerOf(a.id) === team.me) || whose(a).localeCompare(whose(b)) || (a.name ?? '').localeCompare(b.name ?? ''));
+  const offeredAll = givable(team);
+  const humans = offeredAll.humans.filter(found);
+  const agents = offeredAll.agents.filter(found);
   const offered = [...humans, ...agents];
   const rows: Row[] = [...(q ? [] : [{ nobody: true as const }]), ...offered.map((person) => ({ person }))];
   const given = (r: Row) => ('nobody' in r ? !current : current?.id === r.person.id);

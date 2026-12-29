@@ -1,10 +1,10 @@
-import { browse, expect, test } from '../fixtures';
+import { browse, expect, phoneSettings, test } from '../fixtures';
 
 const background = (page: import('@playwright/test').Page) =>
   page.evaluate(() => getComputedStyle(document.body).backgroundColor.match(/\d+/g)!.slice(0, 3).map(Number));
 
 test('Dark in Settings › Appearance darkens the app at once', async ({ app, phone }) => {
-  if (phone) await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Settings' }).click();
+  if (phone) await phoneSettings(app);
   else await app.getByRole('button', { name: 'Settings', exact: true }).click();
   await app.getByRole('button', { name: /^Appearance/ }).first().click();
   await app.getByRole('radio', { name: 'Dark', exact: true }).click();

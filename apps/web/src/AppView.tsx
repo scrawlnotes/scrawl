@@ -38,6 +38,7 @@ import { t } from '@scrawlnotes/i18n';
 import { Fragment, type MouseEvent, type ReactNode, useMemo } from 'react';
 import { Cell, StepStrip, type ValueContext } from './Collection';
 import { Icon, type IconName } from './Icon';
+import { isGround, useRightClick } from './rightClick';
 import { CardRow, RecordRow, recordKey, splitDueCards, type TaskActions } from './Tasks';
 
 // An app is shown as an app, not as its files (design/app-home.md 5): its tab has its name, Home
@@ -274,7 +275,7 @@ export function AppView({ folder, app, icon, home: shows, modules, look, onLook,
       {open ? (
         <div className="app-screen">{shownScreen(open)}</div>
       ) : (
-        <AppHome modules={modules} shows={shows} collections={collections} boards={boards} notes={notes} today={today} due={due} actions={actions} onPick={pick} onAdd={onAdd} />
+        <AppHome modules={modules} shows={shows} collections={collections} boards={boards} notes={notes} today={today} due={due} actions={actions} onPick={pick} onAdd={onAdd} onMenu={onMenu} />
       )}
     </section>
   );
@@ -284,7 +285,7 @@ export function AppView({ folder, app, icon, home: shows, modules, look, onLook,
  * An app's Home: what is due today in it, then each module's screens; with one module, its screens
  * as boxes; each as Edit menu says. With nothing in its menu, how to add a screen.
  */
-function AppHome({ modules, shows, collections, boards, notes, today, due, actions, onPick, onAdd }: {
+function AppHome({ modules, shows, collections, boards, notes, today, due, actions, onPick, onAdd, onMenu }: {
   modules: AppModule[];
   shows: { today: boolean; cards: boolean };
   collections: Record<string, Collection>;
@@ -295,7 +296,11 @@ function AppHome({ modules, shows, collections, boards, notes, today, due, actio
   actions: TaskActions;
   onPick: (event: MouseEvent, module: AppModule, screen: AppScreen) => void;
   onAdd: (event: MouseEvent) => void;
+  /** The app's own menu, as the sidebar's. */
+  onMenu: (event: MouseEvent) => void;
 }) {
+  const right = useRightClick();
+  const ground = (event: MouseEvent) => right && isGround(event) && onMenu(event);
   const glances = useMemo(() => new Map(modules.flatMap((m) => m.screens).map((s) => [screenKey(s), glanceOf(s, collections, boards, notes, today)] as const)), [modules, collections, boards, notes, today]);
   // A screen's other boxes, each of one of its views (Schema.homes): To collect, Quotes, This month; each with the template it is of.
   const more = useMemo(
@@ -338,7 +343,7 @@ function AppHome({ modules, shows, collections, boards, notes, today, due, actio
   };
   if (modules.length === 0) {
     return (
-      <div className="app-home">
+      <div className="app-home" onContextMenu={ground}>
         <div className="app-empty">
           <b>{t('app.addScreen')}</b>
           <p>{t('app.addScreenText')}</p>
@@ -351,7 +356,7 @@ function AppHome({ modules, shows, collections, boards, notes, today, due, actio
     );
   }
   return (
-    <div className="app-home">
+    <div className="app-home" onContextMenu={ground}>
       {shows.today && records.length + dueCards.length > 0 && (
         <div className="tasks app-today">
           <div className="app-cap">

@@ -72,6 +72,7 @@ import { choiceColor } from './Calendar';
 import { isPhone, onPage, pageBox, pageWindow } from './device';
 import type { MenuHead, MenuItem, TaskPlaceChoice } from './dialogs';
 import { priorityItems } from './PhoneTasks';
+import { useGround, useRightClick } from './rightClick';
 import { DatePop, forgetKept, PlacePop, placeName, TaskComposer, useKept } from './TaskComposer';
 import { AttachButton, type DescriptionHost, DescriptionField } from './Description';
 import { remindLabel, remindOf } from './Remind';
@@ -989,6 +990,7 @@ function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, gr
   const [assigning, setAssigning] = useState<HTMLElement | null>(null);
   // Its activity, in a window: who worked on it and what mattered on it.
   const [activity, setActivity] = useState(false);
+  const right = useRightClick();
   const startEditing = () => setEditing({ title: task.title, description: task.description ?? '' });
   const save = () => {
     if (!editing) return;
@@ -1327,12 +1329,17 @@ function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, gr
           editing
             ? undefined
             : (event) =>
-                actions.menu(event, [
-                  { label: t('tasks.moveTo'), run: () => actions.moveTo(list, task.id) },
-                  ...remindItem,
-                  { label: t('tasks.activityMenu'), run: () => setActivity(true) },
-                  { label: t('tasks.delete'), run: () => actions.remove(list, task.id) },
-                ])
+                right?.task(
+                  event,
+                  list,
+                  task,
+                  canNest
+                    ? () => {
+                        setOpen(true);
+                        setAdding(true);
+                      }
+                    : undefined,
+                )
         }
         // Leaving the editor, by a click elsewhere or by Tab, saves it; not the window losing the
         // focus, as to the file window Attach opens, nor a picker of its bar or a menu taking it, as
@@ -1552,7 +1559,7 @@ function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, gr
 }
 
 /** The header and list frame the task views share, with the add row at the end of the list. */
-export function TaskPage({ title, lead, detail, sub, extra, bar, onAdd, onAddClick, footer, bare, adding, children }: {
+export function TaskPage({ title, lead, detail, sub, extra, bar, onAdd, onAddClick, onGround, footer, bare, adding, children }: {
   title: string;
   /** Before the title: a label's dot. */
   lead?: ReactNode;
@@ -1567,6 +1574,8 @@ export function TaskPage({ title, lead, detail, sub, extra, bar, onAdd, onAddCli
   onAdd?: (title: string) => void;
   /** Instead of `onAdd`: the header's Add task button only says it was pressed; the view adds the row itself. */
   onAddClick?: () => void;
+  /** A right click on the page's ground, on a computer. */
+  onGround?: (event: MouseEvent) => void;
   /** Shown under the add row. */
   footer?: ReactNode;
   /** Without the header: a phone's page has its own title, and its + adds. */
@@ -1601,7 +1610,7 @@ export function TaskPage({ title, lead, detail, sub, extra, bar, onAdd, onAddCli
     );
   }
   return (
-    <section className="tasks">
+    <section className="tasks" onContextMenu={onGround}>
       {!bare && (
         <header className="th">
           <b>
@@ -2261,6 +2270,15 @@ export function TaskList({ list, tasks, sections, today, actions, places, reveal
   const completed = tasks.filter((task) => task.done && inView(task)).length;
   const nothing = !tasks.some((task) => shown(task) && inView(task));
   const railed = !phone && sections.length > 0;
+  const right = useRightClick();
+  /** The list's ground, under its tasks. */
+  const ground = useGround(() => [
+    { label: t('tasks.add'), icon: 'plus', run: () => setComposing(true) },
+    { label: t('sections.add'), icon: 'list', run: () => setAddingSection(true) },
+    { label: t('menu.filter'), icon: 'filter', apart: true, run: filter.openAll },
+    ...(completed > 0 ? [{ label: t(showDone ? 'tasks.hideCompleted' : 'tasks.showCompleted', { count: completed }), icon: 'check' as const, run: () => setShowDone(!showDone) }] : []),
+    ...(right?.own(list) ?? []),
+  ]);
   const showCompleted = completed > 0 && (
     <button type="button" className="qa" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>
       {t(showDone ? 'tasks.hideCompleted' : 'tasks.showCompleted', { count: completed })}
@@ -2318,6 +2336,7 @@ export function TaskList({ list, tasks, sections, today, actions, places, reveal
         )
       }
       onAddClick={() => setComposing(true)}
+      onGround={ground}
       footer={!railed && showCompleted}
     >
       {filter.menu}
@@ -2368,6 +2387,7 @@ export function CardRow({ board, whole, card, today, actions, grouped, byDay, wa
   waiting?: Waiting;
   now?: number;
 }) {
+  const right = useRightClick();
   const due = card.due && !(byDay && card.due >= today) ? card.due : null;
   const column = whole.columns.find((c) => c.id === card.column);
   const people = actions.people?.(board)?.people;
@@ -2440,7 +2460,7 @@ export function CardRow({ board, whole, card, today, actions, grouped, byDay, wa
     );
   };
   return (
-    <div className={`task card-row${waiting ? ' waiting' : ''}`} data-row="card">
+    <div className={`task card-row${waiting ? ' waiting' : ''}`} data-row="card" onContextMenu={(event) => right?.card(event, board, card, () => actions.openCard(board, card.id))}>
       <button
         type="button"
         className={`cb sq p${card.priority}`}

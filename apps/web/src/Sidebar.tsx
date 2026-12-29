@@ -1,4 +1,4 @@
-import { DEFAULT_LOOK, dirname, droppedSpaces, type FolderLook, INBOX_TASKS, isUnder, type NodeTimes, inSpace, listName, localPath, shownName, sortedNodes, spaceOf, type TreeNode } from '@scrawlnotes/core';
+import { type Beside, DEFAULT_LOOK, dirname, droppedSpaces, type FolderLook, INBOX_TASKS, isUnder, type NodeTimes, type Orders, inSpace, listName, localPath, shownName, sortedNodes, spaceOf, type TreeNode } from '@scrawlnotes/core';
 import { t } from '@scrawlnotes/i18n';
 import { type AccessList, AccessLine } from './AccessWindow';
 import { type CSSProperties, type DragEvent, type FormEvent, Fragment, type MouseEvent, type ReactElement, type ReactNode, useEffect, useRef, useState } from 'react';
@@ -6,9 +6,10 @@ import { restrictionOf, useAccessLists } from './access';
 import { LATEST_RELEASE, openUpdate, useUpdateView } from './desktopUpdate';
 import { askHome, useHome } from './homeScreen';
 import { cutShort, useHoverTip } from './HoverTip';
+import { isGround } from './rightClick';
 import { Icon, type IconName } from './Icon';
 import { Spin } from './Loading';
-import { appTab, CHAT, collectionTab, countItems, FILES, MEETINGS, MENTIONS, pathOf, QUICK, tabOf, tasksOf, TRASH, UPCOMING } from './items';
+import { appTab, CALENDAR, CHAT, collectionTab, countItems, FILES, MEETINGS, MENTIONS, pathOf, placeOver, QUICK, tabOf, tasksOf, TRASH, UPCOMING } from './items';
 import type { SpaceView } from './session';
 import { isDesktop } from './storage';
 import type { SpaceSyncView } from './sync';
@@ -83,11 +84,14 @@ interface Props {
   meetings?: boolean;
   onOpen: (id: string) => void;
   /** Something dropped on a folder, a space's heading or a row, which puts it in that row's folder. */
-  onMove: (path: string, folder: string) => void;
+  /** `beside`: dropped between two rows, before or after that one. */
+  onMove: (path: string, folder: string, beside?: Beside) => void;
   /** Makes a folder in `parent`, at the top for `''`; returns a message when it cannot. */
   onNewFolder: (name: string, parent: string, access?: AccessList) => Promise<string | null>;
   /** A right click on a note, a task list or a folder. */
   onItemMenu: (event: MouseEvent, path: string) => void;
+  /** A right click on the ground under the list; `addFolder` starts a folder at the top of the personal space. */
+  onGround: (event: MouseEvent, addFolder: () => void) => void;
   /** The apps whose files are shown in the sidebar under them (Show files), by their folders' paths. */
   appFiles?: ReadonlySet<string>;
   /** An app's icon when it is not the app's: its template's, for one of a template. */
@@ -116,6 +120,8 @@ interface Props {
   onSpaceAdd: (event: MouseEvent, id: string | null, addFolder: () => void) => void;
   /** How the items of a folder are put in order, by its path; a space's top by its key, the personal one's by ''. */
   folderLooks: Record<string, FolderLook>;
+  /** The order each folder's items were dragged into, by the same keys. */
+  orders: Orders;
   /** When the items were made and their files written, beside what the tree has. */
   times: NodeTimes;
   /** Opens the search window; `searchOpen` while it is open. */
@@ -183,6 +189,7 @@ export function Sidebar({
   onMove,
   onNewFolder,
   onItemMenu,
+  onGround,
   appFiles,
   appIcons,
   onFolderMenu,
@@ -198,6 +205,7 @@ export function Sidebar({
   onSpaceAdd,
   onOrderSpaces,
   folderLooks,
+  orders,
   times,
   onSearch,
   searchOpen,
@@ -231,6 +239,8 @@ export function Sidebar({
   // The folder something dragged would go in, `''` for the personal space's top; its row is
   // marked, and so are the rows beside which it would go.
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  // The row beside which it would go, in a folder in order by hand.
+  const [line, setLine] = useState<Beside | null>(null);
   // What is being dragged among the rows: a folder does not go into itself, and nothing goes where it already is.
   const dragged = useRef<{ path: string } | null>(null);
   // A closed folder held over while something is dragged, which opens after a moment.
@@ -354,7 +364,7 @@ export function Sidebar({
    * arrow, so that its icon lines up with theirs.
    */
   const rows = (key: string, items: TreeNode[], depth: number, spaced: boolean): ReactNode => {
-    const nodes = sortedNodes(items, folderLooks[key] ?? DEFAULT_LOOK, times);
+    const nodes = sortedNodes(items, folderLooks[key] ?? DEFAULT_LOOK, times, orders[key]);
     const row = (node: TreeNode) => (node.kind === 'folder' ? folderRow(node, depth) : itemRow(node, depth, spaced));
     const toggleRow = (full: boolean, label: string) => (
       <div className="it more" style={indent(depth)}>
@@ -484,6 +494,7 @@ export function Sidebar({
     onDragEnd: () => {
       dragged.current = null;
       setDropTarget(null);
+      setLine(null);
       stopOpening();
     },
   });
@@ -543,8 +554,48 @@ export function Sidebar({
     };
   };
 
-  /** A row beside which what is dragged would go: in the folder that is marked. */
+  /**
+   * In a folder in order by hand a row takes what is dragged before or after it, a line where it
+   * would go; over a folder's middle it goes in, as `into` says, and so it does with any other order.
+   */
+  const rowDropProps = (node: TreeNode, open: boolean, into: ReturnType<typeof dropProps>) => {
+    const folder = dirname(node.path);
+    const byHand = (folderLooks[folder] ?? DEFAULT_LOOK).by === 'custom';
+    const beside = (event: DragEvent): Beside | null => {
+      const now = dragged.current;
+      if (!event.dataTransfer.types.includes(ITEM_DRAG_TYPE) || (now && isUnder(node.path, now.path))) return null;
+      const box = event.currentTarget.getBoundingClientRect();
+      const place = placeOver((event.clientY - box.top) / box.height, byHand, node.kind === 'folder', open);
+      return place === 'before' || place === 'after' ? { path: node.path, after: place === 'after' } : null;
+    };
+    return {
+      onDragOver: (event: DragEvent) => {
+        const at = beside(event);
+        if (line?.path !== at?.path || line?.after !== at?.after) setLine(at);
+        if (!at) return into.onDragOver(event);
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        into.onDragLeave();
+      },
+      onDragLeave: () => {
+        setLine(null);
+        into.onDragLeave();
+      },
+      onDrop: (event: DragEvent) => {
+        const at = beside(event);
+        setLine(null);
+        if (!at) return into.onDrop(event);
+        event.preventDefault();
+        stopOpening();
+        const path = event.dataTransfer.getData(ITEM_DRAG_TYPE);
+        if (path) onMove(path, folder, at);
+      },
+    };
+  };
+
+  /** A row beside which what is dragged would go: in the folder that is marked, or where the line is. */
   const besideDrop = (folder: string) => (dropTarget === folder ? ' drop-in' : '');
+  const lineAt = (path: string) => (line?.path === path ? (line.after ? ' drop-after' : ' drop-before') : '');
 
   // On a touch screen, where there is no right click, a row's menu opens from its ··· button.
   const more = (onMenu: (event: MouseEvent) => void) => (
@@ -603,11 +654,11 @@ export function Sidebar({
     return (
       <div
         key={node.path}
-        className={`it${tab === active ? ' on' : ''}${marked(node.path)}${besideDrop(folder)}`}
+        className={`it${tab === active ? ' on' : ''}${marked(node.path)}${besideDrop(folder)}${lineAt(node.path)}`}
         style={indent(depth)}
         data-path={node.path}
         {...dragProps(node.path)}
-        {...dropProps(folder)}
+        {...rowDropProps(node, false, dropProps(folder))}
         onContextMenu={(event) => onItemMenu(event, node.path)}
       >
         <button type="button" className="it-main" onClick={() => onOpen(tab)}>
@@ -657,11 +708,11 @@ export function Sidebar({
     return (
       <div key={node.path}>
         <div
-          className={`it app${tab === active ? ' on' : ''}${node.path === dropTarget ? ' drop' : ''}${marked(node.path)}`}
+          className={`it app${tab === active ? ' on' : ''}${node.path === dropTarget ? ' drop' : ''}${lineAt(node.path)}${marked(node.path)}`}
           style={indent(depth)}
           data-path={node.path}
           {...dragProps(node.path)}
-          {...folderDropProps(node.path, files)}
+          {...rowDropProps(node, files, folderDropProps(node.path, files))}
           onContextMenu={(event) => onFolderMenu(event, node.path)}
         >
           <button type="button" className="it-main" onClick={() => onOpen(tab)}>
@@ -686,11 +737,11 @@ export function Sidebar({
     return (
       <div key={node.path}>
         <div
-          className={`it fold${node.path === dropTarget ? ' drop' : ''}${marked(node.path)}`}
+          className={`it fold${node.path === dropTarget ? ' drop' : ''}${lineAt(node.path)}${marked(node.path)}`}
           style={indent(depth)}
           data-path={node.path}
           {...dragProps(node.path)}
-          {...folderDropProps(node.path, open)}
+          {...rowDropProps(node, open, folderDropProps(node.path, open))}
           onContextMenu={(event) => onFolderMenu(event, node.path, () => startFolder(node.path))}
         >
           <button type="button" className="it-main" aria-expanded={open} onClick={() => toggle(node.path)}>
@@ -897,13 +948,23 @@ export function Sidebar({
 
   return (
     <aside className="side">
-      <nav ref={nav} className="tree" onMouseOver={pointAt} onMouseLeave={pointAway} onMouseDown={pointAway} onDragStart={pointAway} onScroll={pointAway}>
+      <nav
+        ref={nav}
+        className="tree"
+        onMouseOver={pointAt}
+        onMouseLeave={pointAway}
+        onMouseDown={pointAway}
+        onDragStart={pointAway}
+        onScroll={pointAway}
+        onContextMenu={(event) => isGround(event) && onGround(event, () => startFolder(''))}
+      >
         {/* Search reads as a search box, over the rows: it opens the search window. */}
         <button type="button" className={`side-search${searchOpen ? ' on' : ''}`} title={t('side.searchTitle', { keys: 'Ctrl+K' })} onClick={onSearch}>
           <Icon name="search" />
           <span>{t('side.search')}</span>
         </button>
         {viewRow(UPCOMING, <span>{t('side.scheduled')}</span>, 0)}
+        {viewRow(CALENDAR, <span>{t('calendar.calendar')}</span>, 0)}
         <div className="side-div" role="separator" />
         {chat && viewRow(CHAT, <span>{t('chat.title')}</span>, 0)}
         {/* Quick notes, with how many there are: they are in no folder (design/quick-notes.md 3.1). */}

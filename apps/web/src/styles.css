@@ -211,17 +211,17 @@ input:focus {
   background: color-mix(in srgb, var(--sl-accent) 12%, transparent);
 }
 
-/* Where a space dragged among the others goes: a line over or under the heading it is on. */
-.it.space.drop-before {
+/* Where a row, a space's heading or a favorite dragged among the others goes: a line over or under the one it is on. */
+.it.drop-before {
   box-shadow: inset 0 2px 0 var(--sl-accent);
 }
 
-.it.space.drop-after {
+.it.drop-after {
   box-shadow: inset 0 -2px 0 var(--sl-accent);
 }
 
 /* Favorites (design/filters.md 5): a row as an item's, its space's name faint after its name, a
-   label's dot where an icon is; where one dragged among them goes, a line over or under a row. */
+   label's dot where an icon is. */
 .it.fav .fav-space {
   color: var(--sl-faint);
   font-style: normal;
@@ -229,14 +229,6 @@ input:focus {
 
 .it.fav .lbl-dot {
   margin: 0 2.5px;
-}
-
-.it.fav.drop-before {
-  box-shadow: inset 0 2px 0 var(--sl-accent);
-}
-
-.it.fav.drop-after {
-  box-shadow: inset 0 -2px 0 var(--sl-accent);
 }
 
 /* Each level of folders one step further in. */
@@ -1080,10 +1072,10 @@ input:focus {
   color: var(--sl-accent);
 }
 
-/* menu of the "+" button, and every right-click menu: above the sidebar drawer and the dialogs */
+/* menu of the "+" button, and every right-click menu: above the sidebar drawer, the dialogs and a toast */
 .menu {
   position: fixed;
-  z-index: 40;
+  z-index: 61;
   display: flex;
   flex-direction: column;
   min-width: 168px;
@@ -1115,6 +1107,20 @@ input:focus {
 .menu button.prio.p1 .icon { color: var(--sl-p1); }
 .menu button.prio.p2 .icon { color: var(--sl-p2); }
 .menu button.prio.p3 .icon { color: var(--sl-p3); }
+
+/* A right-click menu's row: its icon faint before it; what takes something away is red, as on a phone. */
+.menu button.mi > .icon:first-child {
+  flex: none;
+  width: var(--icon-14);
+  height: var(--icon-14);
+  color: var(--sl-faint);
+}
+
+.menu button.mi.danger,
+.menu button.mi.danger > .icon:first-child { color: var(--sl-danger, #e5484d); }
+
+/* One that cannot be used now has no icon: its words start where the others' do. */
+.menu button.off.mi { padding-left: calc(16px + var(--icon-14)); }
 
 /* A callout's kind in its menu, on a computer and in a phone's sheet: its icon in its colour, as
    the note draws its title. */
@@ -1155,6 +1161,13 @@ input:focus {
   background: none;
 }
 
+/* In a menu beside its row, one that does nothing now. */
+.menu.sub button:disabled {
+  background: none;
+  color: var(--sl-faint);
+  cursor: default;
+}
+
 .menu button.off small {
   max-width: 200px;
   font-size: 11px;
@@ -1175,14 +1188,14 @@ input:focus {
   color: var(--sl-faint);
 }
 
-.menu button.has-sub .icon {
+.menu button.has-sub .icon:last-child {
   width: var(--icon-11);
   height: var(--icon-11);
   margin-left: 6px;
   color: var(--sl-faint);
 }
 
-.menu button.has-sub:not(:has(.sub-val)) .icon {
+.menu button.has-sub:not(:has(.sub-val)) .icon:last-child {
   margin-left: auto;
 }
 
@@ -1194,6 +1207,9 @@ input:focus {
   position: absolute;
   left: calc(100% + 4px);
   min-width: 160px;
+  max-width: 280px;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
 }
 
 .menu.sub.left {
@@ -4895,6 +4911,103 @@ textarea.tt-edit {
   text-underline-offset: 2px;
 }
 
+/* An attached Markdown file, read as a note reads (design/calendar-and-menus.html, md eki): its
+   name, its size and Download at the top, its text scrolling under them. */
+.dialog.md-file {
+  gap: 0;
+  width: min(780px, calc(100vw - 32px));
+  height: min(640px, calc(100vh - 100px));
+  padding: 0;
+  overflow: hidden;
+  background: var(--sl-bg);
+}
+
+.md-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 10px 10px 18px;
+  border-bottom: 1px solid var(--sl-line);
+}
+
+.md-head > .icon {
+  flex: none;
+  color: var(--sl-dim);
+}
+
+.md-head b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.md-head small {
+  flex: none;
+  color: var(--sl-faint);
+  font-size: 12px;
+}
+
+.md-head .save,
+.md-none button {
+  flex: none;
+  min-height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--sl-line);
+  border-radius: 6px;
+  color: var(--sl-dim);
+  font-size: 12.5px;
+}
+
+.md-head .save {
+  margin-left: auto;
+}
+
+.md-head .save:hover:not(:disabled),
+.md-none button:hover {
+  background: var(--sl-sel);
+  color: var(--sl-fg);
+}
+
+.md-head .x {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--sl-dim);
+}
+
+.md-head .x:hover {
+  background: var(--sl-sel);
+  color: var(--sl-fg);
+}
+
+.md-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.md-body .cm-editor {
+  height: auto;
+  min-height: 100%;
+}
+
+.dialog.md-file .cm-content {
+  padding: 20px 56px 36px;
+}
+
+.md-none {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: var(--sl-dim);
+}
+
 /* A deleted item looked at, after the Trash preview view: its name and where it was, what it holds
    read only and scrolling, Delete forever and Restore at the foot. */
 .dialog.trash-preview {
@@ -8378,6 +8491,18 @@ textarea.tt-edit {
   font-size: 12.5px;
 }
 
+/* Key and Value, once over the groups, each over its column */
+.kv-heads {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: -4px;
+  padding: 10px 13px 0;
+  color: var(--sl-faint);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
 .kv-grp {
   margin-top: 12px;
   border: 1px solid var(--sl-line);
@@ -8702,6 +8827,9 @@ textarea.tt-edit {
 
 /* On a phone each key is over its value, its buttons beside both. */
 @media (max-width: 640px) {
+  /* A key is over its value here: one heading over both would say neither. */
+  .kv-heads { display: none; }
+
   .kv {
     padding: 0 12px 12px;
   }

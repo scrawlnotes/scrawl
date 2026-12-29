@@ -37,11 +37,21 @@ export const test = base.extend<{ app: Page; phone: boolean; second: Page; third
 
 export { expect };
 
+/** Settings on a phone: the gear of Browse's first page. */
+export async function phoneSettings(page: Page) {
+  const gear = page.getByRole('button', { name: 'Settings', exact: true });
+  const tab = page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Browse' });
+  await tab.click();
+  // A page open over Browse is left with a second tap.
+  if (!(await gear.isVisible())) await tab.click();
+  await gear.click();
+}
+
 // Joins a space of the test server from its invite link, as a new person: on a phone from Settings ›
 // Spaces, in sheets one after another; on a computer from Sync, in one window.
 export async function joinSpace(page: Page, link: string, who: { name: string; email: string; password: string }, phone = false) {
   if (phone) {
-    await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Settings' }).click();
+    await phoneSettings(page);
     await page.getByRole('button', { name: /^Spaces/ }).first().click();
     await page.getByRole('button', { name: 'Add space' }).click();
     await page.getByRole('button', { name: /^Location/ }).click();
@@ -171,4 +181,14 @@ export async function typeInto(field: Locator, text: string) {
   await field.click();
   await expect(field).toBeFocused();
   await field.page().keyboard.type(text);
+}
+
+/** A finger held on `from` until it lifts the row, then moved to `to` and let go, as a phone sends touches. */
+export async function holdAndDrag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: string, at?: { x: number; y: number }) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [{ x: at.x, y: at.y }] : [] });
+  await touch('touchStart', from);
+  await page.waitForTimeout(600);
+  for (let step = 1; step <= 8; step++) await touch('touchMove', { x: from.x + ((to.x - from.x) * step) / 8, y: from.y + ((to.y - from.y) * step) / 8 });
+  await touch('touchEnd');
 }

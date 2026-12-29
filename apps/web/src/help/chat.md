@@ -16,7 +16,7 @@ Chat is there when you are in a shared space on a Scrawl server: see [What a ser
 
 ## Messages
 
-Write in Markdown; a code block is colored and copied with a click. Add images, videos, files and voice recordings. In a message you can:
+Write in Markdown; a code block is colored and copied with a click. Add images, videos, files and voice recordings. A Markdown file (`.md`) opens in Scrawl, to read. In a message you can:
 
 - **Reply**, quoting it.
 - React, **Forward** to up to five conversations, or edit and delete your own.

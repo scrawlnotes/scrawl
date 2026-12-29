@@ -1,4 +1,4 @@
-import { expect, joinSpace, test } from '../fixtures';
+import { expect, joinSpace, phoneSettings, test } from '../fixtures';
 import { joinByLink, makeAdmin, person, spaceWithInvite } from '../server';
 
 // A space's invite link from Invite… (design/server.md 6): off until turned on; on, one link for
@@ -9,7 +9,7 @@ test('a space’s invite link is off until turned on, lets everyone in, and stop
   const ada = person('Ada');
   await joinSpace(app, space.link, ada, phone);
   await makeAdmin(ada.email);
-  if (phone) await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Settings' }).click();
+  if (phone) await phoneSettings(app);
   else await app.getByRole('button', { name: 'Settings', exact: true }).click();
   await app.getByRole('button', { name: /^Spaces/ }).first().click();
   if (phone) await app.getByRole('button', { name: new RegExp(`^${space.name}`) }).first().click();
