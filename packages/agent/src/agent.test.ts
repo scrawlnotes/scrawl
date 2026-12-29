@@ -1,9 +1,9 @@
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
-import { columnCards, createBoard, createCollection, createFolder, createNote, createTaskList, listVersions, loadBoard, loadList, loadCollection, loadPeople, loadSchema, MemoryFs, readTrash, restoreFromTrash, saveBoard, saveMe, savePeople, serializeBoard, updateCard } from '@scrawlnotes/core';
+import { columnCards, createBoard, createCollection, createFolder, createNote, createTaskList, listVersions, loadBoard, loadList, loadCollection, loadPeople, loadSchema, MemoryFs, readTrash, restoreFromTrash, saveBoard, saveMe, savePeople, serializeBoard, TEMPLATE_IDS, updateCard } from '@scrawlnotes/core';
 import { describe, expect, it } from 'vitest';
 import { cardsTool, commentTool, saveCardTool } from './cards';
-import { BRIEF, GUIDE } from './guide';
+import { APPS_GUIDE, BRIEF, GUIDE } from './guide';
 import { Refusal } from './paths';
 import { readTool, searchTool, spacesTool, treeTool } from './read';
 import { dueRecordsTool, recordsTool, saveRecordTool } from './records';
@@ -71,6 +71,17 @@ describe('looking around', () => {
     expect(BRIEF).toContain('## When a call is cut off');
     expect(BRIEF).not.toContain('## Collections');
     expect(BRIEF).toContain('`spaces` returns the whole guide');
+  });
+
+  it('names every app template in the guide, and keeps what each asks in a part of its own', () => {
+    for (const id of TEMPLATE_IDS) {
+      expect(GUIDE).toMatch(new RegExp(`The templates for a business: .*\\b${id}\\b`));
+      expect(GUIDE).not.toContain(`- **${id}**`);
+      expect(APPS_GUIDE).toContain(`- **${id}**`);
+    }
+    expect(GUIDE).toContain('scrawl://guide/apps');
+    // How an app that is there is written in stays where every agent reads it.
+    expect(GUIDE).toContain('never write a habit\'s streak');
   });
 
   it('lists the tree, and every board at once with a kind', async () => {
@@ -1195,6 +1206,16 @@ describe('over MCP', () => {
     const guide = await client.readResource({ uri: 'scrawl://guide' });
     expect((guide.contents[0] as { text: string }).text).toContain('# Scrawl for agents');
     expect(client.getInstructions()).toBe(BRIEF);
+    // The part on setting up an app, by the read tool and as a resource.
+    const apps = await client.callTool({ name: 'read', arguments: { path: 'scrawl://guide/apps' } });
+    expect(apps.structuredContent).toEqual({ path: 'scrawl://guide/apps', kind: 'guide', text: APPS_GUIDE });
+    expect((await client.readResource({ uri: 'scrawl://guide/apps' })).contents[0]).toMatchObject({ text: APPS_GUIDE });
+    // items take every field one card or task takes, described once, at the top.
+    for (const [name, own] of [['save_card', ['space', 'board', 'items']], ['save_task', ['space', 'list', 'toList', 'items']]] as const) {
+      const { items, ...top } = tools.tools.find((t) => t.name === name)!.inputSchema.properties as { [key: string]: { items?: { properties: object } } };
+      expect(Object.keys(items!.items!.properties)).toEqual(Object.keys(top).filter((key) => !(own as readonly string[]).includes(key)));
+      expect(JSON.stringify(items!.items)).not.toContain('"description":"');
+    }
     const spaces = await client.callTool({ name: 'spaces', arguments: {} });
     // A client that shows only the structured content gets the guide and a file's text there too.
     expect(spaces.structuredContent).toMatchObject({ today: '2026-10-15', person: 'Kaan', guide: expect.stringContaining('## Collections') });

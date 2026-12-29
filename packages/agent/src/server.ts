@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { cardsTool, commentTool, MAX_ITEMS, saveCardTool } from './cards';
 import { messagesTool, sendMessageTool } from './chat';
 import { serveEvents } from './events';
-import { BRIEF, GUIDE } from './guide';
+import { APPS_GUIDE, BRIEF, GUIDE } from './guide';
 import { readTool, searchTool, spacesTool, treeTool } from './read';
 import { dueRecordsTool, recordsTool, saveRecordTool } from './records';
 import { answer } from './results';
@@ -18,6 +18,9 @@ import { createTool, writeTool } from './write';
 // on a Scrawl server. See design/agent.md and design/chat.md, 9.
 
 export const VERSION = '0.1.0';
+
+/** Where `read` gives the guide's part on setting up an app. */
+const APPS_GUIDE_URI = 'scrawl://guide/apps';
 
 /** The client as it names itself with each request (2026-07-28), at the start of an older connection, or as the door knows it. */
 function clientOf(server: McpServer, agent: Agent, ctx: ServerContext): Client {
@@ -35,24 +38,25 @@ function pretty(name: string): string {
   return known[name.toLowerCase()] ?? name;
 }
 
-const space = z.string().optional().describe('The space, by name or id; only that space is looked in. Left out, what is named is looked for in every space, and the one that has it is used.');
+const space = z.string().optional().describe('The one space to look in, by name or id; every space when left out.');
 const spaceToMake = z.string().optional().describe('The space to make it in, by name or id. Needed when there is more than one.');
 const day = z.string().nullable().optional().describe('A day as YYYY-MM-DD; null for none.');
 const values = z.record(z.string(), z.unknown()).optional().describe('Field values by field key or label. A link field takes a record’s name, code or id (or a list of them).');
+const subtaskFields = {
+  id: z.string().optional().describe('The subtask to change: its id or its title. Left out, it is added, unless an open one has the title.'),
+  title: z.string().optional(),
+  done: z.boolean().optional(),
+  due: z.string().nullable().optional().describe('A day as YYYY-MM-DD; null for none.'),
+  priority: z.number().int().min(1).max(4).optional(),
+  assignee: z.string().nullable().optional().describe('Who it is given to, as for the card: a name, "me", "self"; null for nobody.'),
+  remove: z.boolean().optional().describe('true takes it off the list.'),
+};
 const subtasks = z
-  .array(
-    z.object({
-      id: z.string().optional().describe('The subtask to change: its id or its title. Left out, it is added, unless an open one has the title.'),
-      title: z.string().optional(),
-      done: z.boolean().optional(),
-      due: z.string().nullable().optional().describe('A day as YYYY-MM-DD; null for none.'),
-      priority: z.number().int().min(1).max(4).optional(),
-      assignee: z.string().nullable().optional().describe('Who it is given to, as for the card: a name, "me", "self"; null for nobody.'),
-      remove: z.boolean().optional().describe('true takes it off the list.'),
-    }),
-  )
+  .array(z.object(subtaskFields))
   .optional()
   .describe('Subtasks to add, change, tick off (done: true) or take off (remove: true); the others stay as they are. One level, in the order added.');
+/** The same fields without their descriptions, for `items`: a tool says them once, at its top. */
+const plain = <T extends { [key: string]: z.ZodType }>(fields: T) => Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.clone(field._zod.def)])) as T;
 /** A description's or a comment's `@Name` (design/notifications.md 8). */
 const MENTION = '`@Name` mentions one of the space’s people, by the name `spaces` lists, or the first name alone when only one has it: on a Scrawl server they are told.';
 const remind = (what: string) =>
@@ -127,6 +131,9 @@ export function buildServer(agent: Agent): McpServer {
   server.registerResource('guide', 'scrawl://guide', { title: 'Scrawl guide', description: 'How a Scrawl space is laid out, what each file holds, and how an agent behaves in it. The spaces tool returns it too.', mimeType: 'text/markdown' }, async (uri) => ({
     contents: [{ uri: uri.href, mimeType: 'text/markdown', text: GUIDE }],
   }));
+  server.registerResource('guide-apps', APPS_GUIDE_URI, { title: 'Scrawl guide: setting up an app', description: 'The app templates, what each asks, and how create takes them. The read tool gives it too.', mimeType: 'text/markdown' }, async (uri) => ({
+    contents: [{ uri: uri.href, mimeType: 'text/markdown', text: APPS_GUIDE }],
+  }));
 
   server.registerTool(
     'spaces',
@@ -160,7 +167,7 @@ export function buildServer(agent: Agent): McpServer {
       description: 'Returns one file as it is, with its hash: a note (markdown), a record (front matter and body), a task list or a board (JSON), or a collection’s schema (_collection.json). With `part`, one part of a board, a task list or a schema alone, with its own hash: a board’s phases or columns without its cards, a list’s sections without its tasks, a schema’s fields or views; read it so before `write` with the same `part`. With `lines`, some lines of a long note. Keys files, .scrawl/ and _attachments/ are closed.',
       inputSchema: z.object({
         space,
-        path: z.string().describe('The file’s path in the space.'),
+        path: z.string().describe('The file’s path in the space; or scrawl://guide/apps, how an app is set up from templates.'),
         part: z.string().optional().describe('One part read alone: of a board columns, phases, fields, phasesOn, prefix or view; of a task list sections; of a schema fields, layout, views, defaultView or singular.'),
         lines: z
           .object({ from: z.number().int().min(1), to: z.number().int().min(1).optional() })
@@ -169,7 +176,7 @@ export function buildServer(agent: Agent): McpServer {
       }),
       annotations: { readOnlyHint: true },
     },
-    (args) => answer(() => readTool(agent, args)),
+    (args) => answer(async () => (args.path.trim() === APPS_GUIDE_URI ? { data: { path: APPS_GUIDE_URI, kind: 'guide', text: APPS_GUIDE }, text: APPS_GUIDE } : readTool(agent, args))),
   );
 
   server.registerTool(
@@ -219,7 +226,7 @@ export function buildServer(agent: Agent): McpServer {
     'create',
     {
       title: 'Create',
-      description: 'Makes a new note, task list, board, collection or folder with a name, in `folder` (the top of the space when left out), and returns its path. Board templates: software, simple, issues, crm, agents. Collection templates: companies, people, activities, feedback, payments, blank (no fields: then write its _collection.json). With kind app, sets up an app from `templates` (crm, sales, support, projects, budget, stock, product) in a folder of its name: their collections, boards, rules and an About note, each template with its `answers`, the ones not given taking their defaults; when `folder` is an app already, the templates are added to it, and the ones it has take the `answers` given (what an answer brought and no longer does goes, its rules, buttons and views; records, fields, collections and boards stay). With kind app and no templates, makes an app of no template, its `menu` empty, or the one given, and its `icon`; given an app as folder with `menu`, changes its menu. A collection, a board or a note made in an app\'s folder with `module` goes into that module of its menu. The guide\'s Apps says each template\'s questions and how menus work. One of that kind and name already in the folder is not made again: the tool returns it with exists: true; another: true makes a second one, numbered.',
+      description: 'Makes a new note, task list, board, collection or folder with a name, in `folder` (the top of the space when left out), and returns its path. Board templates: software, simple, issues, crm, agents. Collection templates: companies, people, activities, feedback, payments, blank (no fields: then write its _collection.json). With kind app, first `read` the path scrawl://guide/apps: the templates, what each asks the person, and how menus work. It sets up an app from `templates` in a folder of its name: their collections, boards, rules and an About note, each template with its `answers`, the ones not given taking their defaults; when `folder` is an app already, the templates are added to it, and the ones it has take the `answers` given (what an answer brought and no longer does goes, its rules, buttons and views; records, fields, collections and boards stay). With kind app and no templates, makes an app of no template, its `menu` empty, or the one given, and its `icon`; given an app as folder with `menu`, changes its menu. A collection, a board or a note made in an app\'s folder with `module` goes into that module of its menu. One of that kind and name already in the folder is not made again: the tool returns it with exists: true; another: true makes a second one, numbered.',
       inputSchema: z.object({
         space: spaceToMake,
         folder: z.string().optional().describe('The folder to make it in; the top of the space when left out.'),
@@ -377,7 +384,7 @@ export function buildServer(agent: Agent): McpServer {
         space,
         board: z.string(),
         ...cardFields,
-        items: z.array(z.object(cardFields)).min(1).max(MAX_ITEMS).optional().describe(`Up to ${MAX_ITEMS} cards to add or change on the board in one go, each with the fields of one card; give them here instead of at the top.`),
+        items: z.array(z.object({ ...plain(cardFields), subtasks: z.array(z.object(plain(subtaskFields))).optional() })).min(1).max(MAX_ITEMS).optional().describe(`Up to ${MAX_ITEMS} cards to add or change on the board in one go, each with the fields of one card, as described at the top; give them here instead of there.`),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
@@ -447,7 +454,7 @@ export function buildServer(agent: Agent): McpServer {
         list: z.string().optional(),
         ...taskFields,
         toList: z.string().optional().describe('For a task that is there: another list to move it to, with its subtasks, by name or path.'),
-        items: z.array(z.object(taskFields)).min(1).max(MAX_ITEMS).optional().describe(`Up to ${MAX_ITEMS} tasks to add or change in the list in one go, each with the fields of one task; give them here instead of at the top.`),
+        items: z.array(z.object(plain(taskFields))).min(1).max(MAX_ITEMS).optional().describe(`Up to ${MAX_ITEMS} tasks to add or change in the list in one go, each with the fields of one task, as described at the top; give them here instead of there.`),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
