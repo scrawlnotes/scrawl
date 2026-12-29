@@ -10562,6 +10562,20 @@ body > .mb-lifted {
   padding: var(--chp-over) 12px 10px;
 }
 
+/* Nothing written yet: the editor is under the bar too, so that held or tapped anywhere in the card the phone offers Paste. */
+.mb .chp-box .chp-row.open.blank .in .cm-content {
+  padding-bottom: 50px;
+}
+
+.mb .chp-box .chp-row.open.blank .bar {
+  margin-top: -40px;
+  pointer-events: none;
+}
+
+.mb .chp-box .chp-row.open.blank .bar button {
+  pointer-events: auto;
+}
+
 .chp-row .bar {
   position: relative;
   display: flex;

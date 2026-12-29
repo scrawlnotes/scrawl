@@ -681,7 +681,8 @@ test.describe('in an iPhone’s Safari', () => {
         while (touched(line.bottom + under + 1)) under++;
         return over + line.height + under;
       });
-    expect(await room()).toBeGreaterThanOrEqual(40);
+    // Once the page has come in.
+    await expect.poll(room).toBeGreaterThanOrEqual(40);
 
     await app.evaluate(() => {
       (window as any).__fields = 0;
@@ -704,6 +705,28 @@ test.describe('in an iPhone’s Safari', () => {
     await box.tap();
     await expect(box).toBeFocused();
     expect(await fields()).toBe(1);
+    // Nothing written, the editor is under the bar too: the phone's Paste comes from anywhere in the card.
+    expect(await room()).toBeGreaterThanOrEqual(80);
+
+    // Closed, an iPhone offers nothing of its own: held, what is copied is asked for and goes in as pasted.
+    const holdClosed = async (type: string, base64: string) => {
+      await box.blur();
+      await expect(app.locator('.chp-row.open')).toHaveCount(0);
+      await app.evaluate(([type, base64]) => {
+        Object.defineProperty(navigator, 'userAgent', { value: 'iPhone', configurable: true });
+        const blob = new Blob([Uint8Array.from(atob(base64!), (c) => c.charCodeAt(0))], { type: type! });
+        navigator.clipboard.read = async () => [{ types: [type!], getType: async () => blob }] as unknown as ClipboardItems;
+      }, [type, base64]);
+      const closed = (await box.boundingBox())!;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: closed.x + 60, y: closed.y + 20 }] });
+      await app.waitForTimeout(550);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await holdClosed('text/plain', Buffer.from('copied words').toString('base64'));
+    await expect(box).toHaveText('copied words');
+    await box.fill('');
+    await holdClosed('image/png', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
+    await expect(app.locator('.chp-row .ch-tray img')).toHaveCount(1);
   });
 
   test('Add to Home Screen is over the tab bar until closed, stays at Browse’s foot, and tells of Safari’s notes before its steps', async ({ app, phone }) => {

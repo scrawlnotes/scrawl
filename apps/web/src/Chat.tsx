@@ -20,7 +20,7 @@ import {
   toggleStrike,
 } from '@scrawlnotes/editor';
 import { locale, type MessageKey, t } from '@scrawlnotes/i18n';
-import { type CSSProperties, type DragEvent, Fragment, type KeyboardEvent, memo, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type DragEvent, Fragment, type KeyboardEvent, memo, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type TouchEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { clock, measure, Recording } from './chatMedia';
 import { Attachments, copyImage, ForwardDialog, type Going, isImage, LinkCard, NotifyBanner, NotifyBell, RecorderBar, saveChatFile, Tray, Uploads } from './ChatParts';
@@ -2077,6 +2077,24 @@ export interface FreshBox {
   onSent: (chat: ChatInfo) => void;
 }
 
+/** What is copied, put in as the editor's own paste does. Asked for in a touch, an iPhone shows its Paste at the finger first. */
+async function pasteInto(view: ScrawlEditor['view']) {
+  const data = new DataTransfer();
+  try {
+    for (const item of await navigator.clipboard.read()) {
+      for (const type of item.types) {
+        const blob = await item.getType(type);
+        if (type.startsWith('image/')) data.items.add(new File([blob], `image.${type.slice(6)}`, { type }));
+        else data.setData(type, await blob.text());
+      }
+    }
+  } catch {
+    // Paste was not tapped, or nothing is copied.
+    return;
+  }
+  view.contentDOM.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+}
+
 export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping, addFiles: addFilesHere, onCancelReply, phone = false, fresh }: {
   server: ChatServer;
   chat: ChatInfo;
@@ -2282,6 +2300,24 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
       });
     },
     onPointerCancel: dropHold,
+  };
+
+  // An iPhone offers no Paste on a box not in use: held, it is asked for here.
+  // shortcut: the phone allows that for 0.75 s after the finger came down; held longer, the box opens or nothing comes, and a tap in it offers Paste.
+  const pressed = useRef<{ x: number; y: number; at: number } | null>(null);
+  const paste = {
+    onTouchStart: (event: TouchEvent) => {
+      const touch = event.touches[0]!;
+      const closed = onIos() && !open && event.touches.length === 1 && !(event.target as Element).closest('button');
+      pressed.current = closed ? { x: touch.clientX, y: touch.clientY, at: Date.now() } : null;
+    },
+    onTouchEnd: (event: TouchEvent) => {
+      const from = pressed.current;
+      const touch = event.changedTouches[0]!;
+      pressed.current = null;
+      if (!from || Date.now() - from.at < HOLD_MS || Math.hypot(touch.clientX - from.x, touch.clientY - from.y) > 10) return;
+      if (editor.current) void pasteInto(editor.current.view);
+    },
   };
 
   /** A voice message: its recording sent, then the message with it, an answer when one is being written. */
@@ -2503,7 +2539,8 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
       {phone ? (
         // A pill with + and the microphone; in use, the words over +, Aa, @ and Send; emoji are on the keyboard.
         <div
-          className={`chp-row${open && !hold ? ' open' : ''}`}
+          className={`chp-row${open && !hold ? ' open' : ''}${text === '' ? ' blank' : ''}`}
+          {...paste}
           // The pill tapped: the box is focused here, on a capital, not by the tap.
           onMouseDown={(event) => !open && !(event.target as Element).closest('button') && event.preventDefault()}
           onClick={(event) => !open && !(event.target as Element).closest('button') && editor.current && focusOnCapital(editor.current.view, true)}

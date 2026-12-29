@@ -171,11 +171,10 @@ function handKeyboard(view: EditorView) {
   // Inside the editor, so that what holds it does not take the moment for the editor's focus going.
   view.dom.append(field);
   field.focus({ preventScroll: true });
-  window.setTimeout(() => {
-    view.focus();
-    field.remove();
-    handing.delete(view);
-  });
+  // At once: handed back a moment later, an iPhone offers no Paste the first time the editor is held.
+  view.focus();
+  field.remove();
+  handing.delete(view);
 }
 
 /**
