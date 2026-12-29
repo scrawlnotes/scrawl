@@ -12,6 +12,7 @@ import { APP_FILE, APP_ICONS, AppProblems, type FoundApp, planApp } from './buil
 import { installApp, undoApp } from './install';
 import { appIcon, type AppPiece, hiddenOnForm, homeOf, linesBlocks, menuEditOf, menuEntries, menuFileOf, menuOf, screenKey, showsLines, unplacedOf } from './menu';
 import { PIECES } from './pieces';
+import { stageColumns } from './templates/crm';
 import { jobOf } from './templates/home';
 import { apartProblem, fitsWith, goTogether, readAnswers, TEMPLATES } from './questions';
 import { findApp, readAppFile, readAppMenu, writeAppMenu } from './roles';
@@ -850,6 +851,18 @@ describe('the lines of a record', () => {
     // Outside an app, no role: only the block says.
     expect(showsLines(lines, undefined, undefined)).toBe(false);
     expect(showsLines({ ...lines, lines: true }, undefined, undefined)).toBe(true);
+  });
+});
+
+describe('the stages a person names', () => {
+  it('finish and drop by their names, in English and in Turkish', () => {
+    const kinds = (...stages: string[]) => stageColumns(stages).map(([, kind]) => kind);
+    expect(kinds('Lead', 'Meeting', 'Won', 'Lost')).toEqual(['backlog', 'active', 'done', 'dropped']);
+    expect(kinds('Aday', 'Görüşme', 'Teklif', 'Kazanıldı', 'Kaybedildi')).toEqual(['backlog', 'active', 'active', 'done', 'dropped']);
+    expect(kinds('BAŞVURDU', 'MÜLAKAT', 'İŞE ALINDI', 'REDDEDİLDİ')).toEqual(['backlog', 'active', 'done', 'dropped']);
+    expect(kinds('Bekliyor', 'Sürüyor', 'İptal')).toEqual(['backlog', 'done', 'dropped']);
+    // No name it knows: the last is done.
+    expect(kinds('Un', 'Deux', 'Trois')).toEqual(['backlog', 'active', 'done']);
   });
 });
 

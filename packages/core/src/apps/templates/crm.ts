@@ -1,6 +1,7 @@
 import type { MessageKey } from '@scrawlnotes/i18n';
 import type { ColumnKind } from '../../board';
 import type { Condition, LinkedBlock } from '../../collection';
+import { fold } from '../../search';
 import { calendar, dayAndTime, inMain, link, number, openCards, person, rollup, select, text } from '../pieces';
 // A company's and a person's own fields come first from shared.ts; CRM adds what it keeps.
 import { companies, people } from '../shared';
@@ -11,9 +12,13 @@ import type { AppTemplate } from '../types';
 // HubSpot shows them, what they are on the left, what happened with them in the middle, what links
 // to them on the right; Log writes what was said and plans the next step, which comes to Tasks.
 
+/** The stages that finish and the ones that drop, by their names in English and in Turkish, folded. */
+const FINISHES = /^(won|done|closed|hired|published|kazanildi|kazandik|tamamlandi|bitti|kapandi|kapatildi|ise alindi|yayinlandi|kabul edildi)$/;
+const DROPS = /^(lost|dropped|cancell?ed|rejected|kaybedildi|kaybettik|iptal( edildi)?|vazgecildi|reddedildi|elendi|olumsuz)$/;
+
 /** A board's columns from a list of stages: Won and Lost as they say, else the first waits and the last is done. */
 export function stageColumns(stages: string[]): [string, ColumnKind][] {
-  const kinds: ColumnKind[] = stages.map((s) => (/^(won|done|closed|hired|published)$/i.test(s) ? 'done' : /^(lost|dropped|cancell?ed|rejected)$/i.test(s) ? 'dropped' : 'active'));
+  const kinds: ColumnKind[] = stages.map((s) => (FINISHES.test(fold(s.trim())) ? 'done' : DROPS.test(fold(s.trim())) ? 'dropped' : 'active'));
   if (!kinds.includes('done')) kinds[kinds.lastIndexOf('active') >= 0 ? kinds.lastIndexOf('active') : kinds.length - 1] = 'done';
   if (kinds[0] === 'active' && kinds.length > 2) kinds[0] = 'backlog';
   return stages.map((s, i) => [s, kinds[i]!]);
