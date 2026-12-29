@@ -2,6 +2,16 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.55
+
+Rooms others open show in Chat, and your sign-ins to servers are changed in the app.
+
+- A public room you have not joined is faint in the list, with a dot while it is new. Click it to read; Join is under it. It counts and notifies nothing until you join.
+- A space's general room says who opened a room, with Join beside it.
+- Joining a room no longer counts what was written before as unread.
+- An email changed in Profile can be the one you sign in to your servers with, and Change password… is there too.
+- Choosing people for a room offers everyone in the space, and the list keeps its place as you choose.
+
 ## 0.1.54
 
 On a Mac, notifications and sync go on with the window closed.
