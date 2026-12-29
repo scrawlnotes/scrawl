@@ -4,6 +4,7 @@ import type { MouseEvent } from 'react';
 import { KINDS, type NewKind } from './dialogs';
 import { StillOpening } from './Loading';
 import { Icon } from './Icon';
+import { ParentMark } from './Under';
 import { boardWhere, collectionWhere, collectionPathOf, folderLabel, folderOf, iconOf, listWhere, nameOf, pathOf, seenText, spaceWhere } from './items';
 import { dueClass, dueLabel, type DueSubtask, placeOf as subtaskPlace, subtaskRefOf, type TaskActions } from './Tasks';
 
@@ -256,6 +257,7 @@ function StartToday({ lists, boards, today, actions, onOpenTask, onOpenScheduled
               <span className="meta">
                 {lateDay(item.card.due)}
                 <span>{boardWhere(item.board)}</span>
+                <ParentMark board={boards[item.board]!} card={item.card} />
               </span>
             </button>
           </div>

@@ -6,7 +6,7 @@ A board is cards in columns: what is waiting, what is being done, what is done. 
 
 In **Browse** or in a folder, press **+** at the bottom right and pick **Board**. On the board, **+** adds a card to the column on screen.
 
-A board shows one column at a time; swipe, or tap the column names at the top. A card has a key such as `SCR-12`, a description, attachments, subtasks, a priority, labels, a date, who it is given to, and links to notes and tasks. Tap a card for its page: its fields, its description, its attachments, and its timeline of moves, files and comments, with who made each, a person or an agent.
+A board shows one column at a time; swipe, or tap the column names at the top. A card has a key such as `SCR-12`, a description, attachments, subtasks, a priority, labels, a date, who it is given to, and links to notes and tasks. A tap on a subtask has **Description**, to write more about it. Tap a card for its page: its fields, its description, its attachments, and its timeline of moves, files and comments, with who made each, a person or an agent.
 
 Tap the description to write it on a page of its own, then **Save**. **Add attachment** picks files; tap one to open it, and its **···** shares, renames or takes it off the card. It stays in **Files**. Hold a file in the description for its menu: **Move to attachments** takes it there.
 
@@ -45,6 +45,12 @@ A new board starts from one of these; after that, everything can change.
 ## Filtering
 
 The filter button at the top works as in a task list, and knows the board's fields too: **Estimate is more than 3**.
+
+## Cards under a card
+
+A big task whose parts are followed one by one: each part is a card with its own column, date and person, listed in the big one among its subtasks. On a card's page, **Add card** adds one, a tap on a subtask has **Turn into card**, and **···** beside Subtasks turns all of them or puts a card that is there under this one. A card's **···** menu has **Move under…** and **Take out of**.
+
+The card under another says whose it is; a tap on that name on its page opens the big one. **Show only its cards** in the big one's menu filters the board to them. When all are done, Scrawl offers to finish the big one; nothing moves by itself. Deleting the big one leaves the cards under it on the board. Cards go one level deep.
 
 ## Dates and agents
 

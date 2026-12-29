@@ -63,6 +63,13 @@ import {
   collectionName,
   type Column,
   columnCards,
+  parentOf,
+  firstColumn,
+  isReadyToFinish,
+  isFinished,
+  cardsUnder,
+  columnOf,
+  underProgress,
   addDays,
   dayOf,
   dirname,
@@ -164,6 +171,7 @@ import { FormatBar } from './FormatBar';
 import { cutShort, useHoverTip } from './HoverTip';
 import { HistoryDialog, HistoryList, versionLabel, VersionView } from './History';
 import { PhoneCardPage } from './CardPanel';
+import { UnderDialog, underItems } from './Under';
 import { MarkdownFileWindow } from './MarkdownFile';
 import { MentionsView, type ShownMention } from './MentionsView';
 import type { CardFilesActions } from './CardFiles';
@@ -330,6 +338,7 @@ type OpenDialog =
   | { kind: 'removeSpace'; id: string; leave?: boolean }
   | { kind: 'history'; path: string }
   | { kind: 'moveTask'; list: string; id: string }
+  | { kind: 'under'; board: string; id: string; put?: boolean }
   | { kind: 'toTask'; note: string; title: string; description: string }
   | { kind: 'toCard'; note: string; title: string; description: string }
   // From a message in Chat: `from` is where it is and who wrote it, its description links back to it.
@@ -2620,7 +2629,8 @@ export function App() {
     finishCard: (board, id, column) => {
       const whole = boards[board];
       const to = column ?? whole?.columns.find((c) => c.kind === 'done')?.id;
-      undoable(t('board.finishedNotice', { column: whole?.columns.find((c) => c.id === to)?.name ?? '' }), session.finishCard(board, id, column));
+      const undo = session.finishCard(board, id, column);
+      if (!sayUnder(board, id, undo)) undoable(t('board.finishedNotice', { column: whole?.columns.find((c) => c.id === to)?.name ?? '' }), undo);
     },
     recordChoices: () =>
       Object.values(collections)
@@ -2636,11 +2646,7 @@ export function App() {
     remind: (list, id) => session.remindTask(list, id),
     onServer,
     dueSubtasks: () => dueSubtasksNow,
-    completeSubtask: (ref) =>
-      undoable(
-        t('tasks.completedNotice'),
-        'board' in ref ? session.completeCardSubtask(ref.board, ref.id, ref.subtask) : session.completeRecordSubtask(ref.collection, ref.id, ref.subtask),
-      ),
+    completeSubtask: (ref) => ('board' in ref ? completeCardSubtask(ref.board, ref.id, ref.subtask) : undoable(t('tasks.completedNotice'), session.completeRecordSubtask(ref.collection, ref.id, ref.subtask))),
   };
   // A card's brief: the card as Markdown, with the note it came from.
   const copyBrief = async (board: string, id: string) => {
@@ -2754,8 +2760,31 @@ export function App() {
     const to = whole?.columns.find((c) => c.id === place.column);
     const field = whole?.dropAsks ? whole.fields?.find((f) => f.key === whole.dropAsks) : undefined;
     if (field && card && to?.kind === 'dropped' && card.column !== to.id) return setDropping({ board, id, place, field, title: card.title, column: to.name });
-    session.moveCard(board, id, place);
-    if (whole && card && to && card.column !== to.id) followMove(whole, card, to.kind);
+    const undo = session.moveCard(board, id, place);
+    if (!whole || !card || !to || card.column === to.id) return;
+    followMove(whole, card, to.kind);
+    sayUnder(board, id, undo);
+  };
+  /**
+   * A card or a subtask is done: the last one under a big card offers to finish that too, and a big
+   * card finished says what is still open under it (design/cards-under.html). Nothing moves by
+   * itself. Whether it said something.
+   */
+  const sayUnder = (board: string, id: string, undo: () => void): boolean => {
+    const whole = session.getSnapshot().boards[board];
+    const card = whole?.cards.find((c) => c.id === id);
+    if (!whole || !card) return false;
+    const big = parentOf(whole, card) ?? card;
+    const done = firstColumn(whole, 'done');
+    if (done && isReadyToFinish(whole, big)) {
+      setShown({ text: t('under.allDone', { name: big.title }), undo, action: { label: t('board.moveToColumn', { column: done.name }), run: () => (setShown(null), boardActions.moveToColumn(board, big.id, done.id)) }, toast: true });
+      return true;
+    }
+    const left = underProgress(whole, card);
+    if (!isFinished(whole, card) || cardsUnder(whole, card.id).length === 0 || left.done === left.total) return false;
+    const show = openCard?.id === card.id ? undefined : { label: t('tasks.show'), run: () => (setShown(null), showCard(board, card.id)) };
+    setShown({ text: t('under.leftOpen', { column: columnOf(whole, card)?.name ?? '', count: left.total - left.done }), undo, ...(show && { action: show }), toast: true });
+    return true;
   };
   // A deal won makes its company a customer (Board.wins) and confirms its quote; one lost declines it (Board.loses).
   const followMove = (whole: Board, card: Card, kind: ColumnKind) => {
@@ -2789,6 +2818,11 @@ export function App() {
       menu: (event, file, items, picture) => (phone ? showSheet(items, { icon: 'file', title: file.name, ...(file.size !== undefined && { sub: sizeText(file.size) }), picture }) : openMenu(event, items)),
     };
   };
+  /** A card's subtask ticked off: said with Undo, or that it was the last thing under a big card. */
+  const completeCardSubtask = (board: string, id: string, subtask: string) => {
+    const undo = session.completeCardSubtask(board, id, subtask);
+    if (!sayUnder(board, id, undo)) undoable(t('tasks.completedNotice'), undo);
+  };
   const boardActions: BoardActions = {
     addCard: (board, input) => session.addCard(board, input),
     pickFilter: (board, step = null) => setFilterSheet({ tab: boardOf(board), step }),
@@ -2804,7 +2838,30 @@ export function App() {
     },
     updateCard: (board, id, patch) => session.updateCard(board, id, patch),
     changeSubtasks: (board, id, change) => session.changeCardSubtasks(board, id, change),
-    completeSubtask: (board, id, subtask) => undoable(t('tasks.completedNotice'), session.completeCardSubtask(board, id, subtask)),
+    completeSubtask: (board, id, subtask) => completeCardSubtask(board, id, subtask),
+    under: {
+      turn: (board, id, steps) => {
+        const was = boards[board]?.cards.find((c) => c.id === id);
+        const undo = session.turnIntoCards(board, id, steps);
+        const whole = session.getSnapshot().boards[board];
+        const card = whole?.cards.find((c) => c.id === steps[0]);
+        if (!was || !whole || !card) return;
+        setShown({ text: steps.length === 1 ? t('under.turned', { name: card.title, key: keyOf(whole, card) }) : t('under.turnedAll', { count: steps.length }), undo, toast: true });
+      },
+      move: (board, id, row, before) => session.moveUnder(board, id, row, before),
+      ask: (board, id, put) => setDialog({ kind: 'under', board, id, put }),
+      takeOut: (board, id) => {
+        const whole = boards[board];
+        const card = whole?.cards.find((c) => c.id === id);
+        const parent = whole && card && parentOf(whole, card);
+        if (parent) setShown({ text: t('under.takenOut', { key: keyOf(whole, card), parent: keyOf(whole, parent) }), undo: session.putUnder(board, id, null), toast: true });
+      },
+      showOnly: (board, id) => {
+        setOpenCard(null);
+        session.filterBoard(board, { ...NO_CHOICES, under: [id] });
+        void session.open(boardOf(board));
+      },
+    },
     askSubtask: (subtask, run) => ask(t('delete.subtask'), t('delete.subtaskText', { name: quote(subtask.title) }), run),
     removedSubtask: (undo) => undoable(t('subtasks.deletedNotice'), undo),
     addComment: (board, id, text) => session.addComment(board, id, text),
@@ -2887,8 +2944,13 @@ export function App() {
       const whole = boards[board];
       if (!whole) return;
       const update = (patch: CardPatch) => session.updateCard(board, card.id, patch);
+      const parent = parentOf(whole, card);
+      const isBig = cardsUnder(whole, card.id).length > 0;
+      const under = underItems(board, whole, card, boardActions.under);
       rightNow.open(event, [
         { label: t('menu.open'), icon: 'open', run: open },
+        ...(parent ? [{ label: t('under.open', { key: keyOf(whole, parent) }), icon: 'parent' as const, run: () => showCard(board, parent.id) }] : []),
+        ...(isBig ? under : []),
         {
           label: t('card.status'),
           icon: 'board',
@@ -2901,7 +2963,8 @@ export function App() {
         ...giveItem(peopleOf(board), card.assignee, (assignee) => update({ assignee })),
         dueItem(t('card.due'), card.due, today, (due) => update({ due }), () => setDayAt({ at, due: card.due, onPick: (due) => update({ due }) })),
         labelsItem(labelsApi, board, card.labels ?? [], (labels) => update({ labels })),
-        { label: t('card.copyBrief'), icon: 'copy', apart: true, run: () => void copyBrief(board, card.id) },
+        ...(isBig ? [] : under.map((item, i) => ({ ...item, apart: i === 0 }))),
+        { label: t('card.copyBrief'), icon: 'copy', apart: isBig || under.length === 0, run: () => void copyBrief(board, card.id) },
         { label: t('menu.delete'), icon: 'trash', danger: true, run: () => boardActions.removeCard(board, card) },
       ]);
     },
@@ -4133,6 +4196,7 @@ export function App() {
                 if (!whole || !card) return;
                 showSheet(
                   [
+                    ...underItems(board, whole, card, boardActions.under),
                     { label: t('card.copyBrief'), icon: 'copy', run: () => void copyBrief(board, id) },
                     {
                       label: t('menu.delete'),
@@ -4148,7 +4212,8 @@ export function App() {
                   { icon: 'board', title: `${keyOf(whole, card)} ${card.title}`, sub: t('phone.cardIn', { board: boardName(board) }) },
                 );
               },
-              onClosed: () => setOpenCard(null),
+              parent: (board, id) => boards[board] && parentOf(boards[board], { id })?.id,
+              onClosed: (below) => setOpenCard(below ?? null),
             }}
             record={{
               open: recordAsked,
@@ -4715,12 +4780,13 @@ export function App() {
           column={dropping.column}
           onClose={() => setDropping(null)}
           onDone={(reason, what) => {
-            session.moveCard(dropping.board, dropping.id, dropping.place);
+            const undo = session.moveCard(dropping.board, dropping.id, dropping.place);
             const whole = boards[dropping.board];
             const card = whole?.cards.find((c) => c.id === dropping.id);
             if (whole && card) followMove(whole, card, 'dropped');
             if (reason) session.updateCard(dropping.board, dropping.id, { values: { [dropping.field.key]: reason } });
             if (what) session.addComment(dropping.board, dropping.id, what);
+            sayUnder(dropping.board, dropping.id, undo);
             setDropping(null);
           }}
         />
@@ -4978,6 +5044,26 @@ export function App() {
               places={taskPlaces(dialog.list, task.id)}
               onMove={(place) => {
                 session.moveTaskTo(dialog.list, task.id, place.list, place.section);
+                setDialog(null);
+              }}
+              onClose={closeDialog}
+            />
+          );
+        })()}
+      {dialog?.kind === 'under' &&
+        (() => {
+          const { board, id, put } = dialog;
+          const whole = boards[board];
+          const card = whole?.cards.find((each) => each.id === id);
+          if (!whole || !card) return null;
+          return (
+            <UnderDialog
+              board={whole}
+              card={card}
+              put={put}
+              onPick={(picked) => {
+                const [under, to] = put ? [whole.cards.find((each) => each.id === picked)!, card] : [card, whole.cards.find((each) => each.id === picked)!];
+                setShown({ text: t('under.moved', { key: keyOf(whole, under), parent: keyOf(whole, to) }), undo: session.putUnder(board, under.id, to.id), toast: true });
                 setDialog(null);
               }}
               onClose={closeDialog}

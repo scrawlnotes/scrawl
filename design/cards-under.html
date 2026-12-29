@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Büyük iş ve altındaki kartlar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #1e2229; --side: #181b21; --line: #2b303a; --fg: #d5d9e0; --dim: #8b93a1;
+  --faint: #6b7483; --accent: #e0a84a; --page: #101215; --sel: #34435a; --raise: #252a33;
+  --p1: #f0706a; --p2: #f0a54a; --p3: #6aa5f0; --ok: #5cb87a;
+  --ui: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif; --mono: 'JetBrains Mono', Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--fg); font: 13.5px var(--ui); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+svg.ic { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- the page around the mockups ---------- */
+.bar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 16px; background: var(--page); border-bottom: 1px solid var(--line); }
+.bar button { padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim); font-size: 13px; }
+.bar button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.note { margin: 12px 16px 0; max-width: 860px; line-height: 1.55; color: var(--dim); }
+.note b { color: var(--fg); }
+.stage { padding: 0 16px 30px; }
+.cap { margin: 26px 0 4px; font-size: 15px; font-weight: 600; }
+.why { max-width: 860px; margin: 0 0 12px; color: var(--dim); line-height: 1.55; }
+.why b { color: var(--fg); font-weight: 600; }
+.fit { overflow: hidden; }
+.pair { display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start; }
+
+/* ---------- the card window ---------- */
+.cw { position: relative; width: 880px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 18px 50px rgb(0 0 0 / .4); }
+.cw-head { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 20px; border-bottom: 1px solid var(--line); color: var(--dim); }
+.cw-head .k { color: var(--fg); font: 12.5px var(--mono); }
+.cw-head .r { display: flex; gap: 22px; margin-left: auto; color: var(--faint); }
+.cw-body { display: grid; grid-template-columns: minmax(0, 1fr) 232px; gap: 24px; padding: 18px 20px 22px; }
+.over { display: inline-flex; align-items: center; gap: 7px; margin: 0 0 4px -6px; padding: 3px 6px; border-radius: 5px; color: var(--dim); }
+.over:hover { background: var(--raise); color: var(--fg); }
+.over .k { font: 12px var(--mono); color: var(--faint); }
+.over small { color: var(--faint); font-size: 12px; }
+.cw h2 { margin: 0 0 16px; font-size: 19px; font-weight: 700; }
+.sec { display: flex; align-items: center; gap: 12px; margin-top: 20px; padding-bottom: 6px; border-bottom: 1px solid var(--line); color: var(--faint); font-size: 11px; letter-spacing: .07em; text-transform: uppercase; }
+.sec .cnt { letter-spacing: 0; font-size: 12px; }
+.sec .more { margin-left: auto; padding: 0 6px; font-size: 14px; line-height: 14px; letter-spacing: 1px; }
+.sec .more:hover, .sec .more.open { color: var(--fg); }
+.track { height: 3px; margin-top: -1px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.track i { display: block; height: 100%; background: var(--ok); }
+.desc { padding: 12px 0 2px; font: 13px/1.65 var(--mono); }
+.desc.none { margin-top: 12px; padding: 10px 12px; min-height: 58px; border: 1px solid var(--line); border-radius: 7px; background: var(--side); color: var(--faint); font-family: var(--ui); }
+.att { display: flex; align-items: center; gap: 9px; padding: 12px 0 0; color: var(--dim); }
+.fields label { display: block; margin: 0 0 4px; color: var(--faint); font-size: 11px; letter-spacing: .07em; text-transform: uppercase; }
+.fields .f { display: flex; align-items: center; gap: 8px; height: 32px; margin-bottom: 12px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--side); }
+.fields .f.none { color: var(--faint); }
+
+/* one row under a card: a step to tick, or a card of its own */
+.row { position: relative; display: flex; align-items: center; gap: 11px; width: 100%; min-height: 37px; padding: 5px 4px 5px 2px; border-bottom: 1px solid var(--line); }
+.row .cb { flex: none; width: 16px; height: 16px; border: 2px solid var(--faint); border-radius: 50%; }
+.row .cb.on { border-color: var(--ok); background: var(--ok); }
+.row .st, .st { flex: none; width: 16px; height: 16px; }
+.row .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .k { flex: none; font: 12px var(--mono); color: var(--faint); }
+.row .m { display: flex; align-items: center; gap: 12px; margin-left: auto; padding-left: 12px; color: var(--dim); font-size: 12px; white-space: nowrap; }
+.row .m .w { width: 58px; }
+.row .m .p { display: inline-flex; width: 18px; }
+.row .acts { display: none; align-items: center; gap: 12px; margin-left: auto; color: var(--faint); }
+.row .acts button:hover { color: var(--fg); }
+.row .acts .tocard { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; color: var(--fg); font-size: 12px; }
+.row.card { cursor: pointer; }
+.row.card:hover, .row.card.hot { background: var(--raise); }
+.row.step:hover .acts, .row.step.hot .acts { display: flex; }
+.row.step:hover .m, .row.step.hot .m { display: none; }
+.row.done .t { color: var(--faint); text-decoration: line-through; }
+.row.new { animation: lit 1.4s ease-out; }
+@keyframes lit { from { background: color-mix(in srgb, var(--accent) 26%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .row.new { animation: none; } }
+.row .tx { min-width: 0; display: grid; gap: 2px; }
+.row .tx .t { display: block; }
+.row .ds { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--faint); font-size: 12.5px; }
+.row:has(.ds) { align-items: flex-start; padding-top: 8px; padding-bottom: 8px; }
+.row:has(.ds) .cb { margin-top: 1px; }
+.ed { display: grid; gap: 8px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); }
+.ed .et { display: flex; align-items: center; gap: 11px; font-weight: 600; }
+.ed .cb { flex: none; width: 16px; height: 16px; border: 2px solid var(--faint); border-radius: 50%; }
+.ed .ed-d { min-height: 40px; margin-left: 27px; color: var(--dim); line-height: 1.5; }
+.ed .ed-d.none { color: var(--faint); }
+.ed .ed-d i { display: inline-block; width: 1px; height: 14px; background: var(--fg); vertical-align: -2px; }
+.ed .ef { display: flex; align-items: center; justify-content: flex-end; gap: 14px; color: var(--dim); }
+.ed .ef b { padding: 4px 12px; border-radius: 6px; background: var(--accent); color: var(--bg); font-weight: 600; }
+.adds { display: flex; gap: 20px; padding: 9px 2px 0; color: var(--dim); }
+.adds button:hover { color: var(--fg); }
+.fold { padding: 9px 2px 0; color: var(--faint); font-size: 12.5px; }
+.av { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--c, #46566e); color: #fff; font-size: 10px; font-weight: 600; }
+.lbl { display: inline-flex; padding: 1px 8px; border-radius: 9px; background: color-mix(in srgb, #c98be0 24%, transparent); color: #d9a9ea; font-size: 12px; }
+.late { color: var(--accent); font-weight: 600; }
+.tl { padding: 11px 0 0; color: var(--dim); }
+.tl p { display: flex; gap: 8px; align-items: center; margin: 0 0 9px; }
+.tl b { color: var(--fg); font-weight: 600; }
+.tl small { margin-left: auto; color: var(--faint); font-size: 12px; }
+.write { display: flex; align-items: center; height: 38px; margin-top: 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--side); color: var(--faint); }
+
+.menu { position: absolute; z-index: 5; width: 236px; padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); box-shadow: 0 10px 28px rgb(0 0 0 / .45); }
+.menu .r { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 28px; padding: 0 9px; border-radius: 5px; }
+.menu .r .ic { color: var(--dim); }
+.menu .r:hover, .menu .r.at { background: var(--sel); }
+.menu .r small { margin-left: auto; color: var(--faint); font-size: 12px; }
+.menu .r.red, .menu .r.red .ic { color: var(--p1); }
+.menu .sep { height: 1px; margin: 5px 4px; background: var(--line); }
+.menu .new::after { content: 'yeni'; margin-left: 8px; padding: 0 6px; border-radius: 7px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); font-size: 10.5px; }
+.toast { display: inline-flex; align-items: center; gap: 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--side); box-shadow: 0 8px 24px rgb(0 0 0 / .45); }
+.toast b { color: var(--accent); font-weight: 600; }
+.cw > .toast { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 6; white-space: nowrap; }
+
+/* ---------- the board ---------- */
+.bd { position: relative; width: 1100px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.bd-h { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.bd-h > b { font-size: 19px; }
+.vsw { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; color: var(--dim); }
+.vsw i { padding: 2px 9px; border-radius: 4px; font-style: normal; }
+.vsw i.on { background: var(--sel); color: var(--fg); }
+.bd-h .srch { display: flex; align-items: center; gap: 7px; width: 220px; height: 28px; margin-left: auto; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--side); color: var(--faint); }
+.bd-h .b { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 1px solid var(--line); border-radius: 6px; color: var(--dim); }
+.bd-h .b.on { border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: var(--accent); }
+.chips { display: flex; align-items: center; gap: 8px; margin: -2px 0 14px; color: var(--faint); font-size: 12.5px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 25px; padding: 0 10px; border-radius: 13px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--dim); }
+.chip b { color: var(--fg); font-weight: 500; }
+.chips .sum { margin-left: auto; }
+.cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-items: start; }
+.col { padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--side); }
+.col h5 { display: flex; align-items: center; gap: 7px; margin: 0 2px 8px; font-size: 12.5px; font-weight: 600; color: var(--dim); }
+.col h5 small { margin-left: auto; margin-right: 18px; color: var(--faint); font-weight: 400; }
+.col .add { padding: 3px 3px 1px; color: var(--faint); }
+.kc { display: block; width: 100%; margin-bottom: 7px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); overflow: hidden; }
+.kc .top { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; color: var(--faint); font: 11px var(--mono); }
+.kc .up { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font: 12px var(--ui); color: var(--dim); }
+.kc .up span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kc .up .ic { width: 12px; height: 12px; color: var(--faint); }
+.kc .top .av { margin-left: auto; width: 17px; height: 17px; }
+.kc .n { display: flex; align-items: baseline; gap: 7px; }
+.dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c, var(--faint)); transform: translateY(-1px); }
+.kc .b { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 11px; margin-top: 5px; color: var(--dim); font-size: 12px; }
+.kc .b .q { display: inline-flex; align-items: center; gap: 4px; }
+.kc .b .ic { width: 13px; height: 13px; color: var(--faint); }
+.kc.big { border-color: #3b4353; }
+.kc.big .track { margin: 8px -10px -8px; border-radius: 0; }
+
+/* ---------- the list ---------- */
+.tb { width: 100%; border-collapse: collapse; }
+.tb th { padding: 0 8px 7px; border-bottom: 1px solid var(--line); color: var(--faint); font-size: 11px; font-weight: 400; letter-spacing: .07em; text-align: left; text-transform: uppercase; }
+.tb td .av { vertical-align: middle; }
+.tb td { height: 33px; padding: 0 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tb .g td { height: 40px; padding-top: 10px; border: 0; color: var(--dim); font-weight: 600; }
+.tb .g span { display: inline-flex; align-items: center; gap: 8px; }
+.tb .g small { color: var(--faint); font-weight: 400; }
+.tb .k { width: 74px; color: var(--faint); font: 12px var(--mono); }
+.tb .tt { display: flex; align-items: center; gap: 10px; }
+.tb .up { display: inline-flex; align-items: center; gap: 4px; color: var(--faint); font-size: 12px; }
+.tb .up .ic { width: 12px; height: 12px; }
+.tb .s { vertical-align: middle; display: inline-flex; align-items: center; gap: 7px; color: var(--dim); }
+
+/* ---------- putting one under another ---------- */
+.dlg { width: 460px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); box-shadow: 0 18px 50px rgb(0 0 0 / .4); }
+.dlg h3 { margin: 0 0 12px; font-size: 15px; }
+.dlg .in { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 11px; border: 1px solid var(--accent); border-radius: 7px; background: var(--side); color: var(--faint); }
+.dlg .gr { margin: 14px 4px 4px; color: var(--faint); font-size: 12px; }
+.dlg .r { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 8px; border-radius: 6px; }
+.dlg .r.at { background: var(--sel); }
+.dlg .r .k { font: 12px var(--mono); color: var(--faint); }
+.dlg .r small { margin-left: auto; color: var(--faint); font-size: 12px; }
+.shot { position: relative; width: 300px; min-height: 330px; }
+
+/* ---------- the phone ---------- */
+.phones { display: flex; flex-wrap: wrap; gap: 26px; }
+.pw { width: 344px; }
+.pw > p { margin: 9px 6px 0; color: var(--dim); line-height: 1.5; }
+.ph { position: relative; width: 344px; height: 700px; overflow: hidden; border: 7px solid #07080a; border-radius: 42px; background: var(--bg); font-size: 16px; }
+.ph-s { display: flex; justify-content: space-between; height: 40px; padding: 12px 26px 0; font-size: 14px; font-weight: 600; }
+.ph-n { display: flex; align-items: center; height: 44px; padding: 0 14px; color: var(--accent); }
+.ph-n > span:first-child { display: flex; align-items: center; gap: 3px; }
+.ph-n .a { display: flex; gap: 20px; margin-left: auto; }
+.ph-n .ic { width: 21px; height: 21px; }
+.ph h1 { display: flex; align-items: center; margin: 4px 16px 10px; font-size: 27px; }
+.ph h1 .vsw { margin-left: auto; font-size: 14px; font-weight: 500; }
+.ph h1 .vsw i { padding: 5px 13px; }
+.ph-tabs { display: flex; gap: 20px; padding: 0 16px; border-bottom: 1px solid var(--line); color: var(--dim); font-size: 14.5px; white-space: nowrap; overflow: hidden; }
+.ph-tabs span { display: flex; align-items: center; gap: 6px; height: 42px; }
+.ph-tabs span.on { color: var(--fg); font-weight: 600; box-shadow: inset 0 -2px var(--accent); }
+.ph-tabs small { color: var(--faint); font-weight: 400; }
+.sq { width: 9px; height: 9px; border-radius: 2px; background: var(--c); }
+.ph-b { padding: 14px 16px; }
+.ph .kc { margin-bottom: 11px; padding: 12px 14px; border-radius: 13px; background: var(--side); }
+.ph .kc .top { font-size: 13px; }
+.ph .kc .up { font-size: 13.5px; }
+.ph .kc .n { font-weight: 600; }
+.ph .kc .n .dot { display: none; }
+.ph .kc .b { font-size: 13.5px; margin-top: 7px; }
+.ph .kc.big .track { margin: 11px -14px -12px; }
+.ph .top .av { width: 22px; height: 22px; font-size: 12px; }
+.ph .cp { margin: 20px 0 4px; color: var(--faint); font-size: 12.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+.ph .cp span { float: right; letter-spacing: 1px; }
+.ph .row { gap: 13px; min-height: 50px; padding: 7px 0; }
+.ph .row:hover { background: none; }
+.ph .row .cb { width: 22px; height: 22px; }
+.ph .row .st { width: 22px; height: 22px; }
+.ph .row .x { min-width: 0; flex: 1; }
+.ph .row .x .t { white-space: normal; line-height: 1.35; }
+.ph .row .x small { display: block; margin-top: 2px; color: var(--faint); font-size: 13.5px; }
+.ph .row .x small .k { font-size: 12.5px; }
+.ph .row .x .ds { display: block; margin-top: 2px; font-size: 14px; }
+.sheet .box { min-height: 130px; padding: 12px 14px; border-radius: 12px; background: var(--bg); line-height: 1.5; }
+.sheet h4 span { float: right; color: var(--accent); }
+.ph .row .av { width: 24px; height: 24px; font-size: 12px; }
+.ph .row .chev { color: var(--faint); }
+.ph .adds { display: block; padding: 0; color: var(--dim); }
+.ph .adds span { display: flex; align-items: center; gap: 13px; min-height: 48px; border-bottom: 1px solid var(--line); }
+.ph .adds .ic { width: 22px; height: 22px; }
+.ph .key { margin: 2px 0 0; color: var(--faint); font: 13px var(--mono); }
+.ph .title { margin: 3px 0 8px; font-size: 22px; font-weight: 700; line-height: 1.25; }
+.ph .over { margin: 2px 0 6px -4px; min-height: 36px; padding: 0 10px; border-radius: 9px; background: var(--raise); font-size: 14.5px; }
+.ph .pr { display: flex; align-items: center; gap: 13px; min-height: 47px; border-bottom: 1px solid var(--line); color: var(--dim); }
+.ph .pr > span:last-child { display: flex; align-items: center; gap: 8px; margin-left: auto; color: var(--fg); }
+.ph .desc { font-size: 14.5px; }
+.ph-w { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 14px 22px; border-top: 1px solid var(--line); background: var(--side); }
+.ph-w div { height: 42px; padding: 11px 16px; border: 1px solid var(--line); border-radius: 21px; background: var(--bg); color: var(--faint); font-size: 15px; }
+.fab { position: absolute; right: 16px; bottom: 82px; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: var(--bg); }
+.fab .ic { width: 25px; height: 25px; }
+.tabs { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr); height: 66px; padding-top: 9px; border-top: 1px solid var(--line); background: var(--side); color: var(--faint); font-size: 11px; text-align: center; }
+.tabs .ic { display: block; width: 23px; height: 23px; margin: 0 auto 2px; }
+.tabs .on { color: var(--accent); }
+.dimmed { position: absolute; inset: 0; background: rgb(0 0 0 / .5); }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 14px 26px; border-radius: 16px 16px 0 0; background: var(--side); }
+.sheet .grab { width: 36px; height: 5px; margin: 0 auto 10px; border-radius: 3px; background: var(--faint); }
+.sheet h4 { margin: 0 4px 10px; font-size: 16px; }
+.sheet .grp { border-radius: 12px; background: var(--bg); }
+.sheet .grp + .grp { margin-top: 10px; }
+.sheet .r { display: flex; align-items: center; gap: 13px; min-height: 47px; padding: 0 14px; }
+.sheet .r + .r { border-top: 1px solid var(--line); }
+.sheet .r .k { font: 13px var(--mono); color: var(--faint); }
+.sheet .r .ic { width: 20px; height: 20px; color: var(--dim); }
+.sheet .r small { margin-left: auto; color: var(--faint); font-size: 14.5px; }
+.sheet .r.at { color: var(--accent); }
+.sheet .r.at .ic { color: var(--accent); }
+.sheet .r.red, .sheet .r.red .ic { color: var(--p1); }
+.sheet .in { display: flex; align-items: center; gap: 9px; height: 40px; margin-bottom: 10px; padding: 0 13px; border-radius: 11px; background: var(--bg); color: var(--faint); }
+
+.rules { max-width: 860px; line-height: 1.6; color: var(--dim); }
+.rules li { margin: 7px 0; }
+.rules b { color: var(--fg); font-weight: 600; }
+</style>
+</head>
+<body>
+<nav class="bar" id="bar"></nav>
+<p class="note"><b>29 Aralık: onaylandı.</b> Büyük bir iş ve altında ayrı ayrı takip edilen maddeler. Altındaki madde de bir karttır; küçük adımlar bugünkü gibi düz subtask kalır. Düz subtask’a açıklama ayrı bir iştir, son sekmede.</p>
+<main class="stage" id="stage"></main>
+<script>
+const P = {
+  board: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9.5 4v16M14.5 4v10"/>',
+  under: '<path d="M6 4v8a3 3 0 0 0 3 3h10M15 11l4 4-4 4"/>',
+  up: '<path d="M18 20v-7a4 4 0 0 0-4-4H5M9.500 4.500L5 9l4.500 4.500"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>', filter: '<path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/>',
+  cal: '<rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>', flag: '<path d="M6 21V4h11l-2.5 4L17 12H6"/>',
+  trash: '<path d="M4.5 7h15M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/>', plus: '<path d="M12 5v14M5 12h14"/>', chev: '<path d="M9 6l6 6-6 6"/>', back: '<path d="M15 6l-6 6 6 6"/>',
+  close: '<path d="M7 7l10 10M17 7L7 17"/>', user: '<circle cx="12" cy="8" r="4"/><path d="M5 20.5c.5-4 3-6 7-6s6.500 2 7 6"/>', tag: '<path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.500" cy="8.500" r="1.200"/>',
+  pen: '<path d="M5 19l1-4L16.500 4.500l3 3L9 18z"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>', out: '<path d="M6 20v-8a3 3 0 0 1 3-3h10M15 5l4 4-4 4"/>',
+  open: '<path d="M13 5h6v6M19 5l-8 8M17 14v5H5V7h5"/>', folder: '<path d="M3.500 7.500a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>', tasks: '<circle cx="12" cy="12" r="9"/><path d="M8 12.500l3 3 5-6.500"/>', chat: '<path d="M4 5h16v11H11l-4 4v-4H4z"/>', more: '<circle cx="12" cy="12" r="9"/><path d="M8 12h.01M12 12h.01M16 12h.01"/>',
+};
+const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+// A column's kind, as the app draws it.
+const st = (s) => `<svg class="st" viewBox="0 0 16 16" aria-hidden="true">${{
+  Backlog: '<circle cx="8" cy="8" r="5.500" fill="none" stroke="#8b93a1" stroke-width="1.600" stroke-dasharray="2.200 2.100"/>',
+  Todo: '<circle cx="8" cy="8" r="5.500" fill="none" stroke="#8b93a1" stroke-width="1.600"/>',
+  Doing: '<circle cx="8" cy="8" r="5.500" fill="none" stroke="#6aa5f0" stroke-width="1.600"/><path d="M8 5a3 3 0 0 1 0 6z" fill="#6aa5f0"/>',
+  Done: '<circle cx="8" cy="8" r="6.300" fill="#5cb87a"/><path d="M5.300 8.200l2 2 3.500-4.200" fill="none" stroke="#1e2229" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"/>',
+}[s]}</svg>`;
+const WHO = { Ada: '#8a6fc0', Ben: '#4f8a6b', Kerem: '#b06a4a' };
+const av = (n) => (n ? `<span class="av" style="--c:${WHO[n]}" title="${n}">${n[0]}</span>` : '');
+const day = (d) => (d ? `<span class="${d === 'Today' ? 'late' : ''}">${d}</span>` : '');
+
+/* ---------- what is on the board ---------- */
+const step = (t, o = {}) => ({ t, ...o });
+const card = (k, t, s, o = {}) => ({ k, t, s, ...o });
+const FULL = [
+  card(46, 'Choose the test accounts', 'Done', { who: 'Ada' }), card(48, 'Decide what the logs say', 'Done', { who: 'Ben' }), step('Ask for the staging keys', { done: true }),
+  card(47, 'Write the main flows', 'Doing', { who: 'Ben', due: 'Tomorrow' }), card(49, 'Flows for new and returning customers', 'Todo', { who: 'Ada', due: 'Jan 5' }),
+  card(50, 'Check what the screens show', 'Todo'), step('Book a day for the first full run', { due: 'Jan 8' }), card(52, 'Negative cases', 'Backlog'),
+];
+const PLAIN = ['Choose the test accounts', 'Write the main flows', 'Decide what the logs say', 'Flows for new and returning customers', 'Rules of every package', 'Which data comes from the services', 'Check what the screens show', 'Negative cases'].map((t) => step(t));
+const isDone = (r) => (r.k ? r.s === 'Done' : !!r.done);
+const count = (rows) => [rows.filter(isDone).length, rows.length];
+const bar = (rows) => (rows.some((r) => r.k) ? `<div class="track"><i style="width:${(100 * count(rows)[0]) / rows.length}%"></i></div>` : '');
+
+/* ---------- the card window ---------- */
+const rowOf = (r, i, o = {}) => r.k
+  ? `<button type="button" class="row card ${isDone(r) ? 'done' : ''} ${o.lit === i ? 'new' : ''} ${o.hot === i ? 'hot' : ''}" data-open="${i}">${st(r.s)}<span class="k">STU-${r.k}</span><span class="t">${r.t}</span><span class="m">${day(r.due)}<span class="p">${av(r.who)}</span><span class="w">${r.s}</span></span></button>`
+  : `<div class="row step ${r.done ? 'done' : ''} ${o.hot === i ? 'hot' : ''}"><i class="cb ${r.done ? 'on' : ''}"></i>${r.d ? `<span class="tx"><span class="t">${r.t}</span><span class="ds">${r.d}</span></span>` : `<span class="t">${r.t}</span>`}<span class="m">${day(r.due)}<span class="p">${av(r.who)}</span><span class="w"></span></span><span class="acts"><button type="button" class="tocard" data-turn="${i}">${ic('board')}Turn into card</button>${ic('cal')}${ic('flag')}${ic('trash')}</span></div>`;
+const fields = (s, o = {}) => `<div class="fields"><label>Status</label><div class="f">${st(s)}${s}</div><label>Priority</label><div class="f ${o.p ? '' : 'none'}">${ic('flag')}${o.p ? `Priority ${o.p}` : 'No priority'}</div><label>Labels</label><div class="f">${o.label ? `<span class="lbl">${o.label}</span>` : ''}</div><label>Due</label><div class="f ${o.due ? '' : 'none'}">${ic('cal')}${o.due ?? 'No date'}</div><label>Assignee</label><div class="f ${o.who ? '' : 'none'}">${o.who ? av(o.who) + o.who : 'Nobody'}</div></div>`;
+function bigWindow(rows, o = {}) {
+  const [done, all] = count(rows);
+  const shown = rows.map((r, i) => [r, i]).filter(([r]) => o.unfold || !isDone(r));
+  return `<div lang="en" class="cw"${o.id ? ` id="${o.id}"` : ''}><div class="cw-head"><span class="k">STU-41</span>Roadmap<span class="r"><span>···</span>${ic('close')}</span></div><div class="cw-body"><div>
+    <h2>Test automation</h2><div class="sec" style="margin-top:0">Description</div>${o.empty ? '<div class="desc none">Add a more detailed description…</div>' : '<div class="desc">Every release is tested by hand today. The main flows should run on their own before each one.</div>'}
+    <div class="sec">Attachments</div><div class="att">${ic('plus')}Add attachment</div>
+    <div class="sec">Subtasks${all ? `<span class="cnt">${done}/${all}</span>` : ''}<button type="button" class="more ${o.menu ? 'open' : ''}" data-more title="Subtasks menu">···</button></div>${bar(rows)}
+    <div style="position:relative">${o.menu ? `<div class="menu" style="right:0;top:2px"><button type="button" class="r" data-all>${ic('board')}Turn all into cards</button><button type="button" class="r">${ic('under')}Put a card here…</button></div>` : ''}${shown.map(([r, i]) => rowOf(r, i, o)).join('')}</div>
+    <div class="adds"><button type="button">+ Add subtask</button><button type="button">+ Add card</button></div>${done && !o.unfold ? `<div class="fold">Show ${done} completed</div>` : ''}
+    <div class="sec">Timeline</div>${o.empty ? '' : `<div class="tl"><p>${av('Ada')}<span><b>Ada</b> created this</span><small>Dec 18</small></p></div>`}<div class="write">Write a comment…</div>
+  </div>${o.empty ? fields('Todo') : fields('Doing', { p: 2, label: 'Quality', due: 'Jan 15, 2027', who: 'Ada' })}</div>${o.toast ? `<div class="toast">${o.toast}</div>` : ''}</div>`;
+}
+const smallWindow = (r, rows, o = {}) => `<div lang="en" class="cw"${o.id ? ` id="${o.id}"` : ''}><div class="cw-head"><span class="k">STU-${r.k}</span>Roadmap<span class="r"><span>···</span>${ic('close')}</span></div><div class="cw-body"><div>
+  <button type="button" class="over" data-up>${ic('up')}<span class="k">STU-41</span>Test automation<small>${count(rows).join('/')}</small></button><h2>${r.t}</h2>
+  <div class="sec" style="margin-top:0">Description</div>${r.fresh ? '<div class="desc none">Add a more detailed description…</div>' : '<div class="desc">Sign in, book, pay and cancel, from the first screen to the last mail. Each one on its own, so that one that breaks does not stop the rest.</div>'}
+  <div class="sec">Attachments</div><div class="att">${ic('plus')}Add attachment</div>
+  <div class="sec">Subtasks${r.fresh ? '' : '<span class="cnt">1/3</span>'}</div>${r.fresh ? '' : rowOf(step('Pay with a card that is refused'), 90) + rowOf(step('Cancel on the same day'), 91)}<div class="adds"><button type="button">+ Add subtask</button></div>
+  <div class="sec">Timeline</div><div class="tl">${r.fresh ? `<p>${av('Ada')}<span><b>Ada</b> made this from a subtask of STU-41</span><small>now</small></p>` : `<p>${av('Ada')}<span><b>Ada</b> gave it to <b>Ben</b></span><small>Dec 21</small></p><p>${av('Ben')}<span><b>Ben</b> → Doing</span><small>Dec 28</small></p>`}</div><div class="write">Write a comment…</div>
+</div>${fields(r.s, { p: r.fresh ? 0 : 2, due: r.due, who: r.who })}</div></div>`;
+
+/* ---------- the board, the list ---------- */
+const UP = (t = 'Test automation') => `<span class="up">${ic('up')}<span>${t}</span></span>`;
+const kc = (k, t, o = {}) => `<div class="kc ${o.big ? 'big' : ''}"><div class="top"><span>STU-${k}</span>${o.up ? UP(o.up === true ? undefined : o.up) : ''}${av(o.who)}</div><div class="n"><i class="dot" style="--c:var(--p${o.p ?? 4}, var(--faint))"></i>${t}</div>${o.due || o.sub || o.label ? `<div class="b">${day(o.due)}${o.sub ? `<span class="q">${ic('under')}${o.sub}</span>` : ''}${o.label ? `<span class="lbl">${o.label}</span>` : ''}</div>` : ''}${o.big ? `<div class="track"><i style="width:${o.big}%"></i></div>` : ''}</div>`;
+const colm = (s, cards, n = cards.length) => `<div class="col"><h5>${st(s)}${s}<small>${n}</small></h5>${cards.join('')}<div class="add">+ Add card</div></div>`;
+const BIG = kc(41, 'Test automation', { big: 37.5, p: 2, due: 'Jan 15, 2027', sub: '3/8', label: 'Quality', who: 'Ada' });
+const head = (view, on) => `<div class="bd-h"><b>Roadmap</b><span class="vsw">${['Board', 'List', 'Calendar'].map((v) => `<i class="${v === view ? 'on' : ''}">${v}</i>`).join('')}</span><span class="srch">${ic('search')}Search</span><span class="b ${on ? 'on' : ''}">${ic('filter')}Filter</span><span class="b">Fields</span><span class="b">Board…</span></div>`;
+const board = (only) => {
+  const up = !only;
+  const keep = (...cards) => cards.filter(([, mine]) => !only || mine).map(([html]) => html);
+  return `<div lang="en" class="bd">${head('Board', only)}${only ? `<div class="chips"><span class="chip">Under <b>Test automation</b> ×</span><span>+ Filter</span><span>Clear</span><span class="sum">6 cards, 2 done</span></div>` : ''}<div class="cols">${[
+    colm('Backlog', keep([kc(52, 'Negative cases', { up }), 1], [kc(43, 'Price page')])),
+    colm('Todo', keep([kc(49, 'Flows for new and returning customers', { up, due: 'Jan 5', who: 'Ada' }), 1], [kc(50, 'Check what the screens show', { up }), 1], [kc(42, 'Booking page', { p: 3, sub: '1/4' })])),
+    colm('Doing', keep([BIG], [kc(47, 'Write the main flows', { up, p: 2, due: 'Tomorrow', sub: '1/3', who: 'Ben' }), 1], [kc(44, 'Login flow', { p: 1, due: 'Today', who: 'Kerem' })])),
+    colm('Done', keep([kc(46, 'Choose the test accounts', { up, who: 'Ada' }), 1], [kc(48, 'Decide what the logs say', { up, who: 'Ben' }), 1])),
+  ].join('')}</div></div>`;
+};
+const lr = (k, t, s, o = {}) => `<tr><td class="k">STU-${k}</td><td><span class="tt">${t}${o.sub ? `<span class="up">${ic('under')}${o.sub}</span>` : ''}${o.up ? `<span class="up">${ic('up')}Test automation</span>` : ''}</span></td><td><span class="s">${st(s)}${s}</span></td><td><span class="s"><i class="dot" style="--c:var(--p${o.p ?? 4}, var(--faint))"></i>${o.p ? `p${o.p}` : '–'}</span></td><td>${av(o.who)}</td><td>${day(o.due)}</td></tr>`;
+const lg = (s, n) => `<tr class="g"><td colspan="6"><span>${st(s)}${s} <small>${n}</small></span></td></tr>`;
+const list = `<div lang="en" class="bd">${head('List')}<table class="tb"><tr><th>Key</th><th>Title</th><th>Status</th><th>Priority</th><th>Who</th><th>Due</th></tr>
+  ${lg('Doing', 3)}${lr(41, 'Test automation', 'Doing', { sub: '3/8', p: 2, who: 'Ada', due: 'Jan 15, 2027' })}${lr(47, 'Write the main flows', 'Doing', { up: 1, p: 2, who: 'Ben', due: 'Tomorrow' })}${lr(44, 'Login flow', 'Doing', { p: 1, who: 'Kerem', due: 'Today' })}
+  ${lg('Todo', 3)}${lr(49, 'Flows for new and returning customers', 'Todo', { up: 1, who: 'Ada', due: 'Jan 5' })}${lr(50, 'Check what the screens show', 'Todo', { up: 1 })}${lr(42, 'Booking page', 'Todo', { sub: '1/4', p: 3 })}
+  ${lg('Backlog', 2)}${lr(52, 'Negative cases', 'Backlog', { up: 1 })}${lr(43, 'Price page', 'Backlog')}</table></div>`;
+
+/* ---------- menus ---------- */
+const menu = (rows, style = '') => `<div class="menu" style="${style}">${rows.map((r) => (r === '-' ? '<div class="sep"></div>' : `<div class="r ${r[3] ?? ''}">${ic(r[0])}${r[1]}${r[2] ? `<small>${r[2]}</small>` : ''}</div>`)).join('')}</div>`;
+const CARD_MENU = [['open', 'Open'], '-', ['board', 'Status', 'Backlog ›'], ['flag', 'Priority', 'None ›'], ['user', 'Give to', 'Nobody ›'], ['cal', 'Due', 'No date ›'], ['tag', 'Labels', '›'], '-', ['under', 'Move under…', '', 'new at'], ['copy', 'Copy as brief'], '-', ['trash', 'Delete', '', 'red']];
+const BIG_MENU = [['open', 'Open'], ['filter', 'Show only its cards', '', 'new at'], '-', ['board', 'Status', 'Doing ›'], ['flag', 'Priority', 'p2 ›'], ['user', 'Give to', 'Ada ›'], ['cal', 'Due', 'Jan 15 ›'], ['tag', 'Labels', 'Quality ›'], '-', ['copy', 'Copy as brief'], '-', ['trash', 'Delete', '', 'red']];
+const UNDER_MENU = [['open', 'Open'], ['up', 'Open STU-41', '', 'new'], '-', ['board', 'Status', 'Backlog ›'], ['flag', 'Priority', 'None ›'], ['user', 'Give to', 'Nobody ›'], ['cal', 'Due', 'No date ›'], ['tag', 'Labels', '›'], '-', ['under', 'Move under…', '', 'new'], ['out', 'Take out of STU-41', '', 'new at'], ['copy', 'Copy as brief'], '-', ['trash', 'Delete', '', 'red']];
+
+/* ---------- the phone ---------- */
+const TABS = [['Search', 'search'], ['Browse', 'folder'], ['Tasks', 'tasks'], ['Calendar', 'cal'], ['Chat', 'chat']];
+const tabs = `<div class="tabs">${TABS.map(([n, i]) => `<span class="${n === 'Browse' ? 'on' : ''}">${ic(i)}${n}</span>`).join('')}</div>`;
+const ph = (body, over = '') => `<div lang="en" class="ph"><div class="ph-s"><span>9:41</span><span>●●● ▮</span></div>${body}${over}</div>`;
+const pw = (html, text) => `<div class="pw">${html}<p>${text}</p></div>`;
+const nav = (back, acts = ic('more')) => `<div class="ph-n"><span>${ic('back')}${back}</span><span class="a">${acts}</span></div>`;
+const over = (html) => `<div class="dimmed"></div><div class="sheet"><div class="grab"></div>${html}</div>`;
+const sr = (i, t, right = '', cls = '') => `<div class="r ${cls}">${i.startsWith('<') ? i : ic(i)}${t}${right ? `<small>${right}</small>` : ''}</div>`;
+const pRow = (r) => r.k
+  ? `<div class="row ${isDone(r) ? 'done' : ''}">${st(r.s)}<span class="x"><span class="t">${r.t}</span><small><span class="k">STU-${r.k}</span> · ${r.s}${r.due ? ` · ${r.due}` : ''}</small></span>${av(r.who)}<span class="chev">${ic('chev')}</span></div>`
+  : `<div class="row ${r.done ? 'done' : ''}"><i class="cb ${r.done ? 'on' : ''}"></i><span class="x"><span class="t">${r.t}</span>${r.d ? `<span class="ds">${r.d}</span>` : ''}${r.due ? `<small>${r.due}</small>` : ''}</span></div>`;
+const pAdds = `<div class="adds"><span>${ic('plus')}Add subtask</span><span>${ic('plus')}Add card</span></div>`;
+const phoneBoard = ph(`${nav('Browse', ic('filter') + ic('more'))}<h1>Roadmap<span class="vsw"><i class="on">Board</i><i>List</i></span></h1><div class="ph-tabs">${[['Backlog', 2, '#8b93a1'], ['Todo', 3, '#6aa5f0'], ['Doing', 3, '#6aa5f0'], ['Done', 2, '#5cb87a']].map(([n, c, k]) => `<span class="${n === 'Doing' ? 'on' : ''}"><i class="sq" style="--c:${k}"></i>${n}<small>${c}</small></span>`).join('')}</div><div class="ph-b">${BIG}${kc(47, 'Write the main flows', { up: true, due: 'Tomorrow', sub: '1/3', who: 'Ben' })}${kc(44, 'Login flow', { due: 'Today', who: 'Kerem' })}</div><div class="fab">${ic('plus')}</div>${tabs}`);
+const bigTop = (rows) => `<div class="ph-b" style="padding-top:0"><div class="key">STU-41 · Roadmap</div><div class="title">Test automation</div><div class="cp" style="margin-top:10px">Subtasks · ${count(rows)[0]} of ${rows.length}<span>···</span></div>${bar(rows)}`;
+const phoneBig = ph(`${nav('Roadmap')}${bigTop(FULL)}${FULL.filter((r) => !isDone(r)).map(pRow).join('')}${pAdds}<div class="fold">Show 3 completed</div></div><div class="ph-w"><div>Write a comment…</div></div>`);
+const phonePlain = ph(`${nav('Roadmap')}${bigTop(PLAIN)}${PLAIN.map(pRow).join('')}</div>`, over(`<h4>Write the main flows</h4><div class="grp">${sr('board', 'Turn into card', '', 'at')}</div><div class="grp">${sr('pen', 'Rename')}${sr('cal', 'Date', 'No date')}${sr('flag', 'Priority', 'None')}${sr('user', 'Given to', 'Nobody')}${sr('trash', 'Delete', '', 'red')}</div>`));
+const pr = (i, l, v) => `<div class="pr">${ic(i)}<span>${l}</span><span>${v}</span></div>`;
+const phoneSmall = ph(`${nav('STU-41')}<div class="ph-b" style="padding-top:0"><div class="over">${ic('up')}Test automation<small>3/8</small></div><div class="key">STU-47 · Roadmap</div><div class="title">Write the main flows</div>${pr('board', 'Status', st('Doing') + 'Doing')}${pr('flag', 'Priority', 'p2')}${pr('cal', 'Due', 'Tomorrow')}${pr('user', 'Assignee', av('Ben') + 'Ben')}<div class="cp">Description</div><div class="desc">Sign in, book, pay and cancel, from the first screen to the last mail.</div><div class="cp">Subtasks · 1 of 3</div>${pRow(step('Pay with a card that is refused'))}</div><div class="ph-w"><div>Write a comment…</div></div>`);
+const phoneUnder = ph(`${nav('Roadmap')}<div class="ph-b" style="padding-top:0"><div class="key">STU-43 · Roadmap</div><div class="title">Price page</div>${pr('board', 'Status', st('Backlog') + 'Backlog')}</div>`, over(`<h4>Move under</h4><div class="in">${ic('search')}Search cards</div><div class="grp">${sr('<span class="k">STU-41</span>', 'Test automation', '3/8')}</div><div class="grp">${sr('<span class="k">STU-42</span>', 'Booking page')}${sr('<span class="k">STU-44</span>', 'Login flow')}${sr('<span class="k">STU-45</span>', 'New logo')}</div>`));
+
+/* ---------- the page ---------- */
+const cap = (t, why) => `<h3 class="cap">${t}</h3><p class="why">${why}</p>`;
+const fit = (w, html) => `<div class="fit" data-w="${w}">${html}</div>`;
+const VIEWS = {
+  'Kart penceresi': () => cap('Dene: düz subtask’lardan karta', 'Bugün yazılmış 8 düz madde. Üstüne gelince <b>Turn into card</b> çıkar; başlığın sağındaki <b>···</b> hepsini birden çevirir. Karta dönen satıra tıkla, içine gir; üstteki satır geri getirir.') + `<div id="try"></div>`
+    + cap('Dolu: kartlar ve küçük adımlar bir arada', 'Kartın solunda durumu, sağında tarihi, kişisi ve sütunu durur. Küçük adımın yuvarlağı bugünkü gibi işaretlenir. Sayı ikisini de sayar.') + fit(880, bigWindow(FULL))
+    + cap('Altındaki kart', 'Adının üstünde büyük iş yazar, tıklayınca o açılır. Açıklaması, ekleri, yorumları, durumu ve kendi küçük adımları vardır. Onun altına kart eklenmez.') + fit(880, smallWindow(FULL[3], FULL))
+    + cap('Boş kart', 'Tek fark, altta ikinci bir düğme: maddeyi baştan kart olarak eklemek isteyen <b>+ Add card</b> der.') + fit(880, bigWindow([], { empty: true })),
+  Pano: () => cap('Panoda', 'Altındaki kartlar kendi sütunlarında durur, numaranın yanında büyük işin adı yazar. Büyük işin altında ince bir çizgi ne kadarının bittiğini gösterir. Booking page’in yalnız küçük adımları var, onda çizgi yok.') + fit(1100, board())
+    + cap('Yalnız o işin kartları', 'Filter’da <b>Under</b>, ya da büyük kartın menüsünde <b>Show only its cards</b>.') + fit(1100, board(true)),
+  Liste: () => cap('Listede', 'Satırlar bugünkü gibi durumuna (faz açıksa faza) göre gruplu kalır; büyük işin adı başlığın yanında soluk durur.') + fit(1100, list),
+  'Altına alma ve menüler': () => cap('Var olan kart da altına girer', 'Kartın menüsünde <b>Move under…</b>. Üstte altında kart olanlar, altta ötekiler; numara ya da adla aranır.') + `<div class="pair"><div class="shot" style="min-height:372px"><p class="why">Sıradan kart</p>${menu(CARD_MENU, 'left:0;top:30px')}</div><div class="shot" style="min-height:430px"><p class="why">Altta olan kart</p>${menu(UNDER_MENU, 'left:0;top:30px')}</div><div class="shot" style="min-height:372px"><p class="why">Büyük iş</p>${menu(BIG_MENU, 'left:0;top:30px')}</div></div>
+    ${fit(460, `<div class="dlg"><h3>Move STU-43 under</h3><div class="in">${ic('search')}Search cards</div><div class="gr">With cards under them</div><div class="r at">${st('Doing')}<span class="k">STU-41</span>Test automation<small>3/8</small></div><div class="gr">Other cards</div><div class="r">${st('Todo')}<span class="k">STU-42</span>Booking page</div><div class="r">${st('Doing')}<span class="k">STU-44</span>Login flow</div><div class="r">${st('Done')}<span class="k">STU-45</span>New logo</div></div>`)}`
+    + cap('Bitince ve kapatınca', 'Hiçbir şey kendiliğinden taşınmaz; uygulama haber verir, işi sen yaparsın.') + `<div class="pair"><div class="toast">Everything under Test automation is done.<b>Move to Done</b></div><div class="toast">Moved to Done. 3 under it are still open.<b>Show</b><b>Undo</b></div><div class="toast">Write the main flows is now STU-47.<b>Undo</b></div></div>`
+    + cap('Kurallar', '') + `<ul class="rules"><li><b>Tek seviye.</b> Altında kart olan kart başka birinin altına giremez; altta olan kartın altına yalnız küçük adım eklenir.</li><li><b>Karta dönünce</b> ad, tarih, öncelik ve kişi korunur, listedeki yeri değişmez. Panonun ilk sütununa düşer, işaretliyse Done’a. Büyük işin fazını alır.</li><li><b>Tarih ve kişi</b> büyük işten aşağı inmez, aşağıdan yukarı çıkmaz.</li><li><b>Büyük iş silinirse</b> altındaki kartlar kalır, Trash’ten dönünce yeniden bağlanır. Küçük adımları bugünkü gibi onunla gider.</li><li><b>Vazgeçilen kart</b> (dropped sütunu) sayıya girmez.</li><li><b>Tasks ve Calendar’da</b> alttaki kart her kart gibi görünür; yerinin yanında büyük işin adı yazar.</li><li><b>Aynı pano içinde.</b> Birkaç panoya yayılan iş bu taslakta yok.</li></ul>`,
+  Telefon: () => cap('Telefonda', 'Aynı kurallar; kart bir sayfa, menü bir sheet.') + `<div class="phones">${pw(phoneBoard, 'Pano: büyük iş ve altındaki kart yan yana.')}${pw(phoneBig, 'Büyük işin sayfası (alanlar ve açıklama çizilmedi). Kart satırına dokununca onun sayfası açılır, geri tuşu buraya döner.')}${pw(phonePlain, 'Düz maddeye dokununca bugünkü menüsü açılır; en üstte Turn into card.')}${pw(phoneSmall, 'Altındaki kart: üstte büyük işin adı, ona dokununca açılır.')}${pw(phoneUnder, 'Move under…: kartın ··· menüsünden.')}</div>`,
+};
+// A plain subtask with words of its own: read as a line under its name, written where its name is.
+const STEPS = [step('Pay with a card that is refused', { d: 'Use the three refused numbers in the test account; the message must say why.' }), step('Cancel on the same day', { due: 'Tomorrow' }), step('Book for two people')];
+const edit = (t, d) => `<div class="ed"><span class="et"><i class="cb"></i>${t}</span><span class="ed-d ${d ? '' : 'none'}">${d || 'Description'}${d ? '<i></i>' : ''}</span><span class="ef">Cancel<b>Save</b></span></div>`;
+const steps = (body) => `<div lang="en" class="cw" style="width:620px;padding:4px 20px 18px"><div class="sec">Subtasks<span class="cnt">0/3</span><span class="more">···</span></div>${body}<div class="adds"><span>+ Add subtask</span><span>+ Add card</span></div></div>`;
+VIEWS['Subtask açıklaması'] = () => cap('Dolu ve boş', 'Açıklaması olanın altında soluk tek satır durur, uzunsa kesilir. Olmayan bugünkü gibi tek satır.') + fit(620, steps(STEPS.map((r, i) => rowOf(r, 90 + i)).join('')))
+  + cap('Yazarken', 'Ada tıklayınca ad ve açıklama yerinde yazılır, görevlerdeki gibi. <b>Enter</b> adı kaydeder, açıklamada yeni satır açar.') + fit(620, steps(edit(STEPS[0].t, STEPS[0].d) + rowOf(STEPS[1], 91) + edit(STEPS[2].t, '')))
+  + cap('Telefonda', 'Maddeye dokununca açılan menüde <b>Description</b> satırı; kendi sheet’inde yazılır.') + `<div class="phones">${pw(ph(`${nav('Roadmap')}<div class="ph-b" style="padding-top:0"><div class="key">STU-47 · Roadmap</div><div class="title">Write the main flows</div><div class="cp">Subtasks · 0 of 3</div>${STEPS.map(pRow).join('')}<div class="adds"><span>${ic('plus')}Add subtask</span></div></div>`), 'Listede tek satır.')}${pw(ph(`${nav('Roadmap')}<div class="ph-b" style="padding-top:0"><div class="key">STU-47 · Roadmap</div><div class="title">Write the main flows</div></div>`, over(`<h4>Pay with a card that is refused</h4><div class="grp">${sr('board', 'Turn into card')}</div><div class="grp">${sr('pen', 'Rename')}${sr('copy', 'Description', '', 'at')}${sr('cal', 'Date', 'No date')}${sr('flag', 'Priority', 'None')}${sr('user', 'Given to', 'Nobody')}${sr('trash', 'Delete', '', 'red')}</div>`)), 'Menüsünde yeni satır.')}${pw(ph(`${nav('Roadmap')}<div class="ph-b" style="padding-top:0"><div class="key">STU-47 · Roadmap</div></div>`, over(`<h4>Description<span>Save</span></h4><div class="box">${STEPS[0].d}</div>`)), 'Yazma sheet’i.')}</div>`
+  + cap('Kurallar', '') + '<ul class="rules"><li><b>Karta dönünce</b> açıklama kartın açıklaması olur.</li><li><b>Tasks ve Calendar’da</b> tarihli subtask’ın satırı bugünkü gibi kalır, açıklaması kartın içinde okunur.</li></ul>';
+const barEl = document.getElementById('bar'), stage = document.getElementById('stage');
+let live = { rows: PLAIN.map((r) => ({ ...r })), at: null, menu: false, toast: '', lit: null, hot: 1 };
+function drawLive() {
+  const box = document.getElementById('try');
+  if (!box) return;
+  box.innerHTML = fit(880, live.at === null ? bigWindow(live.rows, { ...live, unfold: true }) : smallWindow({ ...live.rows[live.at], fresh: true }, live.rows));
+  scale();
+}
+function scale() {
+  for (const el of document.querySelectorAll('.fit')) el.firstElementChild.style.zoom = Math.min(1, stage.clientWidth === 0 ? 1 : (stage.clientWidth - 32) / Number(el.dataset.w));
+}
+function show(name) {
+  barEl.innerHTML = Object.keys(VIEWS).map((n) => `<button type="button" class="${n === name ? 'on' : ''}">${n}</button>`).join('');
+  stage.innerHTML = VIEWS[name]();
+  drawLive();
+  scale();
+}
+const turn = (i) => { live.rows[i] = card(46 + i, live.rows[i].t, 'Backlog', { fresh: true }); };
+barEl.addEventListener('click', (e) => e.target.closest('button') && (show(e.target.textContent), scrollTo(0, 0)));
+stage.addEventListener('click', (e) => {
+  if (!e.target.closest('#try')) return;
+  const hit = (name) => e.target.closest(`[data-${name}]`);
+  const was = live.menu;
+  Object.assign(live, { menu: false, toast: '', lit: null, hot: null });
+  if (hit('turn')) {
+    const i = Number(hit('turn').dataset.turn);
+    turn(i);
+    Object.assign(live, { lit: i, toast: `${live.rows[i].t} is now STU-${46 + i}.<b>Undo</b>` });
+  } else if (hit('all')) {
+    live.rows.forEach((r, i) => !r.k && turn(i));
+    live.toast = '8 subtasks are cards now.<b>Undo</b>';
+  } else if (hit('more')) live.menu = !was;
+  else if (hit('open')) live.at = Number(hit('open').dataset.open);
+  else if (hit('up')) live.at = null;
+  drawLive();
+});
+addEventListener('resize', scale);
+show(Object.keys(VIEWS)[Number(location.hash.slice(1)) || 0]);
+</script>
+</body>
+</html>

@@ -80,6 +80,7 @@ import { ContextMenu } from './dialogs';
 import { type FilterPlace, type FilterStep, PhoneFilterChips, SearchBox, useFilter } from './FilterBar';
 import { LabelChip, LabelDot, LabelPop, useAtLabels } from './labels';
 import { Icon, type IconName } from './Icon';
+import { ParentMark } from './Under';
 import { boardLabel, boardWhere, collectionLabel, collectionWhere, folderLabel, listLabel, listWhere } from './items';
 import { TaskActivity } from './Activity';
 import { AssigneeChip, NameOf, PersonPicker, type SpacePeople, WhoOf } from './People';
@@ -542,9 +543,11 @@ export function Composer({ keep, placeholder, addLabel = t('tasks.add'), labelsA
  * A task's or a subtask's title being typed: one line of words that wraps and grows as long as it
  * is, so that a long title is seen whole while it is written. Enter never breaks it: it does what
  * the field's own keys say, or else sends its form; a pasted line break becomes a space.
+ * With `lines` it is a text of more than one line, a subtask's description, and Enter breaks it.
  */
-export function TitleField({ value, onChange, onKeyDown, ref, ...props }: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'> & {
+export function TitleField({ value, onChange, onKeyDown, ref, lines, ...props }: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value' | 'onChange'> & {
   value: string;
+  lines?: boolean;
   onChange: (value: string) => void;
   ref?: Ref<HTMLTextAreaElement>;
 }) {
@@ -572,9 +575,9 @@ export function TitleField({ value, onChange, onKeyDown, ref, ...props }: Omit<T
       ref={hold}
       rows={1}
       value={value}
-      onChange={(event) => onChange(event.target.value.replace(/[ \t]*\r?\n[ \t]*/g, ' '))}
+      onChange={(event) => onChange(lines ? event.target.value : event.target.value.replace(/[ \t]*\r?\n[ \t]*/g, ' '))}
       onKeyDown={(event) => {
-        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+        if (!lines && event.key === 'Enter' && !event.nativeEvent.isComposing) {
           event.preventDefault();
           if (onKeyDown) onKeyDown(event);
           else event.currentTarget.form?.requestSubmit();
@@ -2418,6 +2421,7 @@ export function CardRow({ board, whole, card, today, actions, grouped, byDay, wa
               <span className="meta">
                 {column && <span>{column.name}</span>}
                 <span>{boardWhere(board)}</span>
+                <ParentMark board={whole} card={card} />
                 <span>{waited}</span>
               </span>
             ) : (
@@ -2434,6 +2438,7 @@ export function CardRow({ board, whole, card, today, actions, grouped, byDay, wa
                   {boardWhere(board)}
                 </span>
               )}
+              <ParentMark board={whole} card={card} />
               {column && <span>{column.name}</span>}
               {phase && <span>{phase.name}</span>}
               {card.assignee && (
@@ -2479,6 +2484,7 @@ export function CardRow({ board, whole, card, today, actions, grouped, byDay, wa
           <div className="meta">
             {due && <span className={dueClass(due, today)}>{dueLabel(due, today)}</span>}
             {!grouped && <span>{boardWhere(board)}</span>}
+            <ParentMark board={whole} card={card} />
             {column && <span>{column.name}</span>}
             {phase && <span>{phase.name}</span>}
             {card.assignee && <AssigneeChip assignee={card.assignee} people={people} />}
@@ -2489,6 +2495,7 @@ export function CardRow({ board, whole, card, today, actions, grouped, byDay, wa
         <div className="meta waited">
           {column && <span>{column.name}</span>}
           <span>{boardWhere(board)}</span>
+          <ParentMark board={whole} card={card} />
           <span className="for">{waited}</span>
         </div>
       )}

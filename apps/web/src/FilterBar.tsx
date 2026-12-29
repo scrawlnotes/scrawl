@@ -41,7 +41,7 @@ import { useAway, usePopPlace } from './TaskComposer';
 // written to a file; the device keeps it.
 
 /** What every list and board can be asked; a filter over all of them asks where too. */
-type Question = 'in' | 'labels' | 'priority' | 'due' | 'assignee';
+type Question = 'in' | 'labels' | 'priority' | 'due' | 'assignee' | 'under';
 
 /** One question of Filter, or one of a board's fields: a row of its menu, and a chip once something is asked in it. */
 export type FilterStep = Question | `field:${string}`;
@@ -65,6 +65,8 @@ export interface FilterPlace {
   fields?: Field[];
   /** What the board's cards hold in a field, offered among its values. */
   used?: (key: string) => string[];
+  /** On a board: the cards that have cards under them, and what any card is called (design/cards-under.html). */
+  under?: { cards: { value: string; text: string }[]; title: (id: string) => string | undefined };
   /** For a filter over everything: where it can look. */
   folders?: FolderChoice[];
   /** The labels offered, when they are every space's and not the path's space's. */
@@ -107,14 +109,14 @@ export interface SavedRow {
   menu: (event: MouseEvent) => void;
 }
 
-const STEP_NAME: Record<Question, MessageKey> = { in: 'filter.in', labels: 'card.labels', priority: 'filter.priority', due: 'filter.due', assignee: 'filter.assignee' };
-const STEP_ICON: Record<Question, IconName> = { in: 'folder', labels: 'tag', priority: 'flag', due: 'calendar', assignee: 'person' };
+const STEP_NAME: Record<Question, MessageKey> = { in: 'filter.in', labels: 'card.labels', priority: 'filter.priority', due: 'filter.due', assignee: 'filter.assignee', under: 'filter.under' };
+const STEP_ICON: Record<Question, IconName> = { in: 'folder', labels: 'tag', priority: 'flag', due: 'calendar', assignee: 'person', under: 'under' };
 
 /** What can be asked in a place, in the menu's order; In only for a filter over everything, Given to only where there are people to give work to. */
-const everyQuestion = (place: FilterPlace): Question[] => ['labels', 'priority', 'due', ...(place.folders ? (['in'] as const) : []), ...(place.team ? (['assignee'] as const) : [])];
+const everyQuestion = (place: FilterPlace): Question[] => ['labels', 'priority', 'due', ...(place.folders ? (['in'] as const) : []), ...(place.team ? (['assignee'] as const) : []), ...(place.under ? (['under'] as const) : [])];
 
-/** The questions of the menu. */
-const questionsOf = (place: FilterPlace): Question[] => everyQuestion(place).filter((question) => !place.skip?.includes(question));
+/** The questions of the menu; Under only on a board where some card has cards under it. */
+const questionsOf = (place: FilterPlace): Question[] => everyQuestion(place).filter((question) => !place.skip?.includes(question) && (question !== 'under' || !!place.under?.cards.length));
 
 /** A board's fields as steps of the menu; a formula still without its formula asks nothing. */
 const fieldStepsOf = (place: FilterPlace): FilterStep[] => (place.fields ?? []).filter((f) => f.type !== 'formula' || f.formula).map((f) => `field:${f.key}` as const);
@@ -150,12 +152,15 @@ function pickedIn(step: Question, choices: Choices): string[] {
       return choices.due === 'any' ? [] : [choices.due];
     case 'assignee':
       return assigneesOf(choices);
+    case 'under':
+      return choices.under ?? [];
   }
 }
 
 /** The choices with one question's picks set anew; an older filter's `mine` becomes who it is given to, and what is left empty goes. */
 function withPicked(choices: Choices, step: Question, picked: string[]): Choices {
-  const { labels: _labels, assignees: _assignees, mine: _mine, ...rest } = choices;
+  const { labels: _labels, assignees: _assignees, mine: _mine, under: _under, ...rest } = choices;
+  const under = step === 'under' ? picked : (choices.under ?? []);
   const labels = step === 'labels' ? picked : (choices.labels ?? []);
   const assignees = step === 'assignee' ? picked : assigneesOf(choices);
   return {
@@ -165,6 +170,7 @@ function withPicked(choices: Choices, step: Question, picked: string[]): Choices
     ...(step === 'in' && { folders: picked }),
     ...(labels.length > 0 && { labels }),
     ...(assignees.length > 0 && { assignees }),
+    ...(under.length > 0 && { under }),
   };
 }
 
@@ -217,6 +223,8 @@ function valueRows(step: Question, place: FilterPlace, known: LabelUse[], first:
           </span>
         ),
       }));
+    case 'under':
+      return (place.under?.cards ?? []).map((card) => ({ ...card, lead: <Icon name="under" /> }));
     case 'due':
       return DUE_RULES.filter((rule) => rule !== 'any').map((rule) => ({ value: rule, text: t(`filter.due.${rule}`), lead: null }));
     case 'assignee': {
@@ -242,6 +250,7 @@ function valueText(step: Question, value: string, place: FilterPlace): string {
   if (step === 'labels') return value;
   if (step === 'priority') return value === '4' ? t('filter.noPriority') : `p${value}`;
   if (step === 'due') return t(`filter.due.${value as Exclude<DueRule, 'any'>}`);
+  if (step === 'under') return place.under?.title(value) ?? t('under.goneCard');
   if (value === GIVEN.me) return t('filter.me');
   if (value === GIVEN.others) return t('filter.others');
   if (value === GIVEN.nobody) return t('people.nobody');
@@ -306,7 +315,7 @@ function useStep(step: FilterStep | null, place: FilterPlace, choices: Choices, 
         const next = step === 'due' ? (on ? [] : [row.value]) : on ? picked.filter((value) => !same(step, value, row.value)) : [...picked, row.value];
         return { key: row.value, text: row.text, lead: row.lead, on, run: () => onChange(withPicked(choices, step, next)) };
       });
-    return { rows, finds: step === 'labels' || step === 'assignee', box: null };
+    return { rows, finds: step === 'labels' || step === 'assignee' || step === 'under', box: null };
   }
   const field = fieldOf(step, place);
   if (!field) return { rows: [], finds: false, box: null };

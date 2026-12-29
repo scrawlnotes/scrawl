@@ -5,8 +5,9 @@ import type { VaultFs } from './fs';
 import { cleanLabels } from './labels';
 import { type PersonRef, readPersonRef } from './people';
 import { rebaseBoard } from './spaces';
-import { addSubtask, type NewSubtask, readSubtasks, type Subtask, writtenSubtask } from './subtasks';
+import { addSubtask, type NewSubtask, readSubtasks, SUBTASK_NOTES_KEY, type Subtask, writtenSubtask, writtenSubtaskNotes } from './subtasks';
 import type { Priority } from './tasks';
+import { parentOf, putUnder, rowsUnder } from './under';
 
 // A board is a file of its own in a folder: `<name>.board.json`. It holds its columns, its
 // phases and its cards; a card carries its own timeline of what mattered on it, and who worked on it. A board may have
@@ -51,8 +52,8 @@ export interface Phase {
 
 /**
  * A card's timeline: only what mattered on it, in one stream (design/activity.md 1.2): its moves
- * between columns, the comments on it, who it was given to, the subtasks ticked off and the files
- * attached, by their names then. An entry of a kind a newer version writes is kept as it is, and not shown.
+ * between columns, the comments on it, who it was given to, the subtasks ticked off, the files
+ * attached, by their names then, and the card it was a subtask of before. An entry of a kind a newer version writes is kept as it is, and not shown.
  */
 export type TimelineEntry =
   | (Stamp & { kind: 'move'; from: string | null; to: string })
@@ -60,6 +61,7 @@ export type TimelineEntry =
   | (Stamp & { kind: 'assign'; given?: PersonRef })
   | (Stamp & { kind: 'tick'; subtasks: string[] })
   | (Stamp & { kind: 'attach'; files: string[] })
+  | (Stamp & { kind: 'turned'; from: string })
   | RemindEntry
   | (Stamp & { kind: 'unknown'; raw: { [key: string]: unknown } });
 
@@ -112,6 +114,10 @@ export interface Card {
   values?: { [key: string]: unknown };
   /** Its own subtasks, in their order; left out when it has none. */
   subtasks?: Subtask[];
+  /** The card it is under, by its id (`parentOf` reads it); left out when under none. */
+  parent?: string;
+  /** With cards under it: the order of its subtasks and those cards together, by their ids (`rowsUnder`). */
+  rows?: string[];
   /** The files attached to it, in the order they came; left out when it has none. */
   attachments?: CardFile[];
   /** Everyone who changed it, a person or an agent, once each: what changes leave no entry on the timeline still show here. Left out when no one is known. */
@@ -458,7 +464,9 @@ function parseCards(list: unknown, columns: Column[]): Card[] {
       values: isValues(raw.values) ? raw.values : undefined,
     });
     const card = out[out.length - 1]!;
-    const subtasks = readSubtasks(raw.subtasks);
+    const unread = raw as { [key: string]: unknown };
+    const subtasks = readSubtasks(raw.subtasks, unread[SUBTASK_NOTES_KEY]);
+    delete (card as unknown as { [key: string]: unknown })[SUBTASK_NOTES_KEY];
     if (subtasks.length > 0) card.subtasks = subtasks;
     else delete card.subtasks;
     const worked = readWorkedOn(raw.workedOn);
@@ -467,11 +475,21 @@ function parseCards(list: unknown, columns: Column[]): Card[] {
     const files = readCardFiles(raw.attachments);
     if (files.length > 0) card.attachments = files;
     else delete card.attachments;
+    if (typeof raw.parent !== 'string' || !raw.parent) delete card.parent;
+    if (Array.isArray(raw.rows)) card.rows = raw.rows.filter((row): row is string => typeof row === 'string');
+    else delete card.rows;
     for (const key of ['assignee', 'author'] as const) {
       const ref = readPersonRef(raw[key]);
       if (ref) card[key] = ref;
       else delete card[key];
     }
+  }
+  // A subtask turned into a card on one device and changed on another is the card: its id says so.
+  // shortcut: what the other device changed of it is lost; carry it onto the card if that is ever missed.
+  for (const card of out) {
+    if (!card.subtasks?.some((s) => seen.has(s.id))) continue;
+    card.subtasks = card.subtasks.filter((s) => !seen.has(s.id));
+    if (card.subtasks.length === 0) delete card.subtasks;
   }
   // Cards without a key, from a file written by hand, are numbered after the ones that have one.
   let next = out.reduce((max, c) => Math.max(max, c.key), 0) + 1;
@@ -515,6 +533,8 @@ function parseTimeline(list: unknown): TimelineEntry[] {
       out.push({ ...rest, ...stamp, kind: 'tick', subtasks: rest.subtasks.filter((s): s is string => typeof s === 'string') });
     } else if (kind === 'attach' && Array.isArray(rest.files)) {
       out.push({ ...rest, ...stamp, kind: 'attach', files: rest.files.filter((s): s is string => typeof s === 'string') });
+    } else if (kind === 'turned' && typeof rest.from === 'string') {
+      out.push({ ...rest, ...stamp, kind: 'turned', from: rest.from });
     } else if (kind === 'remind' && readRemind(stamp, rest)) {
       out.push(readRemind(stamp, rest)!);
     } else {
@@ -544,7 +564,7 @@ export function serializeBoard(board: Board): string {
   const { phases, ...rest } = board;
   const cards = rest.cards.map((c) => ({
     ...c,
-    ...(c.subtasks && { subtasks: c.subtasks.map(writtenSubtask) }),
+    ...(c.subtasks && { subtasks: c.subtasks.map(writtenSubtask), [SUBTASK_NOTES_KEY]: writtenSubtaskNotes(c.subtasks) }),
     // A kind of entry this version does not know goes back as it came.
     timeline: c.timeline.map((entry) => (entry.kind === 'unknown' ? entry.raw : entry)),
   }));
@@ -886,6 +906,8 @@ export interface NewCard {
   values?: { [key: string]: FieldValue };
   /** Its subtasks, in their order. */
   subtasks?: NewSubtask[];
+  /** The card it goes under, by its id; it takes that one's phase unless it is given one. */
+  parent?: string;
   /** Put first in its column rather than last. */
   first?: boolean;
   /** Put right after this card of its column, when it is there: cards typed one after another keep their order. */
@@ -901,7 +923,8 @@ export function addCard(board: Board, input: NewCard, now: Clock = () => new Dat
   const title = input.title.trim();
   const column = input.column && board.columns.some((c) => c.id === input.column) ? input.column : board.columns[0]?.id;
   if (!title || !column) return board;
-  const phase = input.phase === undefined ? (board.phasesOn ? currentPhase(board)?.id : undefined) : input.phase;
+  const parent = input.parent ? board.cards.find((c) => c.id === input.parent) : undefined;
+  const phase = input.phase !== undefined ? input.phase : parent ? parent.phase : board.phasesOn ? currentPhase(board)?.id : undefined;
   const stamp = iso(now);
   const inColumn = columnCards(board, column);
   const last = inColumn.at(-1);
@@ -932,7 +955,8 @@ export function addCard(board: Board, input: NewCard, now: Clock = () => new Dat
   if (worked) card.workedOn = worked;
   // The cards after it in its column move down one to make room.
   const cards = after ? board.cards.map((c) => (c.column === column && c.order > after.order ? { ...c, order: c.order + 1 } : c)) : board.cards;
-  return { ...board, nextKey: board.nextKey + 1, cards: [...cards, card] };
+  const added = { ...board, nextKey: board.nextKey + 1, cards: [...cards, card] };
+  return parent ? putUnder(added, id, parent.id, now, by) : added;
 }
 
 /** What can be changed of a card by editing it; `values` changes only the board's fields it names. */
@@ -1242,6 +1266,8 @@ export function cardBrief(board: Board, card: Card, notes: NoteTexts = {}): stri
   if (card.due) fields.push(`Due: ${card.due}`);
   if (card.labels?.length) fields.push(`Labels: ${card.labels.join(', ')}`);
   if (card.assignee?.name) fields.push(`Assignee: ${card.assignee.name}`);
+  const parent = parentOf(board, card);
+  if (parent) fields.push(`Part of: ${keyOf(board, parent)} ${parent.title}`);
   for (const field of board.fields ?? []) {
     const value = cardValue(board, card, field);
     if (!isEmpty(value)) fields.push(`${field.label}: ${valueText(value)}`);
@@ -1249,11 +1275,8 @@ export function cardBrief(board: Board, card: Card, notes: NoteTexts = {}): stri
   lines.push(...fields.map((f) => `- ${f}`), '');
   if (card.description) lines.push(card.description.trim(), '');
   if (card.attachments?.length) lines.push(`Attachments: ${card.attachments.map((f) => f.name).join(', ')}`, '');
-  if (card.subtasks?.length) {
-    lines.push('## Subtasks', '');
-    for (const s of card.subtasks) lines.push(`- [${s.done ? 'x' : ' '}] ${s.title}${s.due ? ` (due ${s.due})` : ''}${s.priority < 4 ? ` (p${s.priority})` : ''}`);
-    lines.push('');
-  }
+  const under = briefRows(board, card);
+  if (under.length > 0) lines.push('## Subtasks', '', ...under, '');
   const comments = card.timeline.filter((e): e is Extract<TimelineEntry, { kind: 'comment' }> => e.kind === 'comment');
   if (comments.length) {
     lines.push('## Comments', '');
@@ -1262,6 +1285,15 @@ export function cardBrief(board: Board, card: Card, notes: NoteTexts = {}): stri
   if (card.note && notes[card.note] !== undefined) lines.push(`## From the note ${card.note}`, '', notes[card.note]!.trim(), '');
   return `${lines.join('\n').trimEnd()}\n`;
 }
+
+/** What is under a card as a brief lists it: a step with its box, a card with its key and its column too. */
+export const briefRows = (board: Board, card: Card): string[] =>
+  rowsUnder(board, card).map(({ subtask, card: under }) => {
+    const { title, due, priority } = subtask ?? under;
+    const done = subtask ? subtask.done : isFinished(board, under);
+    const about = subtask?.description ? `\n${subtask.description.replace(/^/gm, '  ')}` : '';
+    return `- [${done ? 'x' : ' '}] ${under ? `${keyOf(board, under)} ` : ''}${title}${under ? ` · ${columnOf(board, under)?.name ?? '?'}` : ''}${due ? ` (due ${due})` : ''}${priority < 4 ? ` (p${priority})` : ''}${about}`;
+  });
 
 /** A phase as a brief: its goal, when it is done, and its cards by column. */
 export function phaseBrief(board: Board, phase: Phase, notes: NoteTexts = {}): string {

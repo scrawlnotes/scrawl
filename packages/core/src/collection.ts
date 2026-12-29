@@ -7,7 +7,7 @@ import { fileNameOf, shownName } from './names';
 import { freePath, moveTree } from './paths';
 import { RULES_FILE, rulesPath } from './rules';
 import { rebaseSchema } from './spaces';
-import { readSubtasks, type Subtask, writtenSubtask } from './subtasks';
+import { readSubtasks, SUBTASK_NOTES_KEY, type Subtask, writtenSubtask, writtenSubtaskNotes } from './subtasks';
 
 // A collection is a folder with a schema file in it, `_collection.json`, and one Markdown file
 // per record, named after the record's id: the record's fields in YAML front matter, free text
@@ -1727,9 +1727,10 @@ function recordOf(front: { [key: string]: unknown }, body: string, schema: Schem
     if (key === 'id') continue;
     const field = known.get(key);
     if (key === SUBTASKS_KEY && !field) {
-      subtasks = readSubtasks(raw);
+      subtasks = readSubtasks(raw, front[SUBTASK_NOTES_KEY]);
       continue;
     }
+    if (key === SUBTASK_NOTES_KEY && !field) continue;
     // A value worked out on screen is not the file's; what the file has there is kept as it was.
     if (!field || isComputed(field.type)) {
       extra[key] = raw;
@@ -1756,7 +1757,9 @@ export function serializeRecord(record: Record, schema: Schema): string {
   const yaml = stringifyYaml(front, { lineWidth: 0 }).replace(/\n$/, '');
   // Each subtask on a line of its own, so that two devices that change two of them merge line by line.
   const subtasks = record.subtasks?.length && !(SUBTASKS_KEY in front) ? `\n${SUBTASKS_KEY}:${record.subtasks.map((s) => `\n  - ${JSON.stringify(writtenSubtask(s))}`).join('')}` : '';
-  return `---\n${yaml}${subtasks}\n---\n${normalBody(record.body)}`;
+  const notes = subtasks ? writtenSubtaskNotes(record.subtasks!) : undefined;
+  const described = notes && !(SUBTASK_NOTES_KEY in front) ? `\n${SUBTASK_NOTES_KEY}:${Object.entries(notes).map(([id, text]) => `\n  ${JSON.stringify(id)}: ${JSON.stringify(text)}`).join('')}` : '';
+  return `---\n${yaml}${subtasks}${described}\n---\n${normalBody(record.body)}`;
 }
 
 const isHidden = (name: string) => name.startsWith('.') || name.startsWith('_');

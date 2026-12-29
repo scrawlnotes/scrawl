@@ -273,6 +273,27 @@ describe('collections', () => {
   });
 });
 
+describe('cards under a card', () => {
+  it('adds a big task with its cards in one call, says whose each is, and takes one out', async () => {
+    const { agent } = await sample();
+    const made = await saveCardTool(agent, CLIENT, { board: 'Scrawl', items: [{ title: 'Test automation', subtasks: [{ title: 'Ask for the keys' }] }, { title: 'Write the flows', parent: 'Test automation' }, { title: 'Pick the accounts', parent: 'Test automation' }] });
+    expect(made.data.cards.map((c) => [c.title, c.parent, c.subtasks])).toEqual([
+      ['Test automation', undefined, '0/3'],
+      ['Write the flows', 'SCR-1', undefined],
+      ['Pick the accounts', 'SCR-1', undefined],
+    ]);
+    const board = made.data.board;
+    await saveCardTool(agent, CLIENT, { board, id: 'SCR-2', column: 'done' });
+    const big = await cardsTool(agent, { board, card: 'SCR-1', brief: true });
+    expect(big.data.cards[0]).toMatchObject({ cardsUnder: [{ key: 'SCR-2' }, { key: 'SCR-3' }] });
+    expect(big.data.brief).toContain('- [x] SCR-2 Write the flows');
+    expect((await refusal(saveCardTool(agent, CLIENT, { board, title: 'Deeper', parent: 'SCR-2' }))).message).toContain('one level deep');
+    expect((await refusal(saveCardTool(agent, CLIENT, { board, id: 'SCR-1', parent: 'SCR-1' }))).message).toContain('under itself');
+    const out = await saveCardTool(agent, CLIENT, { board, id: 'SCR-3', parent: null });
+    expect(out.data.card).not.toHaveProperty('parent');
+  });
+});
+
 describe('subtasks', () => {
   it('adds a card with subtasks, ticks one off by its title, changes one by id, and does not add one twice', async () => {
     const { agent, fs, board } = await sample();

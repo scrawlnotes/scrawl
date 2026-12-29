@@ -45,6 +45,7 @@ const values = z.record(z.string(), z.unknown()).optional().describe('Field valu
 const subtaskFields = {
   id: z.string().optional().describe('The subtask to change: its id or its title. Left out, it is added, unless an open one has the title.'),
   title: z.string().optional(),
+  description: z.string().optional().describe('More about it, as plain text; empty takes it off.'),
   done: z.boolean().optional(),
   due: z.string().nullable().optional().describe('A day as YYYY-MM-DD; null for none.'),
   priority: z.number().int().min(1).max(4).optional(),
@@ -336,7 +337,7 @@ export function buildServer(agent: Agent): McpServer {
     'cards',
     {
       title: 'Cards',
-      description: 'Lists the cards of a board, short: key, title, column, phase, priority, due, labels, assignee, values, how many subtasks are ticked and how many comments. The open cards of the current phase unless told otherwise. `column` picks a column by name or by kind (backlog, active, review, done, dropped); `phase` picks a phase by name, or "all"; open: false includes done and dropped cards. For one card give `card` (its key like SCR-12, its number or id): it comes in full, and with brief: true as one text with its description, linked note and phase: what you need to take it on. full: true gives every card in full. Without `board`, `due`, `assignee`, `label`, `by` or `since` looks across every board (of `space`, or of every space), each card with its board and space: "what is due today" is due: "today". assignee: "me" is the person, "self" what is given to you, "none" what is given to no one. `by` and `since` find who worked on what: by: "self" with since yesterday is what you did since. A short card says who worked on it, by name; a card in full gives `workedOn` with when, and `activity`: what mattered on it, made, moved, given and ticked, with who did each.',
+      description: 'Lists the cards of a board, short: key, title, column, phase, priority, due, labels, assignee, values, the card it is under (`parent`), how many of its subtasks and the cards under it are done, and how many comments. The open cards of the current phase unless told otherwise. `column` picks a column by name or by kind (backlog, active, review, done, dropped); `phase` picks a phase by name, or "all"; open: false includes done and dropped cards. For one card give `card` (its key like SCR-12, its number or id): it comes in full, and with brief: true as one text with its description, linked note and phase: what you need to take it on. full: true gives every card in full. Without `board`, `due`, `assignee`, `label`, `by` or `since` looks across every board (of `space`, or of every space), each card with its board and space: "what is due today" is due: "today". assignee: "me" is the person, "self" what is given to you, "none" what is given to no one. `by` and `since` find who worked on what: by: "self" with since yesterday is what you did since. A short card says who worked on it, by name; a card in full gives `workedOn` with when, and `activity`: what mattered on it, made, moved, given and ticked, with who did each.',
       inputSchema: z.object({
         space,
         board: z.string().optional().describe('The board, by name or path. Left out with due, assignee, label, by or since: every board.'),
@@ -370,6 +371,7 @@ export function buildServer(agent: Agent): McpServer {
     values,
     note: z.string().nullable().optional().describe('The note it is about, by path or name; null unlinks it.'),
     subtasks,
+    parent: z.string().nullable().optional().describe('The card it goes under, by key or title, for a big task whose parts are cards of their own, one level deep; null takes it out. In items, the big one goes first.'),
     after: z.string().optional().describe('The card it goes right after in its column, by key (SCR-12); "top" for the first place. Left out, a card moved to another column goes at its end.'),
     another,
     remind: remind('card'),

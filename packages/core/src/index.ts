@@ -36,6 +36,7 @@ export * from './agents';
 export * from './recent';
 export * from './spaces';
 export * from './subtasks';
+export * from './under';
 export * from './sync';
 export * from './repeat';
 export * from './tasks';

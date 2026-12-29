@@ -39,7 +39,7 @@ test('a board’s ground adds a card and a column, and a card is changed from it
   const card = app.locator('.kc', { hasText: 'Book the venue' });
   const saved = async () => (JSON.parse((await vaultFile(app, 'Launch.board.json'))!) as { cards: { column: string; priority: number; due?: string }[] }).cards[0]!;
   await card.click({ button: 'right' });
-  expect(await items(app)).toEqual(['Open', 'Status', 'Priority', 'Due', 'Labels', 'Copy as brief', 'Delete']);
+  expect(await items(app)).toEqual(['Open', 'Status', 'Priority', 'Due', 'Labels', 'Move under…', 'Copy as brief', 'Delete']);
   await pick(app, 'Status', 'Doing');
   await expect(app.getByRole('heading', { name: /^Doing 1/ })).toBeVisible();
   await card.click({ button: 'right' });

@@ -1,4 +1,4 @@
-import { type Board, type Card, loadPeople, type PersonRef, type Person, type Task, type VaultFs, workersOf } from '@scrawlnotes/core';
+import { type Board, type Card, keyOf, loadPeople, type PersonRef, type Person, type Task, type VaultFs, workersOf } from '@scrawlnotes/core';
 import { nameIn } from './space';
 
 // What mattered on a card or a task, as the tools give it (design/activity.md 5): who worked on
@@ -43,7 +43,8 @@ const latest = (entries: Entry[]): Entry[] => [...entries].sort((a, b) => a.at.l
 /** What mattered on a card: made, moved from a column to another, given to someone, subtasks ticked. */
 export function cardActivity(board: Board, card: Card, people: People): Entry[] {
   const column = (id: string | null) => (id ? (board.columns.find((c) => c.id === id)?.name ?? id) : null);
-  const subtask = (id: string) => card.subtasks?.find((s) => s.id === id)?.title ?? id;
+  // One ticked here and a card of its own since keeps its id.
+  const subtask = (id: string) => (card.subtasks?.find((s) => s.id === id) ?? board.cards.find((c) => c.id === id))?.title ?? id;
   const entries = [createdOf(card, people)];
   for (const entry of card.timeline) {
     const by = writerOf(entry, people);
@@ -51,7 +52,10 @@ export function cardActivity(board: Board, card: Card, people: People): Entry[] 
     if (entry.kind === 'move') entries.push({ ...head, kind: 'move', from: column(entry.from), to: column(entry.to) });
     else if (entry.kind === 'assign') entries.push({ ...head, kind: 'assign', given: entry.given ? nameIn(entry.given, people) : null });
     else if (entry.kind === 'tick') entries.push({ ...head, kind: 'tick', subtasks: entry.subtasks.map(subtask) });
-    else if (entry.kind === 'attach') entries.push({ ...head, kind: 'attach', files: entry.files });
+    else if (entry.kind === 'turned') {
+      const from = board.cards.find((c) => c.id === entry.from);
+      entries.push({ ...head, kind: 'turned', from: from ? keyOf(board, from) : null });
+    } else if (entry.kind === 'attach') entries.push({ ...head, kind: 'attach', files: entry.files });
   }
   return latest(entries);
 }

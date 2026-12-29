@@ -12,6 +12,8 @@ export interface SubtaskArg {
   /** The subtask to change: its id or its title. Left out, one is added, unless an open one has the title. */
   id?: string;
   title?: string;
+  /** More about it, as plain text; empty takes it off. */
+  description?: string;
   done?: boolean;
   due?: string | null;
   priority?: number;
@@ -26,6 +28,7 @@ const same = (a: string, b: string) => fold(a.trim()) === fold(b.trim());
 export const subtaskOut = (subtask: Subtask) => ({
   id: subtask.id,
   title: subtask.title,
+  ...(subtask.description && { description: subtask.description }),
   done: subtask.done,
   priority: subtask.priority,
   due: subtask.due,
@@ -58,6 +61,7 @@ export async function applySubtasks(space: Pick<AgentSpace, 'fs' | 'personal'>, 
       continue;
     }
     const patch: SubtaskPatch = {
+      ...(arg.description !== undefined && { description: arg.description }),
       ...(arg.done !== undefined && { done: arg.done }),
       ...(priority !== undefined && { priority }),
       ...(due !== undefined && { due }),
@@ -69,7 +73,7 @@ export async function applySubtasks(space: Pick<AgentSpace, 'fs' | 'personal'>, 
     }
     const title = arg.title?.trim();
     if (!title) throw new Refusal('A new subtask needs a title');
-    next = addSubtask(next, { title, ...(priority && { priority }), ...(due !== undefined && { due }), ...(assignee && { assignee }) }, clock);
+    next = addSubtask(next, { title, description: arg.description, ...(priority && { priority }), ...(due !== undefined && { due }), ...(assignee && { assignee }) }, clock);
     if (arg.done) next = updateSubtask(next, next[next.length - 1]!.id, { done: true }, clock);
   }
   return next;

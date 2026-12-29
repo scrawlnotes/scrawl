@@ -83,6 +83,10 @@ const shapes = {
       <path d="M17 13v6M14 16h6" />
     </>
   ),
+  /** Under a card, whose it is, and out from under it (design/cards-under.html). */
+  under: <path d="M6 4v8a3 3 0 0 0 3 3h10M15 11l4 4-4 4" />,
+  parent: <path d="M18 20v-7a4 4 0 0 0-4-4H5M9.5 4.5L5 9l4.5 4.5" />,
+  takeOut: <path d="M6 20v-8a3 3 0 0 1 3-3h10M15 5l4 4-4 4" />,
   calendar: (
     <>
       <rect x="4" y="5.5" width="16" height="14.5" rx="2" />

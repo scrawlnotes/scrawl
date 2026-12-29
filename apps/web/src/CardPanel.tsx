@@ -13,6 +13,7 @@ import {
   isEmpty,
   isLink,
   keyOf,
+  parentOf,
   type Link,
   type NewCard,
   formatNumber,
@@ -65,9 +66,10 @@ import { LinkSheet } from './PhoneCollection';
 import { DateSheet, priorityItems } from './PhoneTasks';
 import { Sheet } from './sheets';
 import { StatusIcon } from './StatusIcon';
-import { Subtasks } from './Subtasks';
+import { type CardRows, Subtasks } from './Subtasks';
 import { dueClass, dueLabel } from './Tasks';
 import { DatePop } from './TaskComposer';
+import { ParentLine, type UnderActions, underItems } from './Under';
 import { dateLabel } from './TimeInputs';
 import { clockTime, pastDayLabel } from './text';
 
@@ -82,6 +84,8 @@ export interface CardPanelActions {
   askSubtask?: (subtask: Subtask, run: () => void) => void;
   /** A subtask was taken off a card: says so, with Undo. */
   removedSubtask?: (undo: () => void) => void;
+  /** What is done with cards under a card. */
+  under: UnderActions;
   moveToColumn: (board: string, id: string, column: string) => void;
   /** Asks first, then deletes the card. */
   removeCard: (board: string, card: Card) => void;
@@ -215,6 +219,21 @@ function useAttaching(path: string, id: string, actions: CardPanelActions) {
   };
   return { attaching, add };
 }
+
+/** What a card's list of subtasks does with the cards under it; nothing on a card that is under another itself. */
+const cardRows = (board: Board, path: string, card: Card, actions: CardPanelActions): CardRows | undefined =>
+  parentOf(board, card)
+    ? undefined
+    : {
+        path,
+        board,
+        card,
+        open: (id) => actions.openCard(path, id),
+        turn: (steps) => actions.under.turn(path, card.id, steps),
+        add: (title) => actions.addCard(path, { title, parent: card.id }),
+        move: (row, before) => actions.under.move(path, card.id, row, before),
+        pick: () => actions.under.ask(path, card.id, true),
+      };
 
 /** Whether something dragged over the card is files, from the computer. */
 const draggingFiles = (event: { dataTransfer: DataTransfer | null }) => event.dataTransfer?.types.includes('Files') ?? false;
@@ -468,7 +487,9 @@ function Timeline({ board, path, card, team, today, actions }: { board: Board; p
       {what}
     </ActivityLine>
   );
-  const subtaskTitle = (id: string | undefined) => card.subtasks?.find((s) => s.id === id)?.title;
+  // One ticked off here and a card since keeps its id.
+  const subtaskTitle = (id: string | undefined) => (card.subtasks?.find((s) => s.id === id) ?? board.cards.find((c) => c.id === id))?.title;
+  const made = card.timeline[0]?.kind === 'turned';
   // A notification of a mention opened the card at its comment: it comes into view, lit a moment.
   const asked = useAskedComment(card.id);
   const [lit, setLit] = useState<string | null>(null);
@@ -501,7 +522,7 @@ function Timeline({ board, path, card, team, today, actions }: { board: Board; p
   }, [lit]);
   return (
     <>
-      {card.author && card.created && line('created', card.author, t('card.createdThis'), card.created)}
+      {card.author && card.created && !made && line('created', card.author, t('card.createdThis'), card.created)}
       {card.timeline.map((entry) => {
         const who = writerOf(entry);
         if (entry.kind === 'move') return line(entry.id, who, entry.from === null ? t('card.movedIn', { to: columnName(entry.to) }) : t('card.moved', { from: columnName(entry.from), to: columnName(entry.to) }), entry.at);
@@ -510,6 +531,10 @@ function Timeline({ board, path, card, team, today, actions }: { board: Board; p
         if (entry.kind === 'tick') {
           const one = entry.subtasks.length === 1 ? subtaskTitle(entry.subtasks[0]) : undefined;
           return line(entry.id, who, one ? t('card.tickedOne', { title: one }) : t('card.ticked', { count: entry.subtasks.length }), entry.at);
+        }
+        if (entry.kind === 'turned') {
+          const from = board.cards.find((c) => c.id === entry.from);
+          return line(entry.id, who, from ? t('card.turnedFrom', { key: keyOf(board, from) }) : t('card.turned'), entry.at);
         }
         if (entry.kind === 'attach' && entry.files.length > 0) {
           const [first, ...more] = entry.files;
@@ -677,6 +702,7 @@ export function CardPanel({ board, path, card, today, actions, escape = false, o
   const update = (patch: CardPatch) => actions.updateCard(path, card.id, patch);
   const menu = (event: MouseEvent) =>
     actions.menu(event, [
+      ...underItems(path, board, card, actions.under).map(({ label, run }) => ({ label, run })),
       { label: t('card.copyBrief'), run: () => actions.copyBrief(path, card.id) },
       { label: t('menu.delete'), run: () => actions.removeCard(path, card) },
     ]);
@@ -721,6 +747,7 @@ export function CardPanel({ board, path, card, today, actions, escape = false, o
       {(board.next || board.press) && <DealHead board={board} path={path} card={card} actions={actions} />}
       <div className="cp-body">
         <div className="cp-main">
+        <ParentLine board={board} card={card} onOpen={(id) => actions.openCard(path, id)} />
         <TextField id="card-title" label={t('card.title')} value={card.title} onSave={(title) => update({ title })} />
         <div className="cp-sec">{t('card.description')}</div>
         <DescriptionBox
@@ -751,6 +778,7 @@ export function CardPanel({ board, path, card, today, actions, escape = false, o
             today={today}
             menu={actions.menu}
             place="card"
+            cards={cardRows(board, path, card, actions)}
           />
         )}
         {card.note && (
@@ -1066,6 +1094,7 @@ export function PhoneCardPage({ board, path, card, today, actions }: {
   return (
     <div className="mb-cpage">
       <div className="mb-cbody">
+        <ParentLine board={board} card={card} onOpen={(id) => actions.openCard(path, id)} />
         <div className="mb-ckey">
           {keyOf(board, card)} · {path.slice(path.lastIndexOf('/') + 1).replace(/\.board\.json$/, '')}
         </div>
@@ -1210,6 +1239,7 @@ export function PhoneCardPage({ board, path, card, today, actions }: {
             today={today}
             menu={actions.menu}
             place="card"
+            cards={cardRows(board, path, card, actions)}
           />
         )}
         {(card.timeline.length > 0 || card.author) && <div className="mb-cap mb-cpad">{t('card.timeline')}</div>}

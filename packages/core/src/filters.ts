@@ -7,6 +7,7 @@ import { isAgentId, isMyWork, type PersonRef } from './people';
 import { spaceOf } from './spaces';
 import type { Subtask } from './subtasks';
 import { addDays, type Priority, type Task } from './tasks';
+import { parentOf } from './under';
 
 /**
  * When the tasks a filter shows are due. Today, this week and the next 7 days take in what is
@@ -33,6 +34,8 @@ export interface TaskFilter {
   assignees?: string[];
   /** Only what is given to the user: in spaces with people, by the id of their `me.json`. `assignees` asks it too; an older filter has only this. */
   mine?: true;
+  /** On a board: only the cards under one of these cards, by their ids (design/cards-under.html). */
+  under?: string[];
   /** Conditions on the boards' own fields, by key. They are about cards: with any, the filter shows no tasks. */
   fields?: Condition[];
   /** In Tasks, what it shows is put under whom it is given to (design/tasks.md 2.7); by day when left out. */
@@ -69,6 +72,7 @@ export function readChoices(raw: unknown): PlaceChoices {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<FilterChoices>;
   const labels = words(data.labels);
   const assignees = words(data.assignees);
+  const under = words(data.under);
   const fields = Array.isArray(data.fields) ? data.fields.map((c) => readCondition(c)).filter((c): c is Condition => c !== null) : [];
   return {
     due: DUE_RULES.includes(data.due as DueRule) ? (data.due as DueRule) : 'any',
@@ -77,6 +81,7 @@ export function readChoices(raw: unknown): PlaceChoices {
     ...(labels && { labels }),
     ...(assignees && { assignees }),
     ...(data.mine === true && { mine: true }),
+    ...(under && { under }),
     ...(fields.length > 0 && { fields }),
     ...(data.group === 'person' && { group: 'person' as const }),
   };
@@ -105,7 +110,7 @@ export function parseFiltersFile(text: string): FiltersFile {
   for (const raw of data.filters as Partial<TaskFilter>[]) {
     if (!raw || typeof raw.id !== 'string' || typeof raw.name !== 'string') continue;
     // Unknown fields are kept, so a newer version's choices survive an older one saving.
-    const { labels: _labels, assignees: _assignees, mine: _mine, fields: _fields, group: _group, ...rest } = raw;
+    const { labels: _labels, assignees: _assignees, mine: _mine, under: _under, fields: _fields, group: _group, ...rest } = raw;
     filters.push({
       ...rest,
       id: raw.id,
@@ -213,6 +218,7 @@ export const asksAnything = (choices: PlaceChoices) =>
   choices.priorities.length > 0 ||
   choices.text.trim() !== '' ||
   !!choices.labels?.length ||
+  !!choices.under?.length ||
   assigneesOf(choices).length > 0 ||
   fieldConditions(choices).length > 0;
 
@@ -329,6 +335,7 @@ export function cardMatches(choices: PlaceChoices, whole: Board, card: Card, tod
   if (!givenMatches(assigneesOf(choices), card, me)) return false;
   if (choices.priorities.length > 0 && !choices.priorities.includes(card.priority)) return false;
   if (!labelsMatch(choices.labels, card.labels) || !textMatches(choices.text, card)) return false;
+  if (choices.under?.length && !choices.under.includes(parentOf(whole, card)?.id ?? '')) return false;
   // A condition on a field the card's board does not have leaves the card out.
   const fields = whole.fields ?? [];
   const values = { values: cardValues(whole, card) };

@@ -284,8 +284,11 @@ export interface PhoneProps {
     open: { board: string; id: string } | null;
     view: (board: string, id: string) => ReactNode;
     label: (board: string, id: string) => string;
+    /** The card one is under, by its id. */
+    parent: (board: string, id: string) => string | undefined;
     onMenu: (board: string, id: string) => void;
-    onClosed: () => void;
+    /** Its page went; `below` is the card whose page it was over. */
+    onClosed: (below?: { board: string; id: string }) => void;
   };
   /**
    * A record of a collection, as a page: `open` asks for its page over the one on screen, `view`
@@ -892,7 +895,8 @@ export function Phone(props: PhoneProps) {
     const going = top;
     leaveAll([going], () => {
       // A card's page going is the card closing.
-      if (going.kind === 'card') props.card.onClosed();
+      const below = stack[stack.length - 2];
+      if (going.kind === 'card') props.card.onClosed(below?.kind === 'card' ? { board: below.board, id: below.id } : undefined);
       if (!quiet) {
         setLeaving({ place, page: going });
         window.setTimeout(() => setLeaving(null), SLIDE_MS);
@@ -1165,9 +1169,16 @@ export function Phone(props: PhoneProps) {
       return;
     }
     if (shown.kind === 'card') {
-      // Another card asked for takes the page's place; one on screen in the other place stays.
+      // A card under the one on screen opens over it, and asking for the big one again goes back to
+      // it; another card takes the page's place; one on screen in the other place stays.
       if (changed && (shown.board !== cardOpen.board || shown.id !== cardOpen.id)) {
-        setStacks((current) => ({ ...current, [place]: [...current[place].slice(0, -1), { kind: 'card', board: cardOpen.board, id: cardOpen.id, key: ++pageKeys }] }));
+        const below = pages[pages.length - 2];
+        if (below?.kind === 'card' && below.board === cardOpen.board && below.id === cardOpen.id) {
+          setLeaving({ place, page: shown });
+          window.setTimeout(() => setLeaving(null), SLIDE_MS);
+          setStacks((current) => ({ ...current, [place]: current[place].filter((page) => page.key !== shown.key) }));
+        } else if (shown.board === cardOpen.board && props.card.parent(cardOpen.board, cardOpen.id) === shown.id) push({ kind: 'card', board: cardOpen.board, id: cardOpen.id });
+        else setStacks((current) => ({ ...current, [place]: [...current[place].slice(0, -1), { kind: 'card', board: cardOpen.board, id: cardOpen.id, key: ++pageKeys }] }));
       }
       return;
     }

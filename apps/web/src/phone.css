@@ -1442,6 +1442,30 @@ button.mb-fr:active {
   color: var(--sl-faint);
 }
 
+/* A subtask's description: one line under its name; written in a sheet of its own. */
+.mb-subtasks .stk-desc {
+  overflow: hidden;
+  color: var(--sl-faint);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A sheet's own box, not the card page's bare rows it opens over. */
+.mb-sheet.stk-write .mb-form .mb-group {
+  border-radius: 12px;
+}
+
+.mb-sheet.stk-write .mb-form .mb-fr {
+  padding: 0 14px;
+}
+
+.mb-sheet.stk-write .mb-fr textarea.in {
+  min-height: 120px;
+  max-height: 45vh;
+  overflow-y: auto;
+}
+
 /* A subtask's title typed in a row: it wraps and the row grows with it. */
 .mb-fr textarea.in {
   display: block;
@@ -3807,6 +3831,123 @@ body > .mb-lifted {
   padding-left: 32px;
   color: var(--sl-dim);
   font-size: 14px;
+}
+
+/* A card under this one opens; its column's sign stands where a step has its circle. */
+.mb-subtasks .of-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: var(--sl-fg);
+  text-align: left;
+}
+
+.mb-subtasks .of-open .in {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.mb-subtasks .of-open .sti {
+  width: 22px;
+  height: 22px;
+}
+
+.mb-subtasks .of-open .key,
+.under-pick .key {
+  flex: none;
+  color: var(--sl-faint);
+  font: 12.5px var(--sl-font-mono);
+}
+
+.mb-subtasks .of-open > .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--sl-faint);
+}
+
+.mb-cap .stk-more {
+  float: right;
+  min-width: 44px;
+  margin: -14px -8px;
+  padding: 14px 8px;
+  color: var(--sl-dim);
+  font-size: 16px;
+  line-height: 1;
+  letter-spacing: 1px;
+}
+
+.mb-cbody .under-line {
+  margin: 0 16px 8px;
+  border-radius: 2px;
+}
+
+.mb-kc .under-line {
+  margin: 5px -13px -12px;
+}
+
+.mb-kc:has(.under-line) .kc-main {
+  overflow: hidden;
+  border-radius: 12px;
+}
+
+.mb-kc .under-of {
+  font-size: 13.5px;
+}
+
+.mb .under-of .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.mb-drow .under-of {
+  flex: 0 1 auto;
+  color: inherit;
+  margin-left: 4px;
+  font-size: 12.5px;
+}
+
+/* The one a card is under, over its key: touched, it opens. */
+.mb-cbody .cp-parent {
+  min-height: 44px;
+  max-width: calc(100% - 32px);
+  margin: 2px 16px 6px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--sl-side);
+  font-size: 14.5px;
+}
+
+.mb-cbody .cp-parent .key {
+  display: none;
+}
+
+.mb-cbody .cp-parent small {
+  font-size: 13.5px;
+}
+
+.under-pick .sti {
+  width: 18px;
+  height: 18px;
+}
+
+.under-pick .in {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.under-pick small {
+  color: var(--sl-faint);
+  font-size: 14px;
+}
+
+.under-none {
+  margin: 16px;
+  color: var(--sl-dim);
+  text-align: center;
 }
 
 /* Its head sits on the page's edge as the description's does; the list is set in as the fields are. */

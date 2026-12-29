@@ -5,7 +5,10 @@ import {
   remindCard,
   type Board,
   boardName,
+  briefRows,
+  canGoUnder,
   type Card,
+  cardsUnder,
   cardValue,
   type Column,
   COLUMN_KINDS,
@@ -28,13 +31,16 @@ import {
   loadBoard,
   moveCard,
   type NewCard,
+  parentOf,
   type PersonRef,
   type Phase,
   phaseCards,
   planSave,
+  putUnder,
   savesOf,
   type Priority,
   saveBoard,
+  underProgress,
   updateCard,
   valueText,
   type VaultFs,
@@ -129,11 +135,14 @@ export function cardLine(board: Board, card: Card, today: string, people: People
   const phase = card.phase ? board.phases.find((p) => p.id === card.phase) : undefined;
   const values = valuesOf(board, card, today);
   const comments = card.timeline.filter((entry) => entry.kind === 'comment').length;
-  const ticked = card.subtasks?.filter((s) => s.done).length ?? 0;
+  const parent = parentOf(board, card);
+  // Its subtasks and the cards under it together, as the app counts them.
+  const under = underProgress(board, card);
   const worked = workedOnNames(card, people);
   return {
     key: keyOf(board, card),
     title: card.title,
+    ...(parent && { parent: keyOf(board, parent) }),
     column: column?.name ?? null,
     ...(phase && { phase: phase.name }),
     priority: card.priority,
@@ -141,7 +150,7 @@ export function cardLine(board: Board, card: Card, today: string, people: People
     ...(card.labels?.length && { labels: card.labels }),
     assignee: card.assignee ? nameIn(card.assignee, people) : null,
     ...(Object.keys(values).length > 0 && { values }),
-    ...(card.subtasks?.length && { subtasks: `${ticked}/${card.subtasks.length}` }),
+    ...(under.total > 0 && { subtasks: `${under.done}/${under.total}` }),
     ...(comments > 0 && { comments }),
     ...(card.attachments?.length && { attachments: card.attachments.length }),
     ...(card.note && { note: card.note }),
@@ -154,10 +163,13 @@ export function cardOut(board: Board, card: Card, today: string, people: People 
   const column = columnOf(board, card);
   const phase = card.phase ? board.phases.find((p) => p.id === card.phase) : undefined;
   const values = valuesOf(board, card, today);
+  const parent = parentOf(board, card);
+  const under = cardsUnder(board, card.id);
   return {
     id: card.id,
     key: keyOf(board, card),
     title: card.title,
+    ...(parent && { parent: { key: keyOf(board, parent), title: parent.title } }),
     ...(card.description && { description: card.description }),
     column: column ? { id: column.id, name: column.name, kind: column.kind } : null,
     phase: phase?.name ?? null,
@@ -167,6 +179,7 @@ export function cardOut(board: Board, card: Card, today: string, people: People 
     assignee: card.assignee ? { ...card.assignee, name: nameIn(card.assignee, people) } : null,
     ...(Object.keys(values).length > 0 && { values }),
     ...(card.subtasks?.length && { subtasks: card.subtasks.map(subtaskOut) }),
+    ...(under.length > 0 && { cardsUnder: under.map((c) => ({ key: keyOf(board, c), title: c.title, column: columnOf(board, c)?.name ?? null, due: c.due, assignee: c.assignee ? nameIn(c.assignee, people) : null })) }),
     ...(card.note && { note: card.note }),
     // The files attached to it, by name; an agent reads what they are, not the files.
     ...(card.attachments?.length && {
@@ -193,6 +206,8 @@ async function briefOf(fs: VaultFs, board: Board, path: string, card: Card, toda
   const lines: string[] = [`# ${keyOf(board, card)} ${card.title}`, ''];
   const column = columnOf(board, card);
   lines.push(`Board: ${boardName(path)} · Column: ${column?.name ?? '?'}${card.due ? ` · Due: ${card.due}` : ''}${card.priority < 4 ? ` · P${card.priority}` : ''}`);
+  const parent = parentOf(board, card);
+  if (parent) lines.push(`Part of: ${keyOf(board, parent)} ${parent.title}`);
   for (const field of board.fields ?? []) {
     const text = valueText(cardValue(board, card, field, today));
     if (text) lines.push(`${field.label}: ${text}`);
@@ -200,10 +215,8 @@ async function briefOf(fs: VaultFs, board: Board, path: string, card: Card, toda
   if (card.labels?.length) lines.push(`Labels: ${card.labels.join(', ')}`);
   if (card.description) lines.push('', card.description.trim());
   if (card.attachments?.length) lines.push('', `Attachments: ${card.attachments.map((f) => f.name).join(', ')}`);
-  if (card.subtasks?.length) {
-    lines.push('', '## Subtasks', '');
-    for (const s of card.subtasks) lines.push(`- [${s.done ? 'x' : ' '}] ${s.title}${s.due ? ` (due ${s.due})` : ''}${s.priority < 4 ? ` (p${s.priority})` : ''}`);
-  }
+  const under = briefRows(board, card);
+  if (under.length > 0) lines.push('', '## Subtasks', '', ...under);
   const phase = card.phase ? board.phases.find((p) => p.id === card.phase) : undefined;
   if (phase) {
     lines.push('', `## Phase: ${phase.name}`);
@@ -362,6 +375,8 @@ export interface CardArgs {
   note?: string | null;
   /** Its subtasks to add, change or take off. */
   subtasks?: SubtaskArg[];
+  /** The card it goes under, by key or title; null takes it out (design/cards-under.html). */
+  parent?: string | null;
   /** The card it goes right after in its column, by key; "top" for the first place. */
   after?: string;
   /** Add the card even though an open one has its title already. */
@@ -517,6 +532,15 @@ async function saveCards(agent: Agent, client: Client, args: CardArgs & { items:
   };
 }
 
+/** Refuses a card put where it cannot go: cards go one level under a card. */
+function checkUnder(board: Board, card: Card | null, parent: Card) {
+  if (canGoUnder(board, { id: card?.id ?? '' }, parent)) return;
+  const above = parentOf(board, parent);
+  if (above) throw new Refusal(`${keyOf(board, parent)} is itself under ${keyOf(board, above)}, and cards go one level deep; put it under ${keyOf(board, above)}, or give ${keyOf(board, parent)} subtasks`, { parent: keyOf(board, parent) });
+  if (card?.id === parent.id) throw new Refusal('A card does not go under itself', { parent: keyOf(board, parent) });
+  throw new Refusal(`${keyOf(board, card!)} has cards under it, so it cannot go under another`, { cardsUnder: cardsUnder(board, card!.id).map((c) => keyOf(board, c)) });
+}
+
 /** One card added to `board` or changed on it, as `args` asks; the board is not written. */
 async function applyCard(space: AgentSpace, board: Board, args: CardItem, now: Date, by: Actor, author: PersonRef | undefined, who: Who): Promise<CardDone> {
   const column = args.column ? pickColumn(board, args.column) : undefined;
@@ -534,6 +558,7 @@ async function applyCard(space: AgentSpace, board: Board, args: CardItem, now: D
     throw new Refusal(`${field.label} is ${fitOf(field)}; ${JSON.stringify(raw)} does not fit`, { field: key, given: raw });
   }
   const note = await noteRefOf(space.fs, args.note);
+  const parent = args.parent === undefined ? undefined : args.parent?.trim() ? pickCard(board, args.parent) : null;
   let card: Card;
   let created = false;
   if (args.id) {
@@ -559,6 +584,10 @@ async function applyCard(space: AgentSpace, board: Board, args: CardItem, now: D
       () => now,
       by,
     );
+    if (parent !== undefined) {
+      if (parent) checkUnder(board, card, parent);
+      board = putUnder(board, card.id, parent?.id ?? null, () => now, by);
+    }
     // To another column, at its end unless after says where; or to another place in its own.
     if ((column && column.id !== card.column) || args.after !== undefined) {
       const to = column?.id ?? card.column;
@@ -594,7 +623,9 @@ async function applyCard(space: AgentSpace, board: Board, args: CardItem, now: D
       ...(values && { values: values.values }),
       ...(note && { note }),
       ...(author && { author }),
+      ...(parent && { parent: parent.id }),
     };
+    if (parent) checkUnder(board, null, parent);
     const subtasks = args.subtasks ? await applySubtasks(space, [], args.subtasks, now, who) : [];
     const before = board.cards.length;
     board = addCard(board, input, () => now, by);

@@ -9,6 +9,8 @@ import type { Priority } from './tasks';
 export interface Subtask {
   id: string;
   title: string;
+  /** More about it than its title says, as plain text; left out when there is none. */
+  description?: string;
   done: boolean;
   priority: Priority;
   /** Due day as `YYYY-MM-DD`. */
@@ -21,30 +23,42 @@ export interface Subtask {
 
 export interface NewSubtask {
   title: string;
+  description?: string;
   priority?: Priority;
   due?: string | null;
   assignee?: PersonRef | null;
 }
 
-/** What can be changed of a subtask. An empty title keeps the old one; a null assignee is removed. */
-export type SubtaskPatch = Partial<Pick<Subtask, 'title' | 'done' | 'priority' | 'due' | 'assignee'>>;
+/** What can be changed of a subtask. An empty title keeps the old one; an empty description and a null assignee are removed. */
+export type SubtaskPatch = Partial<Pick<Subtask, 'title' | 'description' | 'done' | 'priority' | 'due' | 'assignee'>>;
 
 type Clock = () => Date;
 const newId = () => crypto.randomUUID();
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The subtasks a file has; what is not usable is left out rather than failing the whole list. */
-export function readSubtasks(raw: unknown): Subtask[] {
+/**
+ * Where a card's and a record's file has its subtasks' descriptions, by the subtask's id. Beside the
+ * subtasks and not in them: a version from before descriptions keeps what it does not know of a card
+ * or a record, but not of a subtask, so saving there would lose them.
+ */
+export const SUBTASK_NOTES_KEY = 'subtaskNotes';
+
+/** The subtasks a file has, with their descriptions from `notes`; what is not usable is left out rather than failing the whole list. */
+export function readSubtasks(raw: unknown, notes?: unknown): Subtask[] {
   if (!Array.isArray(raw)) return [];
+  const described = typeof notes === 'object' && notes !== null ? (notes as { [id: string]: unknown }) : {};
   const seen = new Set<string>();
   const out: Subtask[] = [];
   for (const item of raw as Partial<Subtask>[]) {
     if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !item.id || typeof item.title !== 'string' || seen.has(item.id)) continue;
     seen.add(item.id);
     const assignee = readPersonRef(item.assignee);
+    // One in the trash, or written by hand, may have it in itself.
+    const description = Object.hasOwn(described, item.id) ? described[item.id] : item.description;
     out.push({
       id: item.id,
       title: item.title,
+      ...(typeof description === 'string' && description.trim() && { description }),
       done: item.done === true,
       priority: item.priority === 1 || item.priority === 2 || item.priority === 3 ? item.priority : 4,
       due: typeof item.due === 'string' && DAY.test(item.due) ? item.due : null,
@@ -56,7 +70,13 @@ export function readSubtasks(raw: unknown): Subtask[] {
   return out;
 }
 
-/** A subtask as a file keeps it: what is unset left out, so that a line stays short. */
+/** The descriptions of `list` as a file keeps them, by id; none when no subtask has one. */
+export function writtenSubtaskNotes(list: readonly Subtask[]): { [id: string]: string } | undefined {
+  const described = list.filter((s) => s.description);
+  return described.length > 0 ? Object.fromEntries(described.map((s) => [s.id, s.description!])) : undefined;
+}
+
+/** A subtask as a file keeps it: what is unset left out, so that a line stays short; its description is in `writtenSubtaskNotes`. */
 export function writtenSubtask(subtask: Subtask): { [key: string]: unknown } {
   return {
     id: subtask.id,
@@ -79,6 +99,7 @@ export function addSubtask(list: Subtask[], input: NewSubtask, now: Clock = () =
     {
       id,
       title,
+      ...(input.description?.trim() && { description: input.description.trim() }),
       done: false,
       priority: input.priority ?? 4,
       due: input.due ?? null,
@@ -96,6 +117,10 @@ export function updateSubtask(list: Subtask[], id: string, patch: SubtaskPatch, 
     if (s.id !== id) return s;
     const next: Subtask = { ...s };
     if (patch.title !== undefined) next.title = patch.title.trim();
+    if (patch.description !== undefined) {
+      if (patch.description.trim()) next.description = patch.description.trim();
+      else delete next.description;
+    }
     if (patch.priority !== undefined) next.priority = patch.priority;
     if (patch.due !== undefined) next.due = patch.due;
     if (patch.assignee !== undefined) {

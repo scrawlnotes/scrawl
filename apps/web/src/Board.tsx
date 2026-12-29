@@ -33,6 +33,9 @@ import {
   keyOf,
   isAgentId,
   isFinished,
+  isRowDone,
+  underProgress,
+  cardsUnder,
   type NewCard,
   NO_CHOICES,
   type Phase,
@@ -70,7 +73,8 @@ import { Empty, liftUntilTouch, Sheet, SheetClose, suppressClick } from './sheet
 import { dueClass, dueLabel, toDate } from './Tasks';
 import { forgetKept, useKept } from './TaskComposer';
 import { holdToDrag } from './touchDrag';
-import { SubtaskCount } from './Subtasks';
+import { SubtaskCount, UnderLine } from './Subtasks';
+import { ParentMark, underItems } from './Under';
 
 /** What a board is called, from its path: its file's name without the extension. */
 const titleOfBoard = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/\.board\.json$/, '');
@@ -128,7 +132,11 @@ export function boardPlace(path: string, board: Board, team: SpacePeople | null)
     }
     return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([word]) => word);
   };
-  return { path, team, fields: board.fields ?? [], used };
+  const under = {
+    cards: board.cards.filter((card) => cardsUnder(board, card.id).length > 0).sort((a, b) => b.key - a.key).map((card) => ({ value: card.id, text: card.title })),
+    title: (id: string) => board.cards.find((card) => card.id === id)?.title,
+  };
+  return { path, team, fields: board.fields ?? [], used, under };
 }
 
 const DRAG_TYPE = 'application/x-scrawl-card';
@@ -289,7 +297,7 @@ function faceText(value: FieldValue): string {
   return links.length > 1 ? `${first} +${links.length - 1}` : first;
 }
 
-function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold, onStatus, showPhase, open, computer, step }: {
+function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold, onStatus, showPhase, showParent, open, computer, step }: {
   board: Board;
   path: string;
   card: Card;
@@ -298,6 +306,8 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
   open: boolean;
   /** In the view over every phase: the card says which one it is in. */
   showPhase: boolean;
+  /** Whose it is, for a card under another; not while only that one's are shown. */
+  showParent: boolean;
   actions: BoardActions;
   onGrab: (event: DragEvent<HTMLElement>, card: Card) => void;
   onRelease: () => void;
@@ -312,8 +322,9 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
 }) {
   const right = useRightClick();
   const comments = card.timeline.filter((entry) => entry.kind === 'comment').length;
-  // How many of its subtasks are done, beside its day.
-  const subtasks = card.subtasks?.length ? <SubtaskCount list={card.subtasks} /> : null;
+  // How much of what is under it is done, beside its day.
+  const subtasks = underProgress(board, card).total > 0 ? <SubtaskCount board={board} card={card} /> : null;
+  const parent = showParent && <ParentMark board={board} card={card} />;
   const noteTitle = card.note ? actions.noteTitle(card.note) : null;
   const people = actions.people?.(path)?.people;
   const phase = showPhase && card.phase ? board.phases.find((p) => p.id === card.phase) : undefined;
@@ -346,6 +357,7 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
         NO_POINTER,
         [
           { label: t('phone.statusMenu'), icon: 'board', run: () => onStatus?.(card) },
+          ...underItems(path, board, card, actions.under),
           { label: t('card.copyBrief'), icon: 'copy', run: () => actions.copyBrief(path, card.id) },
           { label: t('menu.delete'), icon: 'trash', danger: true, run: () => actions.removeCard(path, card) },
         ],
@@ -366,6 +378,7 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
           <span className="top">
             <i className={`p${card.priority}`} />
             {keyOf(board, card)}
+            {parent}
             {card.assignee && <span className={`mb-who${isAgentId(card.assignee.id) ? ' bot' : ''}`}><PictureOr id={isAgentId(card.assignee.id) ? undefined : card.assignee.id}>{initialOf(card.assignee, people)}</PictureOr></span>}
           </span>
           <b>{card.title}</b>
@@ -407,6 +420,7 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
               )}
             </span>
           )}
+          <UnderLine board={board} card={card} />
         </button>
       </div>
     );
@@ -423,7 +437,12 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
     >
       <button type="button" className="kc-main" onClick={() => actions.openCard(path, card.id)}>
         {/* A deal is its title, as Pipedrive shows it: no key, no priority. */}
-        {!board.next && <span className="key">{keyOf(board, card)}</span>}
+        {!board.next && (
+          <span className="key">
+            {keyOf(board, card)}
+            {parent}
+          </span>
+        )}
         <span className="kt">
           {!board.next && <i className={`dot p${card.priority}`} />}
           <span>{card.title}</span>
@@ -466,6 +485,7 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
             <CardWho card={card} people={people} />
           </span>
         )}
+        <UnderLine board={board} card={card} />
       </button>
     </div>
   );
@@ -485,10 +505,12 @@ interface Drop {
 /** Finished cards older than this many days fold away under the column's last recent card. */
 const OLD_AFTER_DAYS = 7;
 
-function ColumnBlock({ board, path, column, cards, shown, lane, today, actions, drop, onGrab, onRelease, onHold, onStatus, onAddHere, addAsked, peek, onDragOver, onDrop, onGrabColumn, openCard, computer, nextSteps }: {
+function ColumnBlock({ board, path, column, cards, shown, lane, today, actions, drop, onGrab, onRelease, onHold, onStatus, onAddHere, addAsked, peek, onDragOver, onDrop, onGrabColumn, openCard, showParent, computer, nextSteps }: {
   board: Board;
   path: string;
   column: Column;
+  /** Whether a card says whose it is. */
+  showParent: boolean;
   openCard: string | null;
   /** The cards shown in the column, in order. */
   cards: Card[];
@@ -594,6 +616,7 @@ function ColumnBlock({ board, path, column, cards, shown, lane, today, actions, 
       onRelease={onRelease}
       onHold={onHold}
       showPhase={!inLane && 'all' in shown && board.phasesOn}
+      showParent={showParent}
       open={card.id === openCard}
       onStatus={onStatus}
       computer={computer}
@@ -1218,13 +1241,15 @@ function Chevron({ open }: { open: boolean }) {
  * on the right of its header. A long group shows its first cards and a row for the rest. Which
  * groups are toggled and shown in full is kept with the board's look.
  */
-function BoardList({ board, path, today, actions, openCard, visible, toggled, inFull, onToggle, onInFull }: {
+function BoardList({ board, path, today, actions, openCard, visible, showParent, toggled, inFull, onToggle, onInFull }: {
   board: Board;
   path: string;
   today: string;
   actions: BoardActions;
   openCard: string | null;
   visible: (card: Card) => boolean;
+  /** Whether a card says whose it is. */
+  showParent: boolean;
   toggled: string[];
   inFull: string[];
   onToggle: (group: string) => void;
@@ -1318,8 +1343,9 @@ function BoardList({ board, path, today, actions, openCard, visible, toggled, in
       >
         <span className="key">{keyOf(board, card)}</span>
         <span className="tt">
-          {card.title}
-          {card.subtasks?.length ? <SubtaskCount list={card.subtasks} /> : null}
+          <span className="nm">{card.title}</span>
+          <SubtaskCount board={board} card={card} />
+          {showParent && <ParentMark board={board} card={card} />}
         </span>
         <span className="st">
           {column && <StatusIcon status={columnStatus(board, column)} />}
@@ -1440,13 +1466,15 @@ const ROW_HOLD_MS = 450;
  * picked again turning it around, and adds up the board's number, or counts the cards. A row
  * tapped opens its card; held, its actions.
  */
-function PhoneBoardList({ board, path, today, actions, visible, onStatus }: {
+function PhoneBoardList({ board, path, today, actions, visible, showParent, onStatus }: {
   board: Board;
   path: string;
   today: string;
   actions: BoardActions;
   /** The cards the filter shows. */
   visible: (card: Card) => boolean;
+  /** Whether a card says whose it is. */
+  showParent: boolean;
   onStatus: (card: Card) => void;
 }) {
   const [sort, setSort] = useState<Sort | null>(null);
@@ -1495,6 +1523,7 @@ function PhoneBoardList({ board, path, today, actions, visible, onStatus }: {
       NO_POINTER,
       [
         { label: t('phone.statusMenu'), icon: 'board', run: () => onStatus(card) },
+        ...underItems(path, board, card, actions.under),
         { label: t('card.copyBrief'), icon: 'copy', run: () => actions.copyBrief(path, card.id) },
         { label: t('menu.delete'), icon: 'trash', danger: true, run: () => actions.removeCard(path, card) },
       ],
@@ -1571,6 +1600,7 @@ function PhoneBoardList({ board, path, today, actions, visible, onStatus }: {
                   {column?.name}
                   {linked !== null && !isEmpty(linked) && ` · ${faceText(linked)}`}
                 </span>
+                {showParent && <ParentMark board={board} card={card} />}
               </small>
             </span>
             {typeof value === 'number' ? (
@@ -1599,7 +1629,7 @@ function firstShown(board: Board, look: BoardLook | undefined): Shown {
  * open card in a panel on the right. The same cards read as a list too. Columns or list, and
  * the phase chosen, are remembered on the device for each board.
  */
-export function BoardView({ path, board, name, embedded, today, actions, look, onLook, onStatus, openCard, onCloseCard, adding, fieldsAsked }: {
+export function BoardView({ path, board, name, embedded, today, actions: given, look, onLook, onStatus, openCard, onCloseCard, adding, fieldsAsked }: {
   path: string;
   board: Board;
   /** What the board is called. */
@@ -1622,6 +1652,9 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
   fieldsAsked?: number;
 }) {
   const phone = isPhone();
+  // While only the cards under one are shown, a card added goes under it too: elsewhere it would not be seen.
+  const only = look?.filter?.under?.length === 1 ? look.filter.under[0] : undefined;
+  const actions: BoardActions = only && board.cards.some((card) => card.id === only) ? { ...given, addCard: (to, input) => given.addCard(to, { parent: only, ...input }) } : given;
   const current = currentPhase(board);
   // A phone has the board and the list; a calendar chosen on a computer is the board there.
   const [view, setView] = useState<'board' | 'list' | 'calendar'>(() => { const was = look?.view ?? board.view ?? 'board'; return phone && was === 'calendar' ? 'board' : was; });
@@ -1650,10 +1683,19 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
   };
   const chooseFilter = (next: PlaceChoices) => remember({ filter: next });
   const team = actions.people?.(path) ?? null;
-  const filter = useFilter(boardPlace(path, board, team), asked, chooseFilter);
   const filtering = asksAnything(asked);
   /** Whether the filter shows a card, in every view. */
   const matches = (card: Card) => !filtering || cardMatches(asked, board, card, today, team?.me);
+  // Only the cards under some: how many they are, and none of them says whose it is (design/cards-under.html).
+  const under = asked.under?.length ? asked.under : null;
+  const underShown = under ? board.cards.filter(matches) : [];
+  const showParent = !under;
+  const filter = useFilter(
+    boardPlace(path, board, team),
+    asked,
+    chooseFilter,
+    under && t('under.shown', { cards: t('count.cards', { count: underShown.length }), done: underShown.filter((card) => isRowDone(board, { id: card.id, card })).length }),
+  );
   const chooseView = (next: 'board' | 'list' | 'calendar') => {
     setView(next);
     remember({ view: next });
@@ -1674,6 +1716,12 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
     setInFull(next);
     remember({ inFull: next });
   };
+  // The cards under one are shown wherever they are: a phase some of them are not in gives way to every phase.
+  useEffect(() => {
+    if ('phase' in shown && under && board.cards.some((card) => matches(card) && (card.phase ?? null) !== shown.phase)) choosePhase({ all: true });
+    // Only as it is asked: a phase chosen after that is kept.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [under?.join()]);
   // A phase that is gone, or phases turned off, shows everything.
   useEffect(() => {
     if ('phase' in shown && (!board.phasesOn || (shown.phase !== null && !board.phases.some((p) => p.id === shown.phase)))) {
@@ -2046,6 +2094,7 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
           today={today}
           actions={actions}
           visible={matches}
+          showParent={showParent}
           onStatus={setStatusFor}
         />
       )}
@@ -2057,6 +2106,7 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
           actions={actions}
           openCard={openCard}
           visible={matches}
+          showParent={showParent}
           toggled={toggled}
           inFull={inFull}
           onToggle={toggleGroup}
@@ -2101,6 +2151,7 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
                     openCard={openCard}
                     computer={boardComputer}
                     nextSteps={nextSteps}
+                    showParent={showParent}
                   />
                 ))}
               </div>
@@ -2163,6 +2214,7 @@ export function BoardView({ path, board, name, embedded, today, actions, look, o
             peek={phone && i !== onScreen}
             computer={boardComputer}
             nextSteps={nextSteps}
+            showParent={showParent}
           />,
         ])}
         {columnDrop === board.columns.length && <div className="colm-drop" />}

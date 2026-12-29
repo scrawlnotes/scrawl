@@ -57,6 +57,41 @@ describe('subtasks', () => {
   });
 });
 
+describe("a subtask's description", () => {
+  const list = () => updateSubtask(made('Design', 'Test'), 'b', { description: ' On the staging server,\nwith "two" accounts ' });
+  const board = (subtasks: Subtask[]) => updateCard(addCard(newBoard('Roadmap', 'software', ids('c')), { title: 'Landing page' }, at('2026-10-19T09:00:00.000Z'), undefined, 'k1'), 'k1', { subtasks }, at('2026-10-19T09:00:00.000Z'));
+
+  it('is written, and taken off when emptied', () => {
+    expect(list()[1]!.description).toBe('On the staging server,\nwith "two" accounts');
+    expect(updateSubtask(list(), 'b', { description: ' ' })[1]).not.toHaveProperty('description');
+  });
+
+  it('is beside the subtasks in a board, where an older version leaves it, and in the brief', () => {
+    const text = serializeBoard(board(list()));
+    const card = JSON.parse(text).cards[0];
+    expect(card.subtasks[1]).not.toHaveProperty('description');
+    expect(card.subtaskNotes).toEqual({ b: list()[1]!.description });
+    const read = parseBoard(text);
+    expect(read.cards[0]!.subtasks).toEqual(list());
+    expect(read.cards[0]).not.toHaveProperty('subtaskNotes');
+    expect(cardBrief(read, read.cards[0]!)).toContain('- [ ] Test\n  On the staging server,\n  with "two" accounts');
+    expect(serializeBoard(board(made('A')))).not.toContain('subtaskNotes');
+  });
+
+  it('merges with what another device changed of the same subtask', () => {
+    const [base, mine, theirs] = [made('A', 'B'), updateSubtask(made('A', 'B'), 'a', { description: 'Why' }), updateSubtask(made('A', 'B'), 'a', { done: true })].map((subtasks) => serializeBoard(board(subtasks)));
+    expect(parseBoard(mergeFile('board', base!, mine!, theirs!).text).cards[0]!.subtasks![0]).toMatchObject({ description: 'Why', done: true });
+  });
+
+  it("is in a record's front matter and read back", () => {
+    const schema = newSchema('feedback');
+    const file = serializeRecord({ id: 'r1', path: 'Feedback/r1.md', name: 'Export', code: '', values: { name: 'Export' }, extra: {}, body: '', subtasks: list() }, schema);
+    const record = parseRecord(file, schema, 'Feedback/r1.md');
+    expect(record.subtasks).toEqual(list());
+    expect(record.extra).toEqual({});
+  });
+});
+
 describe("a card's subtasks", () => {
   const board = () => addCard(newBoard('Roadmap', 'software', ids('c')), { title: 'Landing page' }, at('2026-10-19T09:00:00.000Z'), undefined, 'k1');
 

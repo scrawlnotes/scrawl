@@ -66,6 +66,7 @@ import {
   type CardPlace,
   closePhase,
   columnCards,
+  firstColumn,
   type ColumnKind,
   createBoard,
   createFolder,
@@ -209,7 +210,12 @@ import {
   newRecordId,
   recordTitle,
   moveCard,
-  moveCardToKind,
+  moveUnder,
+  parentOf,
+  putUnder,
+  rowsUnder,
+  turnBack,
+  turnIntoCards,
   moveColumn,
   movePhase,
   moveSection,
@@ -4691,8 +4697,46 @@ export class Session {
     return id;
   }
 
-  moveCard(board: string, id: string, place: CardPlace) {
+  /** Moves a card; returns what puts it back where it was. */
+  moveCard(board: string, id: string, place: CardPlace): () => void {
+    const whole = this.snapshot.boards[board];
+    const card = whole?.cards.find((c) => c.id === id);
+    const back = card && { column: card.column, after: columnCards(whole!, card.column).filter((c) => c.order < card.order).pop()?.id ?? null };
     this.changeBoard(board, (current) => moveCard(current, id, place, undefined, this.by));
+    // Undo leaves no moves behind: who left it in review, and since when, stay as they were (design/agent-tickets.md 3).
+    const before = new Set(card?.timeline.map((entry) => entry.id));
+    return () =>
+      back &&
+      this.changeBoard(board, (current) => {
+        const moved = moveCard(current, id, back, undefined, this.by);
+        return { ...moved, cards: moved.cards.map((c) => (c.id === id ? { ...c, timeline: c.timeline.filter((entry) => entry.kind !== 'move' || before.has(entry.id)) } : c)) };
+      });
+  }
+
+  /** Puts a card under another, or with null takes it out (design/cards-under.html); returns what puts it back where it was. */
+  putUnder(board: string, id: string, to: string | null): () => void {
+    const whole = this.snapshot.boards[board];
+    const was = whole?.cards.find((c) => c.id === parentOf(whole, { id })?.id);
+    const rows = was ? rowsUnder(whole!, was).map((row) => row.id) : [];
+    const next = rows[rows.indexOf(id) + 1] ?? null;
+    this.changeBoard(board, (current) => putUnder(current, id, to, undefined, this.by));
+    return () =>
+      this.changeBoard(board, (current) => {
+        const back = putUnder(current, id, was?.id ?? null, undefined, this.by);
+        return was && next ? moveUnder(back, was.id, id, next, undefined, this.by) : back;
+      });
+  }
+
+  /** Puts a line under a card, a subtask or a card, before another of it; null for the end. */
+  moveUnder(board: string, id: string, row: string, before: string | null) {
+    this.changeBoard(board, (current) => moveUnder(current, id, row, before, undefined, this.by));
+  }
+
+  /** Turns subtasks of a card into cards under it; returns what makes them subtasks again. */
+  turnIntoCards(board: string, id: string, steps: string[]): () => void {
+    const was = this.snapshot.boards[board]?.cards.find((c) => c.id === id);
+    this.changeBoard(board, (current) => turnIntoCards(current, id, steps, undefined, this.by));
+    return () => was && this.changeBoard(board, (current) => turnBack(current, was, steps));
   }
 
   /** Deletes a card: it goes to the trash with its timeline, subtasks and values, from where it comes back; returns what brings it back now, for Undo. */
@@ -4774,21 +4818,9 @@ export class Session {
    */
   finishCard(board: string, id: string, column?: string): () => void {
     const whole = this.snapshot.boards[board];
-    const card = whole?.cards.find((c) => c.id === id);
-    const back = card && { column: card.column, after: columnCards(whole!, card.column).filter((c) => c.order < card.order).pop()?.id ?? null };
-    this.changeBoard(board, (current) =>
-      column
-        ? moveCard(current, id, { column, after: columnCards(current, column).filter((c) => c.id !== id).pop()?.id ?? null }, undefined, this.by)
-        : moveCardToKind(current, id, 'done', undefined, this.by),
-    );
-    // Undo leaves no moves behind: who left it in review, and since when, stay as they were (design/agent-tickets.md 3).
-    const before = new Set(card?.timeline.map((entry) => entry.id));
-    return () =>
-      back &&
-      this.changeBoard(board, (current) => {
-        const moved = moveCard(current, id, back, undefined, this.by);
-        return { ...moved, cards: moved.cards.map((c) => (c.id === id ? { ...c, timeline: c.timeline.filter((entry) => entry.kind !== 'move' || before.has(entry.id)) } : c)) };
-      });
+    const to = column ?? (whole && firstColumn(whole, 'done')?.id);
+    if (!whole || !to) return () => undefined;
+    return this.moveCard(board, id, { column: to, after: columnCards(whole, to).filter((c) => c.id !== id).pop()?.id ?? null });
   }
 
   addComment(board: string, id: string, text: string) {

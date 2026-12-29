@@ -3755,6 +3755,26 @@ textarea.tt-edit {
 
 .stk-rows .task.editing {
   margin: 2px -10px;
+  padding: 7px 9px 9px 7px;
+}
+
+/* A subtask's description: one line under its name, and its own field while it is changed. */
+.stk-nm {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.stk-rows .desc {
+  -webkit-line-clamp: 1;
+  color: var(--sl-faint);
+}
+
+.stk-rows .desc-edit {
+  max-height: 40vh;
+  overflow-y: auto;
+  color: var(--sl-dim);
+  font-size: 12px;
 }
 
 .stk-rows .qa {
@@ -3814,6 +3834,267 @@ textarea.tt-edit {
   margin-left: 8px;
   color: var(--sl-faint);
   font-size: 11px;
+}
+
+/* On a card a line is one row: its day and whose it is at the right, what is done with it in their
+   place while the pointer is on it; a card among them opens (design/cards-under.html). */
+.subtasks.on-card .task.stk:not(.editing) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 23px;
+}
+
+.subtasks.on-card .task.stk:not(.editing) > .task-body {
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+}
+
+.subtasks.on-card .task.stk .stk-nm,
+.subtasks.on-card .task.stk .of-open .tt {
+  flex: 1;
+  min-width: 0;
+}
+
+.subtasks.on-card .task.stk .meta {
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  font-size: 12px;
+}
+
+.subtasks.on-card .task.stk:not(.editing) > .task-actions {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  bottom: 1px;
+  align-items: center;
+  padding-left: 12px;
+  background: var(--sl-bg);
+  pointer-events: none;
+}
+
+.subtasks.on-card .task.stk:hover > .task-actions,
+.subtasks.on-card .task.stk > .task-actions:focus-within {
+  pointer-events: auto;
+}
+
+.task-actions .to-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+  margin-right: 4px;
+  padding: 0 9px;
+  border: 1px solid var(--sl-line);
+  color: var(--sl-fg);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.stk-rows .of-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin: -6px -6px -6px -4px;
+  padding: 6px 6px 6px 4px;
+  border-radius: 4px;
+  color: var(--sl-fg);
+  text-align: left;
+}
+
+.stk-rows .of-open:hover {
+  background: var(--sl-code);
+}
+
+.stk-rows .of-open .sti {
+  width: 16px;
+  height: 16px;
+}
+
+.stk-rows .of-open .key,
+.cp-parent .key,
+.under-dialog .key {
+  flex: none;
+  color: var(--sl-faint);
+  font: 11.5px var(--sl-font-mono);
+}
+
+.stk-rows .meta .face {
+  display: inline-flex;
+  width: 18px;
+}
+
+.stk-rows .meta .col {
+  overflow: hidden;
+  width: 64px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stk-adds {
+  display: flex;
+  gap: 20px;
+}
+
+.stk-head .stk-more {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -10px 0 -10px auto;
+  border-radius: 4px;
+  color: var(--sl-faint);
+  font-size: 13px;
+  letter-spacing: 1px;
+}
+
+.stk-head .stk-more:hover {
+  background: var(--sl-code);
+  color: var(--sl-fg);
+}
+
+/* How much of a card with cards under it is done: a thin line under its list's head and at the foot of its face. */
+.under-line {
+  display: block;
+  flex: none;
+  height: 3px;
+  overflow: hidden;
+  background: var(--sl-line);
+}
+
+.under-line i {
+  display: block;
+  height: 100%;
+  background: var(--sl-kind-done);
+}
+
+.kc .under-line {
+  margin: 4px -9px -7px;
+}
+
+.kc:has(.under-line) .kc-main {
+  overflow: hidden;
+}
+
+/* Whose a card is, beside its key or its title. */
+.under-of {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--sl-dim);
+  font: 11.5px var(--sl-font-ui);
+  letter-spacing: 0;
+}
+
+.under-of > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.under-of .icon {
+  flex: none;
+  width: var(--icon-12);
+  height: var(--icon-12);
+  color: var(--sl-faint);
+}
+
+.kc .key:has(.under-of) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* A long title is cut before whose the card is. */
+.lrow .tt:has(.under-of) {
+  display: flex;
+  align-items: center;
+}
+
+.lrow .tt:has(.under-of) > .nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lrow .tt .under-of {
+  flex: 0 0 auto;
+  max-width: 40%;
+  margin-left: 10px;
+  color: var(--sl-faint);
+}
+
+.meta .under-of {
+  color: inherit;
+  font-size: inherit;
+}
+
+/* Over a card's title, the one it is under. */
+.cp-parent {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 28px;
+  margin: -4px 0 -12px -6px;
+  padding: 0 6px;
+  border-radius: 5px;
+  color: var(--sl-dim);
+  font-size: 13px;
+}
+
+.cp-parent:hover {
+  background: var(--sl-code);
+  color: var(--sl-fg);
+}
+
+.cp-parent .icon {
+  flex: none;
+  width: var(--icon-14);
+  height: var(--icon-14);
+}
+
+.cp-parent .nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-parent small {
+  flex: none;
+  color: var(--sl-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Putting a card under another. */
+.dialog.under-dialog {
+  width: min(460px, calc(100vw - 32px));
+}
+
+.under-dialog .choices .nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.under-dialog .choices button {
+  flex: none;
+}
+
+.under-dialog .choices button small {
+  margin-left: auto;
+}
+
+.under-dialog .choices .choices-label {
+  margin-top: 10px;
 }
 
 .qa:hover {
@@ -18676,6 +18957,7 @@ div.ol-cal {
   display: inline-flex;
   gap: 6px;
   margin-left: auto;
+  color: var(--sl-faint);
 }
 
 .fx-end .ghost {
