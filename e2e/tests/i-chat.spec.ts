@@ -252,6 +252,49 @@ async function newRoom(page: Page, phone: boolean, name: string) {
   await expect(dialog).toHaveCount(0);
 }
 
+test('a private room’s people: everyone in the space is offered, over the window, and picked one after another', async ({ app, phone }) => {
+  test.skip(phone, 'A phone picks them on a page of their own.');
+  const space = await spaceWithInvite('Chat');
+  const names = ['Ben', 'Cem', 'Deniz', 'Ekrem', 'Filiz', 'Gina', 'Halil', 'Irmak', 'Jonas', 'Kerem', 'Leyla', 'Zeynep'];
+  for (const name of names) await joinByLink(await invite(space.id), person(name));
+  await app.setViewportSize({ width: 1200, height: 700 });
+  await joinSpace(app, space.link, person('Ada'), phone);
+  await app.getByRole('button', { name: 'Chat', exact: true }).click();
+  await app.locator('.gadd[aria-label="Add"]').first().click();
+  await app.getByRole('menuitem', { name: 'New room…' }).click();
+  const dialog = app.getByRole('dialog', { name: 'New room' });
+  await dialog.locator('.ch-name input').fill('founders');
+  await dialog.getByRole('radio', { name: /Private/ }).click();
+  await dialog.getByRole('textbox', { name: 'Add people' }).click();
+  const list = app.getByRole('listbox');
+  // The owner is in the space too.
+  await expect(list.getByRole('option')).toHaveCount(names.length + 1);
+  await app.screenshot({ path: 'results/room-people.png' });
+  // The whole list is on the screen, nothing of the window over it.
+  const whole = await list.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const seen = (y: number) => el.contains(document.elementFromPoint(box.left + box.width / 2, y));
+    return box.top >= 0 && box.bottom <= innerHeight && seen(box.top + 8) && seen(box.bottom - 8);
+  });
+  expect(whole).toBe(true);
+  // The arrows bring the last one into sight; it is picked, and the list stays for the next.
+  await app.keyboard.press('ArrowUp');
+  await expect(list.getByRole('option', { name: 'Zeynep' })).toBeInViewport({ ratio: 0.9 });
+  await app.keyboard.press('Enter');
+  for (const name of ['Kerem', 'Ben', 'Halil', 'Gina']) await list.getByRole('option', { name }).click();
+  await expect(dialog.locator('.ch-ppl .pc')).toHaveText(['Zeynep', 'Kerem', 'Ben', 'Halil', 'Gina'].map((name) => new RegExp(name)));
+  // Only the one after the last picked is lit.
+  await expect(list.locator('.r.hot')).toHaveText(/Irmak/);
+  // Esc closes the list, not the window; a click in the field opens it again.
+  await app.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  await dialog.getByRole('textbox', { name: 'Add people' }).click();
+  await expect(list).toBeVisible();
+  await app.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
 test('a room’s Info is cards: Rename room and Edit topic in a window, Settings deletes it after a box is ticked', async ({ app, phone }) => {
   test.skip(phone, 'A phone keeps its Info page: the next test.');
   const space = await spaceWithInvite('Chat');

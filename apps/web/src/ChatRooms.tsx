@@ -1,10 +1,12 @@
 import { type ChatFile, type ChatInfo, type ChatNotify, type ChatPerson, type ChatShared, ServerError } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
-import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AudioPlayer, FileRow, isAudio, isImage, isVideo, Lightbox, NotifyBell, useFileUrl } from './ChatParts';
 import { Face, leadOf, shortDay, titleOf } from './ChatFaces';
 import { clock } from './chatMedia';
 import { type ChatServer, store } from './chatStore';
+import { isPhone, pageBox, pageWindow } from './device';
 import { ConfirmDialog, Dialog, type MenuItem } from './dialogs';
 import { observeVisible } from './Files';
 import { Icon } from './Icon';
@@ -41,7 +43,11 @@ export function peopleOf(server: ChatServer): ChatPerson[] {
 /** A direct message has nine people at most, whoever opens it among them. */
 const MAX_GROUP = 9;
 
-/** People picked by name: a chip for each, × to take one out, and a field that finds the others. */
+/**
+ * People picked by name: a chip for each, × to take one out, and a field that finds the others. On
+ * a computer their list is over the window, under the field or above it where there is more room; in
+ * a phone's sheet it is a part of the sheet and scrolls with it, over the keyboard.
+ */
 export function PeoplePicker({ people, picked, onChange, max, placeholder, autoFocus = false, active = [] }: {
   people: ChatPerson[];
   picked: string[];
@@ -55,30 +61,80 @@ export function PeoplePicker({ people, picked, onChange, max, placeholder, autoF
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const [at, setAt] = useState(0);
+  const [place, setPlace] = useState<CSSProperties | null>(null);
   const field = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const phone = isPhone();
   const words = query.trim().toLowerCase();
-  const offered = people.filter((person) => !picked.includes(person.id) && (!words || person.name.toLowerCase().split(/\s+/).some((word) => word.startsWith(words)) || person.name.toLowerCase().startsWith(words))).slice(0, 6);
+  const offered = people.filter((person) => !picked.includes(person.id) && (!words || person.name.toLowerCase().split(/\s+/).some((word) => word.startsWith(words)) || person.name.toLowerCase().startsWith(words)));
   const full = max !== undefined && picked.length >= max;
   const nameOf = (id: string) => people.find((person) => person.id === id)?.name ?? '';
-  const pick = (person: ChatPerson) => {
-    onChange([...picked, person.id]);
+  const pick = (index: number) => {
+    onChange([...picked, offered[index]!.id]);
     setQuery('');
-    setAt(0);
+    // The next one takes the place of the one picked, for those picked in a row.
+    setAt(words ? 0 : Math.max(0, Math.min(index, offered.length - 2)));
     field.current?.focus();
+  };
+  const showing = open && !full && offered.length > 0;
+  useLayoutEffect(() => {
+    if (!showing || phone) return;
+    const measure = () => {
+      if (!box.current) return;
+      const at = pageBox(box.current);
+      const page = pageWindow();
+      const below = page.height - at.bottom - 12;
+      const above = at.top - 12;
+      const up = below < 240 && above > below;
+      setPlace({ left: at.left, width: at.width, maxHeight: Math.min(320, up ? above : below), ...(up ? { bottom: page.height - at.top + 4 } : { top: at.bottom + 4 }) });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', measure, true);
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', measure, true);
+    };
+  }, [showing, phone, picked.length]);
+  const step = (by: number) => {
+    const next = (at + by + offered.length) % offered.length;
+    setAt(next);
+    list.current?.children[next]?.scrollIntoView({ block: 'nearest' });
   };
   const onKey = (event: KeyboardEvent) => {
     if (event.key === 'Backspace' && !query && picked.length) onChange(picked.slice(0, -1));
-    else if (event.key === 'ArrowDown' && offered.length) setAt((at + 1) % offered.length);
-    else if (event.key === 'ArrowUp' && offered.length) setAt((at - 1 + offered.length) % offered.length);
-    else if (event.key === 'Enter' && open && offered[at] && !full) pick(offered[at]!);
+    else if (event.key === 'ArrowDown' && offered.length) step(1);
+    else if (event.key === 'ArrowUp' && offered.length) step(-1);
+    else if (event.key === 'Enter' && open && offered[at] && !full) pick(at);
     else if (event.key === 'Escape' && open && offered.length) setOpen(false);
     else return;
     event.preventDefault();
     event.stopPropagation();
   };
+  const options = (
+    // The keyboard stays in the field while the list is pressed or scrolled by its bar.
+    <div ref={list} className={phone ? 'ch-ppl-pop' : 'ch-ppl-pop over'} role="listbox" aria-label={placeholder} style={phone ? undefined : (place ?? { opacity: 0 })} onMouseDown={(event) => event.preventDefault()}>
+      {offered.map((person, i) => (
+        <button
+          type="button"
+          role="option"
+          aria-selected={i === at}
+          tabIndex={-1}
+          key={person.id}
+          className={i === at ? 'r hot' : 'r'}
+          onMouseMove={() => i !== at && setAt(i)}
+          onClick={() => pick(i)}
+        >
+          <Face id={person.id} name={person.name} size="sm" online={active.includes(person.id)} />
+          <span>{person.name}</span>
+        </button>
+      ))}
+    </div>
+  );
   return (
-    <div className="ch-ppl-box">
-      <div className="ch-ppl" onMouseDown={(event) => event.target === event.currentTarget && (event.preventDefault(), field.current?.focus())}>
+    <div ref={box} className="ch-ppl-box">
+      <div className="ch-ppl" onMouseDown={(event) => event.target === event.currentTarget && (event.preventDefault(), field.current?.focus(), setOpen(true))}>
         {picked.map((id) => (
           <span key={id} className="pc">
             <Face id={id} name={nameOf(id)} size="xs" />
@@ -101,29 +157,12 @@ export function PeoplePicker({ people, picked, onChange, max, placeholder, autoF
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
           onBlur={() => setOpen(false)}
           onKeyDown={onKey}
         />
       </div>
-      {open && !full && offered.length > 0 && (
-        <div className="ch-ppl-pop" role="listbox">
-          {offered.map((person, i) => (
-            <button
-              type="button"
-              role="option"
-              aria-selected={i === at}
-              key={person.id}
-              className={i === at ? 'r hot' : 'r'}
-              onMouseDown={(event) => event.preventDefault()}
-              onMouseEnter={() => setAt(i)}
-              onClick={() => pick(person)}
-            >
-              <Face id={person.id} name={person.name} size="sm" online={active.includes(person.id)} />
-              <span>{person.name}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {showing && (phone ? options : createPortal(options, document.body))}
     </div>
   );
 }

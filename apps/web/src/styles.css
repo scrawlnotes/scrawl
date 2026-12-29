@@ -21844,8 +21844,21 @@ button.ppl:hover {
   box-shadow: 0 10px 26px rgb(0 0 0 / 0.4);
 }
 
+/* on a computer: over the window, as long as the screen has room for */
+.ch-ppl-pop.over {
+  position: fixed;
+  top: auto;
+  right: auto;
+  z-index: 40;
+  box-sizing: border-box;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sl-line) transparent;
+}
+
 .ch-ppl-pop .r {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   min-height: 30px;
@@ -21856,6 +21869,11 @@ button.ppl:hover {
 
 .ch-ppl-pop .r.hot {
   background: var(--sl-sel);
+}
+
+/* one row lit at a time: the arrows' one, not the one the pointer rests on */
+.ch-ppl-pop .r:not(.hot) {
+  background: none;
 }
 
 .dialog .ch-hint {

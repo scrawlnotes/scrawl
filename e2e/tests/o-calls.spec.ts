@@ -278,7 +278,7 @@ test('a meeting is scheduled with an invite, shows in Meetings and Tasks, both c
   await schedule.getByRole('textbox', { name: 'Name' }).fill('Daily standup');
   await schedule.getByRole('combobox', { name: 'Repeat' }).selectOption({ label: 'Every weekday' });
   await schedule.getByRole('textbox', { name: 'Add people' }).fill('Ben');
-  await schedule.getByRole('option', { name: /Ben/ }).click();
+  await app.getByRole('option', { name: /Ben/ }).click();
   // The list of people stays open to pick more; a click elsewhere closes it.
   await schedule.getByRole('heading', { name: 'Schedule a meeting' }).click();
   await schedule.getByRole('switch', { name: 'Password' }).click();
