@@ -5722,6 +5722,10 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-sview="psrv">Phone</button>
         <button type="button" data-sview="psrv2">Phone space</button>
         <button type="button" data-sview="psrv3">Phone server</button>
+        <button type="button" data-sview="srvprofile">Profile, sign-ins</button>
+        <button type="button" data-sview="srvemail">Server, old email</button>
+        <button type="button" data-sview="srvpass">Change password</button>
+        <button type="button" data-sview="psrv4">Phone sign-ins</button>
       </span>
     </div>
     <div class="scroller"><div class="mock dir-a"></div></div>
@@ -10678,9 +10682,9 @@ p { margin: 0; max-width: 68ch; }
     { ini: 'B', name: 'Ben Cole', mail: 'ben@northwind.example', role: 'Member', spaces: '1 space' }
   ];
   function srvRole(role) { return '<span class="srv-role">' + role + '</span>'; }
-  function srvSettings(body, extra) {
+  function srvSettings(body, extra, profile) {
     return '<div class="ovl"><div class="st-dlg"><div class="st-head"><b>Settings</b><span class="x">×</span></div><div class="st-main"><nav class="st-nav">' +
-      row({ icon: 'person', label: 'Profile' }) + row({ icon: 'half', label: 'Appearance' }) + row({ icon: 'space', label: 'Spaces', on: true }) + row({ icon: 'agent', label: 'Agents' }) +
+      row({ icon: 'person', label: 'Profile', on: profile }) + row({ icon: 'half', label: 'Appearance' }) + row({ icon: 'space', label: 'Spaces', on: !profile }) + row({ icon: 'agent', label: 'Agents' }) +
       '</nav><div class="st-body">' + body + '</div></div></div>' + (extra || '') + '</div>';
   }
   /** Settings › Spaces with a space on a server, and under them the servers this device is signed in to. */
@@ -11009,7 +11013,57 @@ p { margin: 0; max-width: 68ch; }
     srvready: function () { return srvWebPage(true); },
     srvweb: function () { return srvWebPage(false); }
   };
-  var SRV_PHONES = { psrv: phoneServer, psrv2: phoneServerMore, psrv3: phoneServerPage };
+  /**
+   * Which email and password the person signs in to each server with (29 December), in Profile and
+   * on the server's page: an email changed in Profile changes on the servers it was the sign-in of;
+   * one that is another there has Use, which makes it Profile's; Change password… opens a window.
+   */
+  function srvUse(old, mine) { return old + (mine ? '<span style="display: block; text-decoration: underline; text-underline-offset: 3px">Use ' + mine + '</span>' : ''); }
+  function srvProfile() {
+    var change = '<span class="st-btn">Change password…</span>';
+    return '<div class="st-space tight"><div class="st-row"><span class="fl">Name</span><span class="in">Mert Kaya</span></div>' +
+      '<div class="st-row"><span class="fl">Email</span><span class="in">mert@new.example</span></div></div>' +
+      '<span class="st-label">Servers you sign in to</span><div class="st-list">' +
+      spLi({ icon: 'server', name: SRV_HOST, sub: srvUse('mert@acme.example', 'mert@new.example'), r: change }) +
+      spLi({ icon: 'server', name: 'team.example.com', sub: 'mert@new.example', r: change }) + '</div>' +
+      '<p class="st-note">Change your email above and it changes on the servers you sign in to with it. Each server has a password of its own.</p>';
+  }
+  function srvEmailPage() {
+    return srvServerPage(false)
+      .replace('<span class="path plain">kaan@outlook.com</span>', '<span class="path plain">' + srvUse('kaan@outlook.com', 'kaan@new.example') + '</span>')
+      .replace('<p class="st-note">Signing out keeps', '<div class="st-row"><span class="fl">Password</span><span class="path plain">••••••••</span><span class="btn">Change…</span></div><p class="st-note">Signing out keeps');
+  }
+  function srvPassword() {
+    function field(label, value) { return '<div class="label" style="margin-top: 10px">' + label + '</div><div class="field filled srv-pw">' + value + '</div>'; }
+    return '<div class="fp-ovl"><div class="fp"><h3>Change password<small>' + SRV_HOST + '</small></h3>' +
+      field('Current password', '••••••••••') + field('New password', '••••••••<span class="caret"></span>') +
+      '<p class="note">At least 8 characters. Forgot the current one? The server’s owner or an admin can give you a link for a new one.</p>' +
+      '<div class="ps-check"><i></i>Sign out my other devices and agents</div>' +
+      '<div class="foot"><span class="st-btn">Cancel</span><span class="st-btn go">Change password</span></div></div></div>';
+  }
+  function phoneSignIns() {
+    var profile = mbPage(mbNav('Settings') + mbHead('Profile'),
+      '<div class="mb-form"><div class="mb-group"><div class="mb-fr"><span class="fl">Name</span><span class="in">Mert Kaya</span></div>' +
+      '<div class="mb-fr"><span class="fl">Email</span><span class="in">mert@new.example</span></div></div></div>' +
+      '<div class="mb-sec">Servers you sign in to</div>' +
+      mbRow({ icon: 'server', label: SRV_HOST, sub: 'mert@acme.example' }) + mbRow({ icon: 'server', label: 'team.example.com', sub: 'mert@new.example' }) +
+      '<p class="mb-p">Change your email above and it changes on the servers you sign in to with it. Each server has a password of its own.</p>');
+    var sheet = MB_DIM + '<div class="mb-sheet large"><span class="grab"></span><div class="mb-sh three"><span class="cancel">Cancel</span><b>Change password</b><span class="ok">Change</span></div>' +
+      '<div class="mb-form"><div class="mb-group"><div class="mb-fr"><span class="fl">Current</span><span class="in pw">••••••••••</span></div><div class="mb-fr"><span class="fl">New</span><span class="in pw">••••••••<span class="caret"></span></span></div></div></div>' +
+      '<p class="mb-p">At least 8 characters. Forgot the current one? The server’s owner or an admin can give you a link for a new one.</p>' +
+      '<div class="mb-form"><div class="mb-group"><div class="mb-fr"><span class="in ps-sw">Sign out my other devices and agents</span><span class="mb-sw"></span></div></div></div></div>';
+    var page = mbSrvServerPage().replace('</span></div></div><div class="mb-sec">People', '</span></div><div class="mb-fr">Use kaan@new.example</div><div class="mb-fr">Change password…</div></div><div class="mb-sec">People');
+    return [
+      mbPhone('Profile: girilen sunucular ve mailleri', profile, mbTabsSx('browse')),
+      mbPhone('Satıra dokununca: Profile’daki maile geçme, şifre', profile, mbTabsSx('browse') + MB_DIM + mbActions('server', SRV_HOST, 'mert@acme.example', [[{ icon: 'person', label: 'Use mert@new.example' }, { icon: 'key', label: 'Change password…' }]])),
+      mbPhone('Change password', profile, mbTabsSx('browse') + sheet),
+      mbPhone('Sunucunun sayfasında aynı işler', page, mbTabsSx('browse'))
+    ].join('');
+  }
+  SRV_VIEWS.srvprofile = function () { return spNoteView('spaceslist') + srvSettings(srvProfile(), '', true); };
+  SRV_VIEWS.srvemail = function () { return spNoteView('spaceslist') + srvSettings(srvEmailPage()); };
+  SRV_VIEWS.srvpass = function () { return spNoteView('spaceslist') + srvSettings(srvProfile(), srvPassword(), true); };
+  var SRV_PHONES = { psrv4: phoneSignIns, psrv: phoneServer, psrv2: phoneServerMore, psrv3: phoneServerPage };
   function renderServer(section, view) {
     var mock = section.querySelector('.mock');
     mock.className = SRV_PHONES[view] ? 'mock dir-a phones four mbs' : view === 'srvweb' || view === 'srvready' ? 'mock dir-a srv-web' : 'mock dir-a';

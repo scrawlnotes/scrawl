@@ -1,4 +1,4 @@
-import { fillMe, type Me, type RemoteSignedOut, ServerAccount, type ServerAccountInfo, ServerRemote, type ServerSignedIn, type SpaceEntry } from '@scrawlnotes/core';
+import { fillMe, type Me, type RemoteSignedOut, ServerAccount, type ServerAccountInfo, ServerError, ServerRemote, type ServerSignedIn, type SpaceEntry } from '@scrawlnotes/core';
 import { useSyncExternalStore } from 'react';
 import { isDesktop } from './storage';
 
@@ -14,6 +14,10 @@ export interface KnownServer {
   /** The account's id, the person's: the same on every device signed in to it. */
   id?: string;
   email: string;
+  /** The email Profile has now, for the account to change to, until the server has taken it; empty while Profile has none. */
+  emailTo?: string;
+  /** `emailTo` is another account's there: the person still signs in with `email`. */
+  emailTaken?: boolean;
   name: string;
   role: ServerAccountInfo['role'];
 }
@@ -165,11 +169,18 @@ export const serverRemote = (url: string, space: string) => new ServerRemote({ u
 
 /**
  * A server another device is signed in to, from what the personal space carries: listed here
- * without a key, as one signed out of, for one sign-in to open its spaces. One signed out of on
- * this device, or listed already, is left as it is.
+ * without a key, as one signed out of, for one sign-in to open its spaces. Listed already, it is
+ * as the other device says while this one has no key to ask it with. One signed out of on this
+ * device is left as it is.
  */
-export function rememberServer(server: { url: string; email: string; name?: string; id?: string; role?: KnownServer['role'] }) {
-  if (forgottenServers().has(server.url) || knownServers().some((each) => each.url === server.url)) return;
+export async function rememberServer(server: { url: string; email: string; name?: string; id?: string; role?: KnownServer['role'] }) {
+  if (forgottenServers().has(server.url)) return;
+  const listed = knownServers().find((each) => each.url === server.url);
+  if (listed) {
+    const told = { ...listed, ...server };
+    if (JSON.stringify(told) === JSON.stringify(listed) || (await serverKey(server.url))) return;
+    return keepServers(knownServers().map((each) => (each.url === server.url ? { ...each, ...server } : each)));
+  }
   keepServers([...knownServers(), { url: server.url, email: server.email, name: server.name ?? '', role: server.role ?? 'member', ...(server.id && { id: server.id }) }]);
 }
 
@@ -181,7 +192,9 @@ export async function keepSignIn(url: string, { token, account }: ServerSignedIn
   markForgotten(url, false);
   if (isDesktop) await invoke('secret_set', { name: secretName(url), value: token });
   else localStorage.setItem(browserKey(url), token);
-  const server: KnownServer = { url, id: account.id, email: account.email, name: account.name, role: account.role };
+  // An email changed in Profile while signed out here is still to be told.
+  const { emailTo } = knownServers().find((each) => each.url === url && each.id === account.id) ?? {};
+  const server: KnownServer = { url, id: account.id, email: account.email, name: account.name, role: account.role, ...(emailTo !== undefined && emailTo !== account.email && { emailTo }) };
   keepServers([...knownServers().filter((each) => each.url !== url), server]);
   tellTimeZone(url);
   return server;
@@ -233,6 +246,70 @@ export function nameToSettle(mine: string | undefined, known: string, there: str
 export function noteName(url: string, name: string) {
   const list = knownServers();
   if (list.some((each) => each.url === url && each.name !== name)) keepServers(list.map((each) => (each.url === url ? { ...each, name } : each)));
+}
+
+export const sameEmail = (one: string, other: string) => one.toLowerCase() === other.toLowerCase();
+
+/**
+ * Profile's email went from `was` to `now`: the servers the person signs in to with it are to
+ * change too, once each is reached (`emailToSettle`). One signed in to with another email, as a
+ * work one, keeps its own.
+ */
+export function followEmail(servers: KnownServer[], was: string, now: string): KnownServer[] {
+  return servers.map((server) => {
+    if (was === now || !sameEmail(server.emailTo ?? server.email, was)) return server;
+    const { emailTo: _to, emailTaken: _taken, ...rest } = server;
+    return now === server.email ? rest : { ...rest, emailTo: now };
+  });
+}
+
+/** Keeps which servers are to change to Profile's new email. */
+export function noteEmailChange(was: string, now: string) {
+  const list = knownServers();
+  const next = followEmail(list, was, now);
+  if (next.some((server, at) => server !== list[at])) keepServers(next);
+}
+
+/**
+ * What becomes of the email where this device's Profile and a server's account differ: changed
+ * here, the server is told; changed on another device, Profile takes it, when it had the account's.
+ */
+export function emailToSettle(mine: string, server: Pick<KnownServer, 'email' | 'emailTo'>, there: string): 'take' | 'tell' | null {
+  if (server.emailTo !== undefined) return mine && server.emailTo === mine && there !== mine ? 'tell' : null;
+  return there !== server.email && there !== mine && sameEmail(mine, server.email) ? 'take' : null;
+}
+
+/** The email the server has for this account now; one waiting to be told is not any more when it is that. */
+export function noteEmail(url: string, email: string) {
+  const list = knownServers();
+  const server = list.find((each) => each.url === url);
+  if (!server || (server.email === email && server.emailTo !== email)) return;
+  const { emailTo, emailTaken, ...rest } = server;
+  const waiting = emailTo !== undefined && emailTo !== email ? { emailTo, ...(emailTaken && { emailTaken }) } : {};
+  keepServers(list.map((each) => (each === server ? { ...rest, email, ...waiting } : each)));
+}
+
+/** The server says Profile's email is another account's there: Profile shows it. */
+export function noteEmailTaken(url: string, email: string) {
+  const list = knownServers();
+  if (list.some((each) => each.url === url && each.emailTo === email && !each.emailTaken)) keepServers(list.map((each) => (each.url === url ? { ...each, emailTaken: true } : each)));
+}
+
+/** Makes the email a server is signed in to with Profile's, which the person asked for there; out of reach, it waits to be told. */
+export async function changeEmail(url: string, email: string) {
+  keepServers(
+    knownServers().map((each) => {
+      if (each.url !== url) return each;
+      const { emailTaken: _taken, ...rest } = each;
+      return { ...rest, emailTo: email };
+    }),
+  );
+  try {
+    noteEmail(url, (await serverAccount(url).setEmail(email)).email);
+  } catch (error) {
+    if (error instanceof ServerError && error.code === 'email-taken') noteEmailTaken(url, email);
+    throw error;
+  }
 }
 
 /** Signs out of a server on this device: its key ends there and here, and it is no longer listed. */

@@ -418,19 +418,27 @@ export function createApp(parts: Parts) {
     // Asked for by its version, it never changes under it.
     return c.body(picture.data as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': picture.type, 'Cache-Control': 'private, max-age=31536000, immutable', ETag: `"${picture.hash}"` });
   });
-  // The person's name, as their Profile has it, which the conversations they are in hear; their time
-  // zone, which the app tells as it signs in and as it opens; what they are told of, from Settings ›
-  // Notifications.
+  // The person's name, as their Profile has it, which the conversations they are in hear; the email
+  // they sign in with, changed there too; their time zone, which the app tells as it signs in and
+  // as it opens; what they are told of, from Settings › Notifications.
   app.patch('/api/v1/me', async (c) => {
     const { id } = c.get('account');
     const body = await json(c);
     if (body.notify !== undefined) accounts.setNotify(id, body.notify);
-    if (body.name !== undefined) {
-      accounts.setName(id, body.name);
-      chats.personChanged(id);
-    }
-    if (body.timeZone !== undefined || (body.notify === undefined && body.name === undefined)) accounts.setTimeZone(id, body.timeZone);
+    if (body.name !== undefined) accounts.setName(id, body.name);
+    if (body.email !== undefined) accounts.setEmail(id, body.email);
+    // Someone without a name is shown by their email.
+    if (body.name !== undefined || body.email !== undefined) chats.personChanged(id);
+    if (body.timeZone !== undefined || (body.notify === undefined && body.name === undefined && body.email === undefined)) accounts.setTimeZone(id, body.timeZone);
     return c.json({ ...accounts.get(id), timeZone: accounts.timeZoneOf(id), notify: accounts.notifyOf(id) });
+  });
+  // A new password of their own, the current one given; `others` signs out their other devices and agents.
+  app.post('/api/v1/me/password', async (c) => {
+    const { id } = c.get('account');
+    const body = await json(c);
+    await accounts.changePassword(id, c.get('device'), body);
+    if (body.others === true) live.end({ account: id, except: c.get('device') });
+    return c.body(null, 204);
   });
   app.get('/api/v1/spaces', (c) => c.json(spaces.of(c.get('account').id)));
   app.post('/api/v1/spaces', async (c) => {

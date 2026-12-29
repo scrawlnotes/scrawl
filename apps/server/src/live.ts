@@ -108,9 +108,10 @@ export class Live {
   }
 
   /** A key ended, or a whole account: the connections it opened are told so, and closed. */
-  end(which: { account?: string; device?: string }) {
+  end(which: { account?: string; device?: string; except?: string }) {
     for (const socket of [...this.sockets]) {
       if (socket.account !== which.account && socket.device !== which.device) continue;
+      if (which.except !== undefined && socket.device === which.except) continue;
       socket.send(JSON.stringify({ type: 'signed-out' }));
       socket.close();
       this.remove(socket);

@@ -77,6 +77,11 @@ export async function readCarried(fs: VaultFs): Promise<Carried | null> {
   return { written: all[0]!.written, spaces: [...spaces.values()], servers: [...servers.values()] };
 }
 
+/** What this device wrote last, whatever the others wrote after it; null before it wrote. */
+export async function readOwnCarried(fs: VaultFs, device: string): Promise<Carried | null> {
+  return readOne(await fs.readText(ownFile(device)).catch(() => ''));
+}
+
 /** Writes what this device has into its own file. Nothing without a device. */
 export async function writeCarried(fs: VaultFs, device: string, carried: Omit<Carried, 'written'>, now = new Date()): Promise<void> {
   if (!device) return;

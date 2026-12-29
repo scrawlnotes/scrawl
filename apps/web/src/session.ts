@@ -1,5 +1,7 @@
 import { t } from '@scrawlnotes/i18n';
 import {
+  type Carried,
+  ServerError,
   canonical,
   cardPiece,
   dropFromTrash,
@@ -234,6 +236,7 @@ import {
   readTrash,
   readCreated,
   readCarried,
+  readOwnCarried,
   writeCarried,
   inOrderOf,
   markCreated,
@@ -424,7 +427,7 @@ import {
   setCarriedSeen,
 } from './storage';
 import { pictureSession } from './pictures';
-import { accountToTake, knownServers, lookForServerUpdates, nameToSettle, noteName, onServersChanged, personIn, rememberServer, serverAccount, serverKey, tellTimeZones } from './servers';
+import { accountToTake, emailToSettle, knownServers, lookForServerUpdates, nameToSettle, noteEmail, noteEmailChange, noteEmailTaken, noteName, onServersChanged, personIn, rememberServer, serverAccount, serverKey, tellTimeZones } from './servers';
 import { keptConnection } from './sync';
 
 const SAVE_DELAY_MS = 400;
@@ -1912,7 +1915,12 @@ export class Session {
       for (const server of knownServers()) servers.set(server.url, { url: server.url, email: server.email, ...(server.name && { name: server.name }), ...(server.id && { id: server.id }), role: server.role });
       const next = { spaces: order.map((id) => spaces.get(id)!), servers: [...servers.values()] };
       // Each device writes the keys of a space's place in its own order: only what they say counts.
-      if (latest && canonical({ spaces: latest.spaces, servers: latest.servers }) === canonical(next)) return;
+      // An email this device wrote already is not written over another's again: one with an older
+      // version keeps the old email, and the two would go on writing for ever.
+      const own = await readOwnCarried(this.personal, this.deviceId);
+      const told = knownServers().every((server) => [latest, own].some((each) => each?.servers.some((one) => one.url === server.url && one.email === server.email)));
+      const bare = (carried: Pick<Carried, 'spaces' | 'servers'>) => canonical({ spaces: carried.spaces, servers: carried.servers.map(({ email: _e, ...server }) => server) });
+      if (latest && told && bare(latest) === bare(next)) return;
       const now = new Date();
       await writeCarried(this.personal, this.deviceId, next, now);
       setCarriedSeen(now.toISOString());
@@ -1936,7 +1944,7 @@ export class Session {
         if (removed.has(space.id) || spaceEntries().some((entry) => entry.id === space.id)) continue;
         await this.addSpace(space.name ?? t('settings.space'), space.source, space.id, true).catch(() => undefined);
       }
-      for (const server of carried.servers) rememberServer(server);
+      for (const server of carried.servers) await rememberServer(server);
       if (carriedSeen() && Date.parse(carried.written) <= Date.parse(carriedSeen())) return;
       setCarriedSeen(carried.written);
       const ids = spaceEntries().map((entry) => entry.id);
@@ -3024,6 +3032,7 @@ export class Session {
     const me = this.snapshot.me;
     if (!me) return;
     const { name: _n, email: _e, ...rest } = me;
+    noteEmailChange(me.email ?? '', email.trim());
     this.keepMe({ ...rest, ...(name.trim() && { name: name.trim() }), ...(email.trim() && { email: email.trim() }) }, name.trim() !== (me.name ?? ''));
   }
 
@@ -3079,26 +3088,35 @@ export class Session {
   };
 
   /**
-   * Tells every server this device is signed in to the person's name and picture, where its own
-   * are others; a name another device gave the account meanwhile is taken into Profile instead
-   * (`nameToSettle`). A server older than this, out of reach or signed out of, is left as it is,
-   * and told the next time the app opens.
+   * Tells every server this device is signed in to the person's name, email and picture, where its
+   * own are others; a name or an email another device gave the account meanwhile is taken into
+   * Profile instead (`nameToSettle`, `emailToSettle`). A server older than this, out of reach or
+   * signed out of, is left as it is, and told the next time the app opens or reaches it.
    */
-  private tellServers(renamed = false) {
+  tellServers(renamed = false) {
     const me = this.snapshot.me;
     if (!me) return;
     for (const server of knownServers()) {
       void (async () => {
         if (!(await serverKey(server.url))) return;
         const account = serverAccount(server.url);
-        const { name, picture: there } = await account.me();
+        const { name, email, picture: there } = await account.me();
         // Changed here while the server was asked: that change tells it itself.
         if (this.snapshot.me !== me) return;
         const settle = nameToSettle(me.name, renamed ? name : server.name, name);
-        if (settle === 'take') {
-          noteName(server.url, name);
+        const mail = emailToSettle(me.email ?? '', server, email);
+        noteEmail(server.url, email);
+        if (settle === 'take' || mail === 'take') {
+          if (settle === 'take') noteName(server.url, name);
+          if (mail === 'take') noteEmailChange(me.email ?? '', email);
           // Kept, it tells the servers again, the picture with it.
-          return this.keepMe({ ...me, name });
+          return this.keepMe({ ...me, ...(settle === 'take' && { name }), ...(mail === 'take' && { email }) }, renamed);
+        }
+        if (mail === 'tell') {
+          await account.setEmail(me.email!).then(
+            (told) => noteEmail(server.url, told.email),
+            (error: unknown) => error instanceof ServerError && error.code === 'email-taken' && noteEmailTaken(server.url, me.email!),
+          );
         }
         // A server older than names says no; the picture goes all the same.
         if (settle === 'tell') await account.setName(me.name!).then((told) => noteName(server.url, told.name), () => undefined);
@@ -3250,6 +3268,7 @@ export class Session {
       me,
     });
     if (me !== now.me) {
+      noteEmailChange(now.me?.email ?? '', me?.email ?? '');
       this.meetSpaces();
       this.tellServers();
     }

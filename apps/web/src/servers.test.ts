@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { accountToTake, type KnownServer, nameToSettle, personIn } from './servers';
+import { accountToTake, emailToSettle, followEmail, type KnownServer, nameToSettle, personIn } from './servers';
 
 // servers.ts asks, as it loads, whether it runs in the desktop app's window.
 vi.hoisted(() => {
@@ -59,5 +59,35 @@ describe('nameToSettle', () => {
     expect(nameToSettle('Eren Y.', 'Eren', 'Eren Y.')).toBeNull();
     expect(nameToSettle(undefined, 'Eren', 'Eren')).toBeNull();
     expect(nameToSettle(undefined, '', '')).toBeNull();
+  });
+});
+
+describe('followEmail', () => {
+  const work: KnownServer = { ...SERVER, url: 'https://work.example.com', email: 'eren@work.example.com' };
+
+  it('marks the servers signed in to with the old email, in any case, and leaves one with another email', () => {
+    expect(followEmail([SERVER, work], 'Eren@Example.com', 'new@example.com')).toEqual([{ ...SERVER, emailTo: 'new@example.com' }, work]);
+  });
+
+  it('follows on while the server has not been told: changed again, emptied and typed anew, and put back', () => {
+    const waiting = { ...SERVER, emailTo: 'new@example.com', emailTaken: true };
+    expect(followEmail([waiting], 'new@example.com', 'newer@example.com')).toEqual([{ ...SERVER, emailTo: 'newer@example.com' }]);
+    const emptied = followEmail([SERVER], SERVER.email, '');
+    expect(followEmail(emptied, '', 'new@example.com')).toEqual([{ ...SERVER, emailTo: 'new@example.com' }]);
+    expect(followEmail([waiting], 'new@example.com', SERVER.email)).toEqual([SERVER]);
+  });
+});
+
+describe('emailToSettle', () => {
+  it('tells the server an email changed here, and takes one changed on another device', () => {
+    expect(emailToSettle('new@example.com', { ...SERVER, emailTo: 'new@example.com' }, SERVER.email)).toBe('tell');
+    expect(emailToSettle(SERVER.email, SERVER, 'new@example.com')).toBe('take');
+  });
+
+  it('leaves both alone when they agree, when the server is signed in to with another email, and when Profile has none', () => {
+    expect(emailToSettle('new@example.com', { ...SERVER, emailTo: 'new@example.com' }, 'new@example.com')).toBeNull();
+    expect(emailToSettle('other@example.com', SERVER, SERVER.email)).toBeNull();
+    expect(emailToSettle('other@example.com', SERVER, 'new@example.com')).toBeNull();
+    expect(emailToSettle('', { ...SERVER, emailTo: '' }, SERVER.email)).toBeNull();
   });
 });

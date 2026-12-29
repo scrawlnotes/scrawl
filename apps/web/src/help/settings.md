@@ -6,6 +6,10 @@
 
 Your name and your email. Your name goes on what you do where others see it: a comment, a move on a card, a task given to you. The email says which person you are in a shared space; nothing is sent to it.
 
+Where you sign in to a server with that email, changing it here changes it there too: you sign in with the new one from then on, with the same password. A server you sign in to with another email keeps it. When someone else on the server has the new email, Profile says so and you still sign in with the old one.
+
+**Servers you sign in to** lists each server with the email you use there. When it is not the one in Profile, **Use** under it changes it to that. **Change password…** sets a new password with the current one; turn on **Sign out my other devices and agents** to have them sign in again. The server’s own page in **Settings › Spaces** has the same.
+
 ## Appearance
 
 - **Mode:** **System** follows your device, or always **Light** or **Dark**.

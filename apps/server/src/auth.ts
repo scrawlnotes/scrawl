@@ -81,9 +81,17 @@ export function notifyOf(db: Db, id: string): NotifyChoices {
 const cleanEmail = (email: unknown) => (typeof email === 'string' ? email.trim() : '');
 const cleanName = (name: unknown) => (typeof name === 'string' ? name.trim().slice(0, 200) : '');
 
-function checkSignUp(email: string, password: unknown): asserts password is string {
+function checkEmail(email: string) {
   if (!/^[^\s@]+@[^\s@]+$/.test(email)) throw new Refused(400, 'bad-email', 'An email is needed');
+}
+
+function checkPassword(password: unknown): asserts password is string {
   if (typeof password !== 'string' || password.length < MIN_PASSWORD) throw new Refused(400, 'short-password', `The password needs at least ${MIN_PASSWORD} characters`);
+}
+
+function checkSignUp(email: string, password: unknown): asserts password is string {
+  checkEmail(email);
+  checkPassword(password);
 }
 
 /** Five tries a minute for an email from one address; the sixth waits. */
@@ -200,6 +208,17 @@ export class Accounts {
     const account = this.get(id);
     this.db.prepare('UPDATE accounts SET name = ? WHERE id = ?').run(name, id);
     return { ...account, name };
+  }
+
+  /** The email the person signs in with from now on, as they changed it in Profile; the password and their devices' keys stay. */
+  setEmail(id: string, given: unknown): Account {
+    const email = cleanEmail(given);
+    checkEmail(email);
+    const account = this.get(id);
+    // One of someone taken off the server too: they come back with it.
+    if (this.db.prepare('SELECT 1 FROM accounts WHERE email = ? AND id <> ?').get(email, id)) throw new Refused(409, 'email-taken', 'Another account on this server has this email');
+    this.db.prepare('UPDATE accounts SET email = ? WHERE id = ?').run(email, id);
+    return { ...account, email };
   }
 
   /** Keeps the person's time zone, as the app tells it: `Europe/Istanbul`. */
@@ -350,9 +369,25 @@ export class Accounts {
     return { id, email, name, role: 'member' };
   }
 
+  /**
+   * The person's own new password, the current one given: this device's key stays, and the others'
+   * and the agents' too unless `others`. Refused with 403, as 401 would say this device is signed out.
+   */
+  async changePassword(id: string, device: string, input: { current?: unknown; password?: unknown; others?: unknown }): Promise<void> {
+    this.tries.take(`password ${id}`);
+    checkPassword(input.password);
+    const row = this.db.prepare('SELECT password FROM accounts WHERE id = ? AND disabled_at IS NULL').get(id) as { password: string } | undefined;
+    if (!row || typeof input.current !== 'string' || !(await passwordMatches(row.password, input.current))) throw new Refused(403, 'wrong-password', 'The current password is not right');
+    const hashed = await hashPassword(input.password);
+    transaction(this.db, () => {
+      this.db.prepare('UPDATE accounts SET password = ? WHERE id = ?').run(hashed, id);
+      if (input.others === true) this.db.prepare('UPDATE devices SET revoked_at = ? WHERE account_id = ? AND id <> ? AND revoked_at IS NULL').run(this.now(), id, device);
+    });
+  }
+
   /** A new password, from a link the owner or an admin gave: every key of the account ends, but this device's new one. */
   async setPassword(id: string, password: unknown): Promise<void> {
-    if (typeof password !== 'string' || password.length < MIN_PASSWORD) throw new Refused(400, 'short-password', `The password needs at least ${MIN_PASSWORD} characters`);
+    checkPassword(password);
     const hashed = await hashPassword(password);
     transaction(this.db, () => {
       this.db.prepare('UPDATE accounts SET password = ? WHERE id = ?').run(hashed, id);

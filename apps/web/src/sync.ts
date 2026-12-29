@@ -35,7 +35,7 @@ import type { Session, SpaceView } from './session';
 import { desktopUpdateReady, restartIntoUpdate } from './desktopUpdate';
 import { isPhone, LEAVE_OVER } from './device';
 import { openingUpdate, reloadIntoUpdate, webUpdateReady } from './pwa';
-import { hostOf, type KnownServer, serverKey, serverRemote, type SignInWhy, signedOutHere, signOutOf } from './servers';
+import { hostOf, type KnownServer, knownServers, onServersChanged, serverKey, serverRemote, type SignInWhy, signedOutHere, signOutOf } from './servers';
 import { isDesktop, vaultFolder } from './storage';
 
 // Sync of the spaces with folders of the user's cloud drive: when a turn runs, what the app shows
@@ -268,11 +268,14 @@ export function keptConnection(): Connection | null {
   return kept && kept.vault === vaultKey() ? kept : null;
 }
 
+/** The email the account on a server has now, which the person may have changed since a space there was added. */
+const emailOn = (url: string) => knownServers().find((server) => server.url === url)?.email;
+
 /** The connection of a space beside the personal one, from where the device's list says it lives; null when it lives nowhere sync reaches. */
 function connectionOf(space: SpaceView): Connection | null {
   const { source } = space;
   if (source?.provider === 'server' && source.place.url && source.place.space) {
-    return { provider: 'server', vault: `space:${space.id}`, account: { name: '', email: source.account ?? '' }, folder: { id: source.place.space, path: '' }, server: source.place.url };
+    return { provider: 'server', vault: `space:${space.id}`, account: { name: '', email: emailOn(source.place.url) ?? source.account ?? '' }, folder: { id: source.place.space, path: '' }, server: source.place.url };
   }
   if (source?.provider !== 'onedrive' || !source.place.item) return null;
   const { item, path = '', drive, owner } = source.place;
@@ -376,6 +379,20 @@ export class SyncService {
     if (!unit.gone) this.show();
   }
 
+  /** An account's email changed on a server: its spaces here say the new one. In place, for a turn that runs to go on. */
+  private readonly followEmails = () => {
+    let changed = false;
+    for (const unit of this.units.values()) {
+      const { connection } = unit;
+      const email = connection?.server && emailOn(connection.server);
+      if (!connection || !email || email === connection.account.email) continue;
+      connection.account = { ...connection.account, email };
+      if (unit.space === null) write(CONNECTION, connection);
+      changed = true;
+    }
+    if (changed) this.show();
+  };
+
   /** Follows the session: once the spaces are open, their connections are looked up and turns begin. */
   start() {
     // A file left in the cloud comes when it is asked for.
@@ -418,7 +435,7 @@ export class SyncService {
       if (saved && !wasSaved) this.soon();
       wasSaved = saved;
     };
-    this.stops.push(this.session.subscribe(onSession));
+    this.stops.push(this.session.subscribe(onSession), onServersChanged(this.followEmails));
     onSession();
     const onFocus = () => this.syncNow(undefined, false);
     const onOnline = () => {
@@ -505,6 +522,8 @@ export class SyncService {
         },
         onLive: (on) => {
           if (on) this.liveOn.add(url);
+          // Out of reach when the person changed their email, it is told now.
+          if (on && knownServers().some((server) => server.url === url && server.emailTo && !server.emailTaken)) this.session.tellServers();
           else this.liveOn.delete(url);
           for (const unit of this.units.values()) if (unit.connection?.server === url) this.change(unit, { live: on });
         },

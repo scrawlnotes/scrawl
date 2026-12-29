@@ -12772,6 +12772,34 @@ button.st-li:hover,
   white-space: nowrap;
 }
 
+/* A server in Profile: what is said of its sign-in is read whole. */
+.st-li.sign-in .nm small {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.st-li.sign-in .nm small.bad {
+  color: var(--sl-danger, #e5484d);
+}
+
+.st-li.sign-in .st-link {
+  font-size: inherit;
+}
+
+/* Under the email a server is signed in to with: Use, or that the new one is on its way. */
+.srv-next {
+  display: block;
+  color: var(--sl-dim);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
+}
+
+.st-body .fp .srv-err {
+  margin: 8px 2px 0;
+}
+
 .st-li .r {
   display: flex;
   align-items: center;

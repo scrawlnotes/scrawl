@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inOrderOf, readCarried, writeCarried } from './carried';
+import { inOrderOf, readCarried, readOwnCarried, writeCarried } from './carried';
 import { MemoryFs } from './fs';
 
 const space = (id: string) => ({ id, name: id.toUpperCase(), source: { provider: 'server', account: 'kaan@example.com', place: { url: 'https://s.example.com', space: id } } });
@@ -20,6 +20,9 @@ describe('what the personal space carries', () => {
       { url: 'https://t.example.com', email: 'kaan@example.com' },
     ]);
     expect(carried?.written).toBe(new Date(2026, 9, 19, 11).toISOString());
+    // What a device wrote itself, whatever came later.
+    expect((await readOwnCarried(fs, 'tablet'))?.servers[0]!.email).toBe('old@example.com');
+    expect(await readOwnCarried(fs, 'desktop')).toBeNull();
     // A file that is not one is passed over; nothing is written without a device.
     await fs.writeText('.scrawl/settings/broken.json', '{');
     await writeCarried(fs, '', { spaces: [], servers: [] }, new Date(2026, 9, 19, 12));

@@ -9,6 +9,7 @@ import { ConfirmDialog, ContextMenu, Dialog, type MenuItem } from './dialogs';
 import { Icon, type IconName } from './Icon';
 import { writeClipboard } from './Keys';
 import { serverFailure } from './ServerConnect';
+import { ChangePassword, SignInEmail, signInNote, useSignIn } from './ServerSignIn';
 import { hostOf, type KnownServer, knownServers, noteRole, serverAccount, useKnownServers, useServerUpdates } from './servers';
 import type { SpaceView } from './session';
 import { ActionSheet, Sheet } from './sheets';
@@ -759,9 +760,11 @@ function useServerPage(server: KnownServer) {
       setError(failure instanceof RemoteSignedOut ? t('server.signInAgain', { host }) : serverFailure(failure, host));
     }
   }, [server.url, host]);
+  // Again when the account's email changes: the people listed have it too.
+  const email = useKnownServers().find((each) => each.url === server.url)?.email;
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, email]);
   const act = async (run: () => Promise<unknown>) => {
     try {
       await run();
@@ -1007,8 +1010,10 @@ export function ServerOut({ url }: { url: string }) {
   ) : null;
 }
 
-export function ServerPage({ server, openAt, onDevice, onAdd, onBack, onSignOut, onDeleted, onAgents, onHelp }: {
+export function ServerPage({ server, mine, openAt, onDevice, onAdd, onBack, onSignOut, onDeleted, onAgents, onHelp }: {
   server: KnownServer;
+  /** Profile's email. */
+  mine: string;
   /** A space it opens at with its people shown: one just opened there for others. */
   openAt?: string | null;
   /** The ids of the spaces on this device. */
@@ -1024,6 +1029,8 @@ export function ServerPage({ server, openAt, onDevice, onAdd, onBack, onSignOut,
   onHelp?: () => void;
 }) {
   const p = useServerPage(server);
+  const signIn = useSignIn(server.url, mine);
+  const note = signInNote(signIn);
   const [deletingAccount, setDeletingAccount] = useState(false);
   // The people whose spaces are shown under them, by id.
   const [opened, setOpened] = useState<string[]>([]);
@@ -1048,11 +1055,25 @@ export function ServerPage({ server, openAt, onDevice, onAdd, onBack, onSignOut,
         </div>
         <div className="st-row">
           <span className="fl">{t('server.account')}</span>
-          <span className="path plain">{server.email}</span>
+          <span className="path plain">
+            <SignInEmail s={signIn} />
+          </span>
           <button type="button" onClick={onSignOut}>
             {t('server.signOut')}
           </button>
         </div>
+        <div className="st-row">
+          <span className="fl">{t('server.password')}</span>
+          <span className="path plain">••••••••</span>
+          <button type="button" aria-label={t('server.changePassword')} onClick={signIn.askPassword}>
+            {t('server.change')}
+          </button>
+        </div>
+        {note && (
+          <p className={note.bad ? 'st-note error' : 'st-note'} role={note.bad ? 'alert' : 'status'}>
+            {note.text}
+          </p>
+        )}
         <div className="st-row">
           <span className="fl">{t('agents.row')}</span>
           <span className="path plain">{agentNames(p.agents)}</span>
@@ -1089,6 +1110,7 @@ export function ServerPage({ server, openAt, onDevice, onAdd, onBack, onSignOut,
           </div>
         )}
       </div>
+      {signIn.changing && <ChangePassword s={signIn} />}
       {deletingAccount && <DeleteAccountDialog server={server} onDeleted={onDeleted} onClose={() => setDeletingAccount(false)} />}
       {p.error && (
         <p className="srv-err" role="alert">
@@ -1181,8 +1203,9 @@ export function ServerPage({ server, openAt, onDevice, onAdd, onBack, onSignOut,
 }
 
 /** The server's page on a phone: the account and Sign out, and for its owner and admins the people, each with a sheet. */
-export function PhoneServerPage({ server, onDevice, onSignOut, onDeleted, onAgents, onHelp }: {
+export function PhoneServerPage({ server, mine, onDevice, onSignOut, onDeleted, onAgents, onHelp }: {
   server: KnownServer;
+  mine: string;
   onDevice: string[];
   onSignOut: () => void;
   /** The account was deleted on the server: its spaces and the server leave this phone. */
@@ -1191,6 +1214,8 @@ export function PhoneServerPage({ server, onDevice, onSignOut, onDeleted, onAgen
   onHelp?: () => void;
 }) {
   const p = useServerPage(server);
+  const signIn = useSignIn(server.url, mine);
+  const note = signInNote(signIn);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [held, setHeld] = useState<ServerPerson | null>(null);
   const [removing, setRemoving] = useState<ServerPerson | null>(null);
@@ -1204,8 +1229,20 @@ export function PhoneServerPage({ server, onDevice, onSignOut, onDeleted, onAgen
         <div className="mb-group">
           <div className="mb-fr">
             <span className="fl">{t('server.account')}</span>
-            <span className="in">{server.email}</span>
+            <span className="in">
+              <SignInEmail s={signIn} plain />
+            </span>
           </div>
+          {signIn.other && (
+            <button type="button" className="mb-fr" onClick={() => void signIn.use()}>
+              <span className="in">{t('server.useEmail', { email: signIn.mine })}</span>
+            </button>
+          )}
+          <button type="button" className="mb-fr" onClick={signIn.askPassword}>
+            <span className="fl">{t('server.password')}</span>
+            <span className="in">{t('server.change')}</span>
+            <Icon name="chevron" />
+          </button>
           {onAgents && (
             <button type="button" className="mb-fr" onClick={onAgents}>
               <span className="fl">{t('agents.row')}</span>
@@ -1228,6 +1265,11 @@ export function PhoneServerPage({ server, onDevice, onSignOut, onDeleted, onAgen
             ))}
         </div>
       </div>
+      {note && (
+        <p className={note.bad ? 'mb-p err' : 'mb-p'} role={note.bad ? 'alert' : 'status'}>
+          {note.text}
+        </p>
+      )}
       {p.error && <p className="mb-p err">{p.error}</p>}
       {p.listed && p.listed.length > 0 && (
         <>
@@ -1336,6 +1378,7 @@ export function PhoneServerPage({ server, onDevice, onSignOut, onDeleted, onAgen
           <p className="mb-p">{t('server.deleteAccountNote')}</p>
         </>
       )}
+      {signIn.changing && <ChangePassword s={signIn} />}
       {deletingAccount && <DeleteAccountSheet server={server} onDeleted={onDeleted} onClose={() => setDeletingAccount(false)} />}
       {held && (
         <ActionSheet

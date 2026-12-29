@@ -449,6 +449,17 @@ export class ServerAccount {
     return this.client.json('/me', { ...jsonBody({ name }), method: 'PATCH' });
   }
 
+  /** Changes the email the person signs in with there, to Profile's; 409 `email-taken` when it is another account's. */
+  setEmail(email: string): Promise<ServerAccountInfo> {
+    return this.client.json('/me', { ...jsonBody({ email }), method: 'PATCH' });
+  }
+
+  /** Changes the password, the current one given; `others` signs out the person's other devices and agents. */
+  async changePassword(input: { current: string; password: string; others: boolean }): Promise<void> {
+    const response = await this.client.request('/me/password', jsonBody(input));
+    if (!response.ok) throw await errorOf(response);
+  }
+
   /** Sets the person's picture, a small image; its version comes back. */
   setPicture(picture: Blob): Promise<{ picture: string }> {
     return this.client.json('/me/picture', { method: 'PUT', body: picture, headers: { 'Content-Type': picture.type || 'application/octet-stream' } });

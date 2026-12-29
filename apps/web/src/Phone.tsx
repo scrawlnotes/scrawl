@@ -1993,6 +1993,7 @@ export function Phone(props: PhoneProps) {
         <PageFrame title={titleOf(page, of)} sub={<YouAre url={server.url} />} nav={nav}>
           <PhoneServerPage
             server={server}
+            mine={props.settings.values.me?.email ?? ''}
             onDevice={props.spaces.map((space) => space.id)}
             onAgents={() => push({ kind: 'section', section: 'agents' })}
             onHelp={() => push({ kind: 'helpNote', id: 'server-running' })}

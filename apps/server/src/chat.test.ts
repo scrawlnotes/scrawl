@@ -314,6 +314,42 @@ describe('rooms', () => {
     expect((await s.call(s.mert, 'GET', '/me')).body.name).toBe('Mert Kaya');
   });
 
+  it('changes the email a person signs in with to their Profile’s, the password and keys kept, and not to another account’s', async () => {
+    const s = await start();
+    const old = (await s.call(s.mert, 'GET', '/me')).body.email as string;
+    const kaan = (await s.call(s.kaan, 'GET', '/me')).body.email as string;
+    expect((await s.call(s.mert, 'PATCH', '/me', { email: kaan.toUpperCase() })).body.error.code).toBe('email-taken');
+    expect((await s.call(s.mert, 'PATCH', '/me', { email: 'mert' })).body.error.code).toBe('bad-email');
+    expect((await s.call(s.mert, 'GET', '/me')).body.email).toBe(old);
+    // The same one in another case is their own.
+    expect((await s.call(s.mert, 'PATCH', '/me', { email: old.toUpperCase() })).body.email).toBe(old.toUpperCase());
+    expect((await s.call(s.mert, 'PATCH', '/me', { email: ' mert@new.example.com ' })).body).toMatchObject({ id: MERT, email: 'mert@new.example.com' });
+    // The key goes on working, and others see the new one.
+    expect((await s.call(s.mert, 'GET', '/me')).body.email).toBe('mert@new.example.com');
+    expect((await s.as(s.kaan).members(ACME)).find((each) => each.id === MERT)!.email).toBe('mert@new.example.com');
+  });
+
+  it('changes a person’s own password with the current one, and signs out their other devices only when asked', async () => {
+    const s = await start();
+    const { email } = (await s.call(s.mert, 'GET', '/me')).body as { email: string };
+    const signIn = async (password: string) => (await s.server.app.request(`${URL}/api/v1/sessions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, device: 'Phone' }) }));
+    const wrong = await s.call(s.mert, 'POST', '/me/password', { current: 'not it at all', password: 'a new password' });
+    expect([wrong.status, wrong.body.error.code]).toEqual([403, 'wrong-password']);
+    expect((await s.call(s.mert, 'POST', '/me/password', { current: PASSWORD, password: 'short' })).body.error.code).toBe('short-password');
+    const phone = ((await (await signIn(PASSWORD)).json()) as { token: string }).token;
+    expect((await s.call(s.mert, 'POST', '/me/password', { current: PASSWORD, password: 'a new password' })).status).toBe(204);
+    expect((await signIn(PASSWORD)).status).toBe(401);
+    expect((await s.call(phone, 'GET', '/me')).status).toBe(200);
+    // Asked for: the others end, this one stays, and nobody else's.
+    expect((await s.call(s.mert, 'POST', '/me/password', { current: 'a new password', password: 'a newer password', others: true })).status).toBe(204);
+    expect((await s.call(phone, 'GET', '/me')).status).toBe(401);
+    expect((await s.call(s.mert, 'GET', '/me')).status).toBe(200);
+    expect((await s.call(s.kaan, 'GET', '/me')).status).toBe(200);
+    // Five tries a minute.
+    await s.call(s.mert, 'POST', '/me/password', { current: 'guess', password: 'a newer password' });
+    expect((await s.call(s.mert, 'POST', '/me/password', { current: 'guess', password: 'a newer password' })).status).toBe(429);
+  });
+
   it('takes someone taken out of a space out of its rooms, and does not bring them back when they come back', async () => {
     const s = await start();
     const founders = await s.room(s.kaan, 'founders', 'private', [MERT]);

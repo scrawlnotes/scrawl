@@ -12,6 +12,7 @@ import { ago, bytesOf, CloudIcon, FolderPicker, OwnApp, personalPlace, placeWord
 import { paletteOf, type Shade, THEMES, type Theme, themeById } from './themes';
 import { ConnectStep, serverFailure, signInWords } from './ServerConnect';
 import { ROLE_WORD, ServerMembers, ServerOut, ServerPage, useSpaceManage } from './ServerPeople';
+import { ServerSignIns } from './ServerSignIn';
 import { hostOf, knownServers, type KnownServer, noteRole, pendingJoin, serverAccount, type SignInWhy, signInWhy, tookJoin, useKnownServers } from './servers';
 import { LazyBoundary } from './LazyBoundary';
 const Agents = lazy(() => import('./Agents').then((m) => ({ default: m.Agents })));
@@ -1159,6 +1160,7 @@ function Profile({ me, onSaveProfile }: Pick<SettingsValues, 'me' | 'onSaveProfi
         </div>
       </div>
       <p className="st-note">{t('settings.profileAbout')}</p>
+      <ServerSignIns me={me} />
     </>
   );
 }
@@ -1321,6 +1323,7 @@ function Spaces(values: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'spaceName
         <ServerPage
           key={`${onServer.url} ${serverSpace ?? ''}`}
           server={onServer}
+          mine={values.me?.email ?? ''}
           openAt={serverSpace}
           onDevice={values.spaces.map((space) => space.id)}
           onAdd={(space) => {
