@@ -2,6 +2,7 @@ import {
   addDays,
   assigneesOf,
   atMinutes,
+  type Given as GivenTo,
   MAX_MINUTES,
   type Board,
   byPerson,
@@ -17,6 +18,7 @@ import {
   minutesOfDay,
   movedValues,
   recordLabel,
+  refKey,
   stretchedValues,
   timeOf,
   type Card,
@@ -65,7 +67,7 @@ import { type RightClick, useGround, useRightClick, viewItem } from './rightClic
 import { clockNow, dateWords, DatePop, TaskComposer, useKept } from './TaskComposer';
 import { eventsShown, openCalendarEvent, useCalendarAccounts, useCalendarEvents, useWorkday } from './calendars';
 import { mentionWho, type ShownMention } from './MentionsView';
-import { type SpacePeople, WhoOf } from './People';
+import { joined, type SpacePeople, WhoOf } from './People';
 import { AllDayEvents, EventBox, eventBoxes, eventBoxMenu, EventChip, openEventBox } from './OutlookEvents';
 import {
   asAdded,
@@ -90,6 +92,7 @@ import {
   TaskPage,
   type TaskStart,
   toDate,
+  WhoseContext,
 } from './Tasks';
 import type { Place } from './taskPlace';
 
@@ -397,10 +400,6 @@ export function scrollToSection(day: string) {
 /** Words with nodes in their `{name}`s. */
 const filled = (text: string, nodes: Record<string, ReactNode>): ReactNode => text.split(/\{(\w+)\}/).map((part, i) => (i % 2 ? <Fragment key={i}>{nodes[part]}</Fragment> : part));
 
-/** Nodes joined as the language joins a list: `a, b and c`. */
-const joined = (nodes: ReactNode[]): ReactNode =>
-  new Intl.ListFormat(locale(), { type: 'conjunction' }).formatToParts(nodes.map((_, i) => String(i))).map((part, i) => <Fragment key={i}>{part.type === 'element' ? nodes[Number(part.value)] : part.value}</Fragment>);
-
 /** A list's, a board's or a collection's own name. */
 const placeName = (key: string) => (isTaskListPath(key) ? listName(key) : isBoardPath(key) ? boardName(key) : collectionName(key));
 
@@ -659,7 +658,13 @@ export function Upcoming(props: Props) {
       footer={<StillOpening text={props.still ?? null} />}
     >
       {filter.menu}
-      {people ? <UpcomingPeople {...props} onAdd={onAdd} asked={asked} plain={plain} start={start} /> : <UpcomingList {...props} onAdd={onAdd} asked={asked} plain={plain} start={start} />}
+      {people ? (
+        <UpcomingPeople {...props} onAdd={onAdd} asked={asked} plain={plain} start={start} />
+      ) : (
+        <WhoseContext.Provider value={mine ? (team?.me ?? null) : null}>
+          <UpcomingList {...props} onAdd={onAdd} asked={asked} plain={plain} start={start} />
+        </WhoseContext.Provider>
+      )}
     </TaskPage>
   );
 }
@@ -1021,13 +1026,13 @@ function UpcomingPeople(props: ViewProps) {
 export function PeopleRows({ lists, boards, today, actions, team, onStatus }: Pick<Props, 'lists' | 'boards' | 'today' | 'actions' | 'team'> & { onStatus?: Props['onStatus'] }) {
   const me = team?.me;
   // In the personal space what is given to no one is the user's.
-  const whose = (path: string, ref: PersonRef | null | undefined) => ref ?? (me && !spaceOf(path) ? { id: me } : null);
+  const whose = (path: string, item: GivenTo): GivenTo => (item.assignee ? { assignee: item.assignee, coassignees: item.coassignees } : { assignee: me && !spaceOf(path) ? { id: me } : null });
   const work = [
     ...Object.entries(lists).flatMap(([list, tasks]) =>
       tasks
         .filter((task) => !task.done)
         .map((task) => ({
-          assignee: whose(list, task.assignee),
+          ...whose(list, task),
           due: task.due,
           priority: task.priority,
           row: <TaskItem key={`${list}/${task.id}`} list={list} task={task} tasks={tasks} today={today} showDone={false} actions={actions} flat />,
@@ -1035,14 +1040,14 @@ export function PeopleRows({ lists, boards, today, actions, team, onStatus }: Pi
     ),
     ...Object.entries(boards).flatMap(([board, whole]) =>
       whole.cards.map((card) => ({
-        assignee: whose(board, card.assignee),
+        ...whose(board, card),
         due: card.due,
         priority: card.priority,
         row: <CardRow key={`${board}#${card.id}`} board={board} whole={whole} card={card} today={today} actions={actions} />,
       })),
     ),
     ...actions.dueSubtasks().map((due) => ({
-      assignee: whose(placeOf(due), due.subtask.assignee ?? ('card' in due ? due.card.assignee : null)),
+      ...whose(placeOf(due), due.subtask.assignee || !('card' in due) ? due.subtask : due.card),
       due: due.subtask.due,
       priority: due.subtask.priority,
       row: <SubtaskRow key={`${placeOf(due)}~${due.subtask.id}`} due={due} today={today} actions={actions} />,
@@ -1070,8 +1075,10 @@ export function PeopleRows({ lists, boards, today, actions, team, onStatus }: Pi
             )}
             {nameOf(who)} <small>{items.length}</small>
           </div>
-          {/* Whom a row is given to is its heading. */}
-          <div className="up-theirs">{items.map((each) => each.row)}</div>
+          {/* Whom a row is given to is its heading; a card says who else has it. */}
+          <div className="up-theirs">
+            <WhoseContext.Provider value={who && refKey(who)}>{items.map((each) => each.row)}</WhoseContext.Provider>
+          </div>
         </div>
       ))}
       {groups.length === 0 && <NoMatch />}

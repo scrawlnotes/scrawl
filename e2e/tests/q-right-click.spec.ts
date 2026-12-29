@@ -177,10 +177,18 @@ test('in a shared space a card is given to someone from its menu, and the ground
   await expect(async () => {
     await app.keyboard.press('Escape');
     await card.click({ button: 'right' });
-    await pick(app, 'Give to', 'Ben');
+    // The menu has whoever was there as it opened: without Ben yet, it is opened again.
+    await app.getByRole('menuitem', { name: /^Give to/ }).hover();
+    await app.getByRole('menuitemcheckbox', { name: 'Ben' }).click({ timeout: 1000 });
   }).toPass({ timeout: 20_000 });
+  // The menu stays for more; what is ticked is written as it closes.
+  await expect(app.getByRole('menuitemcheckbox', { name: 'Ben' })).toHaveAttribute('aria-checked', 'true');
+  await app.getByRole('menuitemcheckbox', { name: 'Ada' }).click();
+  await expect(card.locator('.faces')).toHaveCount(0);
+  await app.keyboard.press('Escape');
+  await expect(card.locator('.faces .who')).toHaveCount(2);
   await card.click({ button: 'right' });
-  await expect(app.getByRole('menuitem', { name: /^Give to/ })).toContainText('Ben');
+  await expect(app.getByRole('menuitem', { name: /^Give to/ })).toContainText('Ben, Ada');
   await app.keyboard.press('Escape');
 
   await app.getByRole('button', { name: 'Chat', exact: true }).click();

@@ -2,6 +2,8 @@ import { locale, type MessageKey, t } from '@scrawlnotes/i18n';
 import {
   aboutName,
   type CardPatch,
+  givenTo,
+  giveTo,
   type TaskPatch,
   type NewTask,
   linesBlocks,
@@ -304,7 +306,7 @@ import { PhoneCalendar, PhoneScope, PhoneUpcoming, PhoneViews } from './PhoneUpc
 import { setMyId, type SpacePeople } from './People';
 import { contentsText, quote, writtenText } from './text';
 import { LabelDot, type Labels, LabelSheet, LabelsContext, LabelsWindow } from './labels';
-import { DayAt, dueItem, giveItem, isGround, labelsItem, priorityItem, type RightClick, RightClickContext } from './rightClick';
+import { DayAt, dueItem, giveItem, giveSeveralItem, isGround, labelsItem, priorityItem, type RightClick, RightClickContext } from './rightClick';
 import { askedCount, askedSteps, type Choices, type FilterPlace, FilterSheet, type FilterStep, type FolderChoice as FilterFolder, keepingWho, PhoneFilterChips, ScopeSheet, scopeText, withWho } from './FilterBar';
 import { SaveFilterDialog } from './FiltersPage';
 import { type TrashChoice, type TrashSpace, TrashView } from './Trash';
@@ -2960,7 +2962,8 @@ export function App() {
           items: whole.columns.map((column) => ({ label: column.name, checked: column.id === card.column, run: () => column.id !== card.column && boardActions.moveToColumn(board, card.id, column.id) })),
         },
         priorityItem(card.priority, (priority) => update({ priority })),
-        ...giveItem(peopleOf(board), card.assignee, (assignee) => update({ assignee })),
+        // A deal has one owner.
+        ...(whole.next ? giveItem(peopleOf(board), card.assignee, (assignee) => update({ assignee })) : giveSeveralItem(peopleOf(board), givenTo(card), (people) => update(giveTo(people)))),
         dueItem(t('card.due'), card.due, today, (due) => update({ due }), () => setDayAt({ at, due: card.due, onPick: (due) => update({ due }) })),
         labelsItem(labelsApi, board, card.labels ?? [], (labels) => update({ labels })),
         ...(isBig ? [] : under.map((item, i) => ({ ...item, apart: i === 0 }))),

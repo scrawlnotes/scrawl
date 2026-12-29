@@ -1,10 +1,10 @@
-import { addDays, type CalendarEvent, type Card, isAgent, type Priority, refOf, sameLabel, type Task } from '@scrawlnotes/core';
+import { addDays, type CalendarEvent, type Card, isAgent, type PersonRef, type Priority, refKey, refOf, sameLabel, type Task } from '@scrawlnotes/core';
 import { t } from '@scrawlnotes/i18n';
 import { type ComponentProps, createContext, type MouseEvent, useContext, useState } from 'react';
 import { onPage } from './device';
 import type { MenuItem } from './dialogs';
 import type { Labels } from './labels';
-import { assigneeLabel, firstName, givable, type SpacePeople } from './People';
+import { assigneeLabel, firstName, givable, type SpacePeople, tickPerson } from './People';
 import { priorityItems } from './PhoneTasks';
 import { DatePop } from './TaskComposer';
 import { dueLabel, nextWeek } from './Tasks';
@@ -98,8 +98,19 @@ export const priorityItem = (current: Priority, set: (priority: Priority) => voi
   items: priorityItems(current, set),
 });
 
-/** Give to ›: nobody, the people of the space, then its agents; nothing in the personal space. */
-export const giveItem = (team: SpacePeople | null, current: Card['assignee'], set: (to: ReturnType<typeof refOf> | null) => void): MenuItem[] => {
+/** Give to ›: nobody, the people of the space, then its agents; nothing in the personal space. A task is given to the one picked. */
+export const giveItem = (team: SpacePeople | null, current: PersonRef | null | undefined, set: (to: PersonRef | null) => void): MenuItem[] =>
+  giveRows(team, current ? [current] : [], (to) => ({ checked: to ? refKey(to) === refKey(current) : !current, run: () => set(to) }));
+
+/** Give to › of a card, which several people can have: a click ticks one and the menu stays; they are written once, as it closes. */
+export const giveSeveralItem = (team: SpacePeople | null, given: PersonRef[], set: (people: PersonRef[]) => void): MenuItem[] => {
+  let ticked = given;
+  const has = (list: PersonRef[], who: PersonRef) => list.some((each) => refKey(each) === refKey(who));
+  const rows = giveRows(team, given, (to) => ({ ticked: () => (to ? has(ticked, to) : ticked.length === 0), run: () => (ticked = tickPerson(ticked, to)) }));
+  return rows.map((row) => ({ ...row, closed: () => (ticked.length !== given.length || ticked.some((each) => !has(given, each))) && set(ticked) }));
+};
+
+const giveRows = (team: SpacePeople | null, given: PersonRef[], row: (to: PersonRef | null) => Pick<MenuItem, 'run' | 'checked' | 'ticked'>): MenuItem[] => {
   if (!team) return [];
   const { humans, agents } = givable(team);
   return [
@@ -107,14 +118,13 @@ export const giveItem = (team: SpacePeople | null, current: Card['assignee'], se
       label: t('menu.giveTo'),
       icon: 'people',
       run: nothing,
-      ...(current && { value: firstName(current, team.people) }),
+      ...(given.length > 0 && { value: given.length > 2 ? t('count.people', { count: given.length }) : given.map((each) => firstName(each, team.people)).join(', ') }),
       items: [
-        { label: t('people.nobody'), checked: !current, run: () => set(null) },
+        { label: t('people.nobody'), ...row(null) },
         ...[...humans, ...agents].map((person, i) => ({
           label: assigneeLabel(refOf(person), team.people),
-          checked: current?.id === person.id,
           apart: i === 0 || (isAgent(person) && i === humans.length),
-          run: () => set(refOf(person)),
+          ...row(refOf(person)),
         })),
       ],
     },

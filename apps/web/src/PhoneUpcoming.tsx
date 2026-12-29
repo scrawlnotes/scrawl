@@ -1,4 +1,4 @@
-import { addDays, type Board, type CalendarPart, type Card, dayOf, dayRuns, dueToday, dueUpcoming, eventsOn, keyOf, minutesOfDay, monthDays, movedValues, recordLabel, type Task, type TasksLook, timedOn, type Undated, type Waiting, weekDays, withoutWaiting } from '@scrawlnotes/core';
+import { addDays, assigneesOf, type Board, type CalendarPart, type Card, dayOf, dayRuns, dueToday, dueUpcoming, eventsOn, GIVEN, keyOf, minutesOfDay, monthDays, movedValues, recordLabel, type Task, type TasksLook, timedOn, type Undated, type Waiting, weekDays, withoutWaiting } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
 import { type CSSProperties, Fragment, useState } from 'react';
 import { type CalendarBox, choiceColor, PhoneHours } from './Calendar';
@@ -6,7 +6,7 @@ import { Icon } from './Icon';
 import { StillOpening } from './Loading';
 import { Empty } from './sheets';
 import { dateWords } from './TaskComposer';
-import { CardRow, type Dated, type DueSubtask, placeOf, RecordRow, recordKey, recordsByDay, splitDueCards, splitDueSubtasks, SubtaskRow, subtaskRefOf, type TaskActions, TaskItem, TaskPage } from './Tasks';
+import { CardRow, type Dated, type DueSubtask, placeOf, RecordRow, recordKey, recordsByDay, splitDueCards, splitDueSubtasks, SubtaskRow, subtaskRefOf, type TaskActions, TaskItem, TaskPage, WhoseContext } from './Tasks';
 import type { SpacePeople } from './People';
 import { aheadBox, CompletedToday, countOf, datedByDay, RepeatAheadRow, RepeatChip, repeatsAhead, dayHeading, type Entry, entryKey, EntryRow, freeWords, LoadLine, monthWords, NoDate, NoMatch, PeopleRows, useDayLoads, useNoDate, WaitingOnYou } from './Upcoming';
 import { calendarColor, eventsShown, openCalendarEvent, useCalendarEvents } from './calendars';
@@ -63,7 +63,14 @@ interface CalendarProps extends Shown {
 export const PhoneCalendar = ({ view, ...props }: CalendarProps & { view: PhoneCalendarView }) => (view === 'month' ? <PhoneMonth {...props} /> : <PhoneDay {...props} />);
 
 export function PhoneUpcoming(props: Props) {
-  if (!props.people) return <PhoneDays {...props} />;
+  const who = assigneesOf(props.look.choices);
+  const mine = who.length === 1 && who[0] === GIVEN.me;
+  if (!props.people)
+    return (
+      <WhoseContext.Provider value={mine ? (props.team?.me ?? null) : null}>
+        <PhoneDays {...props} />
+      </WhoseContext.Provider>
+    );
   return (
     <TaskPage title={t('side.scheduled')} bare footer={<StillOpening text={props.still ?? null} />}>
       <PeopleRows lists={props.lists} boards={props.boards} today={props.today} actions={props.actions} team={props.team} />

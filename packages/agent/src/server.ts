@@ -367,7 +367,7 @@ export function buildServer(agent: Agent): McpServer {
     priority: z.number().int().min(1).max(4).optional().describe('1 highest, 4 none.'),
     due: day,
     labels: z.array(z.string()).optional(),
-    assignee: z.string().nullable().optional().describe('A person or an agent of the space by name (a first or a last name is enough when only one person has it; an agent by its name, or with whose it is: "Claude Code · Mert"); "me" for the person, "self" for you; null for nobody. "self" takes it for you: one given to someone else is refused, nothing written, and you take another.'),
+    assignee: z.union([z.string(), z.array(z.string())]).nullable().optional().describe('A person or an agent of the space by name (a first or a last name is enough when only one person has it; an agent by its name, or with whose it is: "Claude Code · Mert"); "me" for the person, "self" for you; null for nobody. "self" takes it for you: one given to someone else is refused, nothing written, and you take another. A card can be given to several: a list of names is everyone it is given to from now on, so keep those already on it.'),
     values,
     note: z.string().nullable().optional().describe('The note it is about, by path or name; null unlinks it.'),
     subtasks,

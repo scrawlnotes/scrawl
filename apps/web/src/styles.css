@@ -3926,7 +3926,8 @@ textarea.tt-edit {
 
 .stk-rows .meta .face {
   display: inline-flex;
-  width: 18px;
+  justify-content: flex-end;
+  min-width: 18px;
 }
 
 .stk-rows .meta .col {
@@ -8467,10 +8468,10 @@ textarea.tt-edit {
 /* The card's own columns, then the board's fields, set on the list by --lcols and --lmin. */
 .lrow {
   display: grid;
-  grid-template-columns: var(--lcols, 58px minmax(160px, 1fr) 90px 60px 116px 40px 80px);
+  grid-template-columns: var(--lcols, 58px minmax(160px, 1fr) 90px 60px 116px 72px 80px);
   gap: 0 12px;
   align-items: center;
-  min-width: var(--lmin, 640px);
+  min-width: var(--lmin, 672px);
   padding: 6px 8px;
   border-bottom: 1px solid var(--sl-line);
   text-align: left;
@@ -13738,6 +13739,7 @@ button.st-li:hover,
 }
 
 .meta .assignee .who,
+.meta .face .who,
 .up-person .assignee .who {
   flex: none;
   width: 14px;
@@ -13751,8 +13753,32 @@ button.st-li:hover,
   text-align: center;
 }
 
+/* several people's faces, side by side; past three of them, how many more */
+.faces {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  vertical-align: middle;
+}
+
+.faces .more {
+  margin-left: 3px;
+  color: var(--sl-dim);
+  font: 500 11px var(--sl-font-ui);
+}
+
 .rpick.ppick .rr {
   align-items: center;
+}
+
+/* ticked, where several can be */
+.rpick.ppick .rr > .icon:last-child {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-left: auto;
+  color: var(--sl-accent);
+  stroke-width: 2.2;
 }
 
 .rpick.ppick .who {
@@ -13788,6 +13814,20 @@ button.st-li:hover,
   color: var(--sl-faint);
   font-size: 11.5px;
   line-height: 1.4;
+}
+
+/* each on a line of their own */
+.st-field.who-field {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 5px;
+}
+
+.st-field.who-field .p {
+  display: flex;
+  align-items: center;
+  gap: 7px;
 }
 
 .st-field.who-field .who {
@@ -18898,8 +18938,9 @@ div.ol-cal {
   line-height: 18px;
 }
 
-/* under a person's heading a row does not say again whom it is given to; `.given` is a phone's */
-.up-theirs :is(.assignee, .given) {
+/* under a person's heading a row does not say again whom it is given to, but a card says who else
+   has it; `.given` is a phone's */
+.up-theirs :is(.assignee:not(.others), .given) {
   display: none;
 }
 

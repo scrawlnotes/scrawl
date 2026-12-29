@@ -6,6 +6,7 @@ import {
   cardsUnder,
   columnOf,
   columnStatus,
+  givenTo,
   isRowDone,
   keyOf,
   moveSubtask,
@@ -25,7 +26,7 @@ import { type DragEvent, type FormEvent, type KeyboardEvent, type MouseEvent, ty
 import { isPhone } from './device';
 import type { MenuHead, MenuItem } from './dialogs';
 import { Icon } from './Icon';
-import { AssigneeChip, assigneeLabel, PersonPicker, type SpacePeople, WhoOf } from './People';
+import { AssigneeChip, assigneeLabel, Faces, PersonPicker, type SpacePeople } from './People';
 import { PeopleSheet } from './PhoneSpaces';
 import { DateSheet, priorityItems } from './PhoneTasks';
 import { useRightClick } from './rightClick';
@@ -163,13 +164,6 @@ export function SubtaskCount({ board, card }: { board: Board; card: Card }) {
   );
 }
 
-/** Whose a line is, as their face alone. */
-const Face = ({ who, team }: { who: PersonRef; team: SpacePeople | null }) => (
-  <span title={assigneeLabel(who, team?.people ?? [])}>
-    <WhoOf who={who} people={team?.people} />
-  </span>
-);
-
 // ---------- desktop ----------
 
 /** Where a dragged subtask would go: before this one, or at the end with null. */
@@ -280,7 +274,7 @@ function DesktopSubtasks(props: SubtasksProps) {
           <span className="tt">{card.title}</span>
           <span className="meta">
             {card.due && <span className={dueClass(card.due, today)}>{dueLabel(card.due, today)}</span>}
-            <span className="face">{card.assignee && <Face who={card.assignee} team={team} />}</span>
+            <span className="face">{card.assignee && <Faces who={givenTo(card)} people={team?.people} />}</span>
             <span className="col">{column?.name}</span>
           </span>
         </button>
@@ -302,7 +296,7 @@ function DesktopSubtasks(props: SubtasksProps) {
         {/* Beside cards, under whose day and face they line up. */}
         {hasCards ? (
           <>
-            <span className="face">{subtask.assignee && <Face who={subtask.assignee} team={team} />}</span>
+            <span className="face">{subtask.assignee && <Faces who={[subtask.assignee]} people={team?.people} />}</span>
             <span className="col" />
           </>
         ) : (
@@ -610,7 +604,7 @@ function PhoneSubtasks(props: SubtasksProps) {
               {card.due && <span className={dueClass(card.due, today)}>{dueLabel(card.due, today)}</span>}
             </span>
           </span>
-          {card.assignee && <Face who={card.assignee} team={team} />}
+          {card.assignee && <Faces who={givenTo(card)} people={team?.people} />}
           <Icon name="chevron" />
         </button>
       </div>

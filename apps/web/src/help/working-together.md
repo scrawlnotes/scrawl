@@ -17,7 +17,7 @@ Everyone who opens a shared space is in its **People**, on its page in **Setting
 
 ## Giving work
 
-**Given to** gives a task, a card or a subtask to someone in the space, or to an agent. **Tasks** gathers what is yours across every space, and shows others' work when you pick it beside its title.
+**Given to** gives a task, a card or a subtask to someone in the space, or to an agent. A card can be given to several: tick each of them, and it is in the **Mine** of all. **Tasks** gathers what is yours across every space, and shows others' work when you pick it beside its title.
 
 ## Mentions and notifications
 
@@ -25,7 +25,7 @@ With a Scrawl server, people are told of what is theirs, on their phone and thei
 
 - **Mentions:** type `@` in a card's description or comment, or a task's description, and pick someone in the space.
 - **Given to:** whoever a card or a task is given to.
-- **Remind:** on a card or a task given to someone else, **Remind** and their name tells them again. Once an hour.
+- **Remind:** on a card or a task given to someone else, **Remind** and their name tells them again. Once an hour. On a card given to several it tells everyone but you.
 - **Due dates:** at 9:00, one notification of what is yours today and tomorrow.
 - **Board columns:** a card come to a column that notifies you, as **Notify me** in its menu sets. See [Boards](boards).
 

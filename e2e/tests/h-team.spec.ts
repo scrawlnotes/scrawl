@@ -1,4 +1,4 @@
-import { type Page } from '@playwright/test';
+import { type Locator, type Page } from '@playwright/test';
 import { expect, joinSpace, test } from '../fixtures';
 import { invite, person, spaceFile, spaceWithInvite } from '../server';
 
@@ -25,6 +25,14 @@ async function teamBoard(app: Page, second: Page) {
   await app.keyboard.press('Escape');
   await app.getByText('Book the venue', { exact: true }).first().click();
   return app.getByRole('dialog', { name: /Book the venue|^LAU-1/ });
+}
+
+/** Ticks people in a card's Assignee, or takes them off: they are written as the list closes. */
+async function giveTo(app: Page, card: Locator, ...names: string[]) {
+  await card.locator('#card-assignee').click();
+  for (const name of names) await app.getByRole('option', { name: new RegExp(name) }).first().click();
+  await app.keyboard.press('Escape');
+  await expect(app.locator('.rpick')).toHaveCount(0);
 }
 
 test('a comment that mentions Ben is in his Mentions, new until he opens it there, and opens the card', async ({ app, second, phone }) => {
@@ -74,8 +82,7 @@ test('Tasks says whose work it shows: one’s own as it opens, and others’ whe
   await expect(row).toBeVisible();
   // Given to Ben it is his: gone from hers.
   await row.click();
-  await card.locator('#card-assignee').click();
-  await app.getByRole('option', { name: /Ben/ }).first().click();
+  await giveTo(app, card, 'Ben');
   await expect(card.locator('#card-assignee')).toContainText('Ben');
   await app.keyboard.press('Escape');
   await openTasks();
@@ -98,8 +105,7 @@ test('Tasks says whose work it shows: one’s own as it opens, and others’ whe
 test('Tasks puts others’ work under whom it is given to, and is saved as a filter that opens from Saved', async ({ app, second, phone }) => {
   test.skip(phone, 'On a phone Tasks has no scope yet (design/tasks.md 12, the third slice).');
   const card = await teamBoard(app, second);
-  await card.locator('#card-assignee').click();
-  await app.getByRole('option', { name: /Ben/ }).first().click();
+  await giveTo(app, card, 'Ben');
   await expect(card.locator('#card-assignee')).toContainText('Ben');
   await app.keyboard.press('Escape');
   await app.getByRole('button', { name: 'Tasks', exact: true }).first().click();
@@ -137,12 +143,61 @@ test('Tasks puts others’ work under whom it is given to, and is saved as a fil
 test('a card given to someone can be reminded of, once in a while', async ({ app, second, phone }) => {
   test.skip(phone, 'The phone’s own way: m-phone.spec.ts.');
   const card = await teamBoard(app, second);
-  await card.locator('#card-assignee').click();
-  await app.getByRole('option', { name: /Ben/ }).first().click();
+  await giveTo(app, card, 'Ben');
   await expect(card.locator('#card-assignee')).toContainText('Ben');
   // Reminding is told to Ben (by push: the server's tests); here, the button says it was done.
   await card.getByRole('button', { name: 'Remind Ben' }).click();
   await expect(card.getByRole('button', { name: 'Reminded just now' })).toBeDisabled();
+});
+
+test('a card is given to several: written once as the list closes, in the Mine of each, and under each by person', async ({ app, second, phone }) => {
+  test.skip(phone, 'The phone’s own way: m-phone.spec.ts.');
+  const card = await teamBoard(app, second);
+  const field = card.locator('#card-assignee');
+  // Ticked, the list stays, and the card is as it was until it closes.
+  await field.click();
+  const ben = app.getByRole('option', { name: /Ben/ }).first();
+  await ben.click();
+  await expect(ben).toHaveAttribute('aria-checked', 'true');
+  await expect(field).toContainText('Nobody');
+  await app.getByRole('option', { name: /Ada/ }).first().click();
+  await app.keyboard.press('Escape');
+  await expect(field).toContainText('Ben');
+  await expect(field).toContainText('Ada');
+  await expect(card.getByText('Assignees', { exact: true })).toBeVisible();
+  const line = card.locator('.tl-ev', { hasText: 'gave it to' });
+  await expect(line).toHaveCount(1);
+  await expect(line).toContainText('gave it to Ben and Ada');
+  // Remind is for the others.
+  await expect(card.getByRole('button', { name: 'Remind Ben' })).toBeVisible();
+  // Ticked and unticked again, nothing is written.
+  await giveTo(app, card, 'Ben', 'Ben');
+  await expect(card.locator('.tl-ev', { hasText: /gave it to|took/ })).toHaveCount(1);
+  await app.keyboard.press('Escape');
+  await expect(app.locator('.kc', { hasText: 'Book the venue' }).locator('.faces .who')).toHaveCount(2);
+  // In Ada's Mine, with who else has it; and in Ben's, on his device.
+  for (const [page, other] of [[app, 'Ben'], [second, 'Ada']] as const) {
+    await page.getByRole('button', { name: 'Tasks', exact: true }).first().click();
+    await expect(async () => {
+      if (!(await page.locator('.up-grp').isVisible())) await page.locator('.up-none .fl-name').click();
+      await expect(page.locator('.up-grp')).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(page.locator('.tl .assignee')).toHaveText(new RegExp(`^.${other}$`));
+  }
+  // By person it is under both, each saying the other; the status bar counts it once.
+  await app.locator('.th .scope').click();
+  await app.getByRole('option', { name: 'Everyone' }).click();
+  await app.getByRole('tab', { name: 'By person' }).click();
+  await expect(app.locator('.up-person')).toHaveText([/Ben 1$/, /Me 1$/]);
+  await expect(app.locator('.up-theirs .assignee')).toHaveText([/Ada$/, /Ben$/]);
+  await expect(app.getByText('1 card', { exact: true })).toBeVisible();
+  // Taken off one by one: a line each, and nobody at the end.
+  await app.locator('.up-theirs').getByRole('button', { name: /Book the venue$/ }).first().click();
+  await giveTo(app, card, 'Ben');
+  await expect(card.locator('.tl-ev', { hasText: 'took' })).toContainText('took Ben off it');
+  await giveTo(app, card, 'Nobody');
+  await expect(field).toContainText('Nobody');
+  await expect(card.getByText('Assignee', { exact: true })).toBeVisible();
 });
 
 test('a column notifies whoever asks, found by name, and the other device shows its bell', async ({ app, second, phone }) => {

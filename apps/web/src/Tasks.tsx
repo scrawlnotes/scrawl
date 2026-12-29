@@ -6,7 +6,9 @@ import {
   type Board,
   dayOf,
   daysApart,
+  givenTo,
   plainText,
+  refKey,
   type Waiting,
   type CalendarRecord,
   collectionName,
@@ -53,6 +55,7 @@ import {
 } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
 import {
+  createContext,
   type CSSProperties,
   type DragEvent,
   type KeyboardEvent,
@@ -62,6 +65,7 @@ import {
   type Ref,
   type TextareaHTMLAttributes,
   type TouchEvent as ReactTouchEvent,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -83,7 +87,7 @@ import { Icon, type IconName } from './Icon';
 import { ParentMark } from './Under';
 import { boardLabel, boardWhere, collectionLabel, collectionWhere, folderLabel, listLabel, listWhere } from './items';
 import { TaskActivity } from './Activity';
-import { AssigneeChip, NameOf, PersonPicker, type SpacePeople, WhoOf } from './People';
+import { AssigneeChip, AssigneesChip, NameOf, PersonPicker, type SpacePeople, WhoOf } from './People';
 import { Empty, liftUntilTouch, suppressClick } from './sheets';
 import { useHold } from './Phone';
 import { holdToDrag, pressOnField } from './touchDrag';
@@ -2372,6 +2376,9 @@ export function TaskList({ list, tasks, sections, today, actions, places, reveal
   );
 }
 
+/** Whose work the rows are, by their `refKey`, where a list is of one person's alone; null where it is of everyone's. */
+export const WhoseContext = createContext<string | null>(null);
+
 /**
  * A card among tasks, in the views over everything: its key and title, with a square box that
  * moves it to its board's done column, or asks which one when the board has more than one. The
@@ -2394,6 +2401,9 @@ export function CardRow({ board, whole, card, today, actions, grouped, byDay, wa
   const due = card.due && !(byDay && card.due >= today) ? card.due : null;
   const column = whole.columns.find((c) => c.id === card.column);
   const people = actions.people?.(board)?.people;
+  // Among one person's work it says who else it is given to.
+  const whose = useContext(WhoseContext);
+  const who = givenTo(card).filter((ref) => refKey(ref) !== whose);
   const said = waiting && <Said waiting={waiting} column={column?.name ?? ''} people={people} />;
   const waited = waiting && waitedWords(waiting.since, now, today);
   const phase = card.phase ? whole.phases.find((p) => p.id === card.phase) : undefined;
@@ -2441,12 +2451,7 @@ export function CardRow({ board, whole, card, today, actions, grouped, byDay, wa
               <ParentMark board={whole} card={card} />
               {column && <span>{column.name}</span>}
               {phase && <span>{phase.name}</span>}
-              {card.assignee && (
-                <span className="given">
-                  <Icon name="person" />
-                  <NameOf who={card.assignee} people={people} first />
-                </span>
-              )}
+              <AssigneesChip who={who} people={people} />
             </span>
             )}
           </button>
@@ -2487,7 +2492,7 @@ export function CardRow({ board, whole, card, today, actions, grouped, byDay, wa
             <ParentMark board={whole} card={card} />
             {column && <span>{column.name}</span>}
             {phase && <span>{phase.name}</span>}
-            {card.assignee && <AssigneeChip assignee={card.assignee} people={people} />}
+            <AssigneesChip who={who} people={people} />
           </div>
         )}
       </div>

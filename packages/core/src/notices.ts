@@ -1,6 +1,6 @@
-import { BOARD_EXT, type Board, isFinished, parseBoard, type TimelineEntry } from './board';
-import { lastReminded, REMIND_EVERY_MS, type WorkedOn } from './activity';
-import { isAgentId, isMyWork, ownerOf, type PersonRef } from './people';
+import { BOARD_EXT, type Board, gaveTo, isFinished, parseBoard, type TimelineEntry } from './board';
+import { lastReminded, REMIND_EVERY_MS, remindedBy, type WorkedOn } from './activity';
+import { type Given, givenTo, isAgentId, isMyWork, ownerOf } from './people';
 import { itemLink, mentionsOf, plainText } from './sync/chat';
 import { parseList, TASK_LIST_EXT, type Task, type TaskEntry } from './tasks';
 
@@ -66,9 +66,10 @@ function lastWorker(workedOn: WorkedOn[] | undefined): NoticeBy | null {
 
 const stampBy = (stamp: { by?: string; byId?: string }): NoticeBy | null => (stamp.byId || stamp.by ? { ...(stamp.byId && { id: stamp.byId }), ...(stamp.by && { name: stamp.by }) } : null);
 
-/** Who a card or a task was given to now and not before; null when that did not change or is no one. */
-function newlyGiven(before: PersonRef | null | undefined, after: PersonRef | null | undefined): string | null {
-  return after?.id && after.id !== before?.id ? after.id : null;
+/** Those a card or a task is given to now and was not before. */
+function newlyGiven(before: Given | undefined, after: Given): { id: string; name?: string }[] {
+  const had = new Set(givenTo(before ?? {}).map((ref) => ref.id));
+  return givenTo(after).flatMap(({ id, name }) => (id && !had.has(id) ? [{ id, name }] : []));
 }
 
 /** A giving: the one given it told, and, given to an agent by someone not of its owner's, its owner too. */
@@ -87,10 +88,11 @@ function newReminders(before: readonly (TimelineEntry | TaskEntry)[] | undefined
   return (after ?? []).flatMap((entry) => {
     if (entry.kind !== 'remind' || had.has(entry.id)) return [];
     const remind = entry;
-    if (!remind.to.id) return [];
-    const last = lastReminded(before, remind.byId, remind.to.id);
-    if (last && Date.parse(remind.at) - Date.parse(last) < REMIND_EVERY_MS) return [];
-    return [{ to: remind.to.id, by: stampBy(remind) }];
+    return remindedBy(remind).flatMap(({ id }) => {
+      if (!id) return [];
+      const last = lastReminded(before, remind.byId, id);
+      return last && Date.parse(remind.at) - Date.parse(last) < REMIND_EVERY_MS ? [] : [{ to: id, by: stampBy(remind) }];
+    });
   });
 }
 
@@ -150,10 +152,9 @@ function boardNotices(input: { space: string; path: string; before: string | nul
     const item = { kind: 'card' as const, id: card.id, title: card.title, key: `${now.prefix}-${card.key}`, due: card.due };
     const href = (comment?: string) => itemLink({ kind: 'card', space: input.space, path: input.path, id: card.id, ...(comment && { comment }) });
     const worker = lastWorker(card.workedOn) ?? input.writer;
-    const given = newlyGiven(old?.assignee, card.assignee);
-    if (given) {
-      const entry = [...card.timeline].reverse().find((each) => each.kind === 'assign' && each.given?.id === given);
-      out.push(...givings(given, (entry && stampBy(entry)) ?? worker, item, href(), card.assignee?.name));
+    for (const given of newlyGiven(old, card)) {
+      const entry = [...card.timeline].reverse().find((each) => each.kind === 'assign' && gaveTo(each).some((ref) => ref.id === given.id));
+      out.push(...givings(given.id, (entry && stampBy(entry)) ?? worker, item, href(), given.name));
     }
     const oldComments = new Map((old?.timeline ?? []).flatMap((each) => (each.kind === 'comment' ? [[each.id, each.text] as const] : [])));
     for (const entry of card.timeline) {
@@ -167,8 +168,9 @@ function boardNotices(input: { space: string; path: string; before: string | nul
     const column = now.columns.find((each) => each.id === card.column);
     // An agent's card sent back to it from review: what its owner asked since it came there goes with it (design/agent-tickets.md 4).
     const left = old && was.columns.find((each) => each.id === old.column);
-    const agent = card.assignee?.id;
-    if (agent && isAgentId(agent) && left?.kind === 'review' && (column?.kind === 'backlog' || column?.kind === 'active')) {
+    const sentBack = left?.kind === 'review' && (column?.kind === 'backlog' || column?.kind === 'active');
+    for (const { id: agent } of givenTo(card)) {
+      if (!sentBack || !agent || !isAgentId(agent)) continue;
       const latest = [...card.timeline].reverse();
       const moved = latest.find((each) => each.kind === 'move' && each.to === card.column);
       const came = latest.findIndex((each) => each.kind === 'move' && each.to === left.id);
@@ -206,10 +208,9 @@ function taskNotices(input: { space: string; path: string; before: string | null
     const item = { kind: 'task' as const, id: task.id, title: task.title, due: task.due };
     const href = itemLink({ kind: 'task', space: input.space, path: input.path, id: task.id });
     const worker = lastWorker(task.workedOn) ?? input.writer;
-    const given = newlyGiven(old?.assignee, task.assignee);
-    if (given) {
-      const entry = [...(task.timeline ?? [])].reverse().find((each) => each.kind === 'assign' && each.given?.id === given);
-      out.push(...givings(given, (entry && stampBy(entry)) ?? worker, item, href, task.assignee?.name));
+    for (const given of newlyGiven(old, task)) {
+      const entry = [...(task.timeline ?? [])].reverse().find((each) => each.kind === 'assign' && each.given?.id === given.id);
+      out.push(...givings(given.id, (entry && stampBy(entry)) ?? worker, item, href, given.name));
     }
     for (const to of newMentions(old?.description, task.description)) out.push({ kind: 'mention', to, by: worker, item, in: 'description', said: task.description, href });
     for (const { to, by } of newReminders(old?.timeline, task.timeline)) out.push({ kind: 'remind', to, by: by ?? worker, item, href });

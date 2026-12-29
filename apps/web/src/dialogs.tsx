@@ -1908,6 +1908,10 @@ export interface MenuItem {
   mark?: boolean;
   /** The one of a few that is set, as an image's size: a tick after it. */
   checked?: boolean;
+  /** In a menu of its own, on a computer: one of several that can be ticked together, and whether it is; a click runs it and the menu stays open. */
+  ticked?: () => boolean;
+  /** With `items` that are `ticked`: told once, as the menu closes. */
+  closed?: () => void;
   /** On a computer: a number after it, as what is unread in a space; none when 0. */
   count?: number;
   /** On a computer: faint words after its name, as how many people "Everyone in Acme" is. */
@@ -2111,6 +2115,9 @@ function PointerMenu({ at, items, onClose }: MenuProps) {
       window.removeEventListener('blur', onClose);
     };
   }, [onClose, anchor]);
+  // Those ticked together are told once, whatever closes the menu; a tick draws it again.
+  const [, redraw] = useState(0);
+  useEffect(() => () => items.forEach((item) => item.closed?.()), [items]);
   /** A row's class: a priority's colour, its own, or one with a faint icon, red where it takes something away. */
   const rowClass = (item: MenuItem) => (item.flag ? `prio p${item.flag}` : item.mark ? (item.className ?? (item.danger ? 'mi danger' : 'mi')) : '');
   // The menu beside its row stays in the window: moved up as far as it needs, scrolled where it is taller.
@@ -2129,7 +2136,7 @@ function PointerMenu({ at, items, onClose }: MenuProps) {
       {item.note && <small className="note">{item.note}</small>}
       {item.flag && item.value && <span className="val">{item.value}</span>}
       {!!item.count && <span className="cnt">{item.count}</span>}
-      {item.checked && <span className="val">✓</span>}
+      {(item.ticked ? item.ticked() : item.checked) && <span className="val">✓</span>}
     </>
   );
   return (
@@ -2188,12 +2195,13 @@ function PointerMenu({ at, items, onClose }: MenuProps) {
               <button
                 type="button"
                 // A choice, as Group by's, is ticked; something to do, as Add new's, is not.
-                role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
-                aria-checked={item.checked === undefined ? undefined : item.checked}
+                role={item.ticked ? 'menuitemcheckbox' : item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                aria-checked={item.ticked ? item.ticked() : item.checked}
                 disabled={item.disabled !== undefined}
                 className={rowClass(item) || undefined}
                 onClick={() => {
-                  onClose();
+                  if (item.ticked) redraw((n) => n + 1);
+                  else onClose();
                   item.run();
                 }}
               >

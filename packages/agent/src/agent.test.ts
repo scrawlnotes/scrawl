@@ -1,6 +1,6 @@
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
-import { columnCards, createBoard, createCollection, createFolder, createNote, createTaskList, listVersions, loadBoard, loadList, loadCollection, loadPeople, loadSchema, MemoryFs, readTrash, restoreFromTrash, saveBoard, saveMe, savePeople, serializeBoard, TEMPLATE_IDS, updateCard } from '@scrawlnotes/core';
+import { columnCards, createBoard, createCollection, createFolder, createNote, createTaskList, givenTo, listVersions, loadBoard, loadList, loadCollection, loadPeople, loadSchema, MemoryFs, readTrash, restoreFromTrash, saveBoard, saveMe, savePeople, serializeBoard, TEMPLATE_IDS, updateCard } from '@scrawlnotes/core';
 import { describe, expect, it } from 'vitest';
 import { cardsTool, commentTool, saveCardTool } from './cards';
 import { APPS_GUIDE, BRIEF, GUIDE } from './guide';
@@ -1515,6 +1515,31 @@ describe('mentions and reminders', () => {
     const wrong = columns.map((c) => (c.name === 'Review' ? { ...c, notify: ['Claude Code (KAAN-PC)'] } : c));
     expect((await refusal(writeTool(as, { path: board, part: 'columns', text: JSON.stringify(wrong) }, CLIENT))).message).toContain('A column tells people of the space');
     expect((await refusal(writeTool(as, { path: board, part: 'columns', text: JSON.stringify(columns.map((c) => (c.name === 'Review' ? { ...c, notify: ['Zeynep'] } : c))) }, CLIENT))).message).toContain('No one called Zeynep');
+  });
+
+  it('gives a card to several by a list of names, says them all, and neither takes nor joins one of others', async () => {
+    const { shared, board, as, later } = await team();
+    const self = 'me:4f2a9c1e';
+    const card = async (index = 0) => givenTo((await loadBoard(shared, board)).cards[index]!).map((ref) => ref.id);
+    await saveCardTool(as, CLIENT, { board: 'Scrawl', title: 'Export', assignee: ['Mert', 'Kaan', 'mert'] });
+    expect(await card()).toEqual(['mert', 'me']);
+    for (const assignee of ['Mert Kaya', 'me']) expect((await cardsTool(as, { board: 'Scrawl', assignee }, CLIENT)).data.cards).toMatchObject([{ assignee: ['Mert Kaya', 'Kaan Arslan'] }]);
+    expect((await cardsTool(as, { board: 'Scrawl', assignee: 'none' }, CLIENT)).data.cards).toEqual([]);
+    for (const assignee of ['self', ['Mert', 'self']]) expect((await refusal(saveCardTool(as, CLIENT, { board: 'Scrawl', id: 'SCR-1', assignee }))).message).toContain('SCR-1 is already given to Mert Kaya, Kaan Arslan');
+    // Everyone but the agent is reminded, its own person with the others.
+    expect((await saveCardTool(as, CLIENT, { board: 'Scrawl', id: 'SCR-1', remind: true })).data).toMatchObject({ reminded: 'Mert Kaya, Kaan Arslan' });
+    later(20);
+    expect((await refusal(saveCardTool(as, CLIENT, { board: 'Scrawl', id: 'SCR-1', remind: true }))).message).toContain('You reminded Mert Kaya of it 20 min ago');
+    // Given to it and to someone, taking it leaves both; one name alone, and null, are everyone it is given to.
+    await saveCardTool(as, CLIENT, { board: 'Scrawl', title: 'Import', assignee: ['Mert', 'self'] });
+    await saveCardTool(as, CLIENT, { board: 'Scrawl', id: 'SCR-2', assignee: 'self', column: 'Doing' });
+    expect(await card(1)).toEqual(['mert', self]);
+    await saveCardTool(as, CLIENT, { board: 'Scrawl', id: 'SCR-2', assignee: 'Mert' });
+    expect(await card(1)).toEqual(['mert']);
+    await saveCardTool(as, CLIENT, { board: 'Scrawl', id: 'SCR-1', assignee: null });
+    expect(await card()).toEqual([]);
+    const [import_] = (await cardsTool(as, { board: 'Scrawl', card: 'SCR-2' }, CLIENT)).data.cards as unknown as { activity: unknown[] }[];
+    expect(import_!.activity).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'assign', given: ['Mert Kaya', 'Claude Code (KAAN-PC) · Kaan'] }), expect.objectContaining({ kind: 'off', off: ['Claude Code (KAAN-PC) · Kaan'] })]));
   });
 
   it('reminds whoever a card or a task is given to, once an hour, and refuses what cannot be reminded', async () => {

@@ -1,9 +1,9 @@
-import { actorIn, type By, canRemind, isObject, readRemind, readStamp, readWorkedOn, refKey, type RemindEntry, type Stamp, stampOf, workedBy, type WorkedOn, writtenBy } from './activity';
+import { actorIn, type By, isObject, readRemind, readStamp, readWorkedOn, remindable, type RemindEntry, type Stamp, stampOf, workedBy, type WorkedOn, writtenBy } from './activity';
 import type { VaultFs } from './fs';
 import { isClock } from './day';
 import { firstDay, nextDay, parseRepeat, repeatOf } from './repeat';
 import { cleanLabels } from './labels';
-import { type PersonRef, readPersonRef } from './people';
+import { type PersonRef, readPersonRef, refKey } from './people';
 
 /** Priority 1 is the highest; 4 means no priority was set. */
 export type Priority = 1 | 2 | 3 | 4;
@@ -520,7 +520,7 @@ export type TaskPatch = Partial<Pick<Task, 'title' | 'description' | 'due' | 'pr
 export function remindTask(tasks: Task[], id: string, now: Clock = () => new Date(), by?: By, entry: string = newId()): Task[] {
   const actor = actorIn(by);
   const task = tasks.find((t) => t.id === id);
-  if (!task || task.done || !canRemind(task, actor, now())) return tasks;
+  if (!task || task.done || remindable(task, actor, now()).length === 0) return tasks;
   const stamp = iso(now);
   return tasks.map((t) => (t.id === id ? { ...t, updated: stamp, timeline: [...(t.timeline ?? []), { id: entry, at: stamp, ...stampOf(actor), kind: 'remind' as const, to: t.assignee! }] } : t));
 }

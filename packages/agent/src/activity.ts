@@ -1,4 +1,4 @@
-import { type Board, type Card, keyOf, loadPeople, type PersonRef, type Person, type Task, type VaultFs, workersOf } from '@scrawlnotes/core';
+import { type Board, type Card, gaveTo, keyOf, loadPeople, type PersonRef, type Person, type Task, type VaultFs, workersOf } from '@scrawlnotes/core';
 import { nameIn } from './space';
 
 // What mattered on a card or a task, as the tools give it (design/activity.md 5): who worked on
@@ -40,17 +40,22 @@ const createdOf = (item: { created: string; author?: PersonRef | null }, people:
 /** The latest of the entries, in the order they were written. */
 const latest = (entries: Entry[]): Entry[] => [...entries].sort((a, b) => a.at.localeCompare(b.at)).slice(-ACTIVITY_SHOWN);
 
+/** Whom a card is given to, as the tools say it: null for no one, the one alone, or the list of them. */
+export const oneOrAll = <T>(given: T[]): T | T[] | null => (given.length > 1 ? given : (given[0] ?? null));
+
 /** What mattered on a card: made, moved from a column to another, given to someone, subtasks ticked. */
 export function cardActivity(board: Board, card: Card, people: People): Entry[] {
   const column = (id: string | null) => (id ? (board.columns.find((c) => c.id === id)?.name ?? id) : null);
   // One ticked here and a card of its own since keeps its id.
   const subtask = (id: string) => (card.subtasks?.find((s) => s.id === id) ?? board.cards.find((c) => c.id === id))?.title ?? id;
+  const names = (refs: PersonRef[]) => refs.map((ref) => nameIn(ref, people));
   const entries = [createdOf(card, people)];
   for (const entry of card.timeline) {
     const by = writerOf(entry, people);
     const head = { at: entry.at, ...(by && { by }) };
     if (entry.kind === 'move') entries.push({ ...head, kind: 'move', from: column(entry.from), to: column(entry.to) });
-    else if (entry.kind === 'assign') entries.push({ ...head, kind: 'assign', given: entry.given ? nameIn(entry.given, people) : null });
+    else if (entry.kind === 'assign') entries.push({ ...head, kind: 'assign', given: oneOrAll(names(gaveTo(entry))), ...(entry.off?.length && { off: names(entry.off) }) });
+    else if (entry.kind === 'off') entries.push({ ...head, kind: 'off', off: names(entry.off) });
     else if (entry.kind === 'tick') entries.push({ ...head, kind: 'tick', subtasks: entry.subtasks.map(subtask) });
     else if (entry.kind === 'turned') {
       const from = board.cards.find((c) => c.id === entry.from);

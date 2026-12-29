@@ -3,7 +3,7 @@ import { basename, dirname, type VaultFs } from './fs';
 import { type Board, type Card, cardValues, isFinished } from './board';
 import { type Condition, type Field, isComplete, matchesCondition, readCondition } from './collection';
 import { sameLabel } from './labels';
-import { isAgentId, isMyWork, type PersonRef } from './people';
+import { type Given, givenTo, isAgentId, isMyWork, type PersonRef, refKey } from './people';
 import { spaceOf } from './spaces';
 import type { Subtask } from './subtasks';
 import { addDays, type Priority, type Task } from './tasks';
@@ -230,20 +230,21 @@ export function isOpening(choices: FilterChoices): boolean {
 }
 
 /** Who something is given to and who made it: what says whose work it is. */
-type Given = { assignee?: PersonRef | null; author?: PersonRef | null };
+type Whose = Given & { author?: PersonRef | null };
 
 /**
  * Whether something is given to one of `asked`; asking no one takes everything. The user's is their
  * work as Tasks' Mine has it (design/tasks.md 7.1): given to them or to an agent of theirs, or to
- * no one and made by them. Others' is what is given to someone and is not the user's. Without `me`,
+ * no one and made by them. Others' is what is given to someone and is not the user's; what is given
+ * to them together with others is theirs. Without `me`,
  * as in the personal space, everything is the user's.
  */
-function givenMatches(asked: string[], item: Given, me: string | undefined): boolean {
+function givenMatches(asked: string[], item: Whose, me: string | undefined): boolean {
   if (asked.length === 0) return true;
-  const ref = item.assignee;
-  const given = !!(ref?.id || ref?.name);
+  const refs = givenTo(item);
+  const given = refs.length > 0;
   const mine = !me || isMyWork(item, me);
-  return asked.some((who) => (who === GIVEN.nobody ? !given : who === GIVEN.me ? mine : who === GIVEN.others ? given && !mine : ref?.id === who));
+  return asked.some((who) => (who === GIVEN.nobody ? !given : who === GIVEN.me ? mine : who === GIVEN.others ? given && !mine : refs.some((ref) => ref.id === who)));
 }
 
 /** Whether something with these labels has one of `asked`, whatever their case; asking none takes everything. */
@@ -308,8 +309,8 @@ export function matchesFilter(filter: FilterChoices, list: string, task: Task, t
  * Whether an open subtask of a card or a record, in the board or the collection at `path`, is one
  * the filter shows: asked as a task without labels, and one given to no one is whose its card is.
  */
-export function matchesFilterSubtask(filter: FilterChoices, path: string, subtask: Subtask, of: Given, today: string, me?: string): boolean {
-  const asTask: Task = { ...subtask, parent: null, order: 0, updated: subtask.created, assignee: subtask.assignee ?? of.assignee, author: of.author };
+export function matchesFilterSubtask(filter: FilterChoices, path: string, subtask: Subtask, of: Whose, today: string, me?: string): boolean {
+  const asTask: Task & Given = { ...subtask, parent: null, order: 0, updated: subtask.created, ...(!subtask.assignee && { assignee: of.assignee, coassignees: of.coassignees }), author: of.author };
   return matchesFilter(filter, path, asTask, today, me);
 }
 
@@ -400,16 +401,16 @@ export interface PersonWork<T> {
 /**
  * Work under whom it is given to (design/tasks.md 2.7): each one's by day, what is late first and
  * what has no day last, then by priority. The people go by name, then the agents, then the user
- * `me`, then what is given to no one.
+ * `me`, then what is given to no one. A card given to several is under each of them.
  */
-export function byPerson<T>(items: T[], of: (item: T) => { assignee?: PersonRef | null | undefined; due: string | null; priority: Priority }, me?: string): PersonWork<T>[] {
+export function byPerson<T>(items: T[], of: (item: T) => Given & { due: string | null; priority: Priority }, me?: string): PersonWork<T>[] {
   const groups = new Map<string, PersonWork<T>>();
   for (const item of items) {
-    const ref = of(item).assignee;
-    const who = ref?.id || ref?.name ? ref : null;
-    const key = who ? (who.id ?? `name:${who.name}`) : '';
-    if (!groups.has(key)) groups.set(key, { who, items: [] });
-    groups.get(key)!.items.push(item);
+    const refs = givenTo(of(item));
+    for (const who of refs.length > 0 ? refs : [null]) {
+      if (!groups.has(refKey(who))) groups.set(refKey(who), { who, items: [] });
+      groups.get(refKey(who))!.items.push(item);
+    }
   }
   const rank = (who: PersonRef | null) => (!who ? 3 : who.id === me ? 2 : isAgentId(who.id) ? 1 : 0);
   for (const group of groups.values()) {

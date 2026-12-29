@@ -1,8 +1,8 @@
-import { dayOf, type PersonRef, type Task, workerKey, workersOf } from '@scrawlnotes/core';
+import { dayOf, type PersonRef, remindedBy, type Task, workerKey, workersOf } from '@scrawlnotes/core';
 import { t } from '@scrawlnotes/i18n';
 import type { ReactNode } from 'react';
 import { Dialog } from './dialogs';
-import { assigneeLabel, firstName, NameOf, type SpacePeople, WhoOf } from './People';
+import { assigneeLabel, firstName, NameOf, NamesOf, type SpacePeople, WhoOf } from './People';
 import { Reminded } from './Remind';
 import { clockTime, pastDayLabel } from './text';
 
@@ -44,15 +44,30 @@ export function ActivityLine({ who, team, at, today, children }: { who: PersonRe
   );
 }
 
-/** Who it was given to, as a line says it: "gave it to Kaan", "gave it to nobody". */
-export function GaveTo({ given, team }: { given: PersonRef | undefined; team: SpacePeople | null }) {
-  if (!given) return <>{t('card.gaveToNobody')}</>;
+/** Who it was given to and who was taken off it, as a line says it: "gave it to Kaan and Ada, took Mert off it", "gave it to nobody". */
+export function GaveTo({ who, off = [], team }: { who: PersonRef[]; off?: PersonRef[]; team: SpacePeople | null }) {
+  if (who.length + off.length === 0) return <>{t('card.gaveToNobody')}</>;
+  const [before, after] = t('card.tookOff', { names: '\u0000' }).split('\u0000');
+  const names = (refs: PersonRef[]) => (
+    <b>
+      <NamesOf who={refs} people={team?.people} first />
+    </b>
+  );
   return (
     <>
-      {t('card.gaveTo')}{' '}
-      <b>
-        <NameOf who={given} people={team?.people} first />
-      </b>
+      {who.length > 0 && (
+        <>
+          {t('card.gaveTo')} {names(who)}
+        </>
+      )}
+      {who.length > 0 && off.length > 0 && ', '}
+      {off.length > 0 && (
+        <>
+          {before}
+          {names(off)}
+          {after}
+        </>
+      )}
     </>
   );
 }
@@ -74,7 +89,7 @@ export function TaskEntries({ task, team, today }: { task: Task; team: SpacePeop
       )}
       {taskEntries(task).map((entry) => (
         <ActivityLine key={entry.id} who={writerOf(entry)} team={team} at={entry.at} today={today}>
-          {entry.kind === 'assign' ? <GaveTo given={entry.given} team={team} /> : entry.kind === 'remind' ? <Reminded to={entry.to} team={team} /> : entry.kind === 'done' ? t('tasks.finishedIt') : t('tasks.reopenedIt')}
+          {entry.kind === 'assign' ? <GaveTo who={entry.given ? [entry.given] : []} team={team} /> : entry.kind === 'remind' ? <Reminded who={remindedBy(entry)} team={team} /> : entry.kind === 'done' ? t('tasks.finishedIt') : t('tasks.reopenedIt')}
         </ActivityLine>
       ))}
     </>

@@ -9,6 +9,9 @@ import {
   faceFields,
   type Field,
   type FieldValue,
+  gaveTo,
+  givenTo,
+  giveTo,
   isComputed,
   isEmpty,
   isLink,
@@ -20,6 +23,8 @@ import {
   currencyOf,
   type PersonRef,
   type Priority,
+  refKey,
+  remindedBy,
   type Subtask,
   type TimelineEntry,
   valueText,
@@ -59,7 +64,7 @@ import { Reminded, remindLabel, remindOf } from './Remind';
 import { Icon, type IconName } from './Icon';
 import { boardLabel } from './items';
 import { ActivityLine, GaveTo, when, Writer, writerOf, writerText } from './Activity';
-import { assigneeLabel, NameOf, PersonPicker, type SpacePeople, WhoOf } from './People';
+import { assigneeLabel, Faces, NameOf, NamesOf, PersonPicker, type SpacePeople, Ticking, WhoOf } from './People';
 import { PeopleSheet } from './PhoneSpaces';
 import { AssigneeSheet, KindMark, PhaseSheet, StatusSheet } from './PhoneBoard';
 import { LinkSheet } from './PhoneCollection';
@@ -126,38 +131,43 @@ export interface CardPanelActions {
 
 /**
  * Who a card is given to in a space with people, after the Card assign view of
- * design/mockups.html: the person, or Nobody, in a field that opens the people of the space.
+ * design/mockups.html: the person, each on a line of their own when there are several
+ * (design/card-people.html), or Nobody, in a field that opens the people of the space; `one` for
+ * what has a single owner.
  */
-function AssigneeField({ team, current, onPick }: { team: SpacePeople; current: PersonRef | null; onPick: (assignee: PersonRef | null) => void }) {
+function AssigneeField({ team, given, one, onGive }: { team: SpacePeople; given: PersonRef[]; one: boolean; onGive: (people: PersonRef[]) => void }) {
   const [open, setOpen] = useState(false);
   const field = useRef<HTMLButtonElement>(null);
-  const name = current ? assigneeLabel(current, team.people) : null;
   return (
     <>
-      <button ref={field} id="card-assignee" type="button" className={`st-field who-field${open ? ' open' : ''}`} aria-haspopup="listbox" aria-expanded={open} title={name ?? undefined} onClick={() => setOpen(!open)}>
-        {current ? (
-          <>
-            <WhoOf who={current} people={team.people} />
+      <button ref={field} id="card-assignee" type="button" className={`st-field who-field${open ? ' open' : ''}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {given.map((who) => (
+          <span key={refKey(who)} className="p" title={assigneeLabel(who, team.people)}>
+            <WhoOf who={who} people={team.people} />
             <span className="nm">
-              <NameOf who={current} people={team.people} />
+              <NameOf who={who} people={team.people} />
             </span>
-          </>
-        ) : (
-          <span className="nm none">{t('people.nobody')}</span>
-        )}
+          </span>
+        ))}
+        {given.length === 0 && <span className="nm none">{t('people.nobody')}</span>}
       </button>
-      {open && field.current && (
+      {open && field.current && one && (
         <PersonPicker
           anchor={field.current}
           team={team}
-          current={current}
+          current={given[0] ?? null}
           onPick={(assignee) => {
             setOpen(false);
             field.current?.focus();
-            onPick(assignee);
+            onGive(assignee ? [assignee] : []);
           }}
           onClose={() => setOpen(false)}
         />
+      )}
+      {open && field.current && !one && (
+        <Ticking given={given} onGive={onGive}>
+          {(list) => <PersonPicker anchor={field.current!} team={team} {...list} onClose={() => setOpen(false)} />}
+        </Ticking>
       )}
     </>
   );
@@ -526,8 +536,9 @@ function Timeline({ board, path, card, team, today, actions }: { board: Board; p
       {card.timeline.map((entry) => {
         const who = writerOf(entry);
         if (entry.kind === 'move') return line(entry.id, who, entry.from === null ? t('card.movedIn', { to: columnName(entry.to) }) : t('card.moved', { from: columnName(entry.from), to: columnName(entry.to) }), entry.at);
-        if (entry.kind === 'assign') return line(entry.id, who, <GaveTo given={entry.given} team={team} />, entry.at);
-        if (entry.kind === 'remind') return line(entry.id, who, <Reminded to={entry.to} team={team} />, entry.at);
+        if (entry.kind === 'assign') return line(entry.id, who, <GaveTo who={gaveTo(entry)} off={entry.off} team={team} />, entry.at);
+        if (entry.kind === 'off') return line(entry.id, who, <GaveTo who={[]} off={entry.off} team={team} />, entry.at);
+        if (entry.kind === 'remind') return line(entry.id, who, <Reminded who={remindedBy(entry)} team={team} />, entry.at);
         if (entry.kind === 'tick') {
           const one = entry.subtasks.length === 1 ? subtaskTitle(entry.subtasks[0]) : undefined;
           return line(entry.id, who, one ? t('card.tickedOne', { title: one }) : t('card.ticked', { count: entry.subtasks.length }), entry.at);
@@ -687,6 +698,7 @@ export function CardPanel({ board, path, card, today, actions, escape = false, o
   const team = actions.people?.(path) ?? null;
   // Remind under Assignee (design/notifications.md 4).
   const remind = remindOf(card, team, isFinished(board, card), actions.onServer?.(path) ?? false);
+  const given = givenTo(card);
   // A comment's box is made anew once it is sent: empty again.
   const [sent, setSent] = useState(0);
   const ctx: ValueContext = {
@@ -826,9 +838,9 @@ export function CardPanel({ board, path, card, today, actions, escape = false, o
           <LabelsField id="card-labels" path={path} labels={card.labels ?? []} onChange={(labels) => update({ labels })} />
           <label htmlFor="card-due">{closes(board) ? t('card.closes') : t('card.due')}</label>
           <DueField due={card.due ?? null} today={today} onPick={(due) => update({ due })} />
-          <label htmlFor="card-assignee">{board.next ? t('card.owner') : t('card.assignee')}</label>
+          <label htmlFor="card-assignee">{board.next ? t('card.owner') : given.length > 1 ? t('card.assignees') : t('card.assignee')}</label>
           {team ? (
-            <AssigneeField team={team} current={card.assignee ?? null} onPick={(assignee) => update({ assignee })} />
+            <AssigneeField team={team} given={given} one={!!board.next} onGive={(people) => update(giveTo(people))} />
           ) : (
             <TextField
               id="card-assignee"
@@ -993,6 +1005,7 @@ export function PhoneCardPage({ board, path, card, today, actions }: {
   // In a space with people a card is given to one of them; in the personal space a name is typed.
   const team = actions.people?.(path) ?? null;
   const remind = remindOf(card, team, isFinished(board, card), actions.onServer?.(path) ?? false);
+  const given = givenTo(card);
   const [sent, setSent] = useState(0);
   const workers = workersOf(card);
   const ctx: ValueContext = {
@@ -1158,13 +1171,11 @@ export function PhoneCardPage({ board, path, card, today, actions }: {
             {row('calendar', closes(board) ? t('card.closes') : t('card.due'), card.due ? <span className={dueClass(card.due, today)}>{dueLabel(card.due, today)}</span> : none, () => setPicking('due'))}
             {row(
               'person',
-              t('card.assignee'),
-              card.assignee ? (
+              given.length > 1 ? t('card.assignees') : t('card.assignee'),
+              given.length > 0 ? (
                 <>
-                  <WhoOf who={card.assignee} people={team?.people} />
-                  <span className="tx">
-                    <NameOf who={card.assignee} people={team?.people} />
-                  </span>
+                  <Faces who={given} people={team?.people} />
+                  <span className="tx">{given.length > 2 ? t('count.people', { count: given.length }) : <NamesOf who={given} people={team?.people} first={given.length > 1} />}</span>
                 </>
               ) : (
                 <span className="none">{t('card.unassigned')}</span>
@@ -1262,8 +1273,12 @@ export function PhoneCardPage({ board, path, card, today, actions }: {
       {picking === 'labels' && <LabelSheet path={path} about={card.title} labels={card.labels ?? []} onChange={(labels) => update({ labels })} onClose={() => setPicking(null)} />}
       {picking === 'due' && <DateSheet title={card.title} current={card.due} today={today} onPick={(due) => update({ due })} onClose={() => setPicking(null)} />}
       {picking === 'assignee' &&
-        (team ? (
+        (team && board.next ? (
           <PeopleSheet about={card.title} team={team} current={card.assignee ?? null} onPick={(assignee) => update({ assignee })} onClose={() => setPicking(null)} />
+        ) : team ? (
+          <Ticking given={given} onGive={(people) => update(giveTo(people))}>
+            {(list) => <PeopleSheet about={card.title} team={team} {...list} onClose={() => setPicking(null)} />}
+          </Ticking>
         ) : (
           <AssigneeSheet value={card.assignee?.name ?? ''} onSave={(name) => update({ assignee: name ? { name } : null })} onClose={() => setPicking(null)} />
         ))}

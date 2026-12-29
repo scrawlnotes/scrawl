@@ -11,7 +11,7 @@ import { LABELS_FILE, parseLabels, serializeLabels, type SpaceLabel } from '../l
 import { RULES_FILE } from '../rules';
 import { mergeMe, parseMe, serializeMe } from '../me';
 import { CALENDARS_FILE, mergeCalendarChoice, parseCalendarChoice } from '../outlook';
-import { mergePeople, parsePeople } from '../people';
+import { giveTo, givenTo, mergePeople, parsePeople, refKey } from '../people';
 import { mergeOrders, ORDER_FILE, parseOrders, serializeOrders } from '../order';
 import { mergeQuickOrders, parseQuickOrder, QUICK_NOTES_FILE, serializeQuickOrder } from '../quick-notes';
 import { parseSpace, serializeSpace } from '../space';
@@ -192,13 +192,21 @@ function mergeTask(was: Task | undefined, mine: Task, theirs: Task): Task {
   return task;
 }
 
-function mergeCard(was: Card | undefined, mine: Card, theirs: Card): Card {
+function mergeCard(was: Card | undefined, mine: Card, theirs: Card, oneOwner: boolean): Card {
   const card = mergeFields(was, mine, theirs, 'updated');
   // Subtasks one by one, as the timeline: what each side added stays, and a change on one side is kept.
   const subtasks = mergeRecords(was?.subtasks ?? [], mine.subtasks ?? [], theirs.subtasks ?? [], byId, (b, l, r) => mergeFields(b, l, r));
   const merged: Card = { ...card, timeline: mergeTimeline(was?.timeline ?? [], mine.timeline, theirs.timeline) };
   if (subtasks.length > 0) merged.subtasks = subtasks;
   else delete merged.subtasks;
+  // Who it is given to, person by person: one added on each side both stay, one taken off on a side goes. A deal keeps the one owner of the later change.
+  if (!oneOwner) {
+    const { assignee, coassignees } = giveTo(mergeRecords(givenTo(was ?? {}), givenTo(mine), givenTo(theirs), refKey, (b, l, r) => mergeFields(b, l, r)));
+    if (assignee) merged.assignee = assignee;
+    else delete merged.assignee;
+    if (coassignees.length > 0) merged.coassignees = coassignees;
+    else delete merged.coassignees;
+  }
   // Attached files the same way: what each side attached stays, one taken off on a side goes.
   const files = mergeRecords(was?.attachments ?? [], mine.attachments ?? [], theirs.attachments ?? [], byId, (b, l, r) => mergeFields(b, l, r));
   if (files.length > 0) merged.attachments = files;
@@ -237,7 +245,7 @@ function mergeBoard(base: string, local: string, remote: string): string {
   const [b, l, r] = [base, local, remote].map(parseBoard) as [Board, Board, Board];
   const columns = mergeRecords(b.columns, l.columns, r.columns, byId, (was, mine, theirs) => mergeFields(was, mine, theirs));
   const phases = mergeRecords(b.phases, l.phases, r.phases, byId, (was, mine, theirs) => mergeFields(was, mine, theirs));
-  const merged = mergeRecords(b.cards, l.cards, r.cards, byId, mergeCard);
+  const merged = mergeRecords(b.cards, l.cards, r.cards, byId, (was, mine, theirs) => mergeCard(was, mine, theirs, !!mergeValue(b.next, l.next, r.next)));
   const keyed = separateKeys(merged, Math.max(l.nextKey, r.nextKey));
   const board: Board = {
     prefix: mergeValue(b.prefix, l.prefix, r.prefix),

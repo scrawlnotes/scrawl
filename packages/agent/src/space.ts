@@ -10,6 +10,8 @@ import {
   dirname,
   fileNameOf,
   fold,
+  type Given,
+  givenTo,
   isAgent,
   isAgentId,
   KEYS_EXT,
@@ -21,7 +23,7 @@ import {
   type Record as CollectionRecord,
   readTree,
   refOf,
-  REMIND_EVERY_MS,
+  remindable,
   sameAgent,
   savePeople,
   shownName,
@@ -334,6 +336,9 @@ export function isAssignee(given: { id?: string; name?: string } | null | undefi
   return given.id === asked.trim() || [given.name, row?.name, nameIn(given, people)].some((name) => !!name && same(name, asked));
 }
 
+/** Whether what is given to `given` is what `isAssignee` asks for: any one of them, or "none" for no one. */
+export const isGivenTo = (given: PersonRef[], asked: string, person: Person | null, self: AgentRow | null, people: PersonRow[]): boolean => (given.length > 0 ? given : [null]).some((ref) => isAssignee(ref, asked, person, self, people));
+
 /** Who someone is, by name, as the tools say it: a person's name; an agent's with whose it is, "Claude Code (KAAN-PC) · Kaan". */
 export function nameIn(who: { id?: string; name?: string }, people: Pick<PersonRow, 'id' | 'name' | 'agent'>[]): string {
   const row = who.id ? people.find((p) => p.id === who.id) : undefined;
@@ -399,29 +404,39 @@ export async function mentionsMade(fs: VaultFs, text: string): Promise<string> {
 /**
  * Refuses a reminder that cannot be sent (design/notifications.md 4 and 8): of a card or a task not
  * finished, given to a person other than the one the agent works for, by an agent whose identity
- * is known, once an hour.
+ * is known, once an hour. Gives the names of those it reminds.
  */
-export function checkRemind(item: { assignee?: PersonRef | null; timeline?: readonly { kind: string }[] }, finished: boolean, actor: Actor, who: Who, now: Date) {
-  const to = item.assignee;
+export function checkRemind(item: Given & { timeline?: readonly { kind: string }[] }, finished: boolean, actor: Actor, who: Who, now: Date): string {
+  const given = givenTo(item);
   if (!actor.id) throw new Refusal('Who you are is not known here, so you cannot remind anyone; nothing was written');
   if (finished) throw new Refusal('It is finished: there is nothing to remind anyone of; nothing was written');
-  if (!to?.id) throw new Refusal('It is given to no one: give it to someone first; nothing was written');
-  if (isAgentId(to.id) || to.id === actor.id) throw new Refusal('It is given to an agent: only people are reminded; nothing was written');
-  if (to.id === who.me?.id) throw new Refusal('It is given to the person you work for: tell them yourself; nothing was written');
-  const last = lastReminded(item.timeline, actor.id, to.id);
-  if (last && now.getTime() - Date.parse(last) < REMIND_EVERY_MS) {
+  if (!given.some((ref) => ref.id)) throw new Refusal('It is given to no one: give it to someone first; nothing was written');
+  const people = given.filter((ref) => ref.id && !isAgentId(ref.id) && ref.id !== actor.id);
+  if (people.length === 0) throw new Refusal('It is given to an agent: only people are reminded; nothing was written');
+  const others = people.filter((ref) => ref.id !== who.me?.id);
+  if (others.length === 0) throw new Refusal('It is given to the person you work for: tell them yourself; nothing was written');
+  const names = (refs: PersonRef[]) => refs.map((ref) => ref.name ?? ref.id).join(', ');
+  const due = remindable(item, actor, now);
+  if (!due.some((ref) => ref.id !== who.me?.id)) {
+    // The one it can be sent to again the soonest.
+    const last = others.map((ref) => lastReminded(item.timeline, actor.id, ref.id)!).sort()[0]!;
     const minutes = Math.max(1, Math.round((now.getTime() - Date.parse(last)) / 60_000));
-    throw new Refusal(`You reminded ${to.name ?? 'them'} of it ${minutes} min ago; once an hour; nothing was written`, { reminded: last });
+    throw new Refusal(`You reminded ${names(others)} of it ${minutes} min ago; once an hour; nothing was written`, { reminded: last });
   }
+  return names(due);
 }
 
 /**
  * An agent giving itself what is someone else's is refused, so two agents working from one board
- * do not take the same card (design/agent-tickets.md 6.2); one given no one or itself already is taken.
+ * do not take the same card (design/agent-tickets.md 6.2), nor does it put itself beside them; one
+ * given no one, or itself already, alone or with others, is taken.
  */
-export async function checkTake(fs: VaultFs, given: PersonRef | null | undefined, asked: PersonRef | null | undefined, who: Who, what: string) {
-  if (!who.self || asked?.id !== who.self.id || (!given?.id && !given?.name) || given.id === who.self.id) return;
-  const whose = nameIn(given, await loadPeople(fs).catch(() => []));
+export async function checkTake(fs: VaultFs, item: Given, asked: PersonRef[], who: Who, what: string) {
+  const given = givenTo(item);
+  const self = who.self?.id;
+  if (!self || !asked.some((ref) => ref.id === self) || given.length === 0 || given.some((ref) => ref.id === self)) return;
+  const people = await loadPeople(fs).catch(() => []);
+  const whose = given.map((ref) => nameIn(ref, people)).join(', ');
   throw new Refusal(`${what} is already given to ${whose}: take another one; nothing was written`, { taken: whose });
 }
 

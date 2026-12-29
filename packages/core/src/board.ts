@@ -1,9 +1,9 @@
-import { type Actor, actorIn, type By, canRemind, isObject, readRemind, readStamp, readWorkedOn, refKey, type RemindEntry, type Stamp, stampOf, workedBy, type WorkedOn, writtenBy } from './activity';
+import { type Actor, actorIn, type By, isObject, readRemind, readStamp, readWorkedOn, remindable, type RemindEntry, type Stamp, stampOf, workedBy, type WorkedOn, writtenBy } from './activity';
 import { type Collection, evaluateFormula, type Field, type FieldValue, isEmpty, isLink, type LinkedBlock, linkedRecords, pointsAt, readFields, readLinkedBlock, readValue, type Record as CollectionRecord, valueText } from './collection';
 import { type ChoiceRenames, renameChoices } from './fields';
 import type { VaultFs } from './fs';
 import { cleanLabels } from './labels';
-import { type PersonRef, readPersonRef } from './people';
+import { type Given, giveTo, givenTo, type PersonRef, readPeople, readPersonRef, refKey } from './people';
 import { rebaseBoard } from './spaces';
 import { addSubtask, type NewSubtask, readSubtasks, SUBTASK_NOTES_KEY, type Subtask, writtenSubtask, writtenSubtaskNotes } from './subtasks';
 import type { Priority } from './tasks';
@@ -58,12 +58,38 @@ export interface Phase {
 export type TimelineEntry =
   | (Stamp & { kind: 'move'; from: string | null; to: string })
   | (Stamp & { kind: 'comment'; text: string; edited?: string })
-  | (Stamp & { kind: 'assign'; given?: PersonRef })
+  | GiveEntry
+  | (Stamp & { kind: 'off'; off: PersonRef[] })
   | (Stamp & { kind: 'tick'; subtasks: string[] })
   | (Stamp & { kind: 'attach'; files: string[] })
   | (Stamp & { kind: 'turned'; from: string })
   | RemindEntry
   | (Stamp & { kind: 'unknown'; raw: { [key: string]: unknown } });
+
+/**
+ * Who a card was given to: `given` and, given to several at once, the others in `also`; nobody with
+ * neither. `off` is who was taken off it in the same change while others stay; taken off alone they
+ * are an entry of their own, `off`, which an older version keeps without reading it as nobody.
+ */
+export type GiveEntry = Stamp & { kind: 'assign'; given?: PersonRef; also?: PersonRef[]; off?: PersonRef[] };
+
+/** Everyone an entry says a card was given to. */
+export const gaveTo = (entry: Pick<GiveEntry, 'given' | 'also'>): PersonRef[] => [...(entry.given ? [entry.given] : []), ...(entry.also ?? [])];
+
+/** What a timeline says of who a card is given to changing; nothing when it did not. */
+function gaveEntry(was: Given, now: Given, actor: Actor, stamp: string): TimelineEntry[] {
+  const [before, after] = [givenTo(was), givenTo(now)];
+  const lacks = (list: PersonRef[]) => (ref: PersonRef) => !list.some((each) => refKey(each) === refKey(ref));
+  const added = after.filter(lacks(before));
+  const gone = before.filter(lacks(after));
+  if (added.length === 0 && gone.length === 0) return [];
+  const head = { id: newId(), at: stamp, ...stampOf(actor) };
+  // With no one left of those it had, it is given anew: who had it is not said, as with one person.
+  const off = after.length > added.length ? gone : [];
+  if (added.length === 0 && off.length > 0) return [{ ...head, kind: 'off', off }];
+  const { assignee, coassignees } = giveTo(added);
+  return [{ ...head, kind: 'assign', ...(assignee && { given: assignee }), ...(coassignees.length > 0 && { also: coassignees }), ...(off.length > 0 && { off }) }];
+}
 
 /** Ticks of one actor this close after its last are written as the same entry. */
 const TICKS_TOGETHER_MS = 10 * 60 * 1000;
@@ -96,8 +122,10 @@ export interface Card {
   due: string | null;
   /** Free words; a board colours them. Left out when empty. */
   labels?: string[];
-  /** Who it is given to: a person or an agent of the space, or in the personal space a name as it was typed. */
+  /** Who it is given to: a person or an agent of the space, or in the personal space a name as it was typed; the first of them when there are several (`givenTo` reads them all). */
   assignee?: PersonRef | null;
+  /** The others it is given to, alike; left out when it has one or none. */
+  coassignees?: PersonRef[];
   /** Who made it. */
   author?: PersonRef | null;
   /** Path of the note the card was made from. */
@@ -483,6 +511,8 @@ function parseCards(list: unknown, columns: Column[]): Card[] {
       if (ref) card[key] = ref;
       else delete card[key];
     }
+    // Each person once; with no first one, as an older version leaves it, the next of them is.
+    setGiven(card, readPeople(givenTo({ assignee: card.assignee, coassignees: readPeople(raw.coassignees) })));
   }
   // A subtask turned into a card on one device and changed on another is the card: its id says so.
   // shortcut: what the other device changed of it is lost; carry it onto the card if that is ever missed.
@@ -526,9 +556,12 @@ function parseTimeline(list: unknown): TimelineEntry[] {
     } else if (kind === 'comment' && typeof rest.text === 'string') {
       out.push({ ...rest, ...stamp, kind: 'comment', text: rest.text, ...(typeof rest.edited === 'string' && { edited: rest.edited }) });
     } else if (kind === 'assign') {
-      const { given, ...others } = rest;
+      const { given, also, off, ...others } = rest;
       const ref = readPersonRef(given);
-      out.push({ ...others, ...stamp, kind: 'assign', ...(ref && { given: ref }) });
+      const [more, gone] = [readPeople(also), readPeople(off)];
+      out.push({ ...others, ...stamp, kind: 'assign', ...(ref && { given: ref }), ...(more.length > 0 && { also: more }), ...(gone.length > 0 && { off: gone }) });
+    } else if (kind === 'off' && readPeople(rest.off).length > 0) {
+      out.push({ ...rest, ...stamp, kind: 'off', off: readPeople(rest.off) });
     } else if (kind === 'tick' && Array.isArray(rest.subtasks)) {
       out.push({ ...rest, ...stamp, kind: 'tick', subtasks: rest.subtasks.filter((s): s is string => typeof s === 'string') });
     } else if (kind === 'attach' && Array.isArray(rest.files)) {
@@ -898,6 +931,8 @@ export interface NewCard {
   due?: string | null;
   labels?: string[];
   assignee?: PersonRef | null;
+  /** The others it is given to, with `assignee`. */
+  coassignees?: PersonRef[];
   /** Who makes it; without one, the name its timeline is written with. */
   author?: PersonRef | null;
   /** The note it was made from. */
@@ -941,13 +976,14 @@ export function addCard(board: Board, input: NewCard, now: Clock = () => new Dat
     due: input.due ?? null,
     ...(input.labels && input.labels.length > 0 && { labels: cleanLabels(input.labels) }),
     ...(input.assignee && { assignee: input.assignee }),
+    ...(input.coassignees?.length && { coassignees: input.coassignees }),
     ...(input.author ? { author: input.author } : (actor.id || actor.name) && { author: { ...(actor.id && { id: actor.id }), ...(actor.name && { name: actor.name }) } }),
     ...(input.note && { note: input.note }),
     ...(input.values && filledValues(input.values) && { values: filledValues(input.values) }),
     created: stamp,
     updated: stamp,
     completed: columnOf(board, { column } as Card)?.kind === 'done' ? stamp : null,
-    timeline: input.assignee ? [{ id: newId(), at: stamp, ...stampOf(actor), kind: 'assign', given: input.assignee }] : [],
+    timeline: gaveEntry({}, input, actor, stamp),
   };
   const subtasks = (input.subtasks ?? []).reduce<Subtask[]>((list, s) => addSubtask(list, s, now), []);
   if (subtasks.length > 0) card.subtasks = subtasks;
@@ -959,8 +995,8 @@ export function addCard(board: Board, input: NewCard, now: Clock = () => new Dat
   return parent ? putUnder(added, id, parent.id, now, by) : added;
 }
 
-/** What can be changed of a card by editing it; `values` changes only the board's fields it names. */
-export type CardPatch = Partial<Pick<Card, 'title' | 'description' | 'priority' | 'due' | 'labels' | 'assignee' | 'phase' | 'subtasks' | 'note'>> & { values?: { [key: string]: FieldValue } };
+/** What can be changed of a card by editing it; `values` changes only the board's fields it names. An `assignee` gives it to them alone, or with the `coassignees` beside it (`giveTo`). */
+export type CardPatch = Partial<Pick<Card, 'title' | 'description' | 'priority' | 'due' | 'labels' | 'assignee' | 'coassignees' | 'phase' | 'subtasks' | 'note'>> & { values?: { [key: string]: FieldValue } };
 
 /**
  * Changes a card. An empty title keeps the old one; an empty description, label list, assignee
@@ -982,14 +1018,12 @@ export function updateCard(board: Board, id: string, patch: CardPatch, now: Cloc
       if (patch.due !== undefined) next.due = patch.due;
       if (patch.description !== undefined) setOrDrop(next, 'description', patch.description.trim() || undefined);
       if (patch.labels !== undefined) setOrDrop(next, 'labels', patch.labels.length ? cleanLabels(patch.labels) : undefined);
-      if (patch.assignee !== undefined) setOrDrop(next, 'assignee', patch.assignee || undefined);
+      if (patch.assignee !== undefined) setGiven(next, givenTo(patch));
       if (patch.phase !== undefined) setOrDrop(next, 'phase', patch.phase && board.phases.some((p) => p.id === patch.phase) ? patch.phase : undefined);
       if (patch.values !== undefined) setOrDrop(next, 'values', filledValues({ ...c.values, ...patch.values }));
       if (patch.subtasks !== undefined) setOrDrop(next, 'subtasks', patch.subtasks.length > 0 ? patch.subtasks : undefined);
       if (patch.note !== undefined) setOrDrop(next, 'note', patch.note || undefined);
-      if (patch.assignee !== undefined && refKey(c.assignee) !== refKey(next.assignee)) {
-        next.timeline = [...next.timeline, { id: newId(), at: stamp, ...stampOf(actor), kind: 'assign', ...(next.assignee && { given: next.assignee }) }];
-      }
+      if (patch.assignee !== undefined) next.timeline = [...next.timeline, ...gaveEntry(c, next, actor, stamp)];
       const ticked = (next.subtasks ?? []).filter((s) => s.done && !c.subtasks?.find((was) => was.id === s.id)?.done).map((s) => s.id);
       if (patch.subtasks !== undefined && ticked.length > 0) next.timeline = withTicks(next.timeline, ticked, actor, stamp);
       return workedBy(next, actor, stamp);
@@ -1006,7 +1040,14 @@ function withTicks(timeline: TimelineEntry[], ticked: string[], actor: Actor, st
   return [...timeline, { id: newId(), at: stamp, ...stampOf(actor), kind: 'tick', subtasks: ticked }];
 }
 
-function setOrDrop<K extends 'description' | 'labels' | 'assignee' | 'phase' | 'values' | 'subtasks' | 'note'>(card: Card, field: K, value: Card[K] | undefined): void {
+/** Gives a card to these people, in their order. */
+function setGiven(card: Card, people: PersonRef[]): void {
+  const { assignee, coassignees } = giveTo(people);
+  setOrDrop(card, 'assignee', assignee ?? undefined);
+  setOrDrop(card, 'coassignees', coassignees.length > 0 ? coassignees : undefined);
+}
+
+function setOrDrop<K extends 'description' | 'labels' | 'assignee' | 'coassignees' | 'phase' | 'values' | 'subtasks' | 'note'>(card: Card, field: K, value: Card[K] | undefined): void {
   if (value === undefined) delete card[field];
   else card[field] = value;
 }
@@ -1078,16 +1119,17 @@ export function relinkBoardNote(board: Board, from: string, to: string): Board {
 // ---------- reminding ----------
 
 /**
- * The one a card is given to reminded of it (design/notifications.md 4): an entry on its timeline,
- * which tells them. Not for a card given to no one, to the one reminding, to an agent, nor a
- * finished one; not twice by the same person within an hour. Nobody worked on it for that.
+ * Those a card is given to reminded of it (design/notifications.md 4): an entry on its timeline,
+ * which tells them. Not the one reminding, nor an agent, nor of a finished card; not one twice by
+ * the same person within an hour. Nobody worked on it for that.
  */
 export function remindCard(board: Board, cardId: string, now: Clock = () => new Date(), by?: By, id: string = newId()): Board {
   const actor = actorIn(by);
   const card = board.cards.find((c) => c.id === cardId);
-  if (!card || isFinished(board, card) || !canRemind(card, actor, now())) return board;
+  const [to, ...also] = card && !isFinished(board, card) ? remindable(card, actor, now()) : [];
+  if (!to) return board;
   const stamp = iso(now);
-  return mapCard(board, cardId, (c) => ({ ...c, updated: stamp, timeline: [...c.timeline, { id, at: stamp, ...stampOf(actor), kind: 'remind', to: c.assignee! }] }));
+  return mapCard(board, cardId, (c) => ({ ...c, updated: stamp, timeline: [...c.timeline, { id, at: stamp, ...stampOf(actor), kind: 'remind', to, ...(also.length > 0 && { also }) }] }));
 }
 
 // ---------- comments ----------
@@ -1265,7 +1307,8 @@ export function cardBrief(board: Board, card: Card, notes: NoteTexts = {}): stri
   if (card.priority < 4) fields.push(`Priority: p${card.priority}`);
   if (card.due) fields.push(`Due: ${card.due}`);
   if (card.labels?.length) fields.push(`Labels: ${card.labels.join(', ')}`);
-  if (card.assignee?.name) fields.push(`Assignee: ${card.assignee.name}`);
+  const who = givenTo(card).flatMap((ref) => ref.name ?? []);
+  if (who.length > 0) fields.push(`${who.length > 1 ? 'Assignees' : 'Assignee'}: ${who.join(', ')}`);
   const parent = parentOf(board, card);
   if (parent) fields.push(`Part of: ${keyOf(board, parent)} ${parent.title}`);
   for (const field of board.fields ?? []) {

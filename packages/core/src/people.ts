@@ -182,6 +182,35 @@ export function readPersonRef(raw: unknown): PersonRef | undefined {
   return ref.id || ref.name ? ref : undefined;
 }
 
+/** Several people as a file has them, each once, those who are no one left out. */
+export function readPeople(raw: unknown): PersonRef[] {
+  const out = new Map<string, PersonRef>();
+  for (const each of Array.isArray(raw) ? raw : []) {
+    const ref = readPersonRef(each);
+    if (ref && !out.has(refKey(ref))) out.set(refKey(ref), ref);
+  }
+  return [...out.values()];
+}
+
+/** A person something is given to, to tell whether it changed: their id, else their name. */
+export const refKey = (ref: PersonRef | null | undefined) => (ref ? (ref.id ?? `name:${ref.name ?? ''}`) : '');
+
+/**
+ * Who something is given to, as its file has it. A card can be given to several people, all alike:
+ * the first is its `assignee`, which is all an older version reads, and the others are its
+ * `coassignees`, which it keeps. A task and a subtask have one at most.
+ */
+export interface Given {
+  assignee?: PersonRef | null;
+  coassignees?: PersonRef[];
+}
+
+/** Everyone something is given to, in the order they were picked. */
+export const givenTo = (item: Given): PersonRef[] => [...(item.assignee ? [item.assignee] : []), ...(item.coassignees ?? [])];
+
+/** Several people as a card has them, or a patch of one: nobody with none. */
+export const giveTo = (people: PersonRef[]): { assignee: PersonRef | null; coassignees: PersonRef[] } => ({ assignee: people[0] ?? null, coassignees: people.slice(1) });
+
 /** A person of the space as a task or a card is given to them. */
 export const refOf = (person: Pick<Person, 'id' | 'name'>): PersonRef => ({ id: person.id, ...(person.name && { name: person.name }) });
 
@@ -193,12 +222,12 @@ export function refName(ref: PersonRef, people: Person[]): string | undefined {
 
 /**
  * Whether a task or a card of a shared space is the work of the person `me`, for Tasks' Mine and a filter's Me:
- * given to them or to an agent of theirs, or given to no one and made by them or their agent. One
- * given by a name alone, or made by no one known, is theirs as well.
+ * given to them or to an agent of theirs, whoever else it is given to, or given to no one and made
+ * by them or their agent. One given by a name alone, or made by no one known, is theirs as well.
  */
-export function isMyWork(item: { assignee?: PersonRef | null; author?: PersonRef | null }, me: string): boolean {
-  const ref = item.assignee ?? item.author;
-  return !ref?.id || ownerOf(ref.id) === me;
+export function isMyWork(item: Given & { author?: PersonRef | null }, me: string): boolean {
+  const refs = givenTo(item);
+  return (refs.length > 0 ? refs : [item.author]).some((ref) => !ref?.id || ownerOf(ref.id) === me);
 }
 
 /** The name a person is shown under; one without a name is Unnamed, which the interface words. */

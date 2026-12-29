@@ -365,7 +365,7 @@ async function applyTask(space: AgentSpace, list: TaskList, path: string, args: 
       throw new Refusal(`No task ${args.id} in ${listName(path)}`, { list: path });
     }
     if (args.title !== undefined && !args.title.trim()) throw new Refusal('A task’s title cannot be empty; leave title out to keep it', { id: task.id });
-    await checkTake(space.fs, task.assignee, assignee, who, `"${task.title}"`);
+    await checkTake(space.fs, task, assignee ? [assignee] : [], who, `"${task.title}"`);
     if (args.time && !(due === undefined ? task.due : due)) throw new Refusal('A time is of a day: give due as well', { id: task.id });
     id = task.id;
     tasks = updateTask(
@@ -439,9 +439,8 @@ async function applyTask(space: AgentSpace, list: TaskList, path: string, args: 
   let reminded: string | undefined;
   if (args.remind) {
     const task = tasks.find((t) => t.id === id)!;
-    checkRemind(task, task.done, actor, who, clock());
+    reminded = checkRemind(task, task.done, actor, who, clock());
     tasks = remindTask(tasks, id, clock, actor);
-    reminded = task.assignee!.name ?? task.assignee!.id!;
   }
   let written: TaskList = { ...list, tasks };
   // A new one is where parent and section put it already; after moves it among its siblings.

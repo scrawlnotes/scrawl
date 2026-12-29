@@ -26,6 +26,8 @@ import {
   fold,
   isDay,
   isEmpty,
+  giveTo,
+  givenTo,
   isFinished,
   keyOf,
   loadBoard,
@@ -37,6 +39,7 @@ import {
   phaseCards,
   planSave,
   putUnder,
+  readPeople,
   savesOf,
   type Priority,
   saveBoard,
@@ -45,10 +48,10 @@ import {
   valueText,
   type VaultFs,
 } from '@scrawlnotes/core';
-import { cardActivity, type People, peopleIn, workedOnNames, workedOnOut, writerOf } from './activity';
+import { cardActivity, oneOrAll, type People, peopleIn, workedOnNames, workedOnOut, writerOf } from './activity';
 import { checkOpen, cleanPath, Refusal } from './paths';
 import { parseValues, ruleSpaceNow } from './records';
-import { actorOf, type Agent, authorOf, type AgentSpace, checkRemind, checkTake, type Client, type Due, dueIs, elementsOf, exists, isAssignee, mentionsMade, nameIn, noteRefOf, nowOf, personRefOf, pickAcross, pickSpace, selfOf, todayOf, type Who, workedOnBy } from './space';
+import { actorOf, type Agent, authorOf, type AgentSpace, checkRemind, checkTake, type Client, type Due, dueIs, elementsOf, exists, isGivenTo, mentionsMade, nameIn, noteRefOf, nowOf, personRefOf, pickAcross, pickSpace, selfOf, todayOf, type Who, workedOnBy } from './space';
 import { applySubtasks, type SubtaskArg, subtaskOut } from './subtasks';
 
 // Boards: the cards of a board, short, and of every board by a day or a person; a card in full or
@@ -148,7 +151,7 @@ export function cardLine(board: Board, card: Card, today: string, people: People
     priority: card.priority,
     due: card.due,
     ...(card.labels?.length && { labels: card.labels }),
-    assignee: card.assignee ? nameIn(card.assignee, people) : null,
+    assignee: oneOrAll(givenTo(card).map((ref) => nameIn(ref, people))),
     ...(Object.keys(values).length > 0 && { values }),
     ...(under.total > 0 && { subtasks: `${under.done}/${under.total}` }),
     ...(comments > 0 && { comments }),
@@ -176,10 +179,10 @@ export function cardOut(board: Board, card: Card, today: string, people: People 
     priority: card.priority,
     due: card.due,
     ...(card.labels?.length && { labels: card.labels }),
-    assignee: card.assignee ? { ...card.assignee, name: nameIn(card.assignee, people) } : null,
+    assignee: oneOrAll(givenTo(card).map((ref) => ({ ...ref, name: nameIn(ref, people) }))),
     ...(Object.keys(values).length > 0 && { values }),
     ...(card.subtasks?.length && { subtasks: card.subtasks.map(subtaskOut) }),
-    ...(under.length > 0 && { cardsUnder: under.map((c) => ({ key: keyOf(board, c), title: c.title, column: columnOf(board, c)?.name ?? null, due: c.due, assignee: c.assignee ? nameIn(c.assignee, people) : null })) }),
+    ...(under.length > 0 && { cardsUnder: under.map((c) => ({ key: keyOf(board, c), title: c.title, column: columnOf(board, c)?.name ?? null, due: c.due, assignee: oneOrAll(givenTo(c).map((ref) => nameIn(ref, people))) })) }),
     ...(card.note && { note: card.note }),
     // The files attached to it, by name; an agent reads what they are, not the files.
     ...(card.attachments?.length && {
@@ -286,7 +289,7 @@ async function fitsOf(agent: Agent, client: Client, args: CardsArgs): Promise<(c
   const person = asked ? await agent.person() : null;
   const self = asked ? await selfOf(agent, client) : null;
   return (card, people) =>
-    (!args.assignee || isAssignee(card.assignee, args.assignee, person, self, people)) &&
+    (!args.assignee || isGivenTo(givenTo(card), args.assignee, person, self, people)) &&
     (!args.label || !!card.labels?.some((l) => same(l, args.label!))) &&
     (!args.due || dueIs(card.due, args.due, today)) &&
     (!lookingBack(args) || workedOnBy(card, args.by?.trim() || undefined, since, { person, self, people, timeZone: agent.timeZone }));
@@ -369,7 +372,8 @@ export interface CardArgs {
   priority?: number;
   due?: string | null;
   labels?: string[];
-  assignee?: string | null;
+  /** Everyone it is given to: a name, or several. */
+  assignee?: string | string[] | null;
   values?: { [key: string]: unknown };
   /** The note it is about, by path or name; null unlinks it. */
   note?: string | null;
@@ -549,7 +553,8 @@ async function applyCard(space: AgentSpace, board: Board, args: CardItem, now: D
   if (args.priority !== undefined && priority === undefined) throw new Refusal('Priority is 1 (highest) to 4 (none)', { given: args.priority });
   const due = dayArg(args.due, 'Due');
   if (args.remind && !args.id) throw new Refusal('remind is for a card that is there, given to someone: give its id; nothing was written');
-  const assignee = args.assignee === undefined ? undefined : await personRefOf(space, args.assignee, who);
+  const named = args.assignee === undefined ? undefined : readPeople(await Promise.all([args.assignee].flat().map((name) => personRefOf(space, name, who))));
+  if (named && named.length > 1 && board.next) throw new Refusal('A card of this board has one owner: give one name; nothing was written');
   const description = args.description === undefined ? undefined : await mentionsMade(space.fs, args.description);
   const values = args.values ? await parseValues(space.fs, board.fields ?? [], args.values) : undefined;
   if (values && Object.keys(values.extra).length > 0) {
@@ -563,7 +568,9 @@ async function applyCard(space: AgentSpace, board: Board, args: CardItem, now: D
   let created = false;
   if (args.id) {
     card = pickCard(board, args.id);
-    await checkTake(space.fs, card.assignee, assignee, who, keyOf(board, card));
+    await checkTake(space.fs, card, named ?? [], who, keyOf(board, card));
+    // Its own already, with others: taking it takes no one off.
+    const kept = typeof args.assignee === 'string' && !!who.self && named?.[0]?.id === who.self.id && givenTo(card).some((ref) => ref.id === who.self!.id);
     if (args.title !== undefined && !args.title.trim()) throw new Refusal('A card’s title cannot be empty; leave title out to keep it', { card: keyOf(board, card) });
     const subtasks = args.subtasks ? await applySubtasks(space, card.subtasks ?? [], args.subtasks, now, who) : undefined;
     board = updateCard(
@@ -575,7 +582,7 @@ async function applyCard(space: AgentSpace, board: Board, args: CardItem, now: D
         ...(priority !== undefined && { priority }),
         ...(due !== undefined && { due }),
         ...(args.labels !== undefined && { labels: args.labels }),
-        ...(assignee !== undefined && { assignee }),
+        ...(named && !kept && giveTo(named)),
         ...(phase !== undefined && { phase: phase?.id ?? null }),
         ...(values && { values: values.values }),
         ...(subtasks && { subtasks }),
@@ -596,9 +603,9 @@ async function applyCard(space: AgentSpace, board: Board, args: CardItem, now: D
     }
     if (args.remind) {
       const now_ = board.cards.find((c) => c.id === card.id)!;
-      checkRemind(now_, isFinished(board, now_), by, who, now);
+      const reminded = checkRemind(now_, isFinished(board, now_), by, who, now);
       board = remindCard(board, card.id, () => now, by);
-      return { board, card, status: 'changed', reminded: now_.assignee!.name ?? now_.assignee!.id! };
+      return { board, card, status: 'changed', reminded };
     }
   } else {
     const title = args.title?.trim();
@@ -619,7 +626,7 @@ async function applyCard(space: AgentSpace, board: Board, args: CardItem, now: D
       ...(priority !== undefined && { priority }),
       ...(due !== undefined && { due }),
       ...(args.labels && { labels: args.labels }),
-      ...(assignee && { assignee }),
+      ...(named && giveTo(named)),
       ...(values && { values: values.values }),
       ...(note && { note }),
       ...(author && { author }),

@@ -3,6 +3,7 @@ import {
   asksAnything,
   choosesAnything,
   type Board,
+  givenTo,
   type Person,
   type PersonRef,
   refOf,
@@ -31,7 +32,6 @@ import {
   isEmpty,
   isLink,
   keyOf,
-  isAgentId,
   isFinished,
   isRowDone,
   underProgress,
@@ -54,8 +54,7 @@ import { useNarrow } from './narrow';
 import { StatusIcon } from './StatusIcon';
 import { MonthCalendar, type MonthChip } from './Calendar';
 import { CardPanel, type CardPanelActions } from './CardPanel';
-import { assigneeLabel, CardWho, hasCardWho, initialOf, type SpacePeople, WhoOf } from './People';
-import { PictureOr } from './ChatFaces';
+import { assigneeLabel, CardWho, Faces, hasCardWho, type SpacePeople } from './People';
 import { type FilterPlace, type FilterStep, PhoneFilterChips, SearchBox, useFilter } from './FilterBar';
 import { Cell, usedValues, type ValueContext } from './Collection';
 import { isGround, useGround, useRightClick, viewItem } from './rightClick';
@@ -379,7 +378,7 @@ function CardItem({ board, path, card, today, actions, onGrab, onRelease, onHold
             <i className={`p${card.priority}`} />
             {keyOf(board, card)}
             {parent}
-            {card.assignee && <span className={`mb-who${isAgentId(card.assignee.id) ? ' bot' : ''}`}><PictureOr id={isAgentId(card.assignee.id) ? undefined : card.assignee.id}>{initialOf(card.assignee, people)}</PictureOr></span>}
+            {card.assignee && <Faces who={givenTo(card)} people={people} />}
           </span>
           <b>{card.title}</b>
           {next}
@@ -1166,8 +1165,8 @@ const LIST_WIDTHS: { [type in Field['type']]: number } = {
   rollup: 90,
 };
 /** The list's own columns: key, title, status, priority, labels, who, due. */
-const LIST_COLUMNS = '58px minmax(160px, 1fr) 90px 60px 116px 40px 80px';
-const LIST_LEAST = 640;
+const LIST_COLUMNS = '58px minmax(160px, 1fr) 90px 60px 116px 72px 80px';
+const LIST_LEAST = 672;
 
 /** Cards in a list's order: by the field asked, else by column then place; finished cards last. Who has a card goes by their name among `people`. */
 function sortCards(board: Board, cards: Card[], sort: Sort | null, people?: Person[], valueOf: (card: Card, field: Field) => FieldValue = (card, field) => cardValue(board, card, field)): Card[] {
@@ -1360,7 +1359,7 @@ function BoardList({ board, path, today, actions, openCard, visible, showParent,
             <LabelChip key={label} path={path} name={label} />
           ))}
         </span>
-        <span title={card.assignee ? assigneeLabel(card.assignee, people) : undefined}>{card.assignee && <WhoOf who={card.assignee} people={people} />}</span>
+        <span>{card.assignee && <Faces who={givenTo(card)} people={people} />}</span>
         <span className={card.due ? dueClass(card.due, today) : 'due'}>{card.due ? dueLabel(card.due, today) : ''}</span>
         {own.map((field) => (
           <span key={field.key} className={isNumber(field) ? 'own r' : 'own'}>

@@ -26,6 +26,7 @@ import {
 } from './collection';
 import { Computer, valueFor } from './compute';
 import { basename, join, type VaultFs } from './fs';
+import { givenTo } from './people';
 import { type CardRef, dayValue, type Env, equal, evaluate, Fn, fromRuntime, isCardRef, isRef, LangError, type Node, Obj, type Ref, type RV, type Stmt, textOf, toRuntime, truthy } from './lang';
 import { type ActionRule, type AskAnswers, askField, type AskRule, type AskType, type ChangeRule, isRowAnswers, lineAt, pathNamed, ROW_KEYS, type RowAnswer, rulesOf, type SaveRule } from './rules';
 import { addSubtask, type NewSubtask } from './subtasks';
@@ -701,7 +702,7 @@ function execute(r: Run, o: Overlay, space: RuleSpaceNow, when?: { node: Node; n
         if (key === 'title') return card.title;
         if (key === 'column') return board.columns.find((c) => c.id === card.column)?.name ?? null;
         if (key === 'due') return card.due ? dayValue(card.due) : null;
-        if (key === 'assignee') return card.assignee?.name ?? null;
+        if (key === 'assignee') return givenTo(card).flatMap((ref) => ref.name ?? []).join(', ') || null;
         const field = (board.fields ?? []).find((f) => f.key === key);
         return field ? toRuntime(field, cardValue(board, card, field, space.today)) : null;
       },

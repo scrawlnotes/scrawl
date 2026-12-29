@@ -1,9 +1,10 @@
-import { type Card, isAgent, isAgentId, ownerName, ownerOf, type Person, type PersonRef, refName, refOf, workersOf } from '@scrawlnotes/core';
+import { type Card, givenTo, isAgent, isAgentId, ownerName, ownerOf, type Person, type PersonRef, refKey, refName, refOf, workersOf } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
-import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, Fragment, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { faceText, PictureOr } from './ChatFaces';
 import { pageBox, pageWindow } from './device';
+import { Icon } from './Icon';
 
 // Giving a task or a card to someone, after the Assign and Card assign views of
 // design/mockups.html: the people of its space, found as they are typed, with Nobody first, and
@@ -103,22 +104,91 @@ export function AssigneeChip({ assignee, people }: { assignee: PersonRef; people
   );
 }
 
+/** Nodes joined as the language joins a list: `a, b and c`. */
+export const joined = (nodes: ReactNode[]): ReactNode =>
+  new Intl.ListFormat(locale(), { type: 'conjunction' }).formatToParts(nodes.map((_, i) => String(i))).map((part, i) => <Fragment key={i}>{part.type === 'element' ? nodes[Number(part.value)] : part.value}</Fragment>);
+
+/** Several people's names as a line says them, each as it shows: "Ben and Kerem". */
+export const NamesOf = ({ who, people, first = false }: { who: PersonRef[]; people?: Person[]; first?: boolean }) => joined(who.map((ref) => <NameOf who={ref} people={people} first={first} />));
+
+/** The most faces shown side by side; how many more there are is said after them. */
+const FACES = 3;
+
+/** The faces of those a card is given to, side by side; their names as the pointer rests on them. */
+export function Faces({ who, people = [] }: { who: PersonRef[]; people?: Person[] }) {
+  return (
+    <span className="faces" title={who.map((ref) => assigneeLabel(ref, people)).join(', ')}>
+      {who.slice(0, FACES).map((ref) => (
+        <WhoOf key={refKey(ref)} who={ref} people={people} />
+      ))}
+      {who.length > FACES && <span className="more">+{who.length - FACES}</span>}
+    </span>
+  );
+}
+
+/** Who a card is given to, on its row among tasks: their faces, and up to two of them their first names too. */
+export function AssigneesChip({ who, people }: { who: PersonRef[]; people?: Person[] }) {
+  if (who.length === 0) return null;
+  return (
+    <span className="assignee others">
+      <Faces who={who} people={people} />
+      {who.length < 3 && (
+        <span>
+          {who.map((ref, i) => (
+            <Fragment key={refKey(ref)}>
+              {i > 0 && ', '}
+              <NameOf who={ref} people={people} first />
+            </Fragment>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Several people with one ticked, or taken off when they were; Nobody takes everyone off. */
+export function tickPerson(people: PersonRef[], person: PersonRef | null): PersonRef[] {
+  if (!person) return [];
+  const rest = people.filter((each) => refKey(each) !== refKey(person));
+  return rest.length < people.length ? rest : [...people, person];
+}
+
+/**
+ * Ticks several people in an open list: they are written once, as it closes in any way, so that one
+ * ticked by mistake is not told. What changed of `given` while it was open stays: only who was
+ * ticked and who was taken off here goes into it. `children` draws the list, which stays open.
+ */
+export function Ticking({ given, onGive, children }: { given: PersonRef[]; onGive: (people: PersonRef[]) => void; children: (list: { current: PersonRef[]; onPick: (person: PersonRef | null) => void }) => ReactNode }) {
+  const [start] = useState(given);
+  const [current, setCurrent] = useState(given);
+  const last = useRef({ given, onGive, current });
+  last.current = { given, onGive, current };
+  useEffect(
+    () => () => {
+      const lacks = (list: PersonRef[]) => (ref: PersonRef) => !list.some((each) => refKey(each) === refKey(ref));
+      const { given: now, onGive: give, current: ticked } = last.current;
+      const off = start.filter(lacks(ticked));
+      const added = ticked.filter(lacks(start));
+      if (off.length + added.length > 0) give([...now.filter(lacks(off)), ...added.filter(lacks(now))]);
+    },
+    [start],
+  );
+  return children({ current, onPick: (person) => setCurrent((now) => tickPerson(now, person)) });
+}
+
 /** On a card's face: who it is given to, and before them a small square for each agent that worked on it, up to three. */
-export function CardWho({ card, people = [] }: { card: Pick<Card, 'assignee' | 'workedOn'>; people?: Person[] }) {
+export function CardWho({ card, people = [] }: { card: Pick<Card, 'assignee' | 'coassignees' | 'workedOn'>; people?: Person[] }) {
+  const who = givenTo(card);
   const agents = workersOf(card as Card)
-    .filter((worker) => isAgentId(worker.id) && worker.id !== card.assignee?.id)
+    .filter((worker) => isAgentId(worker.id) && !who.some((ref) => ref.id === worker.id))
     .slice(0, 3);
-  if (!card.assignee && agents.length === 0) return null;
+  if (who.length + agents.length === 0) return null;
   return (
     <span className="whos">
       {agents.map((worker) => (
         <WhoOf key={worker.id} who={{ id: worker.id, name: worker.name }} people={people} small />
       ))}
-      {card.assignee && (
-        <span title={assigneeLabel(card.assignee, people)}>
-          <WhoOf who={card.assignee} people={people} />
-        </span>
-      )}
+      {who.length > 0 && <Faces who={who} people={people} />}
     </span>
   );
 }
@@ -153,17 +223,20 @@ export function givable(team: SpacePeople): { humans: Person[]; agents: Person[]
  * the active people of its space, the user said "you", then its agents, each with whose it is,
  * the user's first; typed text finds them by name or email, an agent by whose it is too. The
  * arrows move through them, Enter or a click gives it, Esc closes. Under them, who is left out
- * for being inactive.
+ * for being inactive. With several in `current` each has a tick, and the list is left to its
+ * opener to close (`Ticking`).
  */
 export function PersonPicker({ anchor, team, current, width = 310, onPick, onClose }: {
   anchor: HTMLElement;
   team: SpacePeople;
-  current: PersonRef | null;
+  current: PersonRef | null | PersonRef[];
   width?: number;
   onPick: (assignee: PersonRef | null) => void;
   onClose: () => void;
 }) {
   const [typed, setTyped] = useState('');
+  const several = Array.isArray(current);
+  const picked = several ? current : current ? [current] : [];
   // The row the keys are on: at first the one given to now, Nobody when no one is.
   const [moved, setAt] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -179,11 +252,15 @@ export function PersonPicker({ anchor, team, current, width = 310, onPick, onClo
   const agents = offeredAll.agents.filter(found);
   const offered = [...humans, ...agents];
   const rows: Row[] = [...(q ? [] : [{ nobody: true as const }]), ...offered.map((person) => ({ person }))];
-  const given = (r: Row) => ('nobody' in r ? !current : current?.id === r.person.id);
+  const given = (r: Row) => ('nobody' in r ? picked.length === 0 : picked.some((ref) => ref.id === r.person.id));
   const at = moved ?? Math.max(0, rows.findIndex(given));
   const pick = (row: Row | undefined) => {
     if (!row) return;
     onPick('nobody' in row ? null : refOf(row.person));
+    if (!several) return;
+    // The next one is looked for anew; without a search the keys stay on the row pressed.
+    setTyped('');
+    setAt(q ? null : rows.indexOf(row));
   };
   // Under the button, or over it when there is more room there.
   useLayoutEffect(() => {
@@ -191,7 +268,10 @@ export function PersonPicker({ anchor, team, current, width = 310, onPick, onClo
     const page = pageWindow();
     const left = Math.max(8, Math.min(button.right - width, page.width - width - 8));
     const below = page.height - button.bottom;
-    setPlace(below < 280 && button.top > below ? { bottom: page.height - button.top + 4, left, width } : { top: button.bottom + 4, left, width });
+    const over = below < 280 && button.top > below;
+    // The list scrolls rather than go past the window's edge.
+    const maxHeight = Math.min(380, page.height * 0.6, (over ? button.top : below) - 12);
+    setPlace({ ...(over ? { bottom: page.height - button.top + 4 } : { top: button.bottom + 4 }), left, width, maxHeight });
   }, [anchor, width]);
   useEffect(() => {
     const away = (event: globalThis.MouseEvent) => {
@@ -210,6 +290,7 @@ export function PersonPicker({ anchor, team, current, width = 310, onPick, onClo
       type="button"
       role="option"
       aria-selected={i === at}
+      aria-checked={several ? given(r) : undefined}
       tabIndex={-1}
       className={`rr${i === at ? ' at' : ''}${'person' in r && !r.person.name ? ' dim' : ''}${given(r) ? ' on' : ''}`}
       onMouseDown={(event) => event.preventDefault()}
@@ -217,6 +298,7 @@ export function PersonPicker({ anchor, team, current, width = 310, onPick, onClo
       onClick={() => pick(r)}
     >
       {label}
+      {several && given(r) && <Icon name="check" />}
     </button>
   );
   const note = inactiveNote(team.people);

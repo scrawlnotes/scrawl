@@ -405,6 +405,7 @@ test('on a phone Tasks says whose work it shows, puts others’ under them, and 
   await app.getByText('Book the venue', { exact: true }).first().click();
   await app.getByRole('button', { name: /^Assignee/ }).click();
   await app.getByRole('button', { name: /^Ben/ }).or(app.getByRole('option', { name: /Ben/ })).last().click();
+  await app.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(app.getByRole('button', { name: /^Assignee/ })).toContainText('Ben');
 
   // The card's page and its board's are left for the tab bar.
@@ -473,9 +474,16 @@ test('on a phone a card is given from its Assignee row, Remind is on its page, a
   await app.getByText('Book the venue', { exact: true }).first().click();
   await app.getByRole('button', { name: /^Assignee/ }).click();
   await app.getByRole('button', { name: /^Ben/ }).or(app.getByRole('option', { name: /Ben/ })).last().click();
+  await app.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(app.getByRole('button', { name: /^Assignee/ })).toContainText('Ben');
   await app.getByRole('button', { name: 'Remind Ben' }).click();
   await expect(app.getByRole('button', { name: 'Reminded just now' })).toBeDisabled();
+  // Ada beside him: the sheet has him ticked, and stays until Done.
+  await app.getByRole('button', { name: /^Assignee/ }).click();
+  await app.getByRole('dialog', { name: 'Assign to' }).getByRole('button', { name: /^Ada/ }).click();
+  await expect(app.getByRole('dialog', { name: 'Assign to' }).locator('.tick .icon')).toHaveCount(2);
+  await app.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(app.getByRole('button', { name: /^Assignees/ })).toContainText('Ben and Ada');
   const box = app.getByRole('textbox', { name: 'Write a comment…' });
   await box.click();
   await expect(box).toBeFocused();

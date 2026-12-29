@@ -8918,7 +8918,24 @@ body > .mb-lifted {
   padding-top: 2px;
 }
 
-.mb-kc .mb-who.bot {
+.mb-kc .faces {
+  gap: 3px;
+  margin-left: auto;
+}
+
+.mb-kc .faces .who {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--sl-sel);
+  color: var(--sl-fg);
+  font: 600 11px/1 var(--sl-font-ui);
+}
+
+.mb-kc .faces .who.bot {
   border-radius: 6px;
   background: color-mix(in srgb, var(--sl-accent) 22%, transparent);
   color: var(--sl-accent);

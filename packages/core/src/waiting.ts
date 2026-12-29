@@ -1,5 +1,5 @@
-import { type Board, type Card, isFinished } from './board';
-import { isAgentId, type PersonRef } from './people';
+import { type Board, type Card, gaveTo, isFinished } from './board';
+import { givenTo, isAgentId, type PersonRef } from './people';
 
 // What waits on a person (design/agent-tickets.md 3): the cards of their work in a review column,
 // left there by an agent, a teammate or themselves, and the cards an agent gave them, wherever
@@ -31,8 +31,9 @@ export function waitingOnYou(boards: Record<string, Board>, me: string | undefin
       if (isFinished(board, card)) continue;
       const latest = [...card.timeline].reverse();
       const review = board.columns.find((each) => each.id === card.column)?.kind === 'review';
-      const given = latest.find((each) => each.kind === 'assign');
-      const gave = !review && !!me && card.assignee?.id === me && given?.kind === 'assign' && given.given?.id === me && isAgentId(given.byId);
+      const isMe = (ref: PersonRef) => ref.id === me;
+      const given = latest.find((each) => each.kind === 'assign' && gaveTo(each).some(isMe));
+      const gave = !review && !!me && givenTo(card).some(isMe) && isAgentId(given?.byId);
       if (!review && !gave) continue;
       const left = review ? latest.find((each) => each.kind === 'move' && each.to === card.column) : given;
       const by: PersonRef = left ? { ...(left.byId && { id: left.byId }), ...(left.by && { name: left.by }) } : (card.author ?? {});

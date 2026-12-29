@@ -1019,10 +1019,14 @@ export function PeopleSheet({ about, team, current, onPick, onClose }: {
   /** What is being given: the task's or the card's title. */
   about: string;
   team: SpacePeople;
-  current: PersonRef | null;
+  /** Several can be ticked with a list; the sheet then stays until Done (`Ticking`). */
+  current: PersonRef | null | PersonRef[];
   onPick: (assignee: PersonRef | null) => void;
   onClose: () => void;
 }) {
+  const several = Array.isArray(current);
+  const picked = several ? current : current ? [current] : [];
+  const has = (person: Person) => picked.some((ref) => ref.id === person.id);
   const rank = (person: Person) => (person.id === team.me ? 0 : person.name ? 1 : 2);
   const offered = team.people.filter((person) => person.active && !isAgent(person)).sort((a, b) => rank(a) - rank(b) || (a.name ?? '').localeCompare(b.name ?? '', locale()));
   const inactive = team.people.filter((person) => !person.active && !isAgent(person)).map((person) => person.name ?? t('settings.unnamed'));
@@ -1032,22 +1036,32 @@ export function PeopleSheet({ about, team, current, onPick, onClose }: {
     .sort((a, b) => Number(ownerOf(b.id) === team.me) - Number(ownerOf(a.id) === team.me) || whose(a).localeCompare(whose(b), locale()) || (a.name ?? '').localeCompare(b.name ?? '', locale()));
   const pick = (assignee: PersonRef | null) => {
     onPick(assignee);
-    onClose();
+    if (!several) onClose();
   };
   return (
     <Sheet label={t('people.assignTo')} className="mb-create mb-people" onClose={onClose}>
-      <div className="mb-sh">
-        <b>{t('people.assignTo')}</b>
-        <small>{about}</small>
-        <SheetClose onClose={onClose} />
-      </div>
+      {several ? (
+        <div className="mb-sh three">
+          <span />
+          <b>{t('people.assignTo')}</b>
+          <button type="button" className="ok" onClick={onClose}>
+            {t('phone.done')}
+          </button>
+        </div>
+      ) : (
+        <div className="mb-sh">
+          <b>{t('people.assignTo')}</b>
+          <small>{about}</small>
+          <SheetClose onClose={onClose} />
+        </div>
+      )}
       <div className="mb-list">
         <button type="button" className="mb-row" onClick={() => pick(null)}>
           <Icon name="person" />
           <span className="tx">
             <b>{t('people.nobody')}</b>
           </span>
-          <Tick on={!current} />
+          <Tick on={picked.length === 0} />
         </button>
       </div>
       <div className="mb-sec">
@@ -1064,7 +1078,7 @@ export function PeopleSheet({ about, team, current, onPick, onClose }: {
               </b>
               <small>{person.email ?? t('settings.noEmail')}</small>
             </span>
-            <Tick on={current?.id === person.id} />
+            <Tick on={has(person)} />
           </button>
         ))}
       </div>
@@ -1081,7 +1095,7 @@ export function PeopleSheet({ about, team, current, onPick, onClose }: {
                   <b>{agent.name ?? agent.agent?.client ?? t('agents.unnamedAgent')}</b>
                   <small>{ownerOf(agent.id) === team.me ? t('people.yoursAlone') : t('people.whose', { name: whose(agent).split(/\s+/)[0] || t('card.someone') })}</small>
                 </span>
-                <Tick on={current?.id === agent.id} />
+                <Tick on={has(agent)} />
               </button>
             ))}
           </div>
