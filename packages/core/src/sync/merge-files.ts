@@ -228,7 +228,7 @@ function separateKeys(cards: Card[], nextKey: number): { cards: Card[]; nextKey:
 }
 
 /** A part of a board that may be left out, merged as one value: left out when the merge has none. */
-function mergeOptional<K extends 'fields' | 'role'>(key: K, b: Board, l: Board, r: Board): Partial<Pick<Board, K>> {
+function mergeOptional<K extends keyof Board>(key: K, b: Board, l: Board, r: Board): Partial<Pick<Board, K>> {
   const value = mergeValue(b[key], l[key], r[key]);
   return value === undefined ? {} : ({ [key]: value } as Partial<Pick<Board, K>>);
 }
@@ -246,9 +246,16 @@ function mergeBoard(base: string, local: string, remote: string): string {
     ...(mergeValue(b.view, l.view, r.view) === 'list' && { view: 'list' as const }),
     columns,
     phases,
-    // The board's own fields and its piece of an app, as either side left them.
+    // The board's own fields, its piece of an app and what that set up on it, as either side left them.
     ...mergeOptional('fields', b, l, r),
     ...mergeOptional('role', b, l, r),
+    ...mergeOptional('next', b, l, r),
+    ...mergeOptional('dropAsks', b, l, r),
+    ...mergeOptional('face', b, l, r),
+    ...mergeOptional('blocks', b, l, r),
+    ...mergeOptional('wins', b, l, r),
+    ...mergeOptional('loses', b, l, r),
+    ...mergeOptional('press', b, l, r),
     cards: spreadOrder(keyed.cards, (c) => c.column),
   };
   // Read back, so that a card in a column deleted on the other side, or two current phases, are put right.

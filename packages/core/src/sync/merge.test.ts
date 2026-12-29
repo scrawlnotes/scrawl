@@ -211,6 +211,35 @@ describe('merging a board', () => {
     expect(result.role).toBe('deals');
     expect(result.cards).toHaveLength(1);
   });
+
+  it('keeps every setting a board may have, one a side added too, and leaves out one a side took out', () => {
+    // Required, so that a setting new to Board is asked for here, and fails until the merge carries it.
+    const settings: Required<Omit<Board, 'prefix' | 'nextKey' | 'phasesOn' | 'columns' | 'phases' | 'cards'>> = {
+      view: 'list',
+      fields: [
+        { key: 'company', label: 'Company', type: 'link', collection: 'Companies' },
+        { key: 'why', label: 'Why', type: 'text' },
+      ],
+      role: 'deals',
+      next: { collection: 'Activities', day: 'day', done: 'done' },
+      dropAsks: 'why',
+      face: ['company'],
+      blocks: [{ block: 'linked', collection: 'Activities', title: 'History' }],
+      wins: { link: 'company', field: 'type', value: 'Customer' },
+      loses: { collection: 'Quotes', link: 'deal', field: 'status', from: ['Sent'], value: 'Declined' },
+      press: { link: 'company', buttons: ['Log'], card: 'deal' },
+    };
+    const changed = { title: 'changed', updated: '2026-10-02T10:00:00.000Z' };
+    const [was, mine, theirs] = [[card('a', 1), card('b', 2)], [card('a', 1, changed), card('b', 2)], [card('a', 1), card('b', 2, changed)]] as const;
+    const kept = parseBoard(merged('board', board([...was], settings), board([...mine], settings), board([...theirs], settings)));
+    expect(kept.cards.map((c) => c.title)).toEqual(['changed', 'changed']);
+    expect(kept).toMatchObject(settings);
+    for (const key of Object.keys(settings) as (keyof typeof settings)[]) {
+      const without = { ...settings, [key]: undefined };
+      expect(parseBoard(merged('board', board([...was], without), board([...mine], settings), board([...theirs], without)))[key], `${key} added`).toEqual(settings[key]);
+      expect(parseBoard(merged('board', board([...was], settings), board([...mine], without), board([...theirs], settings))), `${key} taken out`).not.toHaveProperty(key);
+    }
+  });
 });
 
 describe('merging the files of a space', () => {
