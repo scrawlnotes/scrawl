@@ -472,3 +472,101 @@ test('a folded heading keeps its unread conversations, stays folded, and Direct 
   await expect(more).toHaveCount(0);
   await expect(app.locator('.chat-list .chat-row', { hasText: 'Pat0' })).toBeVisible();
 });
+
+test('a public room opened by someone else shows faint with a dot, is said in #general, read, and joined', async ({ app, phone }) => {
+  const space = await spaceWithInvite('Rooms');
+  await joinSpace(app, space.link, person('Ada'), phone);
+  const ben = await joinByLink(await invite(space.id), person('Ben'));
+  const post = async (path: string, body: object) => {
+    const response = await fetch(`${SERVER}/api/v1/chat/${path}`, { method: 'POST', headers: { Authorization: `Bearer ${ben.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    expect(response.status).toBe(200);
+    return (await response.json()) as { id: string };
+  };
+  await openChat(app, phone);
+  // On a phone a row held is drawn once more over the page, not as a button.
+  const row = (name: string) => app.locator(phone ? 'button.chp-c' : '.chat-row', { hasText: name });
+  const toList = () => (phone ? app.getByRole('button', { name: /^(Back to )?Chat$/ }).first().click() : Promise.resolve());
+  const dot = (name: string) => row(name).getByRole('img', { name: 'New room' });
+
+  // Opened while Ada looks at #general: said there with its topic, and nothing is unread.
+  const mobile = await post('rooms', { space: space.id, name: 'mobile', kind: 'public', topic: 'Phone builds' });
+  await post(`${mobile.id}/messages`, { id: `m-${mobile.id}`, body: 'The first build is up' });
+  const hiring = await post('rooms', { space: space.id, name: 'hiring', kind: 'public' });
+  await post(`${hiring.id}/messages`, { id: `m-${hiring.id}`, body: 'Two people this week' });
+  await post('rooms', { space: space.id, name: 'founders', kind: 'private' });
+  const said = (name: string) => app.locator('.ch-opened', { hasText: `#${name}` });
+  await expect(said('mobile')).toContainText('Ben opened #mobile', { timeout: 20_000 });
+  await expect(said('mobile')).toContainText('Phone builds');
+  await expect(said('hiring')).toBeVisible();
+  await expect(said('founders')).toHaveCount(0);
+  await toList();
+  await expect(row('mobile')).toHaveClass(/away/);
+  await expect(dot('mobile')).toBeVisible();
+  await expect(row('founders')).toHaveCount(0);
+  await expect(app.locator('.chat-row .n, .chp-c .rt em')).toHaveCount(0);
+
+  // One read after the other, without being in either; the dot goes, the row stays faint.
+  await row('mobile').click();
+  await expect(app.getByText('The first build is up', { exact: true })).toBeVisible();
+  await expect(app.locator('.ch-joinbar')).toContainText('You are reading #mobile.');
+  await toList();
+  await row('hiring').click();
+  await expect(app.getByText('Two people this week', { exact: true })).toBeVisible();
+  // What happens elsewhere meanwhile does not empty it.
+  await post('rooms', { space: space.id, name: 'events', kind: 'public' });
+  if (!phone) await expect(row('events')).toBeVisible({ timeout: 20_000 });
+  await expect(app.getByText('Two people this week', { exact: true })).toBeVisible();
+  await toList();
+  await expect(dot('events')).toBeVisible({ timeout: 20_000 });
+  await expect(dot('mobile')).toHaveCount(0);
+  await expect(row('mobile')).toHaveClass(/away/);
+  if (phone) await expect(app.getByText('Rooms you can join', { exact: true })).toBeVisible();
+
+  // Unread has none of them.
+  await app.getByRole('tab', { name: 'Unread' }).click();
+  await expect(row('mobile')).toHaveCount(0);
+  await app.getByRole('tab', { name: 'All', exact: true }).click();
+
+  // Joined from the line in #general, without leaving it; the line stays, its Join goes.
+  await row('general').click();
+  await said('mobile').getByRole('button', { name: 'Join #mobile' }).click();
+  await expect(said('mobile').getByRole('button', { name: 'Join #mobile' })).toHaveCount(0);
+  await expect(said('mobile')).toBeVisible();
+  // And from the room, opened by its name in the line.
+  await said('hiring').getByRole('button', { name: '#hiring', exact: true }).click();
+  await app.locator('.ch-joinbar').getByRole('button', { name: 'Join', exact: true }).click();
+  await expect(app.getByRole('textbox', { name: 'Message #hiring' })).toBeVisible();
+  // On a phone the room came over #general, which its back goes to.
+  if (phone) await app.getByRole('button', { name: 'Back to general' }).click();
+  await toList();
+  await expect(row('mobile')).not.toHaveClass(/away/);
+  await expect(row('hiring')).not.toHaveClass(/away/);
+  // What was written before is not unread.
+  await expect(app.locator('.chat-row .n, .chp-c .rt em')).toHaveCount(0);
+
+  // A room left is faint again, and not new.
+  await row('mobile').click({ button: 'right' });
+  await app.getByRole('menuitem', { name: 'Leave room' }).click();
+  await expect(row('mobile')).toHaveClass(/away/, { timeout: 20_000 });
+  await expect(dot('mobile')).toHaveCount(0);
+});
+
+test('a folded heading keeps a new room in sight, and hides it once looked at', async ({ app, phone }) => {
+  test.skip(phone, 'A phone’s list has no headings to fold.');
+  const space = await spaceWithInvite('Rooms');
+  await joinSpace(app, space.link, person('Ada'));
+  const ben = await joinByLink(await invite(space.id), person('Ben'));
+  await openChat(app, phone);
+  const response = await fetch(`${SERVER}/api/v1/chat/rooms`, { method: 'POST', headers: { Authorization: `Bearer ${ben.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ space: space.id, name: 'mobile', kind: 'public' }) });
+  expect(response.status).toBe(200);
+  const row = (name: string) => app.locator('.chat-row', { hasText: name });
+  await expect(row('mobile')).toBeVisible({ timeout: 20_000 });
+  await app.locator('.chat-grp .gname', { hasText: space.name }).click();
+  await expect(row('mobile')).toBeVisible();
+  await row('mobile').click();
+  await row('general').or(app.locator('.chat-grp .gname', { hasText: space.name })).first().click();
+  await row('general').click();
+  await app.locator('.chat-grp .gname', { hasText: space.name }).click();
+  await expect(row('mobile')).toHaveCount(0);
+  await expect(row('general')).toBeVisible();
+});

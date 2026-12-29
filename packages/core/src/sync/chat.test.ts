@@ -116,6 +116,16 @@ describe('what is kept', () => {
     expect(next.messages.one!.map((each) => each.seq)).toEqual([1, 2]);
     expect(next.cursor).toBe(6);
   });
+
+  it('keeps the messages of a room read without being in it while it is read, and none of the others', () => {
+    const kept = { chats: [chat('one')], messages: { one: [message({ chat: 'one' })], open: [message({ id: 'o', chat: 'open' })], other: [message({ id: 'x', chat: 'other' })] }, cursor: 4 };
+    const changes = { chats: [chat('one')], joinable: [chat('open'), chat('other')], messages: [], cursor: 5 };
+    expect(Object.keys(applyChatChanges(kept, changes, 'open').messages)).toEqual(['one', 'open']);
+    expect(Object.keys(applyChatChanges(kept, changes).messages)).toEqual(['one']);
+    expect(applyChatChanges(kept, changes).joinable.map((each) => each.id)).toEqual(['open', 'other']);
+    // A server from before says nothing of them.
+    expect(applyChatChanges(kept, { chats: [chat('one')], messages: [], cursor: 5 }).joinable).toEqual([]);
+  });
 });
 
 describe('what a message points at', () => {

@@ -35,6 +35,7 @@ import { Face, leadOf, messageTo, namesOf, others, shortDay, timeOf, titleOf, un
 import { BrowseRoomsDialog, ChatInfoDialog, conversationMenu, type InfoTab, NewMessageDialog, NewRoomDialog } from './ChatRooms';
 import { ChatResults } from './ChatSearch';
 import { alertsElsewhere, type Chip, chosen, fits, loadChip, loadFolded, loadSpace, saveChip, saveFolded, saveSpace, spaceChoices, type Where, within } from './chatFilter';
+import { isNewRoom, roomsTold, type Told, withRooms } from './chatOpened';
 import { ChatIntro, notWrittenTo } from './ChatStart';
 import { type Hit, type HitFilters, useMessageSearch } from './messageSearch';
 import { hostOf } from './servers';
@@ -120,13 +121,13 @@ function copy(text: string, markdown?: string): Promise<void> {
 const QUICK = ['👍', '❤️', '😂', '🎉', '👀', '✅'];
 
 /** A day as the conversation divides it: Today, Yesterday, a weekday this week, else the date. */
-/** Messages by their day, in order, each day keyed by itself. */
-function daysOf(messages: ChatMessage[]): { key: string; messages: ChatMessage[] }[] {
-  const days: { key: string; messages: ChatMessage[] }[] = [];
-  for (const message of messages) {
-    const key = new Date(message.at).toDateString();
-    if (days.at(-1)?.key === key) days.at(-1)!.messages.push(message);
-    else days.push({ key, messages: [message] });
+/** Messages, and a general room's rooms opened among them, by their day, in order, each day keyed by itself. */
+function daysOf(told: Told[]): { key: string; told: Told[] }[] {
+  const days: { key: string; told: Told[] }[] = [];
+  for (const each of told) {
+    const key = new Date(each.at).toDateString();
+    if (days.at(-1)?.key === key) days.at(-1)!.told.push(each);
+    else days.push({ key, told: [each] });
   }
   return days;
 }
@@ -274,7 +275,11 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
     keepOpen(next.url, next.chat);
     setListShown(false);
     // A room read without being in it is left when another conversation opens.
-    for (const each of snapshot.servers) if (each.visiting && !(each.url === next.url && each.visiting.id === next.chat)) store.server(each.url)?.visit(null);
+    // As the store has it now: the one opening may have just been given to it.
+    for (const each of snapshot.servers) {
+      const one = store.server(each.url);
+      if (one?.state.visiting && !(each.url === next.url && one.state.visiting.id === next.chat)) one.visit(null);
+    }
   };
   /** A conversation from a window: one this person is in opens; a room they are not in is read. */
   const openFrom = (url: string, chat: ChatInfo) => {
@@ -282,6 +287,12 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
     const server = snapshot.servers.find((each) => each.url === url);
     if (!server?.chats.some((each) => each.id === chat.id && !each.hidden)) store.server(url)?.visit(chat);
     pick({ url, chat: chat.id });
+  };
+  /** A row of the list: a conversation opens; a room not joined is read. */
+  const openRow = (next: Open) => {
+    const room = snapshot.servers.find((each) => each.url === next.url)?.joinable.find((each) => each.id === next.chat);
+    if (room) openFrom(next.url, room);
+    else pick(next);
   };
   /** The + of a heading in the list: a space's New room… and Browse rooms…; Direct's opens New message. */
   const addMenu = (event: MouseEvent, url: string, space: string | null) => {
@@ -309,7 +320,7 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
         chat,
         starred: links.starred(server.url, chat.id),
         onSettings: () => {
-          pick({ url: server.url, chat: chat.id });
+          openRow({ url: server.url, chat: chat.id });
           setSettingsAsked({ url: server.url, chat: chat.id, at: Date.now() });
         },
         onStar: (on) => links.star(server.url, chat.id, on),
@@ -327,8 +338,8 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
     if (!link) return;
     const server = snapshot.servers.find((each) => each.url === link.server);
     const there = server?.chats.find((each) => each.id === link.chat) ?? (server?.visiting?.id === link.chat ? server.visiting : undefined);
-    if (!there) return links.say(t('chat.linkGone'));
-    pick({ url: link.server, chat: link.chat });
+    if (!there && !server?.joinable.some((each) => each.id === link.chat)) return links.say(t('chat.linkGone'));
+    openRow({ url: link.server, chat: link.chat });
     // A conversation's own link opens it where it was left.
     if (link.message) setTarget({ message: link.message, at: Date.now() });
   };
@@ -348,7 +359,7 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
       <ChatList
         servers={snapshot.servers}
         open={finding ? null : shown}
-        onOpen={pick}
+        onOpen={openRow}
         onMenu={rowMenu}
         onAdd={addMenu}
         onWrite={(url, person) => void store.server(url)?.direct([person]).then((made) => pick({ url, chat: made.id }), () => links.say(t('chat.notChanged')))}
@@ -461,13 +472,14 @@ function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box, menu }: 
   const row = (server: ChatServer, chat: ChatInfo) => {
     const on = open?.url === server.url && open.chat === chat.id;
     const muted = chat.mutedUntil !== undefined && chat.mutedUntil > Date.now() ? chat.mutedUntil : null;
-    const off = chat.notify === 'off' || muted !== null;
+    const off = chat.joined && (chat.notify === 'off' || muted !== null);
     const unread = chat.unread > 0 && !off && !on;
     const draft = !on && draftOf(server.url, chat.id).trim() !== '';
-    // A room read without being in it, or archived, shows only while it is open.
-    const peek = !chat.joined || chat.archived !== null;
+    // An archived room shows only while it is open; one not joined is faint, with a dot while it is new.
+    const peek = chat.archived !== null;
+    const away = !peek && !chat.joined;
     return (
-      <button type="button" key={chat.id} className={`chat-row${on ? ' on' : ''}${unread ? ' un' : ''}${off ? ' off' : ''}${peek ? ' peek' : ''}`} onClick={() => onOpen({ url: server.url, chat: chat.id })} onContextMenu={(event) => onMenu(event, server, chat)}>
+      <button type="button" key={chat.id} className={`chat-row${on ? ' on' : ''}${unread ? ' un' : ''}${off ? ' off' : ''}${peek ? ' peek' : away ? ' away' : ''}`} onClick={() => onOpen({ url: server.url, chat: chat.id })} onContextMenu={(event) => onMenu(event, server, chat)}>
         {leadOf(chat, server)}
         <span className="nm">{titleOf(chat, server.me)}</span>
         {server.calls && callIn(server, chat.id) && (
@@ -481,6 +493,8 @@ function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box, menu }: 
           <span className="until">{t('chat.until', { time: untilOf(muted) })}</span>
         ) : off ? (
           <Icon name="bellOff" />
+        ) : away ? (
+          !on && isNewRoom(server.url, chat) && <i className="fresh" role="img" title={t('chat.newRoom')} aria-label={t('chat.newRoom')} />
         ) : draft ? (
           <span className="dr">{t('chat.draft')}</span>
         ) : null}
@@ -519,12 +533,12 @@ function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box, menu }: 
     .filter((server) => !where || server.url === where.url || server.chats.some((chat) => open?.url === server.url && open.chat === chat.id))
     .map((server) => {
       const isOpen = (chat: ChatInfo) => open?.url === server.url && open.chat === chat.id;
-      const all = server.chats.filter((chat) => !chat.hidden && (chat.archived === null || isOpen(chat)));
+      const all = [...server.chats.filter((chat) => !chat.hidden && (chat.archived === null || isOpen(chat))), ...server.joinable];
       if (server.visiting && isOpen(server.visiting) && !all.some((chat) => chat.id === server.visiting!.id)) all.push(server.visiting);
       // The open one stays whatever the chips and the space say.
       const shown = all.filter((chat) => isOpen(chat) || (within(where, server, chat) && fits(chat, chip)));
-      // A folded heading keeps what is unread and tells in sight, and the open one.
-      const inSight = (key: string, chats: ChatInfo[]) => (folded.has(key) ? chats.filter((chat) => isOpen(chat) || (chat.unread > 0 && !quiet(chat))) : chats);
+      // A folded heading keeps what is unread and tells in sight, a new room, and the open one.
+      const inSight = (key: string, chats: ChatInfo[]) => (folded.has(key) ? chats.filter((chat) => isOpen(chat) || (chat.unread > 0 && !quiet(chat)) || isNewRoom(server.url, chat)) : chats);
       const spaces = new Map<string, { name: string; chats: ChatInfo[] }>();
       if (where?.url === server.url) {
         const choice = choices.find((each) => each.url === where.url && each.space === where.space);
@@ -588,7 +602,7 @@ function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box, menu }: 
           {groups.map((group) => (
             <div key={group.space} className={folded.has(group.key) ? 'chat-group folded' : 'chat-group'}>
               {heading(group.name, server.url, group.space, group.key)}
-              {inSight(group.key, group.chats.sort((a, b) => a.name.localeCompare(b.name))).map((chat) => row(server, chat))}
+              {inSight(group.key, group.chats.sort((a, b) => Number(b.joined) - Number(a.joined) || a.name.localeCompare(b.name))).map((chat) => row(server, chat))}
             </div>
           ))}
           {showDirect && (
@@ -655,7 +669,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
   // Where what is new starts, as it was when the conversation opened: the line stays while it is
   // read. Come back to, as a phone's app is opened again or from a notification while it stayed
   // open, it goes where what came meanwhile starts, or away: read before what is on screen is read.
-  const newAt = (now: ChatInfo) => (now.readSeq < now.lastSeq ? now.readSeq + 1 : null);
+  const newAt = (now: ChatInfo) => (now.joined && now.readSeq < now.lastSeq ? now.readSeq + 1 : null);
   const [newFrom, setNewFrom] = useState(() => newAt(chat));
   const chatNow = useRef(chat);
   chatNow.current = chat;
@@ -674,10 +688,10 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
     if (settingsAt) setInfo('about');
   }, [settingsAt]);
   const [joining, setJoining] = useState(false);
-  const join = async () => {
+  const join = async (room = chat.id) => {
     setJoining(true);
     try {
-      await one?.join(chat.id);
+      await one?.join(room);
     } catch {
       links.say(t('chat.notChanged'));
     }
@@ -721,6 +735,10 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
     if (!win || win.from !== want.from || win.to !== want.to) setWin(want);
   }
   const shown = messages.slice(start, end);
+  // Nothing before what is drawn: the conversation's beginning is over it.
+  const whole = start === 0 && (server.older[chat.id] === false || (messages[0]?.seq ?? 1) <= 1);
+  // Its messages not read yet, the rooms opened wait for them.
+  const rooms = messages.length || chat.lastSeq === 0 ? roomsTold(server, chat) : [];
   // The message read at the top of the conversation as the part drawn changes, and where it was: it stays there.
   const anchor = useRef<{ id: string; top: number } | null>(null);
   const loading = useRef(false);
@@ -778,7 +796,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
     // New line too: put in on coming back, over what came meanwhile, it pushed the last message under the box.
     // And the line under one's message of the agent it woke (design/agent-wake.md 13), and Seen under one's
     // last on a phone, else they show under the box.
-  }, [messages, pending.length, lastSeq, newFrom, server.woken, win, chat.reads]);
+  }, [messages, pending.length, lastSeq, newFrom, server.woken, win, chat.reads, rooms.length]);
 
   // Made smaller (a phone's keyboard, the box written in growing) or longer (a picture come in): still at the end if it was,
   // else what was right over the box to write in stays there, as a keyboard coming up pushes the conversation up.
@@ -1180,7 +1198,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
           event.preventDefault();
         }}
       >
-        {start === 0 && (server.older[chat.id] === false || (messages[0]?.seq ?? 1) <= 1) ? (
+        {whole ? (
           <ChatIntro
             server={server}
             chat={chat}
@@ -1190,15 +1208,38 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
             onAddPeople={() => (phone ? phone.onInfo?.() : setInfo('people'))}
           />
         ) : null}
-        {daysOf(shown).map((group) => (
+        {daysOf(withRooms(shown, rooms, whole, end === messages.length)).map((group) => (
           // A day's messages under its day, which stays over them as they are scrolled, as Slack's.
           // The first drawn has its day over it: the page that comes above it then does not move it.
           <section key={group.key} className="ch-dayg">
             <div className="ch-day">
-              <span>{dayOf(group.messages[0]!.at)}</span>
+              <span>{dayOf(group.told[0]!.at)}</span>
             </div>
-            {group.messages.map((message, i) => {
-              const before = i > 0 ? group.messages[i - 1] : undefined;
+            {group.told.map(({ message, room }, i) => {
+              if (room)
+                return (
+                  <div key={room.id} className="ch-opened">
+                    <span className="hs" aria-hidden="true">
+                      #
+                    </span>
+                    <span className="tx">
+                      <span>
+                        <b>{nameOf(room.createdBy)}</b> {t('chat.openedRoom')}{' '}
+                        <button type="button" className="rm" onClick={() => onFollow(chatLink(server.url, room.id, ''))}>
+                          #{room.name}
+                        </button>
+                        <time title={fullTime(room.createdAt)}>{timeOf(room.createdAt)}</time>
+                      </span>
+                      {room.topic && <small>{room.topic}</small>}
+                    </span>
+                    {!room.joined && (
+                      <button type="button" className="st-btn" disabled={joining} aria-label={`${t('chat.join')} #${room.name}`} onClick={() => void join(room.id)}>
+                        {t('chat.join')}
+                      </button>
+                    )}
+                  </div>
+                );
+              const before = i > 0 ? group.told[i - 1]!.message : undefined;
               const day = i === 0;
               const isNew = newFrom !== null && message.seq === newFrom && tellsMe(message, server.me, chat);
               return (

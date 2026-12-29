@@ -317,6 +317,19 @@ export class Chats {
     return rows.map((row) => this.info(row, account));
   }
 
+  /** The public rooms of someone's spaces that they are not in (design/chat.md 33): faint in their list, to read and join. */
+  joinable(account: string): ChatInfo[] {
+    const rows = this.db
+      .prepare(
+        `SELECT c.* FROM chats c JOIN members s ON s.space_id = c.space_id AND s.account_id = ?1
+         WHERE c.kind = 'public' AND c.general = 0 AND c.archived_at IS NULL
+           AND NOT EXISTS (SELECT 1 FROM chat_members me WHERE me.chat_id = c.id AND me.account_id = ?1 AND me.left_at IS NULL)
+         ORDER BY c.created_at, c.id`,
+      )
+      .all(account) as unknown as ChatRow[];
+    return rows.map((row) => this.info(row, account));
+  }
+
   /** A space's rooms for Browse rooms: every public one, the private ones someone is in, and the archived ones. */
   rooms(account: string, space: string): ChatInfo[] {
     this.spaces.check(space, account);
@@ -331,20 +344,22 @@ export class Chats {
 
   /**
    * What changed after a cursor: every conversation someone is in, as it now is (one not there any
-   * more was left), and the messages of those that are new or changed since, in the order they
-   * changed. Without a cursor, the conversations alone: their messages come a page at a time.
+   * more was left), the rooms they could join, apart so that an app from before does not take them
+   * for theirs, and the messages of those they are in that are new or changed since, in the order
+   * they changed. Without a cursor, the conversations alone: their messages come a page at a time.
    */
-  changes(account: string, cursor: number | null): { chats: ChatInfo[]; messages: Message[]; cursor: number; full?: true; more?: true } {
+  changes(account: string, cursor: number | null): { chats: ChatInfo[]; joinable: ChatInfo[]; messages: Message[]; cursor: number; full?: true; more?: true } {
     const upTo = this.cursor();
     const chats = this.list(account);
-    if (cursor === null || !Number.isFinite(cursor)) return { chats, messages: [], cursor: upTo, full: true };
+    const joinable = this.joinable(account);
+    if (cursor === null || !Number.isFinite(cursor)) return { chats, joinable, messages: [], cursor: upTo, full: true };
     const ids = chats.filter((chat) => chat.joined).map((chat) => chat.id);
     const rows = ids.length
       ? (this.db.prepare(`SELECT * FROM messages WHERE rev > ? AND rev <= ? AND chat_id IN (${marks(ids.length)}) ORDER BY rev LIMIT ?`).all(cursor, upTo, ...ids, CHANGES_PAGE + 1) as unknown as MessageRow[])
       : [];
     const more = rows.length > CHANGES_PAGE;
     const page = rows.slice(0, CHANGES_PAGE);
-    return { chats, messages: this.messagesOf(page), cursor: more ? page.at(-1)!.rev : upTo, ...(more && { more: true as const }) };
+    return { chats, joinable, messages: this.messagesOf(page), cursor: more ? page.at(-1)!.rev : upTo, ...(more && { more: true as const }) };
   }
 
   /**
@@ -425,7 +440,7 @@ export class Chats {
       if (input.archived && chat.general) throw new Refused(409, 'general', 'The general room is not archived');
       archived = input.archived ? (chat.archived_at ?? this.now()) : null;
     }
-    // Made private, whoever only read it in public no longer sees it: they hear that it is gone.
+    // Made private, whoever is not in it no longer sees it: they hear that it is gone.
     const before = kind === 'private' && chat.kind === 'public' ? this.spacePeople(chat.space_id!) : [];
     const changed = transaction(this.db, () => {
       if (name.toLowerCase() !== chat.name.toLowerCase()) this.checkName(chat.space_id!, name, chat.id);
@@ -575,7 +590,11 @@ export class Chats {
     if (chat.kind !== 'public') throw new Refused(400, 'not-public', 'Only a public room is joined; someone in a private one brings others in');
     if (chat.archived_at !== null) throw new Refused(410, 'archived', 'This room is archived');
     if (!chat.general && !this.isIn(chat, by.id)) {
-      transaction(this.db, () => this.enter(chat.id, by.id, by.id, this.nextRev()));
+      transaction(this.db, () => {
+        this.enter(chat.id, by.id, by.id, this.nextRev());
+        // What was written before is not new to them: only what comes after counts.
+        this.db.prepare('UPDATE chat_members SET read_seq = ? WHERE chat_id = ? AND account_id = ?').run(chat.last_seq, chat.id, by.id);
+      });
       this.changed(chat);
     }
     return this.info(chat, by.id);
@@ -1616,7 +1635,9 @@ export class Chats {
   }
 
   private changed(chat: ChatRow) {
-    this.tell(this.listeners(this.row(chat.id)), { type: 'chat', cursor: this.cursor() });
+    const row = this.row(chat.id);
+    // A public room is in the list of everyone in its space, in it or not.
+    this.tell(row.kind === 'public' ? this.spacePeople(row.space_id!) : this.listeners(row), { type: 'chat', cursor: this.cursor() });
   }
 
   private filesOf(ids: string[]): Map<string, ChatFile[]> {

@@ -36,6 +36,8 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 
 /** What the server answers to what changed, one after another; the last one stays. */
 let changes: ((signal: AbortSignal) => Promise<Response>)[];
 let file: ((signal: AbortSignal) => Promise<Response>)[];
+/** What a room not joined has. */
+let room: object[] = [];
 const told: string[] = [];
 
 beforeEach(() => {
@@ -48,6 +50,7 @@ beforeEach(() => {
     if (path === '/me') return Promise.resolve(json({ id: 'me' }));
     if (path === '/chat') return Promise.resolve(json({ chats: [chat(1)], messages: [], cursor: 1, full: true }));
     if (path.startsWith('/chat/changes')) return (changes.length > 1 ? changes.shift()! : changes[0]!)(init.signal!);
+    if (path.startsWith('/chat/ch-2/messages')) return Promise.resolve(json({ messages: room, older: false, newer: false }));
     if (path.startsWith('/chat/files/')) return file.shift()!(init.signal!);
     return Promise.reject(new Error(`Not asked for: ${path}`));
   });
@@ -104,5 +107,38 @@ describe('Chat on a connection that fails it', () => {
 
     file = [() => Promise.resolve(new Response('', { status: 404 }))];
     await expect(store.server(URL_)!.fileBlob('gone')).rejects.toThrow('404');
+  });
+});
+
+describe('a room read without being in it', () => {
+  it('gets its new messages while it is read, asks for them again when opened, and goes when it is not public any more', async () => {
+    const open = (lastSeq: number) => ({ ...chat(lastSeq), id: 'ch-2', kind: 'public', joined: false, archived: null });
+    const said = (seq: number) => ({ ...message(seq), id: `r-${seq}`, chat: 'ch-2' });
+    const one = store.server(URL_)!;
+    const seqs = () => one.state.messages['ch-2']?.map((each) => each.seq);
+    const turn = async (joinable: object[]) => {
+      changes = [() => Promise.resolve(json({ chats: [chat(4)], joinable, messages: [], cursor: 6 }))];
+      await one.turn();
+      await vi.advanceTimersByTimeAsync(10);
+    };
+    room = [said(1)];
+    await turn([open(1)]);
+    one.visit(one.state.joinable[0]!);
+    await one.open('ch-2');
+    expect(seqs()).toEqual([1]);
+
+    // Something changes elsewhere: they stay, and what was written in it meanwhile comes.
+    room = [said(1), said(2)];
+    await turn([open(2)]);
+    expect(seqs()).toEqual([1, 2]);
+
+    // Opened again with one missing between: nothing is left out unseen.
+    room = [said(4), said(5)];
+    await one.open('ch-2');
+    expect(seqs()).toEqual([4, 5]);
+
+    await turn([]);
+    expect(one.state.visiting).toBeNull();
+    expect(seqs()).toBeUndefined();
   });
 });

@@ -1579,7 +1579,10 @@ export function Phone(props: PhoneProps) {
           }
         >
           <PhoneChatList
-            onOpen={(url, id) => push({ kind: 'chatConv', url, chat: id })}
+            onOpen={(url, id) => {
+              readRoom(url, id);
+              push({ kind: 'chatConv', url, chat: id });
+            }}
             onMenu={(server, held, row) =>
               holdFor(() =>
                 props.chat.sheet(
@@ -1588,7 +1591,10 @@ export function Phone(props: PhoneProps) {
                     chat: held,
                     starred: props.chat.links.starred(server.url, held.id),
                     // A room's Settings is its own page; a direct message's are its Info's.
-                    onSettings: () => push(held.kind === 'direct' ? { kind: 'chatInfo', url: server.url, chat: held.id } : { kind: 'chatPart', url: server.url, chat: held.id, tab: 'about' }),
+                    onSettings: () => {
+                      readRoom(server.url, held.id);
+                      push(held.kind === 'direct' ? { kind: 'chatInfo', url: server.url, chat: held.id } : { kind: 'chatPart', url: server.url, chat: held.id, tab: 'about' });
+                    },
                     onStar: (on) => props.chat.links.star(server.url, held.id, on),
                     onPrefs: props.chat.links.notifications,
                     onLeave: () => (held.kind === 'private' ? setLeavingChat({ url: server.url, chat: held }) : leaveChat(server.url, held)),
@@ -2058,6 +2064,12 @@ export function Phone(props: PhoneProps) {
   const readHit = (hit: Hit) => {
     if (!chat.servers.find((each) => each.url === hit.url)?.chats.some((each) => each.id === hit.chat.id && !each.hidden)) chatStore.server(hit.url)?.visit(hit.chat);
   };
+  /** A public room this person is not in (design/chat.md 33): it is read. Whether it is one. */
+  const readRoom = (url: string, id: string): boolean => {
+    const room = chat.servers.find((each) => each.url === url)?.joinable.find((each) => each.id === id);
+    if (room) chatStore.server(url)?.visit(room);
+    return !!room;
+  };
   /** A conversation opens on Chat's place over its list, at a message when one is asked for. */
   const openChat = (url: string, id: string, message?: string) => {
     const page: Page = { kind: 'chatConv', url, chat: id, ...(message && { target: { message, at: Date.now() } }), key: ++pageKeys };
@@ -2070,8 +2082,8 @@ export function Phone(props: PhoneProps) {
     const link = parseChatLink(href);
     if (!link) return;
     const server = chat.servers.find((each) => each.url === link.server);
-    if (!server?.chats.some((each) => each.id === link.chat)) return props.chat.links.say(t('chat.linkGone'));
-    const page: Page = { kind: 'chatConv', url: link.server, chat: link.chat, target: { message: link.message, at: Date.now() }, key: ++pageKeys };
+    if (!server?.chats.some((each) => each.id === link.chat) && !readRoom(link.server, link.chat)) return props.chat.links.say(t('chat.linkGone'));
+    const page: Page = { kind: 'chatConv', url: link.server, chat: link.chat, ...(link.message && { target: { message: link.message, at: Date.now() } }), key: ++pageKeys };
     setStacks((current) => ({ ...current, chat: [...current.chat, page] }));
     slideIn(page.key);
   };
@@ -2093,7 +2105,7 @@ export function Phone(props: PhoneProps) {
     // shortcut: a link to a server this device does not open waits for good, silently; say so if it ever matters.
     if (!goToReady) return;
     followed.current = goTo.at;
-    if (!chat.servers.find((each) => each.url === goToLink.server)?.chats.some((each) => each.id === goToLink.chat)) return props.chat.links.say(t('chat.linkGone'));
+    if (!chat.servers.find((each) => each.url === goToLink.server)?.chats.some((each) => each.id === goToLink.chat) && !readRoom(goToLink.server, goToLink.chat)) return props.chat.links.say(t('chat.linkGone'));
     // What this page had open over it goes, as App's own do (openScrawl).
     setMaking(null);
     setAddingTo(null);

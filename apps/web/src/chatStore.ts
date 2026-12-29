@@ -22,6 +22,7 @@ import {
 } from '@scrawlnotes/core';
 import { useSyncExternalStore } from 'react';
 import { measure } from './chatMedia';
+import { seeRoom } from './chatOpened';
 import { knownServers, onServersChanged, serverKey } from './servers';
 
 // Messaging on this device (design/chat.md, 11.5): for every server it is signed in to that has
@@ -105,6 +106,8 @@ export interface ChatServer {
   /** Who this device is there. */
   me: string;
   chats: ChatInfo[];
+  /** The public rooms of this person's spaces they are not in (design/chat.md 33). */
+  joinable: ChatInfo[];
   messages: { [chat: string]: ChatMessage[] };
   /** Whether a conversation has older messages than those here. */
   older: { [chat: string]: boolean };
@@ -292,7 +295,7 @@ class OneServer {
     private unconfirmed = false,
   ) {
     this.client = new ChatClient({ url, token: () => serverKey(url) });
-    this.state = { url, me, chats: [], messages: {}, older: {}, pending: [], typing: {}, active: [], maxFileMb, visiting: null, push, calls, ready: false, woken: {} };
+    this.state = { url, me, chats: [], joinable: [], messages: {}, older: {}, pending: [], typing: {}, active: [], maxFileMb, visiting: null, push, calls, ready: false, woken: {} };
   }
 
   async start() {
@@ -302,7 +305,7 @@ class OneServer {
       for (const chat of kept.chats) this.latest.set(chat.id, chat.lastSeq);
       // A picture's address does not outlive the page: it is made again from the file kept on the device.
       const pending = kept.pending.filter((each) => !each.failed).map((each) => (each.uploads ? { ...each, uploads: each.uploads.map(({ preview: _, ...upload }) => upload) } : each));
-      this.set({ chats: kept.chats, messages: kept.messages, pending });
+      this.set({ chats: kept.chats, joinable: kept.joinable ?? [], messages: kept.messages, pending });
       for (const each of pending) for (const upload of each.uploads ?? []) if (!upload.file && isPicture(upload.type)) void this.unsent(upload.key).then((blob) => blob && this.changeUpload(each.id, upload.key, { preview: URL.createObjectURL(blob) }));
     }
     this.live = new ServerLive({
@@ -371,7 +374,7 @@ class OneServer {
   private save() {
     const messages: Kept['messages'] = {};
     for (const [chat, list] of Object.entries(this.state.messages)) messages[chat] = list.slice(-KEEP);
-    void writeKept({ url: this.url, me: this.state.me, chats: this.state.chats, messages, cursor: this.cursor, pending: this.state.pending, maxFileMb: this.state.maxFileMb, push: this.state.push, calls: this.state.calls });
+    void writeKept({ url: this.url, me: this.state.me, chats: this.state.chats, joinable: this.state.joinable, messages, cursor: this.cursor, pending: this.state.pending, maxFileMb: this.state.maxFileMb, push: this.state.push, calls: this.state.calls });
   }
 
   /**
@@ -392,9 +395,16 @@ class OneServer {
           let more = true;
           while (more) {
             const changes = await this.ask();
-            const kept = applyChatChanges({ chats: this.state.chats, messages: this.state.messages, cursor: this.cursor }, changes);
+            const was = this.state.visiting;
+            const now = was && changes.joinable?.find((each) => each.id === was.id);
+            // Deleted, archived or made private while it was read: it is not there to read any more.
+            const gone = was && !was.joined && was.archived === null && changes.joinable && !now;
+            const visiting = gone ? null : (now ?? was);
+            const kept = applyChatChanges({ chats: this.state.chats, messages: this.state.messages, cursor: this.cursor }, changes, visiting?.id);
             this.cursor = kept.cursor;
-            this.set({ chats: kept.chats, messages: kept.messages });
+            this.set({ chats: kept.chats, joinable: kept.joinable, messages: kept.messages, visiting });
+            // Its new messages do not come by themselves, as those of one's own conversations do.
+            if (now && now.lastSeq > (kept.messages[now.id]?.at(-1)?.seq ?? 0)) void this.load(now.id);
             this.came.push(...changes.messages);
             more = changes.more === true;
           }
@@ -481,10 +491,20 @@ class OneServer {
 
   /** The latest messages of a conversation, when none are here yet. */
   async open(chat: string) {
-    if (this.state.messages[chat]?.length) return;
+    // Those of a room not joined may have got old: they are asked for again.
+    if (this.state.messages[chat]?.length && this.state.chats.some((each) => each.id === chat)) return;
+    await this.load(chat);
+  }
+
+  private async load(chat: string) {
     try {
       const page = await this.client.messages(chat, { limit: 60 });
-      this.set({ messages: { ...this.state.messages, [chat]: withMessages(this.state.messages[chat] ?? [], page.messages) }, older: { ...this.state.older, [chat]: page.older } });
+      const had = this.state.messages[chat] ?? [];
+      const first = page.messages[0]?.seq ?? 0;
+      // Those before the page stay only with nothing missing between.
+      const kept = first <= (had.at(-1)?.seq ?? 0) + 1 ? had : [];
+      const older = kept.length && kept[0]!.seq < first ? (this.state.older[chat] ?? page.older) : page.older;
+      this.set({ messages: { ...this.state.messages, [chat]: withMessages(kept, page.messages) }, older: { ...this.state.older, [chat]: older } });
     } catch {
       // Not reached: what is kept shows, and the conversation is asked for again when opened again.
     }
@@ -688,6 +708,7 @@ class OneServer {
 
   /** Reads a room without being in it; null leaves it. The same room given again is taken as it is now: archived, say. */
   visit(chat: ChatInfo | null) {
+    if (chat) seeRoom(this.url, chat.id);
     if (this.state.visiting !== chat) this.set({ visiting: chat }, false);
   }
 
@@ -709,6 +730,8 @@ class OneServer {
 
   async join(chat: string) {
     const joined = await this.made(this.client.join(chat));
+    // What was written while it was only read, or before, does not come by itself.
+    await this.load(chat);
     if (this.state.visiting?.id === chat) this.set({ visiting: null });
     return joined;
   }
@@ -718,6 +741,7 @@ class OneServer {
   }
 
   async leave(chat: string) {
+    seeRoom(this.url, chat);
     await this.made(this.client.leave(chat, this.state.me));
     // One read while the list had not caught up, as a room just opened, goes with it.
     if (this.state.visiting?.id === chat) this.set({ visiting: null });

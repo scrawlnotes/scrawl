@@ -7,6 +7,7 @@ import { clock } from './chatMedia';
 import { isAudio, isImage, isVideo, NotifyBanner } from './ChatParts';
 import { InfoBody, type InfoTab, MediaThumb, useChatInfo } from './ChatRooms';
 import { alertsElsewhere, CHIPS, chosen, fits, listed, loadChip, loadSpace, saveChip, saveSpace, type SpaceChoice, spaceChoices, spaceHues, spaceLetters, type Where, within } from './chatFilter';
+import { isNewRoom } from './chatOpened';
 import { notWrittenTo, teammatesOf } from './ChatStart';
 import { type ChatServer, draftOf, store, useChat } from './chatStore';
 import type { MenuItem } from './dialogs';
@@ -153,7 +154,7 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
   const choices = spaceChoices(snapshot.servers);
   const hues = spaceHues(snapshot.servers);
   const where = chosen(kept, choices);
-  const shown = snapshot.servers.flatMap((server) => listed(server).filter((chat) => within(where, server, chat)).map((chat) => ({ server, chat })));
+  const shown = snapshot.servers.flatMap((server) => [...listed(server), ...server.joinable].filter((chat) => within(where, server, chat)).map((chat) => ({ server, chat })));
   // A room's space is said only when there is more than one to tell apart.
   const spaced = !where && new Set(shown.filter(({ chat }) => chat.kind !== 'direct' && chat.space).map(({ server, chat }) => `${server.url} ${chat.space}`)).size > 1;
   // A direct message's server only when one of the same name is on another: the same person, most often.
@@ -164,17 +165,24 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
     serversOf.set(name, (serversOf.get(name) ?? new Set()).add(server.url));
   }
   const listedNow = shown.filter(({ chat }) => fits(chat, chip));
-  const latest = listedNow.filter(({ chat }) => chat.last).sort((a, b) => b.chat.last!.at - a.chat.last!.at);
-  const empty = chip === 'unread' ? [] : listedNow.filter(({ chat }) => !chat.last).sort((a, b) => a.chat.name.localeCompare(b.chat.name, locale()));
+  // A room not joined is in its place by when it was opened while it is new, then under Rooms you can join.
+  const fresh = ({ server, chat }: { server: ChatServer; chat: ChatInfo }) => isNewRoom(server.url, chat);
+  const when = ({ joined, last, createdAt }: ChatInfo) => (joined && last ? last.at : createdAt);
+  const latest = listedNow.filter((each) => (each.chat.joined ? each.chat.last : fresh(each))).sort((a, b) => when(b.chat) - when(a.chat));
+  const toJoin = listedNow.filter((each) => !each.chat.joined && !fresh(each)).sort((a, b) => a.chat.name.localeCompare(b.chat.name, locale()));
+  const empty = chip === 'unread' ? [] : listedNow.filter(({ chat }) => chat.joined && !chat.last).sort((a, b) => a.chat.name.localeCompare(b.chat.name, locale()));
   const people = chip === 'all' || chip === 'direct';
   const row = (server: ChatServer, chat: ChatInfo) => {
     const nameOf = namesOf(server);
-    const off = chat.notify === 'off' || (chat.mutedUntil ?? 0) > Date.now();
-    const draft = draftOf(server.url, chat.id).trim();
+    const away = !chat.joined;
+    const off = !away && (chat.notify === 'off' || (chat.mutedUntil ?? 0) > Date.now());
+    const draft = away ? '' : draftOf(server.url, chat.id).trim();
     const last = chat.last;
     const solo = chat.kind === 'direct' && others(chat, server.me).length === 1;
     const line = draft
       ? t('chat.draftLine', { text: plainText(draft) })
+      : away
+        ? `${t('chat.openedByName', { name: nameOf(chat.createdBy) })} · ${t('count.people', { count: chat.members.length })}`
       : !last
         ? chat.topic || null
         : last.author === server.me && !last.agent
@@ -185,7 +193,7 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
     const title = titleOf(chat, server.me);
     const where = chat.kind === 'direct' ? ((serversOf.get(title.toLowerCase())?.size ?? 0) > 1 ? hostOf(server.url) : null) : spaced ? chat.spaceName || chat.space : null;
     return (
-      <HeldButton key={`${server.url} ${chat.id}`} className={off ? 'chp-c off' : 'chp-c'} onClick={() => onOpen(server.url, chat.id)} onHold={(held) => onMenu(server, chat, held)}>
+      <HeldButton key={`${server.url} ${chat.id}`} className={off ? 'chp-c off' : away ? 'chp-c away' : 'chp-c'} onClick={() => onOpen(server.url, chat.id)} onHold={(held) => onMenu(server, chat, held)}>
         <PhoneLead chat={chat} server={server} hues={hues} />
         <span className="tx">
           <b className={chat.unread > 0 && !off ? 'un' : ''}>
@@ -195,8 +203,8 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
           {line ? <small className={draft ? 'dr' : ''}>{line}</small> : <small className="none">{t('chat.noMessagesYet')}</small>}
         </span>
         <span className="rt">
-          {last && <small className={chat.alerts > 0 ? 'hot' : ''}>{whenOf(last.at)}</small>}
-          {chat.alerts > 0 ? <em>{chat.alerts}</em> : off ? <Icon name="bellOff" /> : null}
+          {away ? fresh({ server, chat }) && <small>{whenOf(chat.createdAt)}</small> : last && <small className={chat.alerts > 0 ? 'hot' : ''}>{whenOf(last.at)}</small>}
+          {away ? fresh({ server, chat }) && <i className="fresh" role="img" aria-label={t('chat.newRoom')} /> : chat.alerts > 0 ? <em>{chat.alerts}</em> : off ? <Icon name="bellOff" /> : null}
         </span>
       </HeldButton>
     );
@@ -282,6 +290,12 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
       )}
       {latest.map(({ server, chat }) => row(server, chat))}
       {chip === 'unread' && !latest.length && <p className="chp-none">{t('chat.caughtUp')}</p>}
+      {toJoin.length > 0 && (
+        <>
+          <div className="mb-sec">{t('chat.roomsToJoin')}</div>
+          {toJoin.map(({ server, chat }) => row(server, chat))}
+        </>
+      )}
       {foot.length > 0 && (
         <>
           <div className="mb-sec">{t('chat.noMessagesYet')}</div>

@@ -65,7 +65,7 @@ Notlar, görevler, panolar ve koleksiyonlar bugünkü gibi dosya kalır; sohbet 
 ### 2.1 Room
 
 - Bir space'e aittir. Yalnız sunucudaki paylaşılan space'lerde vardır; kişisel space'te yoktur.
-- **Public:** space'in herkesi görür. Browse rooms'ta bulur, katılmadan okur, Join ile katılır.
+- **Public:** space'in herkesi görür. Listesinde soluk durur, `general`'da açıldığı yazar (33. bölüm); katılmadan okur, Join ile katılır.
 - **Private:** yalnız üyeleri görür. Üyelerden biri başkasını ekler. Room'u açan ve space'in Manager'ları birini çıkarır; çıkarılanı içindeki biri yeniden ekler.
 - Her space'in bir `general` room'u vardır: sunucu space'i açınca oluşur, space'e katılan herkes içindedir, ondan çıkılmaz. Adı değişir, arşivlenmez.
 - Room'u space'in her üyesi açar. Adını ve konusunu, room'u açan kişi ve space'in Manager'ları değiştirir; public'i private, private'ı public de onlar yapar (general hep public). Room'u da onlar arşivler.
@@ -241,7 +241,7 @@ Mockup: `design/mockups.html`, Mesajlaşma.
 - **Liste:**
   - En üstte arama kutusu.
   - Her sunucu space'i katlanır bir başlıktır. Üstüne gelince + çıkar: New room… ve Browse rooms….
-  - Başlığın altında room'lar ada göre sıralıdır; private room'un yanında kilit vardır.
+  - Başlığın altında room'lar ada göre sıralıdır; private room'un yanında kilit vardır. Katılınmayan public room'lar altta, soluktur (33. bölüm).
   - Sonra Direct gelir, + ile New message…. Son konuşulan üsttedir; yüz ve çevrimiçi noktasıyla.
   - Okunmamış konuşmanın adı kalındır, sayısı sağdadır. Off konuşma soluktur.
 - **Konuşma:**
@@ -341,7 +341,7 @@ messages_fts  FTS5, içeriksiz (content=''), rowid = messages.rowid,
 | `GET /chat` | konuşmalar: tür, ad, space, üyeler, son mesaj, `readSeq`, okunmamış ve bildirimli sayısı, `notify`; ayrıca `cursor` |
 | `GET /chat/:id` | tek konuşma |
 | `GET /spaces/:id/rooms` | Browse rooms: space'in public room'ları, kişinin içinde olduğu private'lar ve arşivlenenler |
-| `GET /chat/changes?cursor=N` | o imleçten sonra değişen konuşmalar, üyelikler ve mesajlar (yeni, düzenlenen, silinen, tepkisi değişen); konuşma başına en çok 100 yeni mesaj, fazlası `more` |
+| `GET /chat/changes?cursor=N` | o imleçten sonra değişen konuşmalar, üyelikler ve mesajlar (yeni, düzenlenen, silinen, tepkisi değişen); konuşma başına en çok 100 yeni mesaj, fazlası `more`; `joinable`: kişinin katılmadığı public room'lar (33. bölüm) |
 | `GET /chat/:id/messages?before=&after=&around=&limit=` | mesajlar; `around` bir mesajın çevresi (arama, cevap, bildirim) |
 | `POST /chat/rooms` `{ space, name, topic, kind, members }` | yeni room; ad varsa 409 |
 | `POST /chat/direct` `{ people }` | o kişilerle DM: varsa o, yoksa yenisi |
@@ -882,3 +882,21 @@ Kaan telefon listesinde hangi odanın hangi space'te olduğunu bulamıyordu; bir
 - **Açık konuşma:** telefonda başlığın altında space (private odada `Kuadron · 4 people`), bilgisayarda adın yanında ` · Kuadron`. Yazma kutusu `Message #general in Kuadron`; telefondaki New message'da da öyle.
 - **Bildirim:** `💬 #general · Kuadron · Mert`; sunucunun push'unda ve masaüstünün kendi bildiriminde, tepkilerde de.
 - **Kod:** `chatFilter.ts` (`spaceHues`, `spaceLetters`), `PhoneChat.tsx` (`PhoneLead`, liste, Spaces sheet'i), `ChatFaces.tsx` (`messageTo`), `Chat.tsx` (başlıklar), `notify.ts`; sunucuda `chat.ts` (`titleFor`).
+
+## 33. Açılan odayı herkes görür (29 Aralık)
+
+Bir arkadaşı space'te iki public room açmış, Kaan görememişti: room yalnız Browse rooms'ta duruyordu, orada olduğunu söyleyen hiçbir şey yoktu. Herkesi kendiliğinden katmak istemedi, "belki bildirim falan istemez kişi". Taslak: `design/mockups.html`, Mesajlaşma › **Yeni oda**, **Yeni oda: katılmadan**, **Yeni oda: az**, **Telefon yeni oda** (29 Aralık onaylandı).
+
+- **Soluk satır:** kişinin katılmadığı public room, space'inin başlığı altında, katıldıklarından sonra ada göre, soluk durur. Tıklayınca okunur; altta "You are reading #mobile." ve Join. Katılana kadar sayısı, bildirimi ve "New" çizgisi yoktur. Satırda Join yoktur. Ayrılınan room kaybolmaz, yeniden soluk olur. Arşivlenen yalnız Browse rooms'tadır.
+- **`general`'da haber:** "**Elif Demir** opened #mobile", saati, altında konusu, yanında Join. `general`'ı okunmamış yapmaz, bildirim vermez. Join yerinde katar, room'u açmaz; katılınca düğme gider, satır kalır. Katılmadan önce yazılanlar okunmuş sayılır. Adına tıklamak room'u açar. Private room hiçbir yerde haber verilmez.
+- **Nokta:** yeni room'un satırında, açılana kadar, en çok bir hafta. Bakıldığı her cihazda ayrı kalkar.
+- **Katlı başlık ve Unread:** katlı başlık katılınmayanları gizler, noktalı olan kalır. Unread hiçbirini göstermez.
+- **Telefon:** noktalı room listede açıldığı saatin yerinde, soluk, "Opened by Elif Demir · 2 people" satırıyla. Noktası kalkınca **Rooms you can join** başlığının altına, No messages yet'in üstüne iner.
+
+**Teknik**
+
+- **Haber mesaj değildir:** satır room'un kendisinden (`createdBy`, `createdAt`, `topic`) istemcide çizilir. Bu yüzden sayı ve bildirim doğurmaz; room'un adı değişince, room silinince ya da private olunca kendiliğinden uyar; eski room'lar da açıldıkları günde görünür.
+- **Sunucu:** `GET /chat` ve `/chat/changes` `joinable` verir; eski uygulama katılınmış sanmasın diye `chats`'ten ayrıdır. Public room'daki değişiklik (açma, ad, arşiv, private yapma) space'in herkesine söylenir. Veritabanı değişmez.
+- **Core ve store:** `applyChatChanges(kept, changes, reading)` okunan room'un mesajlarını tutar. Okunan room'un yeni mesajları, tekrar açılınca ve Join'de baştan istenir (`load`); public olmaktan çıkan room kapanır.
+- **Web:** `chatOpened.ts` (nokta, `general`'ın satırları), `Chat.tsx`, `PhoneChat.tsx`, `Phone.tsx`.
+- **Testler:** `chat.test.ts` (sunucu ve core), `chatOpened.test.ts`, `chatStore.test.ts`, `i-chat.spec.ts` (bilgisayar ve telefon).

@@ -21458,7 +21458,89 @@ button.ch-video img {
   padding-left: 8px;
 }
 
-/* a room read without being in it, or archived: in the list only while it is open */
+/* a public room not joined: faint, with a dot while it is new (design/chat.md, 33) */
+.chat-row.away:not(.on) {
+  color: var(--sl-faint);
+}
+
+.chat-row.away:not(.on) .hs {
+  opacity: 0.6;
+}
+
+.chat-row .fresh {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 5px 0 auto;
+  border-radius: 50%;
+  background: var(--sl-accent);
+}
+
+/* a general room's line of a room opened in its space, among its messages */
+.ch-opened {
+  display: grid;
+  grid-template-columns: 36px fit-content(70%) auto;
+  align-items: center;
+  justify-content: start;
+  column-gap: 10px;
+  padding: 8px 20px 4px;
+  color: var(--sl-dim);
+  font-size: 15px;
+  line-height: 22px;
+  user-select: none;
+}
+
+.ch-opened .hs {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--sl-side);
+  font: 500 16px/1 var(--sl-font-mono);
+}
+
+.ch-opened .tx {
+  min-width: 0;
+}
+
+.ch-opened b {
+  color: var(--sl-fg);
+  font-weight: 600;
+}
+
+.ch-opened .rm {
+  margin-right: 8px;
+  color: var(--sl-accent);
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.ch-opened .rm:hover {
+  text-decoration: underline;
+}
+
+.ch-opened time {
+  color: var(--sl-faint);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ch-opened small {
+  display: block;
+  overflow: hidden;
+  color: var(--sl-faint);
+  font-size: 13px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ch-opened .st-btn {
+  margin-left: 8px;
+}
+
+/* an archived room: in the list only while it is open */
 .chat-row.peek .nm {
   color: var(--sl-dim);
   font-style: italic;

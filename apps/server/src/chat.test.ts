@@ -110,6 +110,45 @@ describe('rooms', () => {
     expect((await s.general(s.kaan, 'sp-oldoldol')).name).toBe('general');
   });
 
+  it('gives the public rooms someone could join apart from theirs, and tells the whole space of one (design/chat.md 33)', async () => {
+    const s = await start();
+    const joinable = async (token: string, path = '/chat') => ((await s.call(token, 'GET', path)).body.joinable as { name: string }[]).map((each) => each.name);
+    const tell = vi.spyOn(s.server.live, 'tell');
+    const heard = () => [...new Set(tell.mock.calls.splice(0).flatMap(([accounts]) => [...accounts]))].sort();
+
+    const design = await s.room(s.kaan, 'design', 'public');
+    expect(heard()).toEqual([ELIF, KAAN, MERT]);
+    await s.room(s.kaan, 'founders', 'private');
+    expect(heard()).toEqual([KAAN]);
+    await s.say(s.kaan, design.id, 'Tab bar icons');
+    // Not his to read as new: it counts nothing, and its messages do not come to him.
+    const { chats, joinable: rooms, messages } = (await s.call(s.mert, 'GET', '/chat/changes?cursor=0')).body;
+    expect((chats as { name: string }[]).map((each) => each.name)).toEqual(['general']);
+    expect(rooms).toMatchObject([{ name: 'design', joined: false, unread: 0, alerts: 0, createdBy: KAAN }]);
+    expect(messages).toEqual([]);
+    // Not whoever is in it, nor someone of another space.
+    expect(await joinable(s.kaan)).toEqual([]);
+    expect(await joinable(s.deniz)).toEqual([]);
+
+    // What was written before he joined is not new to him.
+    expect((await s.call(s.mert, 'POST', `/chat/${design.id}/join`)).body).toMatchObject({ joined: true, unread: 0 });
+    await s.say(s.kaan, design.id, 'Welcome');
+    expect((await s.list(s.mert)).find((chat) => chat.id === design.id)!.unread).toBe(1);
+    expect(await joinable(s.mert)).toEqual([]);
+    await s.call(s.mert, 'DELETE', `/chat/${design.id}/members/${MERT}`);
+    expect(await joinable(s.mert)).toEqual(['design']);
+
+    // Archived or made private, it goes from everyone's, and they hear so.
+    tell.mock.calls.splice(0);
+    await s.call(s.kaan, 'PATCH', `/chat/${design.id}`, { archived: true });
+    expect(heard()).toEqual([ELIF, KAAN, MERT]);
+    expect(await joinable(s.mert)).toEqual([]);
+    await s.call(s.kaan, 'PATCH', `/chat/${design.id}`, { archived: false });
+    expect(await joinable(s.mert)).toEqual(['design']);
+    await s.call(s.kaan, 'PATCH', `/chat/${design.id}`, { kind: 'private' });
+    expect(await joinable(s.mert)).toEqual([]);
+  });
+
   it('shows a public room to everyone in the space to read and join, and a private one only to those in it', async () => {
     const s = await start();
     const design = await s.room(s.kaan, '# design', 'public');

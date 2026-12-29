@@ -10013,6 +10013,46 @@ body > .mb-lifted {
   color: var(--sl-faint);
 }
 
+/* a public room not joined: faint, with a dot while it is new (design/chat.md, 33) */
+.chp-c.away .tx b,
+.chp-c.away .tx b .at {
+  color: var(--sl-faint);
+}
+
+.chp-c.away .chp-ic {
+  opacity: 0.55;
+}
+
+.chp-c .rt .fresh {
+  width: 9px;
+  height: 9px;
+  margin: 5px 5px 0 0;
+  border-radius: 50%;
+  background: var(--sl-accent);
+}
+
+.chat-conv.phone .ch-opened {
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  justify-content: stretch;
+  padding: 8px 14px;
+  font-size: 16px;
+}
+
+.chat-conv.phone .ch-opened time {
+  font-size: 13px;
+}
+
+.chat-conv.phone .ch-opened small {
+  font-size: 14px;
+}
+
+.chat-conv.phone .ch-opened .st-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 15px;
+}
+
 /* a conversation as a page */
 .mb-page > .chat-conv.phone {
   flex: 1;

@@ -189,6 +189,8 @@ export interface ChatShared {
 /** What changed after a cursor: every conversation someone is in as it now is, and the messages new or changed. */
 export interface ChatChanges {
   chats: ChatInfo[];
+  /** The public rooms of their spaces they are not in (design/chat.md 33); a server from before says nothing. */
+  joinable?: ChatInfo[];
   messages: ChatMessage[];
   cursor: number;
   full?: true;
@@ -689,20 +691,23 @@ export function withMessages(list: ChatMessage[], messages: ChatMessage[]): Chat
 /** What a device keeps of one server's messaging. */
 export interface ChatKept {
   chats: ChatInfo[];
+  joinable?: ChatInfo[];
   messages: { [chat: string]: ChatMessage[] };
   cursor: number | null;
 }
 
 /**
  * What changed, put into what is kept: the conversations as they now are, those no longer there
- * left with their messages; the messages put in their conversations.
+ * left with their messages; the messages put in their conversations. `reading`: a room read without
+ * being in it, whose messages stay while it is.
  */
-export function applyChatChanges(kept: ChatKept, changes: ChatChanges): ChatKept {
+export function applyChatChanges(kept: ChatKept, changes: ChatChanges, reading?: string): ChatKept & { joinable: ChatInfo[] } {
   const ids = new Set(changes.chats.map((chat) => chat.id));
+  if (reading) ids.add(reading);
   const messages: ChatKept['messages'] = {};
   for (const [chat, list] of Object.entries(kept.messages)) if (ids.has(chat)) messages[chat] = list;
   const byChat = new Map<string, ChatMessage[]>();
   for (const message of changes.messages) byChat.set(message.chat, [...(byChat.get(message.chat) ?? []), message]);
   for (const [chat, list] of byChat) if (ids.has(chat)) messages[chat] = withMessages(messages[chat] ?? [], list);
-  return { chats: changes.chats, messages, cursor: changes.cursor };
+  return { chats: changes.chats, joinable: changes.joinable ?? [], messages, cursor: changes.cursor };
 }
