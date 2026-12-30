@@ -222,6 +222,7 @@ import {
   moveTask,
   moveTaskToList,
   mergeFile,
+  mergeKindOf,
   mergeText,
   conflictPath,
   type NewCard,
@@ -450,10 +451,36 @@ import { keptConnection } from './sync';
 const SAVE_DELAY_MS = 400;
 // What was typed but not yet written when the page went away: a write started then may not finish.
 const UNSAVED_KEY = 'scrawl.unsaved';
+// Task lists, boards and keys files changed but not yet written then, each with what its file held before (`Unwritten`).
+const UNWRITTEN_KEY = 'scrawl.unwritten';
 
-function forgetUnsaved() {
+/** A task list's, a board's or a keys file's text not in its file yet, and the text it was changed from. */
+interface Unwritten {
+  text: string;
+  base?: string;
+}
+
+/** Texts kept as a page goes away, by their paths. */
+function keepTexts(key: string, texts: Map<string, unknown>) {
+  if (!texts.size) return;
   try {
-    localStorage.removeItem(UNSAVED_KEY);
+    localStorage.setItem(key, JSON.stringify(Object.fromEntries(texts)));
+  } catch {
+    // No storage, or no room in it: the write started as the page goes is all there is.
+  }
+}
+
+function keptTexts<T>(key: string): [string, T][] {
+  try {
+    return Object.entries(JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, T>);
+  } catch {
+    return [];
+  }
+}
+
+function forgetTexts(key: string) {
+  try {
+    localStorage.removeItem(key);
   } catch {
     // No storage, nothing kept.
   }
@@ -1007,6 +1034,8 @@ export class Session {
    * change does not take the place of what it changed.
    */
   private readonly edits = new Map<string, number>();
+  /** Of those changes, how many are in the file: one with fewer than `edits` is not written yet. */
+  private readonly editsWritten = new Map<string, number>();
   /** Keys files changed here and not written yet; like notes, they are written a moment after the last change. */
   private readonly keysPending = new Set<string>();
   private keysTimer = 0;
@@ -2059,34 +2088,40 @@ export class Session {
    */
   flush = (): Promise<void> => (this.saving = this.saving.then(this.save, this.save));
 
-  /** The page going away (closed, reloaded): unsaved notes are kept at once, then written as usual. */
+  /** The page going away (closed, reloaded): what is not in its file yet is kept at once, then written as usual. */
   private goingAway = () => {
-    const unsaved = new Map([...this.writing, ...this.pending]);
-    if (unsaved.size) {
-      try {
-        localStorage.setItem(UNSAVED_KEY, JSON.stringify(Object.fromEntries(unsaved)));
-      } catch {
-        // No storage: the write below is all there is.
-      }
-    }
+    keepTexts(UNSAVED_KEY, new Map([...this.writing, ...this.pending]));
+    keepTexts(UNWRITTEN_KEY, this.unwritten());
     void this.flush();
   };
+
+  /** The task lists, boards and keys files changed here and not yet in their files, as they are shown now. */
+  private unwritten(): Map<string, Unwritten> {
+    const { boards, tasks, keys } = this.snapshot;
+    const texts = new Map<string, Unwritten>();
+    for (const [path, count] of this.edits) {
+      if (this.editsWritten.get(path) === count) continue;
+      const text = path in boards ? this.serializeBoardAt(path, boards[path]!) : path in tasks ? this.serializeListAt(path, this.listAt(path)) : keys[path];
+      if (text !== undefined) texts.set(path, { text, base: this.records.get(path) });
+    }
+    return texts;
+  }
 
   /** Out of sight, as a phone's app put away: written now, not in 400 ms, as it may not run again. */
   private hidden = () => {
     if (document.visibilityState === 'hidden') void this.flush();
   };
 
-  /** Notes kept as the page went away last time are written before anything is read. */
+  /** What was kept as the page went away last time is written before anything is read. */
   private async writeUnsaved() {
-    let kept: Record<string, string> = {};
-    try {
-      kept = JSON.parse(localStorage.getItem(UNSAVED_KEY) ?? '{}');
-    } catch {
-      return;
+    for (const [path, text] of keptTexts<string>(UNSAVED_KEY)) await this.fs.writeText(path, text).catch(() => undefined);
+    forgetTexts(UNSAVED_KEY);
+    // Merged with what another tab, sync or another program wrote to the file meanwhile, as any save of them is.
+    for (const [path, { text, base }] of keptTexts<Unwritten>(UNWRITTEN_KEY)) {
+      if (base !== undefined) this.records.set(path, base);
+      await this.writeRecords(path, text).catch(() => undefined);
     }
-    for (const [path, text] of Object.entries(kept)) await this.fs.writeText(path, text).catch(() => undefined);
-    forgetUnsaved();
+    forgetTexts(UNWRITTEN_KEY);
   }
 
   private save = async () => {
@@ -2129,7 +2164,7 @@ export class Session {
     );
     this.writing.clear();
     // All written: nothing kept from a page that went away is newer than the files.
-    if (!this.pending.size) forgetUnsaved();
+    if (!this.pending.size) forgetTexts(UNSAVED_KEY);
     this.markSaved();
     void this.trashUnlinkedFiles();
   };
@@ -3871,17 +3906,7 @@ export class Session {
   private async writeKeys(path: string) {
     const text = this.snapshot.keys[path];
     if (text === undefined) return;
-    const known = this.records.get(path);
-    let written = text;
-    if (known !== undefined) {
-      const disk = await this.fs.readText(path).catch(() => null);
-      if (disk !== null && disk !== known && disk !== text) {
-        const merged = mergeText(known, text, disk);
-        if (merged.clean) written = merged.text;
-      }
-    }
-    await this.fs.writeText(path, written);
-    this.records.set(path, written);
+    const written = await this.writeRecords(path, text);
     if (written === text) return;
     const now = this.snapshot.keys[path];
     if (now === undefined) return;
@@ -3913,18 +3938,28 @@ export class Session {
   }
 
   /**
-   * Writes a task list or a board file. What sync or another program wrote to it since it was
-   * read here is merged in, record by record, not written over. Returns what was written.
+   * Writes a task list, a board or a keys file. What sync or another program wrote to it since it
+   * was read here is merged in, record by record, a keys file line by line, not written over;
+   * where both changed the same lines, what was done here is written. Returns what was written.
    */
-  private async writeRecords(path: string, kind: 'tasks' | 'board', text: string): Promise<string> {
+  private async writeRecords(path: string, text: string): Promise<string> {
     const known = this.records.get(path);
+    const edits = this.edits.get(path);
     let written = text;
     // A file never read here, as one that could not be read, is merged with nothing in common:
     // what is in it stays, beside what is written.
     const disk = await this.fs.readText(path).catch(() => null);
-    if (disk !== null && disk !== known && disk !== text) written = mergeFile(kind, known ?? '', text, disk).text;
+    if (disk !== null && disk !== known && disk !== text) {
+      const merged = mergeFile(mergeKindOf(path) ?? 'text', known ?? '', text, disk);
+      if (merged.clean) written = merged.text;
+    }
     await this.fs.writeText(path, written);
     this.records.set(path, written);
+    // Written back as the app opens, it is no change made here: what was kept goes once all of it is written.
+    if (edits === undefined) return written;
+    this.editsWritten.set(path, edits);
+    // All written: nothing kept from a page that went away is newer than the files.
+    if (!this.unwritten().size) forgetTexts(UNWRITTEN_KEY);
     return written;
   }
 
@@ -3933,7 +3968,7 @@ export class Session {
     const board = this.snapshot.boards[path];
     if (!board) return;
     const text = this.serializeBoardAt(path, board);
-    const written = await this.writeRecords(path, 'board', text);
+    const written = await this.writeRecords(path, text);
     if (written === text) return;
     const now = this.snapshot.boards[path];
     if (!now) return;
@@ -3946,7 +3981,7 @@ export class Session {
     if (!(path in this.snapshot.tasks)) return;
     const list = this.listAt(path);
     const text = this.serializeListAt(path, list);
-    const written = await this.writeRecords(path, 'tasks', text);
+    const written = await this.writeRecords(path, text);
     if (written === text) return;
     const now = this.listAt(path);
     const same = now.tasks === list.tasks && now.sections === list.sections;

@@ -1,5 +1,5 @@
 import { type Page } from '@playwright/test';
-import { browse, expect, test, typeInto, undoInNotice, vaultFile } from '../fixtures';
+import { browse, cutWrites, expect, test, typeInto, undoInNotice, vaultFile } from '../fixtures';
 
 // A Simple board (Todo, Doing, Done) made from the Create window.
 async function createBoard(page: Page, phone: boolean, name: string) {
@@ -35,6 +35,20 @@ test('a card added to Todo is there after a reload', async ({ app, phone }) => {
   await browse(app, phone);
   await app.getByRole('button', { name: /^Launch( \d+)?$/ }).first().click();
   await expect(app.getByText('Write the press release').first()).toBeVisible({ timeout: 15_000 });
+});
+
+test('a card added as the page closes, its save cut off, is there after', async ({ app, phone }) => {
+  await createBoard(app, phone, 'Launch');
+  await expect.poll(() => vaultFile(app, 'Launch.board.json')).toContain('Todo');
+  await cutWrites(app);
+  await addCard(app, phone, 'Write the press release');
+  await expect(app.getByText('Write the press release').first()).toBeVisible();
+  expect(await vaultFile(app, 'Launch.board.json')).not.toContain('press release');
+  await app.reload();
+  await expect.poll(() => vaultFile(app, 'Launch.board.json'), { timeout: 15_000 }).toContain('Write the press release');
+  await browse(app, phone);
+  await app.getByRole('button', { name: /^Launch( \d+)?$/ }).first().click();
+  await expect(app.getByText('Write the press release').first()).toBeVisible();
 });
 
 test('a card dragged to Doing stays in Doing', async ({ app, phone }) => {

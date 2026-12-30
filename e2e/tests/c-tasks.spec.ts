@@ -1,5 +1,5 @@
 import { type Page } from '@playwright/test';
-import { browse, expect, test, undoInNotice } from '../fixtures';
+import { browse, cutWrites, expect, test, undoInNotice } from '../fixtures';
 
 async function openInbox(page: Page, phone: boolean) {
   await browse(page, phone);
@@ -30,6 +30,23 @@ test('a task added to the Inbox is there after a reload', async ({ app, phone })
   await app.reload();
   await openInbox(app, phone);
   await expect(row(app, 'Call the bank')).toBeVisible({ timeout: 15_000 });
+});
+
+test('a task added as the page closes, its save cut off, is there after, beside those before it', async ({ app, phone }) => {
+  await openInbox(app, phone);
+  await addTask(app, phone, 'Call the bank');
+  if (phone) await app.keyboard.press('Escape');
+  await expect(row(app, 'Call the bank')).toBeVisible();
+  // Long enough for that one to be in its file.
+  await app.waitForTimeout(1000);
+  await cutWrites(app);
+  await addTask(app, phone, 'Water the plants');
+  if (phone) await app.keyboard.press('Escape');
+  await expect(row(app, 'Water the plants')).toBeVisible();
+  await app.reload();
+  await openInbox(app, phone);
+  await expect(row(app, 'Water the plants')).toBeVisible({ timeout: 15_000 });
+  await expect(row(app, 'Call the bank')).toBeVisible();
 });
 
 test('a task ticked off goes, and Undo brings it back', async ({ app, phone }) => {

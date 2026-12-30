@@ -139,6 +139,12 @@ export const vaultFile = (page: Page, name: string) =>
     }
   }, name);
 
+/** From now on no file this page writes gets its text, as when a page is closed in the middle of a save. */
+export const cutWrites = (page: Page) =>
+  page.evaluate(() => {
+    FileSystemFileHandle.prototype.createWritable = () => new Promise(() => undefined);
+  });
+
 // Opens a note's menu: the sidebar row's on a computer, the note's More on a phone (the note open).
 export async function noteMenu(page: Page, phone: boolean, name: string) {
   if (phone) await page.getByRole('button', { name: 'More' }).click();

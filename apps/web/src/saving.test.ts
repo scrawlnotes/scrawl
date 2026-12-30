@@ -1,3 +1,4 @@
+import { addCard, newBoard, parseBoard, serializeBoard } from '@scrawlnotes/core';
 import { describe, expect, it } from 'vitest';
 
 // Session reads `window` and `localStorage` as it is imported; nothing here draws.
@@ -70,5 +71,53 @@ describe('a change made here', () => {
     await s.move('Plan.md', 'sp-team/');
     // Unsaved, then saved again: the sync service starts a turn on that.
     expect(seen).toEqual([false, true]);
+  });
+});
+
+describe('a page that goes away before a change is in its file', () => {
+  const path = 'Launch.board.json';
+  const empty = newBoard('Launch', 'simple');
+  const titles = (text: string) => parseBoard(text).cards.map((card) => card.title).sort();
+  /** A session with the board open, its writes ending or cut off. */
+  const session = (files: Map<string, string>, writes: boolean) => {
+    const s = new Session() as any;
+    Object.assign(s, {
+      fs: {
+        readText: async (at: string) => files.get(at)!,
+        writeText: async (at: string, text: string) => (writes ? void files.set(at, text) : new Promise<void>(() => {})),
+      },
+      trashUnlinkedFiles: async () => {},
+    });
+    s.set({ boards: { [path]: parseBoard(files.get(path)!) } });
+    s.records.set(path, files.get(path)!);
+    return s;
+  };
+
+  it('keeps the card added, and the next opening puts it beside what was written meanwhile', async () => {
+    const files = new Map([[path, serializeBoard(empty)]]);
+    const cut = session(files, false);
+    cut.changeBoard(path, (board: typeof empty) => addCard(board, { title: 'Press release' }));
+    cut.goingAway();
+    expect(titles(files.get(path)!)).toEqual([]);
+
+    // Sync, or the app in another tab, wrote to the board before it is opened again.
+    files.set(path, serializeBoard(addCard(empty, { title: 'From elsewhere' })));
+    await session(files, true).writeUnsaved();
+    expect(titles(files.get(path)!)).toEqual(['From elsewhere', 'Press release']);
+    expect(store.get('scrawl.unwritten')).toBeUndefined();
+  });
+
+  it('keeps nothing once the change is written: a card deleted since does not come back', async () => {
+    const files = new Map([[path, serializeBoard(empty)]]);
+    const s = session(files, true);
+    s.changeBoard(path, (board: typeof empty) => addCard(board, { title: 'Press release' }));
+    // Shown again after it went away, as a page Back brings: its write ends.
+    s.goingAway();
+    expect(store.get('scrawl.unwritten')).toContain('Press release');
+    await s.taskWrites;
+    expect(titles(files.get(path)!)).toEqual(['Press release']);
+    expect(store.get('scrawl.unwritten')).toBeUndefined();
+    s.goingAway();
+    expect(store.get('scrawl.unwritten')).toBeUndefined();
   });
 });
