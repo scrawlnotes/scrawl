@@ -14,10 +14,10 @@ import { Sheet } from './sheets';
 // its room or people picked under To, the first message written right there.
 
 /** A direct message has nine people at most, whoever opens it among them. */
-const MAX_GROUP = 9;
+export const MAX_GROUP = 9;
 
 /** Whether a name has the words looked for: any part of it, without accents. */
-const has = (name: string, words: string) => !words || fold(name).includes(words);
+export const has = (name: string, words: string) => !words || fold(name).includes(words);
 
 /** A row picked with a tap: its mark, its name, and the circle that is ticked while it is picked. */
 export function PickRow({ lead, name, sub, on, disabled = false, onPick }: { lead?: ReactNode; name: string; sub?: string; on: boolean; disabled?: boolean; onPick: () => void }) {
@@ -49,7 +49,7 @@ const personMark = (server: ChatServer, person: ChatPerson) => <Face id={person.
  * The To line: a chip for each picked, the field that finds the others, and Backspace in the empty
  * field taking the last one out; a chip tapped is taken out too.
  */
-function ToLine({ label, chips, query, placeholder, onQuery, onRemoveLast, autoFocus = false }: {
+export function ToLine({ label, chips, query, placeholder, onQuery, onRemoveLast, autoFocus = false }: {
   label?: string;
   chips: { key: string; lead: ReactNode; name: string; remove: () => void }[];
   query: string;

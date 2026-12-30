@@ -1480,7 +1480,8 @@ export class Chats {
     return chat.kind === 'public' ? this.inSpace(chat.space_id!, account) : this.isIn(chat, account);
   }
 
-  private sees(chat: string, account: string): boolean {
+  /** Whether a conversation is there for someone. */
+  sees(chat: string, account: string): boolean {
     const row = this.db.prepare('SELECT * FROM chats WHERE id = ?').get(chat) as unknown as ChatRow | undefined;
     return !!row && this.canSee(row, account);
   }

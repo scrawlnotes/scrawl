@@ -175,6 +175,13 @@ async function openChat(page: Page, name: string) {
   await page.locator('.chat-list .chat-row', { hasText: name }).first().click();
 }
 
+/** A room's conversation, the space's general: on a phone from Chat's list. */
+async function openGeneral(page: Page, phone: boolean) {
+  if (!phone) return openChat(page, 'general');
+  await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Chat' }).click();
+  await page.getByRole('button', { name: /general/ }).first().click();
+}
+
 const tiles = (page: Page) => page.locator('.vc-grid .vc-tile');
 
 test('a room’s call rings no one, shows in the list, and three come in by Join', async ({ app, second, third, phone }) => {
@@ -257,21 +264,25 @@ test('a group’s call rings everyone; one declines for themselves alone, and co
   for (const page of [app, second, third]) await expect(tiles(page)).toHaveCount(3, { timeout: 30_000 });
 });
 
-/** Meetings, from the sidebar. */
-async function openMeetings(page: Page) {
-  await page.locator('.side-foot').getByRole('button', { name: 'Meetings' }).click();
-  await expect(page.locator('.meetings-view')).toBeVisible();
+/** Calls: from the sidebar, or on a phone its tab. */
+async function openCalls(page: Page, phone = false) {
+  if (phone) await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Calls' }).click();
+  else await page.getByRole('button', { name: 'Calls', exact: true }).first().click();
+  await expect(page.locator('.calls-view')).toBeVisible();
 }
 
-test('a meeting is scheduled with an invite, shows in Meetings and Tasks, both come into it, and its chat stays', async ({ app, second, phone }) => {
-  test.skip(phone, 'A computer’s; a phone’s Meetings is the test at the end.');
+/** A row of the Calls list, the first with these words. */
+const callRow = (page: Page, text: string | RegExp) => page.locator('.cl-r', { hasText: text }).first();
+
+test('a meeting is scheduled with an invite, shows in Calls and Tasks, both come into it, and its chat stays', async ({ app, second, phone }) => {
+  test.skip(phone, 'A computer’s; a phone’s Calls is the test at the end.');
   const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
   test.skip(!server.calls, 'The test server has no LiveKit.');
   test.setTimeout(180_000);
   await twoPeople(app, second);
 
   // Ada schedules it, every weekday, with Ben and a password.
-  await openMeetings(app);
+  await openCalls(app);
   await app.getByRole('button', { name: 'New meeting' }).click();
   await app.getByRole('menuitem', { name: 'Schedule…' }).click();
   const schedule = app.getByRole('dialog', { name: 'Schedule a meeting' });
@@ -285,18 +296,19 @@ test('a meeting is scheduled with an invite, shows in Meetings and Tasks, both c
   await expect(schedule.getByRole('textbox', { name: 'Password' })).toHaveValue(/^\d{6}$/);
   await schedule.getByRole('button', { name: 'Schedule', exact: true }).click();
   await expect(schedule).toBeHidden();
-  const row = app.locator('.vc-mr', { hasText: 'Daily standup' });
-  await expect(row).toContainText('Every weekday');
+  const row = callRow(app, 'Daily standup');
+  await expect(row).toContainText('every weekday');
+  await expect(row).toContainText('Meeting');
 
-  // Ben was invited: it is in his Meetings, and among the day's events in Tasks with Join.
-  await openMeetings(second);
-  const his = second.locator('.vc-mr', { hasText: 'Daily standup' });
+  // Ben was invited: it is in his Calls, and among the day's events in Tasks with Join.
+  await openCalls(second);
+  const his = callRow(second, 'Daily standup');
   await expect(his).toBeVisible({ timeout: 20_000 });
   await second.getByRole('button', { name: 'Tasks', exact: true }).first().click();
   await expect(second.locator('.ol-ev.vc-ev', { hasText: 'Daily standup' }).first()).toBeVisible();
 
   // Its window, for Ben: the link and the password to copy, who is invited; no Edit, no Delete.
-  await openMeetings(second);
+  await openCalls(second);
   await his.getByRole('button', { name: /Daily standup/ }).click();
   const window = second.getByRole('dialog', { name: 'Daily standup' });
   await expect(window).toContainText('/m/');
@@ -324,7 +336,7 @@ test('a meeting is scheduled with an invite, shows in Meetings and Tasks, both c
   await second.locator('.vc-bar').getByRole('button', { name: 'Leave' }).click();
   await app.locator('.vc-bar').getByRole('button', { name: 'Leave' }).click();
   await expect(app.locator('.tab.vc-tab')).toHaveCount(0);
-  await openMeetings(app);
+  await openCalls(app);
   await row.getByRole('button', { name: /Daily standup/ }).click();
   const mine = app.getByRole('dialog', { name: 'Daily standup' });
   await expect(mine).toContainText('Notes are in the doc', { timeout: 20_000 });
@@ -338,35 +350,39 @@ test('a meeting is scheduled with an invite, shows in Meetings and Tasks, both c
   await expect(app.locator('.chat-list .chat-row', { hasText: 'Daily standup' })).toHaveCount(0);
 
   // Ada renames it, then deletes it: Ben's list follows.
-  await openMeetings(app);
+  await openCalls(app);
   await row.getByRole('button', { name: /Daily standup/ }).click();
   await mine.getByRole('button', { name: 'Edit' }).click();
   const edit = app.getByRole('dialog', { name: 'Edit meeting' });
   await edit.getByRole('textbox', { name: 'Name' }).fill('Standup');
   await edit.getByRole('button', { name: 'Save' }).click();
-  await openMeetings(second);
-  await expect(second.locator('.vc-mr b')).toHaveText('Standup', { timeout: 20_000 });
+  await openCalls(second);
+  // To come and held once, both under the new name.
+  await expect(second.locator('.cl-r .tx b')).toHaveText(['Standup', 'Standup'], { timeout: 20_000 });
   // Saved, its window is back, under its new name.
   await app.getByRole('dialog', { name: 'Standup' }).getByRole('button', { name: 'Delete' }).click();
   await app.getByRole('dialog', { name: 'Delete Standup?' }).getByRole('button', { name: 'Delete' }).click();
-  await expect(app.locator('.vc-mr')).toHaveCount(0);
-  await expect(second.locator('.vc-mr')).toHaveCount(0, { timeout: 20_000 });
+  // The time it was held stays, among what is over.
+  for (const page of [app, second]) {
+    await expect(page.locator('.cl-r')).toHaveCount(1, { timeout: 20_000 });
+    await expect(page.locator('.cl-list .sec')).toHaveText(['Earlier today']);
+  }
 });
 
-test('Start now opens a meeting and copies its link; a link for later waits under No time', async ({ app, phone }) => {
-  test.skip(phone, 'A computer’s; a phone’s Meetings is the test at the end.');
+test('Start now opens a meeting and copies its link; a link for later waits under Upcoming', async ({ app, phone }) => {
+  test.skip(phone, 'A computer’s; a phone’s Calls is the test at the end.');
   const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
   test.skip(!server.calls, 'The test server has no LiveKit.');
   const space = await spaceWithInvite('Meet');
   await joinSpace(app, space.link, person('Ada'));
-  await openMeetings(app);
+  await openCalls(app);
   await app.getByRole('button', { name: 'New meeting' }).click();
   await app.getByRole('menuitem', { name: 'Get a link for later' }).click();
   const link = app.getByRole('dialog', { name: 'Your meeting link' });
   await expect(link.getByRole('textbox', { name: 'Link' })).toHaveValue(/\/m\/[a-z]{10}$/);
   await link.getByRole('button', { name: 'Done' }).click();
-  await expect(app.locator('.meetings-view .sec', { hasText: 'No time' })).toBeVisible();
-  await expect(app.locator('.vc-mr', { hasText: 'Meeting with Ada' })).toContainText('A link for later');
+  await expect(app.locator('.cl-list .sec')).toHaveText(['Upcoming']);
+  await expect(callRow(app, 'Meeting with Ada')).toContainText('Meeting');
 
   await app.getByRole('button', { name: 'New meeting' }).click();
   await app.getByRole('menuitem', { name: 'Start now' }).click();
@@ -406,8 +422,8 @@ test('a guest knocks at a meeting with its password, is let in, sees and hears i
   await expect(second.getByRole('status')).toContainText('Waiting for someone from the team to join.');
 
   // Ada comes in: the guest hears someone can let her in; Ada sees her at the door and admits her.
-  await openMeetings(app);
-  await app.locator('.vc-mr', { hasText: 'Acme onboarding' }).getByRole('button', { name: /Acme onboarding/ }).click();
+  await openCalls(app);
+  await callRow(app, 'Acme onboarding').getByRole('button', { name: /Acme onboarding/ }).click();
   await app.getByRole('dialog', { name: 'Acme onboarding' }).getByRole('button', { name: 'Join', exact: true }).click();
   await expect(second.getByRole('status')).toContainText('Waiting for someone to let you in.', { timeout: 20_000 });
   const knock = app.locator('.vc-knock');
@@ -558,16 +574,12 @@ test('a call’s notification’s Accept opens Scrawl in the call; tapped once i
   await expect(second.getByRole('alertdialog')).toHaveCount(0);
 });
 
-test('on a phone Meetings is in Browse: Schedule… makes one with an invite in a sheet, and Start now opens its call', async ({ app, second, phone }) => {
-  test.skip(!phone, 'A phone’s; a computer’s Meetings is its own test.');
+test('on a phone Calls is a tab: Schedule… makes a meeting with an invite in a sheet, and Start now opens its call', async ({ app, second, phone }) => {
+  test.skip(!phone, 'A phone’s; a computer’s meetings are their own test.');
   const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
   test.skip(!server.calls, 'The test server has no LiveKit.');
   await twoPeople(app, second, true);
-  await app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Browse' }).click();
-  // Browse may open at the note it showed last.
-  const back = app.getByRole('button', { name: /^Back to Browse/ });
-  if (await back.count()) await back.first().click();
-  await app.getByRole('button', { name: 'Meetings' }).click();
+  await openCalls(app, true);
 
   // New meeting's three ways, as an action sheet; Schedule… a sheet of rows, its people a step of their own.
   await app.getByRole('button', { name: 'New meeting' }).click();
@@ -578,16 +590,145 @@ test('on a phone Meetings is in Browse: Schedule… makes one with an invite in 
   await app.getByRole('button', { name: 'Done' }).click();
   await expect(app.getByRole('button', { name: /^Invite/ })).toContainText('Ben');
   await app.getByRole('button', { name: 'Schedule', exact: true }).click();
-  await expect(app.locator('.vc-pmr', { hasText: 'Weekly sync with Acme' })).toBeVisible({ timeout: 20_000 });
+  await expect(callRow(app, 'Weekly sync with Acme')).toContainText('Meeting · ', { timeout: 20_000 });
 
-  // Start now: its call, the whole screen, People at its top; put away, it is Now in the list, with Join.
+  // Start now: its call, the whole screen, People at its top; put away, it is Now in the list, with the way back to it.
   await app.getByRole('button', { name: 'New meeting' }).click();
   await app.getByText('Start now', { exact: true }).click();
   await expect(app.locator('.vc-ptop')).toContainText(/Meeting with Ada\s*\d\d:\d\d/, { timeout: 30_000 });
   await expect(app.locator('.vc-ptop').getByRole('button', { name: 'People' })).toContainText('1');
   await app.getByRole('button', { name: 'Hide the call' }).click();
-  await expect(app.locator('.vc-pmr', { hasText: 'Meeting with Ada' }).locator('.tm')).toHaveText('Now');
+  await expect(app.locator('.cl-list .mb-sec').first()).toHaveText('Now');
+  await expect(callRow(app, 'Meeting with Ada').getByRole('button', { name: 'Back to the call' })).toBeVisible();
   await app.locator('.vc-pstrip').click();
   await app.locator('.vc-pbar').getByRole('button', { name: 'End', exact: true }).click();
   await expect(app.locator('.vc-pcall')).toHaveCount(0);
+});
+
+test('Calls rings someone at one click; the missed call is in both lists, and Call back rings the caller', async ({ app, second, phone }) => {
+  const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
+  test.skip(!server.calls, 'The test server has no LiveKit.');
+  await twoPeople(app, second, phone);
+  await openCalls(app, phone);
+  await openCalls(second, phone);
+
+  // Ben's card, the phone on it: he is rung, and declines.
+  await app.locator('.cl-p', { hasText: 'Ben' }).getByRole('button', { name: 'Call Ben', exact: true }).click();
+  const ring = second.getByRole('alertdialog');
+  await expect(ring).toContainText('Incoming call', { timeout: 20_000 });
+  await ring.getByRole('button', { name: 'Decline' }).click();
+  await expect(app.locator(phone ? '.vc-pcall' : '.tab.vc-tab')).toHaveCount(0, { timeout: 20_000 });
+
+  // Missed in red for Ben, called out by Ada.
+  const missed = callRow(second, 'Ada');
+  await expect(missed).toHaveClass(/missed/, { timeout: 20_000 });
+  await expect(missed).toContainText(phone ? 'Missed call' : 'Missed');
+  if (!phone) await openCalls(app);
+  await expect(callRow(app, 'Ben')).toContainText('No answer', { timeout: 20_000 });
+  await expect(callRow(app, 'Ben')).not.toHaveClass(/missed/);
+
+  // Call back from the row, then from the conversation's message.
+  await missed.getByRole('button', { name: phone ? 'Call Ada' : 'Call back' }).click();
+  await expect(app.getByRole('alertdialog')).toContainText('Ben', { timeout: 20_000 });
+  await app.getByRole('alertdialog').getByRole('button', { name: 'Accept', exact: true }).click();
+  await expect(second.locator(phone ? '.vc-ptop small' : '.vc-top')).toContainText(/\d\d:\d\d/, { timeout: 30_000 });
+  await app.locator(phone ? '.vc-pbar' : '.vc-bar').getByRole('button', { name: phone ? 'End' : 'Leave', exact: true }).click();
+  await expect(second.locator(phone ? '.vc-pcall' : '.tab.vc-tab')).toHaveCount(0, { timeout: 20_000 });
+  await openDirect(second, 'Ada', phone);
+  await expect(second.locator('.vc-cm.missed.mine').getByRole('button', { name: 'Call back' })).toBeVisible();
+});
+
+test('New call picks several, and rings them all in their group', async ({ app, second, third, phone }) => {
+  const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
+  test.skip(!server.calls, 'The test server has no LiveKit.');
+  const space = await spaceWithInvite('New calls');
+  await joinSpace(app, space.link, person('Ada'), phone);
+  await joinSpace(second, await invite(space.id), person('Ben'), phone);
+  await joinSpace(third, await invite(space.id), person('Cem'), phone);
+  await openCalls(app, phone);
+  await expect(app.locator('.cl-p', { hasText: 'Cem' })).toBeVisible({ timeout: 20_000 });
+  await app.getByRole('button', { name: 'New call', exact: true }).click();
+  const dialog = app.getByRole('dialog', { name: 'New call' });
+  await expect(dialog.getByRole('button', { name: 'Call', exact: true })).toBeDisabled();
+  for (const name of ['Ben', 'Cem']) await dialog.getByRole(phone ? 'checkbox' : 'option', { name: new RegExp(`^(${name[0]} ?)?${name}`) }).click();
+  await dialog.getByRole('button', { name: 'Call', exact: true }).click();
+  for (const page of [second, third]) await expect(page.getByRole('alertdialog')).toContainText('Ada', { timeout: 20_000 });
+  await second.getByRole('alertdialog').getByRole('button', { name: 'Accept', exact: true }).click();
+  await expect(app.locator('.vc-one')).toBeVisible({ timeout: 30_000 });
+});
+
+test('a room’s call and a meeting about to start are offered from everywhere; a muted room’s only in Calls', async ({ app, second, phone }) => {
+  const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
+  test.skip(!server.calls, 'The test server has no LiveKit.');
+  const space = await spaceWithInvite('Live');
+  const [ada, ben] = [person('Ada'), person('Ben')];
+  await joinSpace(app, space.link, ada, phone);
+  await joinSpace(second, await invite(space.id), ben, phone);
+  const keys = await spaceWithInvite('Keys');
+  const [adaKey, benKey] = [await joinByLink(await invite(keys.id), ada), await joinByLink(await invite(keys.id), ben)];
+  const as = async (key: string, method: string, path: string, body?: unknown) => (await fetch(`${SERVER}/api/v1${path}`, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, ...(body !== undefined && { body: JSON.stringify(body) }) })).json();
+  const live = app.locator(phone ? '.cl-strip' : '.cl-live');
+
+  // Ben's meeting, three minutes away, with Ada invited: it is over the tab bar, or under Calls, with Join.
+  const startsAt = Math.ceil(Date.now() / 60_000) * 60_000 + 3 * 60_000;
+  await as(benKey.token, 'POST', '/meetings', { name: 'Demo', startsAt, durationMin: 30, tz: 'UTC', invite: [adaKey.id] });
+  await expect(live).toContainText('Demo', { timeout: 20_000 });
+  await expect(live).toContainText(phone ? /Starts in [34] minutes/ : /in [34] min/);
+  await openCalls(app, phone);
+  await expect(callRow(app, 'Demo').getByRole('button', { name: 'Join Demo' })).toBeVisible();
+  // On Calls itself a phone's list has it: no strip.
+  if (phone) await expect(live).toHaveCount(0);
+
+  // Ben comes into the room's call: a computer shows it beside the meeting, and the list under Now.
+  await openGeneral(second, phone);
+  await second.getByRole('button', { name: 'Start call' }).click();
+  await expect(app.locator(phone ? '.cl-list .mb-sec' : '.cl-list .sec').first()).toHaveText('Now', { timeout: 20_000 });
+  const room = callRow(app, 'general');
+  await expect(room.getByRole('button', { name: 'Join general' })).toBeVisible();
+  if (!phone) {
+    await expect(live).toHaveCount(2);
+    await expect(live.filter({ hasText: '#general' })).toContainText('1 in', { timeout: 20_000 });
+    // The rooms muted, the space's and the keys' alike: the call is in the list alone.
+    const { chats } = (await as(adaKey.token, 'GET', '/chat')) as { chats: { id: string; kind: string }[] };
+    for (const chat of chats) if (chat.kind === 'public') await as(adaKey.token, 'PATCH', `/chat/${chat.id}/me`, { notify: 'off' });
+    await expect(live).toHaveCount(1, { timeout: 20_000 });
+    await expect(room).toBeVisible();
+  }
+
+  // Ada comes in from the list: both hear each other.
+  await room.getByRole('button', { name: 'Join general' }).click();
+  await expect(app.locator('.vc-one')).toBeVisible({ timeout: 30_000 });
+});
+
+test('Search finds a person, to write to and to call', async ({ app, second, phone }) => {
+  const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
+  test.skip(!server.calls, 'The test server has no LiveKit.');
+  await twoPeople(app, second, phone);
+  const find = async () => {
+    if (phone) {
+      // The tab bar has Calls where Search was; Search is at the top of Browse.
+      const places = app.getByRole('navigation', { name: 'Places' });
+      await expect(places.getByRole('button')).toHaveText(['Browse', /Tasks/, /Calendar/, /Chat/, 'Calls']);
+      await places.getByRole('button', { name: 'Browse' }).click();
+      const back = app.getByRole('button', { name: /^Back to Browse/ });
+      if (await back.count()) await back.first().click();
+      await app.getByRole('button', { name: 'Search', exact: true }).click();
+      await app.getByRole('searchbox', { name: 'Search' }).fill('ben');
+    } else {
+      await app.keyboard.press('Control+k');
+      await app.getByRole('combobox', { name: 'Search' }).fill('ben');
+    }
+  };
+  await find();
+  const found = app.locator(phone ? '.mb-sx-person' : '.sx-person');
+  await expect(found).toHaveCount(1);
+  await expect(found).toContainText('Ben');
+  await found.locator('.q').click();
+  await expect(app.getByRole('textbox', { name: 'Message Ben' })).toBeVisible();
+  if (phone) await app.getByRole('button', { name: /^Back to / }).first().click();
+
+  await find();
+  await found.getByRole('button', { name: phone ? 'Call Ben' : 'Call', exact: true }).click();
+  await expect(second.getByRole('alertdialog')).toContainText('Ada', { timeout: 20_000 });
+  await second.getByRole('alertdialog').getByRole('button', { name: 'Decline' }).click();
 });

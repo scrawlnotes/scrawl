@@ -12,7 +12,7 @@ export { callIn, clockOf, isRinging, useNow };
 // call's one message in its conversation, kept as the call is.
 
 /** How long a call that ended lasted, in words: 24 min, 40 sec. */
-const lasted = (ms: number) => (ms < 60_000 ? t('call.seconds', { count: Math.max(1, Math.round(ms / 1000)) }) : t('call.minutes', { count: Math.round(ms / 60_000) }));
+export const lasted = (ms: number) => (ms < 60_000 ? t('call.seconds', { count: Math.max(1, Math.round(ms / 1000)) }) : t('call.minutes', { count: Math.round(ms / 60_000) }));
 
 /**
  * Over a conversation: a direct message's voice and video call, a room's Start call, which starts
@@ -57,8 +57,9 @@ export function CallButtons({ server, chat, phone = false }: { server: ChatServe
     );
   return (
     <>
-      <button type="button" className="ib" title={t('call.startVoice')} aria-label={t('call.startVoice')} onClick={() => startCall(server.url, chat.id, false)}>
+      <button type="button" className="vc-start" title={t('call.startVoice')} aria-label={t('call.startVoice')} onClick={() => startCall(server.url, chat.id, false)}>
         <Icon name="phone" />
+        {t('call.call')}
       </button>
       <button type="button" className="ib" title={t('call.startVideo')} aria-label={t('call.startVideo')} onClick={() => startCall(server.url, chat.id, true)}>
         <Icon name="video" />
@@ -70,7 +71,7 @@ export function CallButtons({ server, chat, phone = false }: { server: ChatServe
 
 /**
  * A call's one message: Calling… while it rings, Join and its clock while it goes on, how long it
- * lasted once over, Missed call in red for whoever it rang, Nobody joined for a room's call no one came into.
+ * lasted once over, Missed call in red with Call back for whoever it rang, Nobody joined for a room's call no one came into.
  * A meeting's session: Meeting in progress, then "Meeting · 32 min" and how many came (design/calls.md 3.7).
  */
 export function CallCard({ url, call, me, nameOf }: { url: string; call: CallState; me: string; nameOf: (id: string) => string }) {
@@ -111,6 +112,12 @@ export function CallCard({ url, call, me, nameOf }: { url: string; call: CallSta
         <button type="button" className="vc-join" onClick={() => joinCall(url, call.chat, call.id, false)}>
           <Icon name="phone" />
           {t('call.join')}
+        </button>
+      )}
+      {missed && call.rung.includes(me) && (
+        <button type="button" className="st-btn" onClick={() => startCall(url, call.chat, call.video)}>
+          <Icon name="phone" />
+          {t('calls.callBack')}
         </button>
       )}
     </div>

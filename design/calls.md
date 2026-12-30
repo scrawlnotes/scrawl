@@ -11,7 +11,9 @@ Sohbette onaylananlar (3 Aralık):
   - Arama ve toplantı içinde chat vardır; toplantının chat'i toplantı bitince kalır.
   - 443 portundan bağlantı (TURN) önce isteğe bağlı diye seçildi; sonra Kaan "şimdilik çıkartalım, istek gelirse ekleriz" dedi. Şimdilik yok (15. bölüm).
 
-Mockup: `design/mockups.html`, Arama ve toplantılar; 3 Aralık'ta onaylandı ("taslak uygun"). Çizerken benim seçtiğim ayrıntılar 13. bölümün sonunda. PLAN'a ve Roadmap'e 16. bölümdeki gibi işlendi. Kod yazılmadı.
+Mockup: `design/mockups.html`, Arama ve toplantılar; 3 Aralık'ta onaylandı ("taslak uygun"). Çizerken benim seçtiğim ayrıntılar 13. bölümün sonunda. PLAN'a ve Roadmap'e 16. bölümdeki gibi işlendi.
+
+30 Aralık'ta Meetings'in yerini Calls aldı: aramalar ve toplantılar tek ekranda, tek listede. Kararları ve ekranı 18. bölümde; 2.1, 3.1 ve 5. bölüm ona göre yazıldı.
 
 ## 1. Kapsam
 
@@ -40,7 +42,9 @@ Sunucu aramayı biliyorsa `GET /server`'da `calls: true` der. Eski bir sunucuda 
 
 ### 2.1 Nereden başlar
 
-- **DM ve grup DM:** konuşmanın başlığında iki düğme vardır, Search'ün solunda: telefon (sesli) ve kamera (görüntülü). WhatsApp'ta ve Teams'te de iki ayrı düğmedir.
+- **Calls ekranı:** kişilerin kartlarındaki telefon ve kamera, New call ve listedeki satırlar (18).
+- **Ctrl+K ve telefonda Search:** kişinin satırında Message, Call ve kamera (18.5).
+- **DM ve grup DM:** konuşmanın başlığında iki düğme vardır, Search'ün solunda: yazılı Call (sesli) ve kamera (görüntülü); telefonda ikisi de simgedir. WhatsApp'ta ve Teams'te de iki ayrı düğmedir.
 - **Room:** başlıkta tek düğme vardır, Start call. Arama mikrofonla başlar, kamera kapalıdır; isteyen içeride açar. Slack'te ve Teams'in Meet now'ında da böyledir.
 - Sesli başlayan aramada kamera sonradan açılır.
 - Konuşmada bir arama sürüyorsa bu düğmelerin yerinde yeşil bir Join düğmesi durur, yanında içindeki kişi sayısı.
@@ -87,7 +91,7 @@ Her arama konuşmada tek bir mesajdır, arama boyunca güncellenir:
 | Çalarken (DM) | "Calling…" |
 | Sürerken | "Call in progress · 12:04", içindekilerin yüzleri, Join |
 | Bitince | "Call · 24 min", katılanların yüzleri; sesli ya da görüntülü simgesi |
-| Kimse açmayınca | "Missed call", aranan için kırmızı |
+| Kimse açmayınca | "Missed call", aranan için kırmızı ve yanında Call back |
 | Room'da başlatan tek başına kalıp ayrılınca | "Call ended · nobody joined" |
 
 - Mesajın saati aramanın başladığı saattir.
@@ -110,14 +114,10 @@ Her arama konuşmada tek bir mesajdır, arama boyunca güncellenir:
 
 Ölçü Google Meet ve Zoom'un yardım sayfalarıdır (17).
 
-### 3.1 Meetings
+### 3.1 Listesi
 
-- **Bilgisayarda:** kenar çubuğunun altındaki bölümde, Files'ın üstünde Meetings satırı (Files, Mentions, Trash'in yanında). Sayı yok.
-- **Telefonda:** Browse'un altında, aynı bölümde, Files'ın üstünde.
-- Meetings bir sekmede açılır. Üstte New meeting düğmesi, altında toplantılar:
-  - **Now:** süren toplantılar, Join ve içindeki kişi sayısıyla.
-  - **Upcoming:** güne göre (Today, Tomorrow, Thu, Dec 11), saatiyle. Tekrarlayan toplantı bir kez, sıradaki gününde görünür; yanında "Every weekday".
-  - **No time:** sonrası için alınmış linkler.
+- Toplantılar Calls ekranında, aramalarla aynı listededir (18). Süren toplantı Now'da, sıradakiler Upcoming'de, bitenler günündedir; sonrası için alınmış linkler Upcoming'in sonunda durur.
+- Tekrarlayan toplantı bir kez, sıradaki gününde görünür; altında "every weekday".
 - Satırda ad, saat, davetlilerin yüzleri ve Copy link. Tıklayınca toplantının penceresi açılır (3.8).
 - Listede açtığın ve davet edildiğin toplantılar vardır. Linki bilip davetli olmayan, listede görmez ama linkle katılır.
 
@@ -126,7 +126,7 @@ Her arama konuşmada tek bir mesajdır, arama boyunca güncellenir:
 New meeting'e basınca üç seçenek (Meet'in New düğmesindeki gibi):
 
 - **Start now:** toplantı hemen açılır, arama sekmesinde. Altta "Meeting link copied" toast'ı; link panoya kopyalanır. Adı "Meeting with Kaan Arslan" olur, sonra değişir.
-- **Get a link for later:** ad sorulmadan bir link üretilir, pencerede Copy düğmesiyle gösterilir. Toplantı No time altında durur; o link ne zaman açılırsa toplantı o zaman olur.
+- **Get a link for later:** ad sorulmadan bir link üretilir, pencerede Copy düğmesiyle gösterilir. Toplantı Upcoming'in sonunda durur; o link ne zaman açılırsa toplantı o zaman olur.
 - **Schedule…:** ortada açılan pencere:
   - Name
   - Day, Time, Duration (15, 30, 45 dakika, 1 saat, 1.5 saat, 2 saat)
@@ -201,9 +201,9 @@ iPhone'daki kısıtlar web uygulamasının sınırıdır; Mobil aşamasındaki n
 
 ### 5.1 Masaüstü ve web
 
-- **Konuşmanın başlığı:** DM'de telefon ve kamera, room'da Start call (2.1). Arama sürerken yerlerinde yeşil Join ve sayı.
+- **Konuşmanın başlığı:** DM'de Call ve kamera, room'da Start call (2.1). Arama sürerken yerlerinde yeşil Join ve sayı.
 - **Chat listesi:** arama süren konuşmanın adının yanında arama simgesi.
-- **Kenar çubuğu:** altta Files'ın üstünde Meetings (3.1).
+- **Kenar çubuğu:** Chat'in altında Calls, onun altında süren ve başlamak üzere olan aramalarla toplantılar (18.4).
 - **Gelen arama:** uygulama penceresinin sağ altında, her şeyin üstünde bir kart (2.2'deki içerikle), çalma sesiyle. Pencere önde değilse ya da uygulama tepsideyse işletim sisteminin bildirimi de çıkar; tıklayınca pencere öne gelir, kart oradadır.
 - **Arama sekmesi:** arama ve toplantı kendi sekmesinde açılır: "Call · Mert Kaya", "Call · #dev" ya da "Daily standup". Üstte ad ve süre, ortada ızgara, sağda açıksa chat, altta düğmeler (2.4). Sekme kapatılırsa arama sürer ve küçük pencereye iner; aramadan çıkmak yalnız Leave'dir.
 - **Küçük pencere:** başka bir sekmeye geçince uygulamanın sağ altında durur: konuşanın görüntüsü ya da yüzü, ad, süre, Mute, Camera, Leave. Tıklayınca arama sekmesine döner.
@@ -214,7 +214,7 @@ iPhone'daki kısıtlar web uygulamasının sınırıdır; Mobil aşamasındaki n
 ### 5.2 Telefon
 
 - **Konuşmanın başlığı:** DM'de telefon ve kamera simgeleri, room'da arama simgesi.
-- **Browse:** altta Files'ın üstünde Meetings; Meetings sayfası bilgisayardakiyle aynı listedir, New meeting sağ üstte.
+- **Tab bar:** sonda Calls (18.6).
 - **Gelen arama:** uygulama açıkken tam sayfa (2.2). Kapalıyken push bildirimi; dokununca bu sayfa açılır.
 - **Arama sayfası:** üstte ad ve süre, ortada ızgara (birebirde karşı taraf tam ekran, sen köşede), altta Mute, Camera, Flip camera, Chat, End (kırmızı). Grup aramada ve toplantıda üstte People. Hoparlör seçimi iPhone'da yoktur (8.10).
 - **Chat:** aramanın üstüne açılan sayfa; geri ile aramaya dönülür.
@@ -372,6 +372,7 @@ guests (id TEXT PK,                -- gu-xxxxxxxx
 | `POST /calls/:id/join` | katılma anahtarı; `{ token, url }` |
 | `POST /calls/:id/decline` | gelen aramayı reddeder |
 | `GET /calls/:id` | aramanın hâli |
+| `GET /calls?before=` | biten aramalar ve toplantı oturumları, en yenisi üstte, 20'şer: başlattığın, çaldırıldığın ya da katıldığın, açtığın toplantının oturumları; `{ calls: [{ call, name, direct, deleted, people }], more }`. Çıktığın konuşmanınki gelmez |
 | `GET /meetings?from=&to=` | açtığın ve davetli olduğun toplantılar; `from`/`to` verilirse tekrarlar o aralıkta (en çok 120 gün) `times` olarak; uygulama zamanları kendisi hesaplar |
 | `GET /meetings/:id` | linkle açılan toplantı, sunucudaki her hesaba |
 | `POST /meetings` `{ name, startsAt, durationMin, repeat, tz, invite, password }` | planlar; hepsi boşsa sonrası için link; toplantıyı linkiyle verir |
@@ -430,7 +431,7 @@ Misafir canlı kanala bağlanmaz. Kapının cevabı da toplantının chat'i de o
 ### 8.10 İstemci
 
 - `livekit-client` (npm, Apache 2.0). Ayrı bir parça olarak yalnız arama açılınca yüklenir; uygulamanın açılışını büyütmez.
-- `apps/web/src/calls/`: `room.ts` (LiveKit'teki oda: kimler var, cihazlar, düğmeler; uygulamanın sunucularını bilmez), `stage.tsx` (resimler, sahne, alttaki düğmeler), `callStore.ts` (çalıyor, bağlanıyor, bitti; uygulamanın aramaları), `CallView.tsx` (arama ekranı, chat, küçük pencere, gelen arama, kapı kartı), `Meetings.tsx` (liste ve pencere), `Schedule.tsx`.
+- `apps/web/src/calls/`: `room.ts` (LiveKit'teki oda: kimler var, cihazlar, düğmeler; uygulamanın sunucularını bilmez), `stage.tsx` (resimler, sahne, alttaki düğmeler), `callStore.ts` (çalıyor, bağlanıyor, bitti; uygulamanın aramaları), `CallView.tsx` (arama ekranı, chat, küçük pencere, gelen arama, kapı kartı), `Calls.tsx` (Calls ekranı, New call, kenar çubuğundaki satırlar, telefonun şeridi), `callList.ts` (kimler aranır, ne sürüyor, sırada ne var), `callHistory.ts` (biten aramalar), `Meetings.tsx` (New meeting ve pencere), `Schedule.tsx`.
 - `apps/web/src/meet/`: misafir sayfası (`GuestMeeting.tsx`, `guest.ts`). `main.tsx` `/meet` yolunda uygulamanın yerine yalnız bunu yükler; `room.ts` ve `stage.tsx`'i uygulamayla paylaşır.
 - Çalma sesi uygulamadadır (`public/sounds/ring.ogg` ve Safari için `.m4a`). Tarayıcı, sayfada hiç tıklanmamışsa sesi çalmaz; o zaman yalnız görüntü ve bildirim çıkar.
 - Cihaz seçimi (mikrofon, hoparlör, kamera) bu cihazda hatırlanır (`localStorage`). Hoparlör seçimi tarayıcının izin verdiği yerde görünür (`setSinkId`); iPhone'da yoktur.
@@ -457,7 +458,7 @@ Misafir canlı kanala bağlanmaz. Kapının cevabı da toplantının chat'i de o
 - **Sunucu:** `apps/server/src/calls.ts` (arama, anahtar, webhook, LiveKit'e istekler), `meetings.ts` (toplantı, tekrar, hatırlatma, misafir), `livekit.ts` (süreç ve ayar dosyası), `app.ts` (yollar, WebSocket aktarımı, `/m/:kod` sayfası), `db.ts` (göç), `chat.ts` (arama mesajı, toplantı konuşması), `live.ts` (olaylar), `push.ts`, `notices.ts`, `due.ts` (hatırlatma), `video.ts` (`nice`), `config.ts` (iki ayar), `export.ts`, `agent.ts`.
 - **Kurulum:** `apps/server/Dockerfile`, `deploy/compose.yml`, `deploy/Caddyfile`, `deploy/compose.tunnel.yml`, `deploy/.env.example`, `README.md`.
 - **Core:** `packages/core/src/sync/chat.ts` (arama ve toplantı türleri ve istekler).
-- **Web:** `apps/web/src/calls/` (8.10), `Chat.tsx` ve `PhoneChat.tsx` (başlıktaki düğmeler), `ChatParts.tsx` (arama mesajı), `chatStore.ts` (olaylar), `Sidebar.tsx` ve `Phone.tsx` (Meetings satırı), Tasks ve `Calendar.tsx` (toplantılar), `public/push-sw.js` (çalma bildirimi), Help (kurulum, cihazlar, toplantı).
+- **Web:** `apps/web/src/calls/` (8.10), `Chat.tsx` ve `PhoneChat.tsx` (başlıktaki düğmeler), `ChatParts.tsx` (arama mesajı), `chatStore.ts` (olaylar), `Sidebar.tsx` ve `Phone.tsx` (Calls), `Search.tsx` (kişiler), Tasks ve `Calendar.tsx` (toplantılar), `public/push-sw.js` (çalma bildirimi), Help (kurulum, cihazlar, toplantı).
 - **Masaüstü:** `apps/desktop/src-tauri/Info.plist` (kamera metni), `Entitlements.plist` (`camera`), `alerts.rs` (gelen arama).
 - **Metinler:** `packages/i18n`.
 
@@ -537,14 +538,14 @@ Hepsi benim önerimdi. Numaralı listeyi gördükten sonra Kaan 14, 21, 30 ve 32
 
 **Toplantı**
 
-14. Meetings kenar çubuğunun altındaki bölümde, Files, Mentions ve Trash'in yanında; telefonda Browse'da aynı bölümde. New meeting'in üç yolu: Start now, Link for later, Schedule…. (Önerim Chat'in + menüsüydü; Kaan değiştirdi.)
+14. Meetings kenar çubuğunun altındaki bölümde, Files, Mentions ve Trash'in yanında; telefonda Browse'da aynı bölümde. New meeting'in üç yolu: Start now, Link for later, Schedule…. (Önerim Chat'in + menüsüydü; Kaan değiştirdi.) 30 Aralık'ta değişti: Calls, Chat'in altında ve telefonda tab bar'da (18).
 15. Schedule penceresi: ad, gün, saat, süre, Repeat (Never, Every weekday, Every week), davetliler (sunucudaki kişiler), Password anahtarı.
 16. Her toplantının tek, kalıcı linki; tekrarlayan da aynı link.
 17. Davetliye oluşturulunca bildirim, 5 dakika kala hatırlatma; toplantı günün listesinde (Tasks) ve Takvim'de Join'le. (Listede "Today" yazıyordu; o ekranın adı artık Tasks.)
 18. Sunucudaki kişiler linkle doğrudan girer, açanı beklemez.
 19. Misafir linki tarayıcıda açar, adını ve varsa şifreyi yazar; içeriden biri Admit diyene kadar bekler.
 20. Misafir yalnız toplantıyı görür: ses, görüntü, ekran paylaşımı; Chat'i ve space'leri görmez.
-21. Meetings listesinde yaklaşan ve tekrarlayan toplantılar; Edit ve Delete yalnız açanda. (Önerim Chat listesinin üstüydü; 14'le birlikte ayrı yere taşındı.)
+21. Meetings listesinde yaklaşan ve tekrarlayan toplantılar; Edit ve Delete yalnız açanda. (Önerim Chat listesinin üstüydü; 14'le birlikte ayrı yere taşındı.) 30 Aralık'ta değişti: aramalarla tek liste (18.2).
 
 **Kurulum ve ajan**
 
@@ -605,3 +606,52 @@ Hepsi benim önerimdi. Numaralı listeyi gördükten sonra Kaan 14, 21, 30 ve 32
 - Google Meet, toplantı başlatmak ve misafir: https://support.google.com/meet/answer/9302870
 - Zoom, planlama, şifre ve bekleme odası: https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0063160, https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0060501
 - Discord'un sayfaları açılmadı.
+
+## 18. Calls ekranı (30 Aralık'ta onaylandı)
+
+Kaan aramayı ve toplantıyı öne çıkarmak, aramayı da kolaylaştırmak istedi: Meetings menünün altındaydı, arama yalnız DM'nin başlığındaydı, eski aramalar bir arada görünmüyordu. Taslak: `design/mockups.html`, Calls.
+
+Kaan'ın kararları:
+
+- Aramalar ve toplantılar ayrı bölümlerde görünmez; tek listedir, satırda yalnız ne olduğu yazar (taslağın ilk hâlinde Meetings ve Recent ayrıydı).
+- Telefonda Calls tab bar'da beşinci sekmedir; yer açmak için Search tab bar'dan çıkar, Browse'un sağ üstünde çarkın yanında büyüteç olur (üç yol çizildi, bunu seçti).
+
+Gerisi benim önerimdi, taslakla birlikte onaylandı.
+
+### 18.1 Üstü: kişiler
+
+- Başlıkta New call ve New meeting (3.2).
+- Altında aynı space'te olduğun kişilerin kartları: önce şu an Scrawl'da olanlar, sonra en son yazıştıkların, sonra ada göre. Kartta yüz, ad, telefon ve kamera; tek tıkla çaldırır. DM yoksa kendiliğinden açılır.
+- En çok altı kart ve "N more" (dar pencerede dört); o da New call'u açar. Telefonda kartlar yana kayar.
+- Aranacak kimse ve hiçbir satır yoksa: "No one to call yet", Invite people… ve New meeting.
+
+### 18.2 Tek liste
+
+- **Now:** sürenler, içindeki kişi sayısı ve Join. Bu cihazın içinde olduğunda "Back to the call".
+- **Upcoming:** sıradaki üç toplantı (telefonda iki), kalanı "Show N more"; sonrası için linkler en sonda. Başlamasına 5 dakika kalandan başlangıcından 10 dakika sonrasına kadar satırında Join; öteki satırlarda üzerine gelince Copy link.
+- **Earlier today, Yesterday ve önceki günler:** bitenler, 20'şer, sonra Show more. DM aramasında arayan bir okla belli olur. Açmadığın arama kırmızıdır, Call back ile; gerisinde sağda aynı türden yeniden arama, room'da ve toplantıda chat'i.
+- Her satırda saat, yüz ya da simge, ad, süre, türü (Call, Video call, Meeting) ve kimlerin olduğu. Telefonda tür adın altındadır. Tıklayınca arama konuşmasını, toplantı penceresini açar.
+- Durum çubuğu: "2 going on now", yoksa "Next: Weekly sync, tomorrow 10:00".
+- Sunucu eski sürümse bitenler görünmez, gerisi çalışır.
+
+### 18.3 New call
+
+Bir ya da birkaç kişi seçilir (en çok 8), altta Call ve Video call. Birden çok kişi grup DM'dir: varsa o, yoksa yenisi. Altta kimin çalacağı yazar. Telefonda sheet'tir.
+
+### 18.4 Her yerden görünen
+
+- **Bilgisayarda:** kenar çubuğunda Calls'un altında süren aramalar ve toplantılar, bir de başlamasına 5 dakika kalan toplantı: ad, "3 in" ya da "in 4 min", Join. Sessize alınmış konuşmanın araması burada görünmez, listede görünür.
+- **Telefonda:** aynısı tab bar'ın üstünde tek yeşil şerittir, Calls'un kendisi dışında; önce toplantı, sonra arama.
+
+### 18.5 Aramada kişi
+
+Ctrl+K ve telefonda Search kişileri de bulur, en üstte: yüz, ad, Active, ortak space'ler; Message, Call ve kamera. Enter mesajı açar.
+
+### 18.6 Telefon
+
+Tab bar: Browse, Tasks, Calendar, Chat, Calls. Yalnız sunucuda arama varsa; yoksa bugünkü gibi Search, Browse, Tasks, Calendar ve sunucu varsa Chat. Calls'ta üstte iki büyük düğme, kişiler, sonra tek liste.
+
+### 18.7 Dışarıda
+
+- Room araması yine kimseyi çaldırmaz (2.3).
+- Süren aramaya kişi eklemek yine yok (15. bölüm, 8).

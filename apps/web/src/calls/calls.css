@@ -1004,8 +1004,9 @@ button.r:hover {
   height: 20px;
 }
 
-/* Meetings (design/calls.md 3.1; the mockup's vcmeet): now, by day, then the links for no time */
-.meetings-view {
+/* Calls (design/calls.md 18; the mockup's Calls): the people's cards, then the one list */
+.calls-view {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -1014,43 +1015,516 @@ button.r:hover {
 
 .vc-newbox {
   position: relative;
+}
+
+.cl-news {
+  display: flex;
+  gap: 8px;
   margin-left: auto;
 }
 
-.vc-new {
+.cl-new,
+.cl-meet {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   height: 28px;
-  padding: 0 10px 0 12px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--sl-line);
   border-radius: 7px;
+  color: var(--sl-fg);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.cl-meet:hover:not(:disabled) {
+  background: var(--sl-sel);
+}
+
+.cl-new {
+  border-color: transparent;
   background: var(--sl-accent);
   color: var(--sl-bg);
-  font-size: 12.5px;
   font-weight: 600;
 }
 
-.vc-new:hover:not(:disabled) {
+.cl-new:hover:not(:disabled) {
   filter: brightness(1.08);
 }
 
-.vc-new .icon {
+.cl-new:disabled,
+.cl-meet:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.cl-new .icon,
+.cl-meet .icon {
   width: 15px;
   height: 15px;
 }
 
-.vc-new .dd {
-  display: grid;
-  margin-left: 2px;
-  padding-left: 7px;
-  border-left: 1px solid color-mix(in srgb, var(--sl-bg) 30%, transparent);
+.cl-meet > .icon {
+  color: var(--sl-dim);
 }
 
-.vc-new .dd .icon {
+.cl-meet .dd {
+  display: grid;
+}
+
+.cl-meet .dd .icon {
   width: 12px;
   height: 12px;
   transform: rotate(90deg);
   stroke-width: 2.4;
+}
+
+.cl-ppl {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+  padding: 4px 26px 18px;
+}
+
+.calls-view.narrow .cl-ppl {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.cl-p {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 13px 8px 10px;
+  border: 1px solid var(--sl-line);
+  border-radius: 10px;
+  background: var(--sl-side);
+  color: var(--sl-fg);
+}
+
+.cl-p b {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-p .bs {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+
+.cl-p .bs button {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  height: 28px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--sl-fg) 8%, transparent);
+  color: var(--sl-dim);
+}
+
+.cl-p .bs button:hover {
+  background: #2ea043;
+  color: #fff;
+}
+
+.cl-p .bs .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.cl-p.more {
+  justify-content: center;
+  border-style: dashed;
+  background: none;
+  color: var(--sl-dim);
+}
+
+.cl-p.more:hover {
+  background: var(--sl-side);
+  color: var(--sl-fg);
+}
+
+.cl-p.more .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.cl-list {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 26px 16px;
+  border-top: 1px solid var(--sl-line);
+  overflow-y: auto;
+}
+
+.cl-r {
+  display: grid;
+  grid-template-columns: 124px 30px minmax(0, 1fr) 84px 104px 118px;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  position: relative;
+  margin: 0 -10px;
+  padding: 0 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+/* its line is as wide as the section's, not as the row lit under the mouse */
+.cl-r::after {
+  position: absolute;
+  right: 10px;
+  bottom: 0;
+  left: 10px;
+  height: 1px;
+  background: var(--sl-line);
+  content: '';
+}
+
+.calls-view.narrow .cl-r {
+  grid-template-columns: 112px 30px minmax(0, 1fr) 72px 118px;
+}
+
+.calls-view.narrow .cl-r > .ch-faces {
+  display: none;
+}
+
+.cl-r:hover {
+  background: var(--sl-side);
+}
+
+.cl-r > .t {
+  color: var(--sl-dim);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cl-r > .t.now {
+  color: #3fb950;
+  font-weight: 600;
+}
+
+.cl-r > .ch-face {
+  width: 30px;
+  height: 30px;
+}
+
+.cl-r .ld {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sl-fg) 9%, transparent);
+  color: var(--sl-dim);
+  font: 500 15px/1 var(--sl-font-ui);
+}
+
+.cl-r .ld .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.cl-r .tx {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  color: var(--sl-fg);
+  text-align: left;
+}
+
+.cl-r .tx b {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-r .tx small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 16px;
+  overflow: hidden;
+  color: var(--sl-faint);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.cl-r .tx small .icon {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.2;
+}
+
+.cl-r .ty {
+  color: var(--sl-dim);
+  font-size: 12.5px;
+}
+
+.cl-r.missed .tx b,
+.cl-r.missed .tx small,
+.cl-r.missed .ty {
+  color: var(--sl-p1);
+}
+
+.cl-r > .ch-faces {
+  display: flex;
+}
+
+.cl-r > .ch-faces .ch-face + .ch-face {
+  margin-left: -5px;
+  box-shadow: 0 0 0 1.5px var(--sl-bg);
+}
+
+.cl-r:hover > .ch-faces .ch-face + .ch-face {
+  box-shadow: 0 0 0 1.5px var(--sl-side);
+}
+
+.cl-r .ac {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cl-r .ac .st-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.cl-r .ac .st-btn .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.cl-r .copy {
+  visibility: hidden;
+}
+
+.cl-r:hover .copy,
+.cl-r .copy:focus-visible {
+  visibility: visible;
+}
+
+.cl-r .ac .ib {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  border-radius: 7px;
+  color: var(--sl-dim);
+}
+
+.cl-r .ac .ib:hover {
+  background: color-mix(in srgb, var(--sl-fg) 9%, transparent);
+  color: var(--sl-fg);
+}
+
+.cl-r .ac .ib .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.cl-more {
+  display: block;
+  min-height: 28px;
+  padding: 11px 0;
+  color: var(--sl-accent);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.cl-more:hover {
+  text-decoration: underline;
+}
+
+.cl-say {
+  margin: 0;
+  padding: 16px 0;
+  color: var(--sl-dim);
+  font-size: 13px;
+}
+
+.cl-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 40px 60px;
+  text-align: center;
+}
+
+.cl-empty .ic {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sl-fg) 8%, transparent);
+  color: var(--sl-dim);
+}
+
+.cl-empty .ic .icon {
+  width: 27px;
+  height: 27px;
+}
+
+.cl-empty > b {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.cl-empty p {
+  max-width: 380px;
+  margin: 0 0 12px;
+  color: var(--sl-dim);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.cl-empty .bs {
+  display: flex;
+  gap: 8px;
+}
+
+.cl-empty .cl-new,
+.cl-empty .cl-meet {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+/* New call: those picked over the list of everyone, ticked as they are picked */
+.cl-people {
+  display: flex;
+  flex-direction: column;
+  max-height: min(340px, 45vh);
+  margin: 8px -8px 0;
+  overflow-y: auto;
+}
+
+.cl-people .r {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 11px;
+  height: 42px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--sl-fg);
+  font-size: 13.5px;
+  text-align: left;
+}
+
+.cl-people .r.hot {
+  background: var(--sl-sel);
+}
+
+.cl-people .r:disabled {
+  opacity: 0.45;
+}
+
+.cl-people .r small {
+  color: var(--sl-faint);
+  font-size: 12px;
+}
+
+.cl-people .ck {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: auto;
+  box-sizing: border-box;
+  border: 1.5px solid var(--sl-line);
+  border-radius: 50%;
+  color: var(--sl-bg);
+}
+
+.cl-people .ck.on {
+  border-color: var(--sl-accent);
+  background: var(--sl-accent);
+}
+
+.cl-people .ck .icon {
+  width: 11px;
+  height: 11px;
+  stroke-width: 3;
+}
+
+.cl-people .cl-say {
+  padding: 12px 8px;
+}
+
+.vc-dlg .dialog-actions button:has(.icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vc-dlg .dialog-actions .icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* What goes on now, under Calls in the sidebar */
+.cl-live {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  margin: 1px 0;
+  padding: 0 4px 0 24px;
+  border-radius: 6px;
+  background: color-mix(in srgb, #2ea043 14%, transparent);
+  color: var(--sl-fg);
+  font-size: 13px;
+}
+
+.cl-live > .icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: #3fb950;
+}
+
+.cl-live > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-live small {
+  flex: none;
+  color: var(--sl-dim);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cl-live .vc-join {
+  height: 20px;
+  padding: 0 9px;
+  font-size: 11.5px;
 }
 
 .vc-menu {
@@ -1092,100 +1566,6 @@ button.r:hover {
   width: 16px;
   height: 16px;
   color: var(--sl-dim);
-}
-
-.vc-mr {
-  display: grid;
-  grid-template-columns: 110px minmax(0, 1fr) 130px 120px;
-  align-items: center;
-  gap: 14px;
-  min-height: 50px;
-  margin: 0 -10px;
-  padding: 0 10px;
-  border-bottom: 1px solid var(--sl-line);
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.vc-mr:hover {
-  background: var(--sl-side);
-}
-
-.vc-mr .tm {
-  color: var(--sl-dim);
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.vc-mr .tm.now {
-  color: #3fb950;
-  font-weight: 600;
-}
-
-.vc-mr .nm {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-width: 0;
-  color: var(--sl-fg);
-  text-align: left;
-}
-
-.vc-mr .nm b {
-  max-width: 100%;
-  overflow: hidden;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.vc-mr .nm small {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--sl-faint);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.vc-mr .nm small .icon {
-  flex: none;
-  width: 12px;
-  height: 12px;
-}
-
-.vc-mr .ch-faces {
-  display: flex;
-}
-
-.vc-mr .ch-faces .ch-face + .ch-face {
-  margin-left: -5px;
-  box-shadow: 0 0 0 1.5px var(--sl-bg);
-}
-
-.vc-mr:hover .ch-faces .ch-face + .ch-face {
-  box-shadow: 0 0 0 1.5px var(--sl-side);
-}
-
-.vc-mr .acts {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.vc-mr .vc-copy {
-  visibility: hidden;
-}
-
-.vc-mr:hover .vc-copy,
-.vc-mr .vc-copy:focus-visible {
-  visibility: visible;
-}
-
-.vc-mr .vc-copy .icon {
-  width: 13px;
-  height: 13px;
 }
 
 /* Schedule… and the link for later: windows in the middle, laid out for a computer */
@@ -2021,99 +2401,264 @@ button.r:hover {
   font-weight: 600;
 }
 
-/* Meetings on a phone (the mockup's Meetings): the time and its end in a column, Now in green, Join while it goes on */
-.meetings-view.phone .tl {
-  padding-bottom: calc(var(--ph-bar) + var(--ph-strip, 0px) + 24px);
-  overflow-y: auto;
+/* Calls on a phone (the mockup's Telefon: Calls): two large buttons, the people sideways, the one list */
+.calls-view.phone {
+  height: auto;
 }
 
-.meetings-view.phone .sec {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 10px 16px 0;
-  color: var(--sl-faint);
-  font-size: 12.5px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+.calls-view.phone .cl-news,
+.cl-sheet .cl-news {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0;
+  padding: 4px 16px 14px;
 }
 
-.vc-pmr {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 62px;
-  padding: 0 16px;
+.calls-view.phone .cl-news > :only-child {
+  grid-column: 1 / -1;
 }
 
-.vc-pmr + .vc-pmr::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 0;
-  left: 76px;
-  border-top: 1px solid var(--sl-line);
-}
-
-.vc-pmr .tm {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  width: 48px;
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-}
-
-.vc-pmr .tm small {
-  color: var(--sl-faint);
-  font-size: 13px;
-}
-
-.vc-pmr .tm.now {
-  color: #3fb950;
+.calls-view.phone :is(.cl-new, .cl-meet),
+.cl-sheet :is(.cl-new, .cl-meet) {
+  gap: 8px;
+  width: 100%;
+  height: 46px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 16px;
   font-weight: 600;
 }
 
-.vc-pmr .tx {
+.calls-view.phone .cl-meet,
+.cl-sheet .cl-meet {
+  background: color-mix(in srgb, var(--sl-fg) 9%, transparent);
+}
+
+.mb :is(.cl-new, .cl-meet) > .icon {
+  width: 19px;
+  height: 19px;
+  color: inherit;
+}
+
+.calls-view.phone .cl-ppl {
   display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: flex-start;
-  min-width: 0;
+  gap: 10px;
+  padding: 0 16px 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.calls-view.phone .cl-p {
+  flex: none;
+  width: 104px;
+  box-sizing: border-box;
+  padding: 13px 5px 6px;
+  border-radius: 14px;
+}
+
+.mb .cl-p .ch-face.lg {
+  width: 48px;
+  height: 48px;
+  font-size: 18px;
+}
+
+.calls-view.phone .cl-p b {
+  font-size: 14.5px;
+}
+
+.calls-view.phone .cl-p .bs {
+  gap: 4px;
+}
+
+.calls-view.phone .cl-p .bs button {
+  height: 44px;
+  border-radius: 10px;
   color: var(--sl-fg);
+}
+
+.mb .cl-p .bs .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.calls-view.phone .cl-list {
+  flex: none;
+  padding: 0 0 calc(var(--ph-bar) + var(--ph-strip, 0px) + 24px);
+  border: 0;
+  overflow: visible;
+}
+
+.mb .vc-cm .st-btn {
+  min-height: 44px;
+}
+
+.calls-view.phone .cl-r {
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  min-height: 62px;
+  margin: 0;
+  padding: 0 8px 0 16px;
+  border-radius: 0;
+}
+
+.calls-view.phone .cl-r::after {
+  right: 16px;
+  left: 16px;
+}
+
+.calls-view.phone .cl-r .ld,
+.mb .cl-r > .ch-face.md {
+  width: 40px;
+  height: 40px;
   font-size: 16px;
-  text-align: left;
 }
 
-.vc-pmr .tx b {
-  max-width: 100%;
-  overflow: hidden;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.mb .cl-r .ld .icon {
+  width: 20px;
+  height: 20px;
 }
 
-.vc-pmr .tx small {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 100%;
-  color: var(--sl-faint);
+.calls-view.phone .cl-r .tx b {
+  font-size: 16px;
+}
+
+.calls-view.phone .cl-r .tx small,
+.calls-view.phone .cl-r > .t {
   font-size: 13.5px;
 }
 
-.mb .vc-pmr .tx small .icon {
-  flex: none;
+.mb .cl-r .tx small .icon {
   width: 13px;
   height: 13px;
 }
 
-.vc-pmr .vc-join {
+.calls-view.phone .cl-r .ac .ib {
+  width: 44px;
+  height: 44px;
+  color: var(--sl-accent);
+}
+
+.mb .cl-r .ac .ib .icon {
+  width: 21px;
+  height: 21px;
+}
+
+.calls-view.phone .cl-r .ac .st-btn {
+  height: 44px;
+  margin-right: 8px;
+}
+
+.calls-view.phone .cl-r .vc-join {
   height: 34px;
+  margin-right: 8px;
   padding: 0 14px;
   border-radius: 17px;
+  font-size: 15px;
+}
+
+/* a pill 34 px tall, touched as 44 */
+.calls-view.phone .cl-r .vc-join,
+.cl-strip .vc-join {
+  position: relative;
+}
+
+.calls-view.phone .cl-r .vc-join::after,
+.cl-strip .vc-join::after {
+  content: '';
+  position: absolute;
+  inset: -5px 0;
+}
+
+.calls-view.phone .cl-more {
+  min-height: 44px;
+  padding: 12px 16px;
+  font-size: 15.5px;
+}
+
+.calls-view.phone .cl-say,
+.cl-sheet .cl-say {
+  padding: 16px;
+  font-size: 15px;
+}
+
+.calls-view.phone .cl-empty {
+  padding: 90px 28px 0;
+}
+
+.calls-view.phone .cl-empty > b {
+  font-size: 19px;
+}
+
+.calls-view.phone .cl-empty p {
+  font-size: 15px;
+}
+
+.calls-view.phone .cl-empty .bs {
+  flex-direction: column;
+  width: 100%;
+}
+
+.cl-sheet .cl-news {
+  flex: none;
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--sl-line);
+}
+
+/* A meeting about to start, or a call going on: over the tab bar in every tab */
+.cl-strip {
+  position: absolute;
+  right: 0;
+  bottom: var(--ph-bar);
+  left: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  height: 56px;
+  padding: 0 12px 0 16px;
+  box-sizing: border-box;
+  border-top: 1px solid var(--sl-line);
+  background: color-mix(in srgb, #2ea043 18%, var(--sl-side));
+}
+
+.mb .cl-strip > .icon {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  color: #3fb950;
+}
+
+.cl-strip .tx {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  height: 100%;
+  color: var(--sl-fg);
+  line-height: 1.3;
+  text-align: left;
+}
+
+.cl-strip .tx b {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-strip .tx small {
+  color: var(--sl-dim);
+  font-size: 13px;
+}
+
+.cl-strip .vc-join {
+  height: 36px;
+  padding: 0 17px;
+  border-radius: 18px;
   font-size: 15px;
 }
 
@@ -2150,11 +2695,6 @@ button.r:hover {
 .vc-psched .mb-p {
   margin-top: -8px;
   padding: 0 4px;
-}
-
-.meetings-view.phone .sec {
-  margin: 0;
-  border: 0;
 }
 
 /* A meeting's window as a phone's sheet: its own × goes, the sheet has one; buttons a thumb's size */

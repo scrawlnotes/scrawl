@@ -19,9 +19,8 @@ import { changeMeeting, closeMeeting, createMeeting, deleteMeeting, joinMeeting,
 
 const openMeetingWindow = (meeting: Meeting) => openMeeting(meeting.url, meeting.id);
 
-// Meetings (design/calls.md 3): the list, Now, by day, then the links for no time; New meeting's
-// three ways; Schedule…; the link for later; and a meeting's window, from the list, the calendar,
-// Tasks or a notification.
+// Meetings (design/calls.md 3): New meeting's three ways; Schedule…; the link for later; and a
+// meeting's window, from Calls, the calendar, Tasks or a notification.
 
 const DURATIONS = [15, 30, 45, 60, 90, 120];
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -35,9 +34,9 @@ const durationWords = (minutes: number) => (minutes < 60 ? t('call.minutes', { c
 const repeatWords = (repeat: Meeting['repeat']) => (repeat === 'weekdays' ? t('meet.weekdays') : repeat === 'weekly' ? t('meet.weekly') : t('meet.never'));
 const nameIn = (meeting: Meeting, id: string) => meeting.people.find((person) => person.id === id)?.name ?? t('card.someone');
 
-/** What a meeting is, under its name: how it repeats, or a link for later; a password; who made it. */
-function subOf(meeting: Meeting): ReactNode {
-  const words = [meeting.repeat ? repeatWords(meeting.repeat) : meeting.startsAt === null ? t('meet.forLater') : null, meeting.password && !meeting.repeat ? t('meet.password') : null, nameIn(meeting, meeting.by)].filter(Boolean).join(' · ');
+/** What a meeting is, under its name: how long and how it repeats, or a link for later; who made one that does not repeat. */
+export function subOf(meeting: Meeting): ReactNode {
+  const words = [meeting.startsAt === null ? t('meet.forLater') : durationWords(meeting.durationMin), meeting.repeat ? repeatWords(meeting.repeat).toLowerCase() : nameIn(meeting, meeting.by)].join(' · ');
   return (
     <>
       {meeting.password && <Icon name="lock" />}
@@ -47,22 +46,21 @@ function subOf(meeting: Meeting): ReactNode {
 }
 
 /** A meeting's link to the clipboard, said in a toast. */
-async function copyLink(meeting: Meeting, say: (text: string) => void) {
+export async function copyLink(meeting: Meeting, say: (text: string) => void) {
   if (await writeClipboard(meeting.link)) say(t('meet.linkCopied'));
 }
 
 /** Whatever making a meeting met, in words. */
 const failedWords = (error: unknown, fallback: string) => (error instanceof ServerError && error.status === 410 ? t('meet.gone') : fallback);
 
-/** New meeting, and its three ways: Start now, Get a link for later, Schedule… (design/calls.md 3.2). */
 /** Starts a meeting now, its link copied. */
-const startNow = (say: (text: string) => void) => (meeting: Meeting) => {
+export const startNow = (say: (text: string) => void) => (meeting: Meeting) => {
   joinMeeting(meeting);
   void copyLink(meeting, say);
 };
 
 /** Makes a meeting on the server that has them; where it cannot, says why. */
-async function make(say: (text: string) => void, then: (meeting: Meeting) => void) {
+export async function make(say: (text: string) => void, then: (meeting: Meeting) => void) {
   const url = meetingServer();
   if (!url) return;
   try {
@@ -72,7 +70,8 @@ async function make(say: (text: string) => void, then: (meeting: Meeting) => voi
   }
 }
 
-function NewMeeting({ phone, say, sheet, onLater, onSchedule }: { phone: boolean; say: (text: string) => void; sheet?: (items: MenuItem[]) => void; onLater: (meeting: Meeting) => void; onSchedule: () => void }) {
+/** New meeting, and its three ways: Start now, Get a link for later, Schedule… (design/calls.md 3.2); on a phone they are a sheet. */
+export function NewMeeting({ say, sheet, onLater, onSchedule }: { say: (text: string) => void; sheet?: (items: MenuItem[]) => void; onLater: (meeting: Meeting) => void; onSchedule: () => void }) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -97,19 +96,15 @@ function NewMeeting({ phone, say, sheet, onLater, onSchedule }: { phone: boolean
   ];
   return (
     <div className="vc-newbox" ref={box} onKeyDown={(event) => event.key === 'Escape' && open && (event.stopPropagation(), setOpen(false))}>
-      {phone ? (
-        <button type="button" className="mb-ib" aria-label={t('meet.new')} title={t('meet.new')} disabled={!url || busy} onClick={() => (sheet ? sheet(ways) : setOpen(!open))}>
-          <Icon name="plus" />
-        </button>
-      ) : (
-        <button type="button" className="vc-new" aria-expanded={open} aria-haspopup="menu" disabled={!url || busy} onClick={() => setOpen(!open)}>
-          <Icon name="video" />
-          {t('meet.new')}
+      <button type="button" className="cl-meet" aria-expanded={sheet ? undefined : open} aria-haspopup="menu" disabled={!url || busy} onClick={() => (sheet ? sheet(ways) : setOpen(!open))}>
+        <Icon name="video" />
+        {t('meet.new')}
+        {!sheet && (
           <span className="dd">
             <Icon name="chevron" />
           </span>
-        </button>
-      )}
+        )}
+      </button>
       {open && (
         <div className="vc-menu" role="menu">
           {ways.map((way, i) => (
@@ -124,120 +119,8 @@ function NewMeeting({ phone, say, sheet, onLater, onSchedule }: { phone: boolean
   );
 }
 
-/** Meetings: those going on now, those coming by day, then the links for no time (design/calls.md 3.1). */
-export function MeetingsView({ phone = false, say, sheet }: { phone?: boolean; say: (text: string) => void; sheet?: (items: MenuItem[]) => void }) {
-  const meetings = useMeetings();
-  useChat();
-  const now = useNow(true);
-  const [later, setLater] = useState<Meeting | null>(null);
-  const [scheduling, setScheduling] = useState(false);
-  const today = dayIn(new Date(now));
-  const ground = useGround(() => [
-    { label: t('meet.startNow'), icon: 'video', run: () => void make(say, startNow(say)) },
-    { label: t('meet.schedule'), icon: 'calendar', run: () => setScheduling(true) },
-  ]);
-  const live = meetings.flatMap((meeting) => {
-    const call = meetingCall(meeting);
-    return call ? [{ meeting, call }] : [];
-  });
-  const coming = meetings
-    .filter((meeting) => !live.some((each) => each.meeting === meeting))
-    .flatMap((meeting) => {
-      const at = nextOf(meeting, now);
-      return at === null ? [] : [{ meeting, at }];
-    })
-    .sort((a, b) => a.at - b.at);
-  const noTime = meetings.filter((meeting) => meeting.startsAt === null && !live.some((each) => each.meeting === meeting));
-  const days = [...new Set(coming.map((each) => dayIn(new Date(each.at))))];
-  const row = (meeting: Meeting, time: string, call: ReturnType<typeof meetingCall>, end = '') =>
-    phone ? (
-      // A phone's row (the mockup's Meetings): the time and its end under it, or Now in green; Join while it goes on.
-      <div key={`${meeting.url} ${meeting.id}`} className="vc-pmr" onClick={() => openMeetingWindow(meeting)}>
-        <span className={call ? 'tm now' : 'tm'}>
-          {call ? t('meet.now') : time}
-          {!call && end && <small>{end}</small>}
-        </span>
-        <button type="button" className="tx" onClick={(event) => (event.stopPropagation(), openMeetingWindow(meeting))}>
-          <b>{meeting.name}</b>
-          <small>{subOf(meeting)}</small>
-        </button>
-        {call && (
-          <button type="button" className="vc-join" onClick={(event) => (event.stopPropagation(), joinMeeting(meeting))}>
-            {t('meet.join')}
-            {call.in.length > 0 && <small>{call.in.length}</small>}
-          </button>
-        )}
-      </div>
-    ) : (
-    <div key={`${meeting.url} ${meeting.id}`} className="vc-mr" onClick={() => openMeetingWindow(meeting)}>
-      <span className={call ? 'tm now' : 'tm'}>{time}</span>
-      <button type="button" className="nm" onClick={(event) => (event.stopPropagation(), openMeetingWindow(meeting))}>
-        <b>{meeting.name}</b>
-        <small>{subOf(meeting)}</small>
-      </button>
-      <span className="ch-faces">
-        {meeting.people.slice(0, 5).map((person) => (
-          <Face key={person.id} id={person.id} name={person.name} size="sm" />
-        ))}
-      </span>
-      <span className="acts">
-        {call ? (
-          <button type="button" className="vc-join" onClick={(event) => (event.stopPropagation(), joinMeeting(meeting))}>
-            <Icon name="video" />
-            {t('meet.join')}
-            {call.in.length > 0 && <small>{call.in.length}</small>}
-          </button>
-        ) : (
-          <button type="button" className="st-btn vc-copy" onClick={(event) => (event.stopPropagation(), void copyLink(meeting, say))}>
-            <Icon name="link" />
-            {t('meet.copyLink')}
-          </button>
-        )}
-      </span>
-    </div>
-    );
-  return (
-    <section className={phone ? 'meetings-view phone' : 'meetings-view'} onContextMenu={ground}>
-      {phone ? (
-        <header className="mb-head split">
-          <h1>{t('meet.title')}</h1>
-          <NewMeeting phone say={say} sheet={sheet} onLater={setLater} onSchedule={() => setScheduling(true)} />
-        </header>
-      ) : (
-        <div className="th">
-          <b>{t('meet.title')}</b>
-          <NewMeeting phone={false} say={say} onLater={setLater} onSchedule={() => setScheduling(true)} />
-        </div>
-      )}
-      <div className="tl">
-        {meetings.length === 0 ? (
-          <p className="mn-empty">
-            <Icon name="video" />
-            {t('meet.empty')}
-          </p>
-        ) : (
-          <>
-            {live.length > 0 && <div className="sec">{t('meet.now')}</div>}
-            {live.map(({ meeting, call }) => row(meeting, t('meet.since', { time: clockAt(call.startedAt) }), call))}
-            {days.map((day) => [
-              <div key={`sec:${day}`} className="sec">
-                {dayHeading(day, today)}
-              </div>,
-              ...coming.filter((each) => dayIn(new Date(each.at)) === day).map(({ meeting, at }) => (phone ? row(meeting, clockAt(at), null, clockAt(at + meeting.durationMin * 60_000)) : row(meeting, `${clockAt(at)}–${clockAt(at + meeting.durationMin * 60_000)}`, null))),
-            ])}
-            {noTime.length > 0 && <div className="sec">{t('meet.noTime')}</div>}
-            {noTime.map((meeting) => row(meeting, '', null))}
-          </>
-        )}
-      </div>
-      {later && <LinkDialog meeting={later} onClose={() => setLater(null)} />}
-      {scheduling && <ScheduleDialog meeting={null} say={say} onClose={() => setScheduling(false)} />}
-    </section>
-  );
-}
-
-/** The link for later: shown to copy; the meeting waits under No time (design/calls.md 3.2). */
-function LinkDialog({ meeting, onClose }: { meeting: Meeting; onClose: () => void }) {
+/** The link for later: shown to copy; the meeting waits at the end of Upcoming (design/calls.md 3.2). */
+export function LinkDialog({ meeting, onClose }: { meeting: Meeting; onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   return (
     <Dialog label={t('meet.linkTitle')} className="vc-dlg sm" onClose={onClose}>

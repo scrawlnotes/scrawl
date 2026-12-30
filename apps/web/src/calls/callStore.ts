@@ -1,11 +1,12 @@
 import { type CallEvent, type CallJoined, type CallState, ServerError } from '@scrawlnotes/core';
 import { t } from '@scrawlnotes/i18n';
-import { namesOf, titleOf } from '../ChatFaces';
+import { namesOf, others, titleOf } from '../ChatFaces';
 import { type ChatServer, store as chats } from '../chatStore';
 import { isPhone } from '../device';
 import { callAlert, callAlertGone } from '../notify';
 import { takeAccepted } from '../notificationClicks';
 import { knownServers } from '../servers';
+import { historyChanged } from './callHistory';
 import { begin, callSnapshot, connect, ended, isTurn, set, setCall, showCall } from './room';
 
 export * from './room';
@@ -36,14 +37,17 @@ const titleIn = (url: string, chat: string) => {
   return info && server ? `${info.kind === 'public' ? '#' : ''}${titleOf(info, server.me)}` : t('call.call');
 };
 
-/** The call going on in a conversation, from its messages: the last call message not ended. */
-export function callIn(server: ChatServer, chat: string): CallState | null {
+/** The last call in a conversation, from its messages, going on or over. */
+export function lastCallIn(server: ChatServer, chat: string): CallState | null {
   const messages = server.messages[chat] ?? [];
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const call = messages[i]!.call;
-    if (call) return call.endedAt === null ? call : null;
-  }
+  for (let i = messages.length - 1; i >= 0; i--) if (messages[i]!.call) return messages[i]!.call!;
   return null;
+}
+
+/** The call going on in a conversation: the last call message not ended. */
+export function callIn(server: ChatServer, chat: string): CallState | null {
+  const call = lastCallIn(server, chat);
+  return call?.endedAt === null ? call : null;
 }
 
 /** Whether a call still rings, no one having answered: "Calling…". */
@@ -115,7 +119,9 @@ export function heard(url: string, event: CallEvent) {
     if (!document.hasFocus()) callAlert(url, event.call, event.chat, nameIn(url, event.from), t(event.video ? 'call.incomingVideo' : 'call.incoming'));
   } else if (event.type === 'ring-stop') {
     if (snapshot().ring?.call === event.call) stopRinging(event.why);
-  } else if (snapshot().current?.id === event.call.id) {
+  } else {
+    if (event.call.endedAt !== null) historyChanged(url);
+    if (snapshot().current?.id !== event.call.id) return;
     setCall({ call: event.call });
     if (event.call.endedAt !== null) ended(endedWords(url, event.call));
   }
@@ -136,6 +142,21 @@ function endedWords(url: string, call: CallState): string {
 /** Starts a call in a conversation, or comes into the one going on there. */
 export function startCall(url: string, chat: string, video: boolean) {
   void enter(url, chat, video, (client) => client.startCall(chat, video));
+}
+
+/** Calls these people in their direct message, the one there is or a new one; false when it could not be made. */
+export async function callPeople(url: string, people: string[], video: boolean): Promise<boolean> {
+  const server = serverOf(url);
+  const known = server?.chats.find((chat) => {
+    const them = others(chat, server.me);
+    return chat.kind === 'direct' && !chat.hidden && them.length === people.length && them.every((person) => people.includes(person.id));
+  });
+  try {
+    startCall(url, (known ?? (await chats.server(url)!.direct(people))).id, video);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Back to the call this device is in; on a phone the chat page over it goes, which hid it. */

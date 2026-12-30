@@ -8,14 +8,14 @@ import { type CallPerson, chooseDevice, type DeviceKind, type InCall, leaveCall 
 // The call's screen as both the app and a meeting's guest page show it (design/calls.md 2.4, 3.6):
 // pictures, the stage, the bar's buttons, the devices. Nothing here knows the app's servers.
 
-/** Now, again every second while `on`: a call's clock. */
-export function useNow(on: boolean): number {
+/** Now, again every second (or `every`) while `on`: a call's clock. */
+export function useNow(on: boolean, every = 1000): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!on) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setInterval(() => setNow(Date.now()), every);
     return () => window.clearInterval(timer);
-  }, [on]);
+  }, [on, every]);
   return now;
 }
 

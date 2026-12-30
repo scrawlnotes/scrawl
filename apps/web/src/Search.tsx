@@ -35,8 +35,9 @@ import { fileLocked, fileTitle, kindOf } from './Files';
 import { StillOpening } from './Loading';
 import { Icon, type IconName } from './Icon';
 import { boardOf, collectionPathOf, collectionTab, filterTab, keysOf, pathOf, spaceLabel, tasksOf } from './items';
-import { titleOf } from './ChatFaces';
+import { Face, titleOf } from './ChatFaces';
 import { useChat } from './chatStore';
+import { type Mate, matesOf } from './calls/callList';
 import { authorOf, type Hit, hitLines, type HitState, useMessageSearch, whenOf } from './messageSearch';
 import type { FileRow, SpaceView } from './session';
 import { Locked } from './Sidebar';
@@ -330,6 +331,7 @@ const KIND_WORDS: Record<FindKind, MessageKey> = {
   filter: 'search.kind.filter',
   folder: 'search.kind.folder',
   space: 'search.kind.space',
+  person: 'search.kind.person',
 };
 const kindWord = (thing: Thing) => t(thing.word ?? KIND_WORDS[thing.kind]);
 
@@ -433,6 +435,25 @@ function useMessages(query: string, tab: SearchTab, on: boolean) {
   return { messaging, hits, all: found.hits, state: found.state, more: found.more, meOf };
 }
 
+/** What someone found is there for: a message, a call, a video call (design/calls.md 18). */
+export interface PersonActions {
+  message: (person: Mate) => void;
+  call: (person: Mate, video: boolean) => void;
+}
+
+/** How many people All shows, over the rest. */
+const PEOPLE = 5;
+
+/** The people found by name, on the servers with messaging; in All only. */
+function usePeopleFound(query: string, on: boolean) {
+  const { servers } = useChat();
+  if (!on || query.trim() === '') return [];
+  return search(searchIndex(matesOf(servers).map((person) => ({ kind: 'person' as const, name: person.name, person }))), query).slice(0, PEOPLE);
+}
+
+/** Beside someone's name: Active while they use Scrawl, and the spaces shared with them. */
+const mateWords = (person: Mate) => [...(person.online ? [t('chat.active')] : []), person.spaces.join(', ')].join(' · ');
+
 /** What Messages says while it has nothing to show: searching, none, out of reach. */
 const messagesEmpty = (state: HitState, query: string) => (state === 'failed' ? t('chat.searchFailed') : state === 'done' ? t('search.nothing', { query: query.trim() }) : t('chat.searching'));
 
@@ -476,7 +497,7 @@ function Tabs({ tab, onTab, className, tabs = TABS }: { tab: SearchTab; onTab: (
   );
 }
 
-type Row = { kind: 'found'; found: Found<Thing> } | { kind: 'message'; hit: Hit } | { kind: 'past'; search: string } | { kind: 'action'; action: SearchAction; marks: Span[] };
+type Row = { kind: 'person'; person: Mate } | { kind: 'found'; found: Found<Thing> } | { kind: 'message'; hit: Hit } | { kind: 'past'; search: string } | { kind: 'action'; action: SearchAction; marks: Span[] };
 
 /**
  * The search window on a computer, near the top of the app: the box, the tabs, and under them
@@ -484,12 +505,14 @@ type Row = { kind: 'found'; found: Found<Thing> } | { kind: 'message'; hit: Hit 
  * not here: on a computer it is the start page's (PLAN 4.2). The arrow keys move through it, and
  * left and right at an end of what is typed change the tab; Enter opens, Esc closes; a click opens too.
  */
-export function SearchWindow({ things, actions, onPick, onPickMessage, onClose, still = null, placeholder }: {
+export function SearchWindow({ things, actions, onPick, onPickMessage, person: onPerson, onClose, still = null, placeholder }: {
   things: Thing[] | null;
   actions: SearchAction[];
   onPick: (found: Found<Thing>) => void;
   /** A message found opens: with it the window has Messages, and finds messages in All too. */
   onPickMessage?: (hit: Hit) => void;
+  /** With it people are found too, over the rest. */
+  person?: PersonActions;
   onClose: () => void;
   /** The spaces still read as the app opens, whose things are not found yet. */
   still?: string | null;
@@ -509,9 +532,11 @@ export function SearchWindow({ things, actions, onPick, onPickMessage, onClose, 
   const recent = useRecentSearches();
   const offered = tab === 'all' ? actionsFor(actions, query) : [];
   const messages = useMessages(query, tab, !!onPickMessage);
+  const people = usePeopleFound(query, tab === 'all' && !!onPerson);
   const tabs = messages.messaging ? [...TABS, MESSAGES] : TABS;
-  // One list for the arrow keys: what was found, or the searches made last; the messages, then the actions.
+  // One list for the arrow keys: the people, what was found, or the searches made last; the messages, then the actions.
   const rows: Row[] = [
+    ...people.map(({ item }): Row => ({ kind: 'person', person: item.person })),
     ...(typed ? shown.map((each): Row => ({ kind: 'found', found: each })) : recent.searches.map((search): Row => ({ kind: 'past', search }))),
     ...(typed ? messages.hits.map((hit): Row => ({ kind: 'message', hit })) : []),
     ...offered.map(({ action, marks }): Row => ({ kind: 'action', action, marks })),
@@ -526,6 +551,11 @@ export function SearchWindow({ things, actions, onPick, onPickMessage, onClose, 
     recent.add(query);
     onPickMessage?.(hit);
   };
+  const withPerson = (run: () => void) => {
+    recent.add(query);
+    onClose();
+    run();
+  };
   const searchAgain = (search: string) => {
     setQuery(search);
     input.current?.focus();
@@ -534,7 +564,7 @@ export function SearchWindow({ things, actions, onPick, onPickMessage, onClose, 
     onClose();
     action.run();
   };
-  const run = (row: Row) => (row.kind === 'found' ? pick(row.found) : row.kind === 'message' ? pickMessage(row.hit) : row.kind === 'past' ? searchAgain(row.search) : act(row.action));
+  const run = (row: Row) => (row.kind === 'person' ? withPerson(() => onPerson!.message(row.person)) : row.kind === 'found' ? pick(row.found) : row.kind === 'message' ? pickMessage(row.hit) : row.kind === 'past' ? searchAgain(row.search) : act(row.action));
   // The keyboard stays in the box while the window is open: a note opened just before it would
   // otherwise take it back, and the arrow keys would move in the note.
   useEffect(() => {
@@ -607,7 +637,7 @@ export function SearchWindow({ things, actions, onPick, onPickMessage, onClose, 
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
-          {typed && things && found.length + messages.hits.length > 0 && <span className="n">{t('search.results', { count: found.length + (tab === 'message' ? messages.hits.length : messages.all.length) })}</span>}
+          {typed && things && people.length + found.length + messages.hits.length > 0 && <span className="n">{t('search.results', { count: people.length + found.length + (tab === 'message' ? messages.hits.length : messages.all.length) })}</span>}
           <button type="button" className="x" title={t('dialog.close')} aria-label={t('dialog.close')} onClick={onClose}>
             <Icon name="close" />
           </button>
@@ -630,8 +660,36 @@ export function SearchWindow({ things, actions, onPick, onPickMessage, onClose, 
             >
               {tab === 'message'
                 ? messages.hits.length === 0 && <p className="sx-none in">{messagesEmpty(messages.state, query)}</p>
-                : shown.length === 0 && messages.hits.length === 0 && <p className="sx-none in">{t('search.nothing', { query: query.trim() })}</p>}
-              {shown.map((each, index) => (
+                : people.length + shown.length === 0 && messages.hits.length === 0 && <p className="sx-none in">{t('search.nothing', { query: query.trim() })}</p>}
+              {people.map(({ item: { person }, inName }, index) => (
+                <div key={person.id} role="option" aria-selected={index === selected} className={index === selected ? 'sx-person on' : 'sx-person'} onMouseMove={() => index !== selected && setSelected(index)} onMouseDown={(event) => event.preventDefault()}>
+                  <button type="button" className="q" tabIndex={-1} onClick={() => withPerson(() => onPerson!.message(person))}>
+                    <Face id={person.id} name={person.name} size="md" online={person.online} />
+                    <span className="nm">
+                      <Marked text={person.name} spans={inName} />
+                    </span>
+                    <span className="wh">{mateWords(person)}</span>
+                  </button>
+                  <button type="button" className="st-btn" tabIndex={-1} onClick={() => withPerson(() => onPerson!.message(person))}>
+                    <Icon name="chat" />
+                    {t('calls.message')}
+                  </button>
+                  {person.calls && (
+                    <>
+                      <button type="button" className="st-btn" tabIndex={-1} onClick={() => withPerson(() => onPerson!.call(person, false))}>
+                        <Icon name="phone" />
+                        {t('call.call')}
+                      </button>
+                      <button type="button" className="st-btn" tabIndex={-1} title={t('call.videoCall')} aria-label={t('call.videoCall')} onClick={() => withPerson(() => onPerson!.call(person, true))}>
+                        <Icon name="video" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              ))}
+              {shown.map((each, i) => {
+                const index = people.length + i;
+                return (
                 <button
                   key={index}
                   type="button"
@@ -656,9 +714,10 @@ export function SearchWindow({ things, actions, onPick, onPickMessage, onClose, 
                     </span>
                   )}
                 </button>
-              ))}
+                );
+              })}
               {messages.hits.map((hit, index) => {
-                const at = shown.length + index;
+                const at = people.length + shown.length + index;
                 return (
                   <button
                     key={hit.href}
@@ -745,7 +804,7 @@ export function SearchWindow({ things, actions, onPick, onPickMessage, onClose, 
  * was opened last and the searches made last. The actions come at the foot. Cancel takes back what
  * was typed and the keyboard.
  */
-export function PhoneSearch({ things, actions, opened = null, query, onQuery, onPick, onPickMessage, still = null }: {
+export function PhoneSearch({ things, actions, opened = null, query, onQuery, onPick, onPickMessage, person: onPerson, still = null }: {
   things: Thing[] | null;
   actions: SearchAction[];
   /** Recent: with nothing typed in All, the rows of what was opened last, over the searches made last (PLAN 4.2). */
@@ -755,6 +814,8 @@ export function PhoneSearch({ things, actions, opened = null, query, onQuery, on
   onPick: (found: Found<Thing>) => void;
   /** A message found opens: with it the tab has Messages, and finds messages in All too. */
   onPickMessage?: (hit: Hit) => void;
+  /** With it people are found too, over the rest. */
+  person?: PersonActions;
   /** The spaces still read as the app opens, whose things are not found yet. */
   still?: string | null;
 }) {
@@ -768,6 +829,11 @@ export function PhoneSearch({ things, actions, opened = null, query, onQuery, on
   const recent = useRecentSearches();
   const offered = tab === 'all' ? actionsFor(actions, query) : [];
   const messages = useMessages(query, tab, !!onPickMessage);
+  const people = usePeopleFound(query, tab === 'all' && !!onPerson);
+  const withPerson = (run: () => void) => {
+    recent.add(query);
+    run();
+  };
   const pick = (each: Found<Thing>) => {
     recent.add(query);
     onPick(each);
@@ -880,8 +946,8 @@ export function PhoneSearch({ things, actions, opened = null, query, onQuery, on
         <>
           {tab === 'message'
             ? messages.hits.length === 0 && <p className="mb-p say">{messagesEmpty(messages.state, query)}</p>
-            : shown.length === 0 && messages.hits.length === 0 && <p className="mb-p say">{t('search.nothing', { query: query.trim() })}</p>}
-          {shown.length + messages.hits.length > 0 && (
+            : people.length + shown.length === 0 && messages.hits.length === 0 && <p className="mb-p say">{t('search.nothing', { query: query.trim() })}</p>}
+          {people.length + shown.length + messages.hits.length > 0 && (
             <div
               className="mb-sx-list"
               onScroll={(event) => {
@@ -889,6 +955,29 @@ export function PhoneSearch({ things, actions, opened = null, query, onQuery, on
                 if (tab === 'message' && box.scrollHeight - box.scrollTop - box.clientHeight < 300) messages.more?.();
               }}
             >
+              {people.map(({ item: { person }, inName }) => (
+                <div key={person.id} className="mb-sx-person">
+                  <button type="button" className="q" onClick={() => withPerson(() => onPerson!.message(person))}>
+                    <Face id={person.id} name={person.name} size="md" online={person.online} />
+                    <span className="tx">
+                      <b>
+                        <Marked text={person.name} spans={inName} />
+                      </b>
+                      <small>{mateWords(person)}</small>
+                    </span>
+                  </button>
+                  {person.calls && (
+                    <>
+                      <button type="button" className="mb-ib" aria-label={t('calls.callName', { name: person.name })} onClick={() => withPerson(() => onPerson!.call(person, false))}>
+                        <Icon name="phone" />
+                      </button>
+                      <button type="button" className="mb-ib" aria-label={t('calls.videoName', { name: person.name })} onClick={() => withPerson(() => onPerson!.call(person, true))}>
+                        <Icon name="video" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              ))}
               {shown.map((each, index) => (
                 <button key={index} type="button" className="mb-sxr" onClick={() => pick(each)}>
                   <Trail trail={each.item.trail} />

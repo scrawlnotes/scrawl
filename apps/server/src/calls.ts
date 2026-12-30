@@ -38,6 +38,18 @@ export interface CallState {
   knocking: { id: string; name: string }[];
 }
 
+/** A call that is over, as the Calls screen lists it (design/calls.md 18): the call, what its conversation is called, and its people by name. */
+export interface PastCall {
+  call: CallState;
+  /** The room's name or the meeting's; empty in a direct message, which its people name. */
+  name: string;
+  direct: boolean;
+  /** Its meeting was deleted: its conversation is still there. */
+  deleted: boolean;
+  /** Whoever was in it or was rung, by name, as a device that shares no space with them knows none. */
+  people: { id: string; name: string }[];
+}
+
 /** What someone coming into a call is given: the call, LiveKit's token and where to take it. */
 export interface Joined {
   call: CallState;
@@ -75,6 +87,8 @@ interface PersonRow {
 export const RING_MS = 45_000;
 /** How often a phone's notification of a call rings again while it rings (design/calls.md 8.7). */
 export const RING_AGAIN_MS = 10_000;
+/** How many calls that are over come at once. */
+const PAST = 20;
 const START_WINDOW_MS = 60_000;
 const START_MAX = 10;
 
@@ -227,6 +241,37 @@ export class Calls {
   get(by: Account, id: string): CallState {
     this.found(id, by.id);
     return this.state(id);
+  }
+
+  /**
+   * The calls and meetings that are over which someone started, was rung for or was in, and those of
+   * the meetings they made, the latest first, twenty at a time: those started before `before`. One in
+   * a conversation they no longer see is not there for them.
+   */
+  past(by: Account, before = Infinity): { calls: PastCall[]; more: boolean } {
+    const rows = this.db
+      .prepare(
+        `SELECT c.id, c.chat_id, h.name, h.kind, m.deleted_at FROM calls c JOIN chats h ON h.id = c.chat_id LEFT JOIN meetings m ON m.id = c.meeting_id
+         WHERE c.ended_at IS NOT NULL AND c.started_at < ?
+           AND (c.started_by = ? OR m.created_by = ? OR c.id IN (SELECT call_id FROM call_people WHERE identity = ?))
+         ORDER BY c.started_at DESC, c.id DESC`,
+      )
+      .iterate(Number.isFinite(before) ? before : Number.MAX_SAFE_INTEGER, by.id, by.id, by.id) as Iterable<{ id: string; chat_id: string; name: string; kind: string; deleted_at: number | null }>;
+    const seen = new Map<string, boolean>();
+    const found: { id: string; name: string; kind: string; deleted_at: number | null }[] = [];
+    for (const row of rows) {
+      if (!seen.has(row.chat_id)) seen.set(row.chat_id, this.chats.sees(row.chat_id, by.id));
+      if (seen.get(row.chat_id)) found.push(row);
+      if (found.length > PAST) break;
+    }
+    const shown = found.slice(0, PAST);
+    const states = callStates(this.db, shown.map((row) => row.id));
+    const calls = shown.map((row): PastCall => {
+      const call = states.get(row.id)!;
+      const people = [...new Set([call.by, ...call.joined, ...call.rung])].filter((id) => !isGuest(id));
+      return { call, name: row.kind === 'direct' ? '' : row.name, direct: row.kind === 'direct', deleted: row.deleted_at !== null, people: people.map((id) => ({ id, name: this.nameOf(id) })) };
+    });
+    return { calls, more: found.length > PAST };
   }
 
   /**

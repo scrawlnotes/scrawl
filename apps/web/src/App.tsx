@@ -189,6 +189,7 @@ import { isSpreadsheet, readSheets, type Sheet, writeSheet } from './spreadsheet
 import { folderLabel, setSpaceNames,
   boardLabel,
   CALL,
+  CALLS,
   CHAT,
   appPathOf,
   appTab,
@@ -226,7 +227,6 @@ import { folderLabel, setSpaceNames,
   TRASH,
   FILES,
   MENTIONS,
-  MEETINGS,
   UPCOMING,
   CALENDAR,
 } from './items';
@@ -284,7 +284,7 @@ import { accessIn, loadAccess, restrictionOf, serverPlaceOf, useAccessLists } fr
 import { type AccessList, type AccessTarget, AccessWindow } from './AccessWindow';
 import { type FavoriteRow, Sidebar } from './Sidebar';
 import type { Exported, ExportFormat } from './exporting';
-import { type SearchAction, SearchWindow, type Target, type Thing, thingsOf } from './Search';
+import { type PersonActions, type SearchAction, SearchWindow, type Target, type Thing, thingsOf } from './Search';
 import { addStart, recordPlace } from './taskPlace';
 import { type Dated, dueLabel, type DueSubtask, isSubtaskRef, splitDueCards, splitDueSubtasks, type SubtaskRef, subtaskRefOf, type TaskActions, TaskList } from './Tasks';
 import { CalendarView, type BriefGo, type BriefMentions, overdueOf, scrollToSection, TodayBrief, Upcoming } from './Upcoming';
@@ -296,8 +296,9 @@ import { type ChatLinks, type ChipState, ChatView } from './Chat';
 import { store as chatStore, useChat } from './chatStore';
 import { closeSteps, useHome } from './homeScreen';
 import { onNotificationClick, startNotifications } from './notify';
-import { callLabel, startCalls, useCallsPick } from './calls/callStore';
-import { MeetingsView, MeetingWindow, ScheduleDialog } from './calls/Meetings';
+import { callLabel, callPeople, startCalls, useCallsPick } from './calls/callStore';
+import { CallsView } from './calls/Calls';
+import { MeetingWindow, ScheduleDialog } from './calls/Meetings';
 import { openMeetingLink, startMeetings } from './calls/meetingStore';
 import { CallMini, CallView, IncomingCall } from './calls/CallView';
 import { showComment } from './commentFocus';
@@ -705,8 +706,8 @@ export function App() {
   const [viewStatus, setViewStatus] = useState<string[] | null>(null);
   // Messaging on the servers signed in to that have it (design/chat.md): Chat shows when one does.
   const chat = useChat();
-  /** Meetings where a server here has calls (design/calls.md 3.1). */
-  const meetingsOn = chat.servers.some((server) => server.calls);
+  /** Calls and meetings where a server here has them (design/calls.md 18). */
+  const callsOn = chat.servers.some((server) => server.calls);
   // Read by Chat's links as they are used: the links do not change, nor every message drawn again, as a chat updates.
   const chatNow = useRef(chat);
   chatNow.current = chat;
@@ -2230,6 +2231,13 @@ export function App() {
     // On a phone Chat is a tab of its own, which opens at the message.
     if (!phone) void session.open(CHAT);
   };
+  const openRoom = useCallback((url: string, id: string) => openScrawl.current(chatLink(url, id, '')), []);
+  /** Someone found in the search: written to in their direct message, or called. */
+  const personFound: PersonActions = {
+    message: (person) => void chatStore.server(person.url)?.direct([person.id]).then((made) => openRoom(person.url, made.id), () => toast(t('chat.notChanged'))),
+    call: (person, video) => void callPeople(person.url, [person.id], video).then((done) => done || toast(t('call.notReached'))),
+  };
+  const callsView = <CallsView phone={phone} say={toast} sheet={phone ? showSheet : undefined} onOpenChat={openRoom} onInvite={() => chatLinks.invite(null)} onStatus={phone ? undefined : setViewStatus} />;
   // The morning's notification opens Tasks at today: a tab on a computer, the Tasks tab on a phone.
   const [todayAsked, setTodayAsked] = useState(0);
   const openToday = useRef(() => undefined as void);
@@ -2992,9 +3000,9 @@ export function App() {
             card: (event, board, card, open) => rightRef.current.card(event, board, card, open),
             event: (event, shown, word) => rightRef.current.event(event, shown, word),
             pickDay: (event, onPick) => rightRef.current.pickDay(event, onPick),
-            ...(meetingsOn && { schedule: setScheduleOn }),
+            ...(callsOn && { schedule: setScheduleOn }),
           },
-    [phone, meetingsOn],
+    [phone, callsOn],
   );
   /** The sidebar's ground, under its list. */
   const sideGround = (event: MouseEvent, addFolder: () => void) =>
@@ -3879,7 +3887,7 @@ export function App() {
       />
     )}
     {!phone && active === FILES && filesView}
-    {!phone && active === MEETINGS && <MeetingsView say={toast} />}
+    {!phone && active === CALLS && callsView}
     {!phone && active === MENTIONS && <MentionsView mentions={mentions} today={today} me={me?.name || null} onOpen={openMention} onReadAll={readAllMentions} />}
     {!phone && active === QUICK && (
       <QuickNotes
@@ -3894,7 +3902,7 @@ export function App() {
         onOpen={(path) => setQuickWindow({ path, made: Date.now() })}
       />
     )}
-    {!phone && !showingEditor && !itemLoading && list === null && !board && keysText === undefined && !collection && appPath === null && !isDueView && !filterPageOn && active !== TRASH && active !== FILES && active !== MENTIONS && active !== MEETINGS && active !== CHAT && active !== CALL && active !== QUICK &&
+    {!phone && !showingEditor && !itemLoading && list === null && !board && keysText === undefined && !collection && appPath === null && !isDueView && !filterPageOn && active !== TRASH && active !== FILES && active !== MENTIONS && active !== CALLS && active !== CHAT && active !== CALL && active !== QUICK &&
       (active ? (
         <section className="placeholder">
           <h1>{labelOf(active, tabTitles, filters)}</h1>
@@ -4053,7 +4061,7 @@ export function App() {
               ],
             }}
             filesView={filesView}
-            meetingsView={meetingsOn ? <MeetingsView phone say={toast} sheet={showSheet} /> : null}
+            callsView={callsOn ? callsView : null}
             mentionsView={<MentionsView mentions={mentions} today={today} me={me?.name || null} onOpen={openMention} onReadAll={readAllMentions} phone />}
             onReadAllMentions={mentions.some((m) => m.fresh) ? readAllMentions : null}
             filesChoice={{
@@ -4070,7 +4078,7 @@ export function App() {
               ],
             }}
             onFilesShown={setFilesShown}
-            search={{ things: searchThings, actions: searchActions, onShown: setSearchShown, onPick: openFound, still }}
+            search={{ things: searchThings, actions: searchActions, onShown: setSearchShown, onPick: openFound, person: personFound, still }}
             reading={reading}
             onWant={(paths) => session.want(paths)}
             syncs={sync.all}
@@ -4423,7 +4431,7 @@ export function App() {
           counts={counts}
           scheduledNow={scheduledNow}
           chat={chat.servers.length > 0}
-          meetings={meetingsOn}
+          calls={callsOn}
           onOpen={(id) => {
             setDrawer(false);
             void session.open(id);
@@ -4547,7 +4555,7 @@ export function App() {
             {stats && <span>{t('count.words', { count: stats.words })}</span>}
             {stats && <span>{t('count.characters', { count: stats.chars })}</span>}
             {stats && written !== null && <span>{writtenText(written)}</span>}
-            {(keysText !== undefined || collection || !!tasksView || active === CHAT || boardPath !== null) && viewStatus?.map((part, i) => <span key={i}>{part}</span>)}
+            {(keysText !== undefined || collection || !!tasksView || active === CHAT || active === CALLS || boardPath !== null) && viewStatus?.map((part, i) => <span key={i}>{part}</span>)}
             {taskStatus?.map((part, i) => <span key={`task-${i}`}>{part}</span>)}
             {notice && !notice.toast && (
               <span className="notice" role="status">
@@ -4843,7 +4851,7 @@ export function App() {
           <Help onClose={() => (dialog.back ? setDialog({ kind: 'settings', section: dialog.back }) : closeDialog())} page={dialog.page} heading={dialog.heading} />
         </LazyBoundary>
       )}
-      {searching && !phone && <SearchWindow things={searchThings} actions={searchActions} onPick={openFound} onPickMessage={openHit} onClose={() => setSearching(false)} still={still} />}
+      {searching && !phone && <SearchWindow things={searchThings} actions={searchActions} onPick={openFound} onPickMessage={openHit} person={personFound} onClose={() => setSearching(false)} still={still} />}
       {chipPick && !phone && (
         <SearchWindow
           things={pickThings}
@@ -4956,7 +4964,7 @@ export function App() {
           onClose={closeDialog}
         />
       )}
-      <MeetingWindow say={toast} onOpenChat={(url, id) => openScrawl.current(chatLink(url, id, ''))} />
+      <MeetingWindow say={toast} onOpenChat={openRoom} />
       {!phone && notice?.toast && (
         <div className={notice.sticky ? 'toast bad' : 'toast'} role={notice.sticky ? 'alert' : 'status'}>
           <span>

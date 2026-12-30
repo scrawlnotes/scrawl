@@ -87,6 +87,17 @@ export interface CallState {
   knocking?: { id: string; name: string }[];
 }
 
+/** A call that is over, as the Calls screen lists it (design/calls.md 18), with what its conversation is called and its people by name. */
+export interface PastCall {
+  call: CallState;
+  /** The room's name or the meeting's; empty in a direct message, which its people name. */
+  name: string;
+  direct: boolean;
+  /** Its meeting was deleted: its conversation is still there. */
+  deleted: boolean;
+  people: ChatPerson[];
+}
+
 /** What coming into a call gives: the call, LiveKit's token and where to take it. */
 export interface CallJoined {
   call: CallState;
@@ -429,6 +440,11 @@ export class ChatClient {
   async declineCall(call: string): Promise<void> {
     const response = await this.client.request(`/calls/${encodeURIComponent(call)}/decline`, { method: 'POST' });
     if (!response.ok) throw await errorOf(response);
+  }
+
+  /** The calls and meetings that are over which this person had a part in, the latest first, twenty at a time: those started before `before`. */
+  pastCalls(before?: number): Promise<{ calls: PastCall[]; more: boolean }> {
+    return this.client.json(`/calls${before === undefined ? '' : `?before=${before}`}`);
   }
 
   /** The meetings this person made or is invited to (design/calls.md 8.5); the app works out their times. */

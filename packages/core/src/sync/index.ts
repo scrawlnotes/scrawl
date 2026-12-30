@@ -22,6 +22,7 @@ export {
   type CallEvent,
   type CallJoined,
   type CallState,
+  type PastCall,
   type MeetingInfo,
   type MeetingInput,
   meetingLink,

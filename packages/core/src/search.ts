@@ -4,7 +4,7 @@
 // `Sirket` and `cafe` finds `Café`; Turkish ı and İ are i. See PLAN.md 4.2.
 
 /** What the search window finds: a note, a task, a card, a record, a file, or what holds them. */
-export type FindKind = 'note' | 'task' | 'card' | 'record' | 'file' | 'tasks' | 'board' | 'collection' | 'keys' | 'filter' | 'folder' | 'space';
+export type FindKind = 'note' | 'task' | 'card' | 'record' | 'file' | 'tasks' | 'board' | 'collection' | 'keys' | 'filter' | 'folder' | 'space' | 'person';
 
 /** Something to be found: what it is called, a key it goes by, its text and its fields. */
 export interface Findable {

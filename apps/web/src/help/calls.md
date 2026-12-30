@@ -1,12 +1,24 @@
 # 📞 Calls and meetings
 
-Talk by voice or video with your team: in a call from a conversation in Chat, or in a meeting with a link that anyone can open, people outside the team too. The sound and pictures go through your team's own server.
+Talk by voice or video with your team: in a call from **Calls** or from a conversation in Chat, or in a meeting with a link that anyone can open, people outside the team too. The sound and pictures go through your team's own server.
 
 Calls are there where Chat is, on a Scrawl server: see [What a server is](server-about). Its owner sets them up as in [Setting up a server](server-setup).
 
+## The Calls screen
+
+**Calls**, under **Chat** in the sidebar, has the people you share a space with at the top, those using Scrawl now first. Click the phone or the camera on someone, and it rings them. **New call** picks one person or several: **Call** or **Video call** rings all of them, in the direct message you have together.
+
+Under them is one list of calls and meetings, each with what it is:
+
+- **Now**: what goes on, with **Join**.
+- **Upcoming**: the next meetings, then the links for later. **Join** comes on a meeting five minutes before it.
+- **Earlier today**, **Yesterday** and the days before: how long each lasted. An arrow says who called; a call you missed is red, with **Call back**.
+
+Click a call for its conversation, a meeting for its window. What goes on now, and a meeting about to start, stand under **Calls** in the sidebar too, with **Join**; a muted conversation's call does not.
+
 ## Calls
 
-- In a **direct message**, the phone and camera buttons in its heading start a voice or a video call. It rings the others for 45 seconds; when no one answers, it is a **Missed call**.
+- In a **direct message**, **Call** and the camera in its heading start a voice or a video call. **Search** finds people too, with **Message**, **Call** and the camera beside each name. It rings the others for 45 seconds; when no one answers, it is a **Missed call**, with **Call back** on its message.
 - In a **room**, **Start call** rings no one: a message with **Join** comes into the room, and anyone in the space can join.
 - While a call goes on, a green **Join** stands in the conversation's heading, with how many are in it.
 - A call coming in shows who is calling, with **Decline** and **Accept**. A video call can also be taken with audio only.
@@ -29,10 +41,10 @@ With another tab in front, the call stays small in a corner, with Mute, Camera a
 
 ## Meetings
 
-**Meetings**, at the foot of the sidebar over **Files**, lists the meetings going on, those to come, and the links for later. **New meeting** makes one:
+**New meeting**, in **Calls**, makes one:
 
 - **Start now** opens it at once and copies its link.
-- **Get a link for later** gives a link to send. The meeting starts when someone opens it.
+- **Get a link for later** gives a link to send. It waits in **Upcoming**; the meeting starts when someone opens it.
 - **Schedule…** asks for a name, a day and a time, how long it is, **Repeat** (every weekday or every week), whom to invite, and a password if you want one.
 
 Each meeting has one link, and a repeating meeting keeps it. Those invited are told, and reminded five minutes before; the meeting is in their **Tasks** and **Calendar**, with **Join**. Anyone on the server can join with the link, invited or not.

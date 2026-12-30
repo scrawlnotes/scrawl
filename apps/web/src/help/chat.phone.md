@@ -25,11 +25,11 @@ A direct message and a mention always notify you; a private room every message, 
 
 ## Search
 
-The search box in Chat looks through every conversation. The **Search** tab finds messages too, under **Messages**.
+The search box in Chat looks through every conversation. **Search** finds messages too, under **Messages**.
 
 ## Calls
 
-Call by voice or video from a conversation's heading, or make a meeting with a link. See [Calls and meetings](calls).
+Call by voice or video from a conversation's heading or from **Calls**, or make a meeting with a link. See [Calls and meetings](calls).
 
 ## Agents
 

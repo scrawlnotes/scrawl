@@ -1,6 +1,7 @@
 import { type CalendarEvent, type CallState, dayIn, type MeetingInfo, type MeetingInput, meetingLink, meetingTimes, parseMeetingLink } from '@scrawlnotes/core';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { store as chats } from '../chatStore';
+import { historyChanged } from './callHistory';
 import { callIn } from './CallParts';
 import { joinMeeting as joinCall } from './callStore';
 
@@ -63,7 +64,10 @@ export async function refreshMeetings(url?: string) {
 
 /** Follows the meetings of every server here: as one comes into Chat, and as the live channel tells of a change. */
 export function startMeetings() {
-  chats.onMeetings = (url) => void refreshMeetings(url);
+  chats.onMeetings = (url) => {
+    void refreshMeetings(url);
+    historyChanged(url);
+  };
   const look = () => {
     for (const server of servers())
       if (server.ready && !asked.has(server.url)) {

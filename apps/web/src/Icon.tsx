@@ -195,6 +195,9 @@ const shapes = {
     </>
   ),
   phone: <path d="M6.6 3.5h2.6l1.5 4-2 1.3a10.5 10.5 0 0 0 6.5 6.5l1.3-2 4 1.5v2.6a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z" />,
+  /** A call that came, and one that was made. */
+  callIn: <path d="M18 6L7 17M7 8.5V17h8.5" />,
+  callOut: <path d="M6 18L17 7M8.5 7H17v8.5" />,
   mail: (
     <>
       <rect x="3.5" y="5.5" width="17" height="13" rx="2" />

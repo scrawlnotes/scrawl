@@ -14427,6 +14427,61 @@ button.st-li:hover,
   color: var(--sl-fg);
 }
 
+/* Someone found: a click writes to them; beside their name, Message, Call and the camera */
+.sx-person {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  padding-right: 10px;
+  border-radius: 6px;
+}
+
+.sx-person.on {
+  background: var(--sl-sel);
+}
+
+.sx-person .q {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0 4px 0 10px;
+  color: var(--sl-fg);
+  text-align: left;
+}
+
+.sx-person .nm,
+.sx-person .wh {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sx-person .wh {
+  color: var(--sl-faint);
+  font-size: 12px;
+}
+
+.sx-person .st-btn {
+  flex: none;
+  height: 28px;
+  box-sizing: border-box;
+  background: var(--sl-bg);
+  color: var(--sl-fg);
+}
+
+.sx-person .st-btn:hover {
+  border-color: var(--sl-faint);
+}
+
+.sx-person .st-btn .icon {
+  width: 14px;
+  height: 14px;
+}
+
 /* The tabs under the box: everything, or one kind */
 .sx-tabs {
   display: flex;

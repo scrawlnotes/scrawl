@@ -37,7 +37,7 @@ Chat's search box looks through every conversation, narrowed by **From**, **In**
 
 ## Calls
 
-Call by voice or video from a conversation's heading, or make a meeting with a link. See [Calls and meetings](calls).
+Call by voice or video from a conversation's heading or from **Calls**, or make a meeting with a link. See [Calls and meetings](calls).
 
 ## Agents
 

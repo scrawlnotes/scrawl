@@ -9,7 +9,8 @@ import { cutShort, useHoverTip } from './HoverTip';
 import { isGround } from './rightClick';
 import { Icon, type IconName } from './Icon';
 import { Spin } from './Loading';
-import { appTab, CALENDAR, CHAT, collectionTab, countItems, FILES, MEETINGS, MENTIONS, pathOf, placeOver, QUICK, tabOf, tasksOf, TRASH, UPCOMING } from './items';
+import { LiveRows } from './calls/Calls';
+import { appTab, CALENDAR, CALLS, CHAT, collectionTab, countItems, FILES, MENTIONS, pathOf, placeOver, QUICK, tabOf, tasksOf, TRASH, UPCOMING } from './items';
 import type { SpaceView } from './session';
 import { isDesktop } from './storage';
 import type { SpaceSyncView } from './sync';
@@ -80,8 +81,8 @@ interface Props {
   scheduledNow: { count: number; late: boolean };
   /** Whether a server this device is signed in to has messaging: Chat shows under Upcoming (design/chat.md, 8.1). */
   chat?: boolean;
-  /** Whether a server here has calls: Meetings is at the foot then (design/calls.md 3.1). */
-  meetings?: boolean;
+  /** Whether a server here has calls: Calls is under Chat then (design/calls.md 18). */
+  calls?: boolean;
   onOpen: (id: string) => void;
   /** Something dropped on a folder, a space's heading or a row, which puts it in that row's folder. */
   /** `beside`: dropped between two rows, before or after that one. */
@@ -184,7 +185,7 @@ export function Sidebar({
   counts,
   scheduledNow,
   chat = false,
-  meetings = false,
+  calls = false,
   onOpen,
   onMove,
   onNewFolder,
@@ -967,6 +968,9 @@ export function Sidebar({
         {viewRow(CALENDAR, <span>{t('calendar.calendar')}</span>, 0)}
         <div className="side-div" role="separator" />
         {chat && viewRow(CHAT, <span>{t('chat.title')}</span>, 0)}
+        {/* Calls, where a server has them, and under it what goes on now, to come into from anywhere (design/calls.md 18). */}
+        {calls && viewRow(CALLS, <span>{t('calls.title')}</span>, 0)}
+        {calls && <LiveRows />}
         {/* Quick notes, with how many there are: they are in no folder (design/quick-notes.md 3.1). */}
         {viewRow(QUICK, <span>{t('quick.title')}</span>, 0)}
         {favorites.length > 0 && <div className="grp">{t('favorites.title')}</div>}
@@ -1001,16 +1005,6 @@ export function Sidebar({
             </button>
           </div>
         )}
-        {/* Meetings, where a server has calls (design/calls.md 3.1); no count. */}
-        {meetings &&
-          viewRow(
-            MEETINGS,
-            <>
-              <Icon name="video" />
-              <span>{t('meet.title')}</span>
-            </>,
-            0,
-          )}
         {viewRow(
           FILES,
           <>

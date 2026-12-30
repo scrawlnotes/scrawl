@@ -682,6 +682,8 @@ export function createApp(parts: Parts) {
     calls.decline(me(c), c.req.param('id'));
     return c.body(null, 204);
   });
+  // Those over, the latest first (design/calls.md 18): the Calls screen's list, a page at a time.
+  app.get('/api/v1/calls', (c) => c.json(calls.past(me(c), number(c.req.query('before')))));
   app.get('/api/v1/calls/:id', (c) => c.json(calls.get(me(c), c.req.param('id'))));
   // Meetings (design/calls.md 3 and 8.5): those made or invited to, with their times between from and to; one; made, changed and deleted by whoever made it; its call.
   app.get('/api/v1/meetings', (c) => c.json(meetings.list(me(c), number(c.req.query('from')), number(c.req.query('to')))));

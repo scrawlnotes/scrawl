@@ -26,6 +26,7 @@ const PASSWORD = 'a long password';
 const KAAN = 'person-kaan-01';
 const MERT = 'person-mert';
 const ELIF = 'person-elif';
+const DENIZ = 'person-deniz';
 const KEYS: LiveKitKeys = { key: 'scrawl-test', secret: 'a-secret-of-forty-three-characters-or-so-xx' };
 const closers: (() => Promise<void> | void)[] = [];
 
@@ -630,6 +631,69 @@ describe('meetings', () => {
     expect((await s.call(s.mert, 'GET', '/meetings')).body).toEqual([]);
     // Its conversation stays, to read.
     expect((await s.call(s.mert, 'GET', `/chat/${made.chat}/messages`)).status).toBe(200);
+  });
+});
+
+describe('those over', () => {
+  it('are listed for whoever started, was rung for, was in or made them, the latest first, with their people by name', async () => {
+    const s = await start();
+    const past = async (token: string, before = '') => (await s.call(token, 'GET', `/calls${before}`)).body as { calls: { call: CallState; name: string; direct: boolean; deleted: boolean; people: { id: string; name: string }[] }[]; more: boolean };
+    const dm = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [MERT] })).body;
+    const missed = (await s.call(s.kaan, 'POST', `/chat/${dm.id}/calls`, { video: true })).body.call.id as string;
+    // Still going on: not among them yet.
+    expect(await past(s.kaan)).toEqual({ calls: [], more: false });
+    await s.hook({ event: 'room_finished', room: { name: missed } });
+
+    // A room's call Elif came into; Mert, in the same space, had no part in it.
+    s.later(60_000);
+    const design = (await s.call(s.kaan, 'POST', '/chat/rooms', { space: ACME, name: 'design', kind: 'public' })).body;
+    const room = (await s.call(s.kaan, 'POST', `/chat/${design.id}/calls`, {})).body.call.id as string;
+    for (const identity of [KAAN, ELIF]) await s.hook({ event: 'participant_joined', room: { name: room }, participant: { identity } });
+    await s.hook({ event: 'room_finished', room: { name: room } });
+
+    // Kaan's meeting, held by Deniz, who came by its link; then deleted.
+    s.later(60_000);
+    const meeting = (await s.call(s.kaan, 'POST', '/meetings', { name: 'Review' })).body;
+    const held = (await s.call(s.deniz, 'POST', `/meetings/${meeting.id}/join`)).body.call.id as string;
+    await s.hook({ event: 'participant_joined', room: { name: held }, participant: { identity: DENIZ } });
+    await s.hook({ event: 'room_finished', room: { name: held } });
+    expect((await past(s.deniz)).calls.map((each) => [each.call.id, each.name, each.deleted])).toEqual([[held, 'Review', false]]);
+    await s.call(s.kaan, 'DELETE', `/meetings/${meeting.id}`);
+
+    const kaans = await past(s.kaan);
+    expect(kaans.calls.map((each) => [each.call.id, each.name, each.direct, each.deleted])).toEqual([
+      [held, 'Review', false, true],
+      [room, 'design', false, false],
+      [missed, '', true, false],
+    ]);
+    // Deniz shares no space with Mert or Elif, but whoever sees the call sees who was in it.
+    expect(kaans.calls[0]!.people).toEqual([{ id: DENIZ, name: 'Deniz' }]);
+    expect(kaans.calls[2]!.people).toEqual([{ id: KAAN, name: 'Kaan Arslan' }, { id: MERT, name: 'Mert' }]);
+    expect(kaans.calls[2]!.call).toMatchObject({ video: true, by: KAAN, answeredAt: null, rung: [MERT] });
+    expect((await past(s.mert)).calls.map((each) => each.call.id)).toEqual([missed]);
+    expect((await past(s.elif)).calls.map((each) => each.call.id)).toEqual([room]);
+
+    // The room deleted: its call goes with it.
+    await s.call(s.kaan, 'DELETE', `/chat/${design.id}`);
+    expect((await past(s.elif)).calls).toEqual([]);
+  });
+
+  it('come twenty at a time, those before the last one next', async () => {
+    const s = await start();
+    const dm = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [MERT] })).body;
+    const ids: string[] = [];
+    for (let n = 0; n < 23; n++) {
+      s.later(61_000);
+      const id = (await s.call(s.kaan, 'POST', `/chat/${dm.id}/calls`, {})).body.call.id as string;
+      await s.hook({ event: 'room_finished', room: { name: id } });
+      ids.unshift(id);
+    }
+    const first = (await s.call(s.mert, 'GET', '/calls')).body;
+    expect(first.calls.map((each: { call: CallState }) => each.call.id)).toEqual(ids.slice(0, 20));
+    expect(first.more).toBe(true);
+    const next = (await s.call(s.mert, 'GET', `/calls?before=${first.calls.at(-1).call.startedAt}`)).body;
+    expect(next.calls.map((each: { call: CallState }) => each.call.id)).toEqual(ids.slice(20));
+    expect(next.more).toBe(false);
   });
 });
 

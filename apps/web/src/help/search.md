@@ -1,6 +1,6 @@
 # 🔍 Search
 
-Search finds anything in every space by its name or its words: a note, a task, a card, a record, a file, a folder or a space.
+Search finds anything in every space by its name or its words: a note, a task, a card, a record, a file, a folder or a space. With a Scrawl server, it finds the people you share a space with too: write to them or call them from there.
 
 ## Finding
 

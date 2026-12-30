@@ -1,10 +1,10 @@
 # 🔍 Search
 
-Search finds anything in every space by its name or its words: a note, a task, a card, a record, a file, a folder or a space.
+Search finds anything in every space by its name or its words: a note, a task, a card, a record, a file, a folder or a space. With a Scrawl server, it finds the people you share a space with too: tap a name to write, or the phone or the camera beside it to call.
 
 ## Finding
 
-Open the **Search** tab and type. The best match comes first, whatever it is. Each result says where it is, its name, and what it is; one found by its words shows the line they are in.
+Open **Search** and type: it is the first tab, or, where **Calls** is a tab, the 🔍 at the top of **Browse**. The best match comes first, whatever it is. Each result says where it is, its name, and what it is; one found by its words shows the line they are in.
 
 The tabs under the box narrow it to **Notes**, **Tasks**, **Cards**, **Records** or **Files**; **All** has them in one list. With a Scrawl server, **Messages** finds what was written in Chat too.
 

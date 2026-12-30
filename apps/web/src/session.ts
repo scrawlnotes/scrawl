@@ -410,7 +410,7 @@ import {
   toggleStrike,
   type TransactionSpec,
 } from '@scrawlnotes/editor';
-import { appPathOf, appTab, boardPathOf, CALENDAR, CALL, CHAT, MEETINGS, collectionPathOf, collectionTab, FILES, FILTERS, MENTIONS, NEW_FILTER, filterOf, filterTab, folderLabel, folderOf, isBoardPath, isKeysPath, isNote, isTaskListPath, keysPathOf, listOf, pathOf, QUICK, spaceOfTab, tabOf, TODAY, TRASH, UPCOMING } from './items';
+import { appPathOf, appTab, boardPathOf, CALENDAR, CALL, CALLS, CHAT, collectionPathOf, collectionTab, FILES, FILTERS, MENTIONS, NEW_FILTER, filterOf, filterTab, folderLabel, folderOf, isBoardPath, isKeysPath, isNote, isTaskListPath, keysPathOf, listOf, pathOf, QUICK, spaceOfTab, tabOf, TODAY, TRASH, UPCOMING } from './items';
 import { JobQueue } from './jobs';
 import { isMarkdownFile, openMarkdownFile } from './markdownFiles';
 import { type OpeningMeasure, openingMeasure, seconds } from './opening';
@@ -797,7 +797,7 @@ function tabKind(id: string): string {
   if (collectionPathOf(id) !== null) return 'a collection';
   if (appPathOf(id) !== null) return 'an app';
   if (filterOf(id) !== null) return 'a filter';
-  if (VIEWS.has(id)) return id === UPCOMING ? 'Tasks' : id === CALENDAR ? 'Calendar' : id === FILES ? 'Files' : id === CHAT ? 'Chat' : id === MENTIONS ? 'Mentions' : id === MEETINGS ? 'Meetings' : id === CALL ? 'a call' : 'the trash';
+  if (VIEWS.has(id)) return id === UPCOMING ? 'Tasks' : id === CALENDAR ? 'Calendar' : id === FILES ? 'Files' : id === CHAT ? 'Chat' : id === MENTIONS ? 'Mentions' : id === CALLS ? 'Calls' : id === CALL ? 'a call' : 'the trash';
   return isNote(id) ? 'a note' : 'a view';
 }
 
@@ -817,7 +817,7 @@ export const nodeTimesOf = ({ created, collections }: Pick<Snapshot, 'created' |
   written: (node) => (node.kind === 'collection' ? collections[node.path]?.written : undefined),
 });
 
-const VIEWS = new Set([UPCOMING, CALENDAR, TRASH, FILES, CHAT, QUICK, MENTIONS, MEETINGS, CALL]);
+const VIEWS = new Set([UPCOMING, CALENDAR, TRASH, FILES, CHAT, QUICK, MENTIONS, CALLS, CALL]);
 
 /** The start page's Recent as this device kept it. */
 function loadRecent(): Seen[] {

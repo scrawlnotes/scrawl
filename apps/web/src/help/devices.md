@@ -20,7 +20,7 @@ On the web, press **Get the desktop app** at the foot of the sidebar and install
 
 Scrawl is not in the app stores. Open app.scrawlnotes.com on your phone and press **Add to Home Screen**, over the tab bar or at the foot of **Browse**: on Android it installs at once, on an iPhone it shows Safari's steps. On a tablet it is at the foot of the sidebar. It then opens from the home screen like any app, with a layout made for the phone:
 
-- **Search**, **Browse**, **Tasks** and **Settings** at the foot of the screen, and **Chat** before **Settings** with a Scrawl server. What you opened last is in **Search** before you type.
+- **Search**, **Browse**, **Tasks** and **Calendar** at the foot of the screen, and **Chat** with a Scrawl server. Where the server has calls, **Calls** is the last, and **Search** is the 🔍 at the top of **Browse**. What you opened last is in **Search** before you type.
 - Everything opens as a page; back, or a swipe from the left edge, goes back.
 - **+** at the bottom right adds what the page is for: a task, a card, a record, a note.
 - Press and hold a row for its menu.

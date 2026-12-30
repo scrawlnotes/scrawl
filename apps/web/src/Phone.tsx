@@ -29,7 +29,7 @@ import type { SpaceSyncView } from './sync';
 import { percent, placeName, signInAsk, signInFresh, stripOf } from './SyncViews';
 import { leaveServerSpace, PhoneServerPage, YouAre } from './ServerPeople';
 import { hostOf, knownServers, pendingJoin } from './servers';
-import { PhoneSearch, type SearchAction, type Thing } from './Search';
+import { type PersonActions, PhoneSearch, type SearchAction, type Thing } from './Search';
 import { PhoneChatSearch } from './ChatSearch';
 import type { Hit } from './messageSearch';
 import { useAwakeWhileWriting } from './awake';
@@ -43,6 +43,7 @@ import { canAddPeople, conversationMenu, type InfoTab } from './ChatRooms';
 import { canOpen, store as chatStore, useChat } from './chatStore';
 import { partName, PhoneChatConversation, PhoneChatInfo, PhoneChatList, PhoneChatPart } from './PhoneChat';
 import { PhoneAddPeople, PhoneBrowseRooms, PhoneNewMessage, PhoneNewRoom } from './PhoneChatNew';
+import { LiveStrip } from './calls/Calls';
 import { ringFromNotice } from './calls/callStore';
 import { PhoneCall } from './calls/PhoneCall';
 import { titleOf as chatTitle } from './ChatFaces';
@@ -57,9 +58,16 @@ const HelpPhoneNote = lazy(() => import('./Help').then((m) => ({ default: m.Help
 // is opened or closed as a tab: what was opened last is Search's Recent, and the app closes the
 // rest of the tabs by itself.
 
-/** The places of the tab bar; Chat is the last with a server that has messaging. Settings is a page from Browse's gear. */
-export type Place = 'search' | 'browse' | 'today' | 'calendar' | 'chat';
+/**
+ * The places of the tab bar; Chat is the last with a server that has messaging. With one that has
+ * calls, Calls comes after it, and Search leaves the bar for Browse's top, beside the gear (design/calls.md 18).
+ * Settings is a page from the gear.
+ */
+export type Place = 'search' | 'browse' | 'today' | 'calendar' | 'chat' | 'calls';
 const PLACES: Place[] = ['search', 'browse', 'today', 'calendar'];
+const WITH_CALLS: Place[] = ['browse', 'today', 'calendar', 'chat', 'calls'];
+const PLACE_ICONS: Record<Place, IconName> = { search: 'search', browse: 'folder', today: 'tasks', calendar: 'calendar', chat: 'chat', calls: 'phone' };
+const nameOfPlace = (place: Place) => t(({ search: 'phone.search', browse: 'phone.browse', today: 'side.scheduled', calendar: 'calendar.calendar', chat: 'chat.title', calls: 'calls.title' } as const)[place]);
 
 /**
  * What a page of a place shows: its first page, a folder, something open, the trash, the settings
@@ -75,7 +83,8 @@ type PageKind =
   | { kind: 'trash' }
   | { kind: 'files' }
   | { kind: 'mentions' }
-  | { kind: 'meetings' }
+  // Search from Browse's top, where the tab bar has Calls.
+  | { kind: 'search' }
   | { kind: 'settings' }
   | { kind: 'section'; section: Section }
   // An agent of Settings › Agents, and connecting one: which app, then its steps, for one server from its page (design/agent.md 8.1).
@@ -137,7 +146,7 @@ const HOLD_MS = 450;
  * The pages a swipe goes back from anywhere on, as on iOS 26: nothing on them moves sideways. On a
  * task list, a board, a conversation and the rest, rows swipe themselves, and back is from the edge.
  */
-const MIDDLE_BACK = new Set<PageKind['kind']>(['folder', 'trash', 'files', 'mentions', 'meetings', 'settings', 'section', 'agent', 'connectAgent', 'agentConnected', 'agentReplies', 'help', 'helpTopic', 'helpNote', 'space', 'server', 'sync', 'history', 'trashItem', 'version', 'card', 'record', 'labels', 'quickNote', 'chatInfo', 'chatPart', 'chatSearch']);
+const MIDDLE_BACK = new Set<PageKind['kind']>(['folder', 'trash', 'files', 'mentions', 'settings', 'section', 'agent', 'connectAgent', 'agentConnected', 'agentReplies', 'help', 'helpTopic', 'helpNote', 'space', 'server', 'sync', 'history', 'trashItem', 'version', 'card', 'record', 'labels', 'quickNote', 'chatInfo', 'chatPart', 'chatSearch']);
 const middleBack = (page: Page) => MIDDLE_BACK.has(page.kind) || (page.kind === 'item' && page.id.endsWith('.md'));
 
 /** Whether a touch starts on something that goes sideways itself: a field, or a box scrolling sideways. */
@@ -197,17 +206,17 @@ export interface PhoneProps {
   filesView: ReactNode;
   /** Mentions, a page from Browse under Files (design/mentions.html), and its Mark all as read while any is new. */
   mentionsView: ReactNode;
-  /** Meetings, where a server has calls (design/calls.md 3.1); null without. */
-  meetingsView: ReactNode | null;
+  /** Calls, a place of the tab bar where a server has them (design/calls.md 18); null without. */
+  callsView: ReactNode | null;
   onReadAllMentions: (() => void) | null;
   filesChoice: PhoneChoice;
   /** Whether Files is on screen: what it lists is read only then. */
   onFilesShown: (shown: boolean) => void;
   /**
-   * Search, the fourth tab: what it finds, read while it is on screen (`onShown`); `onPick` opens
+   * Search, a tab or a page from Browse's top: what it finds, read while it is on screen (`onShown`); `onPick` opens
    * what was found, but a folder, which opens as a page here, and a space, which Browse shows.
    */
-  search: { things: Thing[] | null; actions: SearchAction[]; onShown: (shown: boolean) => void; onPick: (found: Found<Thing>) => void; still: string | null };
+  search: { things: Thing[] | null; actions: SearchAction[]; onShown: (shown: boolean) => void; onPick: (found: Found<Thing>) => void; person: PersonActions; still: string | null };
   /** The spaces still read as the app opens: `''` for the personal one, the others by id. */
   reading: ReadonlySet<string>;
   /** A folder's page opened while the app opens: it is read before the others. */
@@ -758,7 +767,7 @@ export function Phone(props: PhoneProps) {
   const [place, setPlace] = useState<Place>('browse');
   // Remember each tab page's scroll offset across tab switches without keeping hidden duplicate DOM trees mounted.
   const scrollPos = useRef(new Map<string, number>());
-  const [stacks, setStacks] = useState<Record<Place, Page[]>>(() => ({ search: [root()], browse: [root()], today: [root()], calendar: [root()], chat: [root()] }));
+  const [stacks, setStacks] = useState<Record<Place, Page[]>>(() => ({ search: [root()], browse: [root()], today: [root()], calendar: [root()], chat: [root()], calls: [root()] }));
   // Chat is a place with a server that has messaging; its number is what is unread and tells you.
   const chat = useChat();
   const { agents } = useKnownAgents();
@@ -766,7 +775,15 @@ export function Phone(props: PhoneProps) {
   const accessLists = useAccessLists();
   /** Whether this very folder or file is restricted, for the lock after its name. */
   const restricted = (path: string) => restrictionOf(accessLists, path) !== undefined;
-  const places: Place[] = chat.servers.length ? [...PLACES, 'chat'] : PLACES;
+  const calls = props.callsView !== null;
+  const places: Place[] = calls ? WITH_CALLS : chat.servers.length ? [...PLACES, 'chat'] : PLACES;
+  // A place that left the bar as calls came or went: Browse in its stead.
+  const placeGone = !places.includes(place);
+  useEffect(() => {
+    if (placeGone) setPlace('browse');
+  }, [placeGone]);
+  /** A call or a meeting to come into shows over the tab bar. */
+  const [liveOn, setLiveOn] = useState(false);
   // New room, Browse rooms and New message, from Chat's +, for a server.
   const [making, setMaking] = useState<{ kind: 'newRoom' | 'browse' | 'newMessage'; url: string } | null>(null);
   // Info › People's Add: the private room people are added to.
@@ -839,7 +856,7 @@ export function Phone(props: PhoneProps) {
     props.onFilesShown(top.kind === 'files');
   }, [top.kind]);
   // Search reads what it finds each time it comes on screen.
-  const searchOnScreen = place === 'search' && top.kind === 'root';
+  const searchOnScreen = top.kind === 'search' || (place === 'search' && top.kind === 'root');
   useEffect(() => {
     props.search.onShown(searchOnScreen);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -848,7 +865,7 @@ export function Phone(props: PhoneProps) {
   const pickFound = (found: Found<Thing>) => {
     const target = found.item.target;
     if (target.kind === 'folder') return push({ kind: 'folder', path: target.path });
-    if (target.kind === 'space') return setPlace('browse');
+    if (target.kind === 'space') return top.kind === 'search' ? pop() : setPlace('browse');
     // A page opens over Search here and now: what is open already would not open one by itself,
     // and a card opens over its board's page. A quick note opens a page of its own, as it is asked.
     if (target.kind === 'note' && isQuickNote(target.path)) return props.search.onPick(found);
@@ -985,7 +1002,7 @@ export function Phone(props: PhoneProps) {
   // notification opened something first. What is gone meanwhile has no page.
   const [left, setLeft] = useState(readLeft);
   const chatThere = (url: string, id: string) => chat.servers.some((each) => each.url === url && (each.ready || each.chats.some((one) => one.id === id)));
-  const leftRead = !!left && ready && props.reading.size === 0 && (left.place !== 'chat' || (chat.servers.length > 0 && left.stacks.chat.every((page) => page.kind !== 'chatConv' || chatThere(page.url, page.chat))));
+  const leftRead = !!left && ready && props.reading.size === 0 && (left.place !== 'calls' || calls) && (left.place !== 'chat' || (chat.servers.length > 0 && left.stacks.chat.every((page) => page.kind !== 'chatConv' || chatThere(page.url, page.chat))));
   useEffect(() => {
     if (!left) return;
     const stay = () => (writeLeft(null), setLeft(null));
@@ -998,6 +1015,8 @@ export function Phone(props: PhoneProps) {
     setLeft(null);
     if (place !== 'browse') return;
     const there = (page: Page): boolean => {
+      // A page of the version before: Meetings is in Calls now.
+      if ((page.kind as string) === 'meetings') return false;
       if (page.kind === 'item') return tabs.includes(page.id);
       if (page.kind === 'record') return props.record.exists(page.dir, page.id);
       if (page.kind === 'card') return !!props.card.view(page.board, page.id);
@@ -1009,7 +1028,8 @@ export function Phone(props: PhoneProps) {
     };
     // A conversation opens where it is now, not again at the message it was opened at.
     const plain = (page: Page): Page => (page.kind === 'chatConv' ? { ...page, target: undefined } : page);
-    setStacks(Object.fromEntries(Object.entries(left.stacks).map(([each, pages]) => [each, pages.filter(there).map(plain)])) as typeof left.stacks);
+    // Over the places there are now: one new in this version was not kept.
+    setStacks((current) => ({ ...current, ...(Object.fromEntries(Object.entries(left.stacks).map(([each, pages]) => [each, pages.filter(there).map(plain)])) as typeof left.stacks) }));
     setPlace(left.place);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leftRead]);
@@ -1396,7 +1416,8 @@ export function Phone(props: PhoneProps) {
   // ---------- the pages ----------
 
   const titleOf = (page: Page, of: Place): string => {
-    if (page.kind === 'root') return of === 'today' ? t('side.scheduled') : of === 'calendar' ? t('calendar.calendar') : of === 'search' ? t('phone.search') : of === 'chat' ? t('chat.title') : t('phone.browse');
+    if (page.kind === 'root') return nameOfPlace(of);
+    if (page.kind === 'search') return t('phone.search');
     if (page.kind === 'chatConv') {
       const server = chat.servers.find((each) => each.url === page.url);
       const found = server?.chats.find((each) => each.id === page.chat) ?? (server?.visiting?.id === page.chat ? server.visiting : undefined);
@@ -1410,7 +1431,6 @@ export function Phone(props: PhoneProps) {
     if (page.kind === 'trash') return t('side.trash');
     if (page.kind === 'files') return t('side.files');
     if (page.kind === 'mentions') return t('mentions.title');
-    if (page.kind === 'meetings') return t('meet.title');
     if (page.kind === 'help') return t('help.title');
     if (page.kind === 'helpTopic') return t(helpTopic(page.id)?.label ?? 'help.title');
     if (page.kind === 'helpNote') return t(HELP_PAGES.find((each) => each.id === page.id)?.label ?? 'help.title');
@@ -1641,7 +1661,6 @@ export function Phone(props: PhoneProps) {
         )}
         {props.spaces.map((space) => spaceSection(space.id, space.name, inSpace(space.id, ''), space.tree, props.reading.has(space.id)))}
         <div className="mb-list apart">
-          {props.meetingsView && <Row icon="video" label={t('meet.title')} onClick={() => push({ kind: 'meetings' })} />}
           <Row icon="clip" label={t('side.files')} right={counts[FILES] || ''} onClick={() => push({ kind: 'files' })} />
           {props.spaces.length > 0 && <Row icon="at" label={t('mentions.title')} right={counts[MENTIONS] ? <b className="mb-alert">{counts[MENTIONS]}</b> : ''} onClick={() => push({ kind: 'mentions' })} />}
           <Row icon="trash" label={t('side.trash')} right={counts[TRASH] || ''} onClick={() => push({ kind: 'trash' })} />
@@ -1784,6 +1803,11 @@ export function Phone(props: PhoneProps) {
     if (page.kind === 'root' && of === 'browse') {
       const settings = (
         <span className="mb-tk-acts">
+          {!places.includes('search') && (
+            <button type="button" aria-label={t('phone.search')} title={t('phone.search')} onClick={() => push({ kind: 'search' })}>
+              <Icon name="search" />
+            </button>
+          )}
           <button type="button" aria-label={t('settings.title')} title={t('settings.title')} onClick={() => push({ kind: 'settings' })}>
             <Icon name="cog" />
           </button>
@@ -1812,9 +1836,10 @@ export function Phone(props: PhoneProps) {
         </PageFrame>
       );
     }
-    if (page.kind === 'root' && of === 'search') {
+    if (page.kind === 'root' && of === 'calls') return <PageFrame title={titleOf(page, of)}>{props.callsView}</PageFrame>;
+    if (page.kind === 'search' || (page.kind === 'root' && of === 'search')) {
       return (
-        <PageFrame title={titleOf(page, of)}>
+        <PageFrame title={titleOf(page, of)} nav={nav}>
           <PhoneSearch
             things={props.search.things}
             actions={searchActions}
@@ -1822,6 +1847,7 @@ export function Phone(props: PhoneProps) {
             query={query}
             onQuery={setQuery}
             onPick={pickFound}
+            person={props.search.person}
             onPickMessage={(hit) => {
               readHit(hit);
               openChat(hit.url, hit.chat.id, hit.message.id);
@@ -1929,7 +1955,6 @@ export function Phone(props: PhoneProps) {
       const readAll = props.onReadAllMentions;
       return <PageFrame nav={{ ...nav, ...(readAll && { action: { label: t('mentions.markAllRead'), run: readAll } }) }}>{props.mentionsView}</PageFrame>;
     }
-    if (page.kind === 'meetings') return <PageFrame nav={nav}>{props.meetingsView}</PageFrame>;
     if (page.kind === 'files') {
       const own = props.filesChoice;
       return (
@@ -2322,7 +2347,7 @@ export function Phone(props: PhoneProps) {
     // A card's page has its comment box where the tab bar is.
     // Without the keyboard it is the whole screen, as phone.css has it: an iPhone tells the size it
     // had with the keyboard for a while after it goes, and the page would stay up there till then.
-    <div ref={setPhoneFrame} className={['mb', keyboard ? 'keyboard' : '', stripOn || homeOn ? 'strip' : '', top.kind === 'card' ? 'card-page' : '', top.kind === 'chatConv' ? 'chat-page' : '', top.kind === 'labels' ? 'labels-page' : '', choosing ? 'choosing' : ''].filter(Boolean).join(' ')} style={{ top: frameTop, height: keyboard ? view.height : undefined }}>
+    <div ref={setPhoneFrame} className={['mb', keyboard ? 'keyboard' : '', stripOn || homeOn ? 'strip' : '', liveOn ? 'live' : '', top.kind === 'card' ? 'card-page' : '', top.kind === 'chatConv' ? 'chat-page' : '', top.kind === 'labels' ? 'labels-page' : '', choosing ? 'choosing' : ''].filter(Boolean).join(' ')} style={{ top: frameTop, height: keyboard ? view.height : undefined }}>
       <div ref={stage} className="mb-stage">
         {(leaving?.place === place ? [...stack, leaving.page] : stack).map((page, index, shownPages) => {
           const isLeaving = leaving?.page.key === page.key;
@@ -2462,12 +2487,14 @@ export function Phone(props: PhoneProps) {
           </button>
         </div>
       )}
+      {/* Not on Calls itself, whose list has it at the top. */}
+      {calls && place !== 'calls' && <LiveStrip onShown={setLiveOn} onCalls={() => setPlace('calls')} />}
       <PhoneCall menu={props.chat.menu} links={props.chat.links} onFollow={followChat} onPorts={() => push({ kind: 'helpNote', id: 'server-setup' })} />
       <nav className={places.length > 4 ? 'mb-tabbar five' : 'mb-tabbar'} aria-label={t('phone.places')}>
         {places.map((each) => (
           <button key={each} type="button" aria-current={each === place ? 'page' : undefined} onClick={() => choose(each)}>
-            {each === 'calendar' ? <DayIcon /> : <Icon name={each === 'today' ? 'tasks' : each === 'search' ? 'search' : each === 'chat' ? 'chat' : 'folder'} />}
-            <span>{each === 'today' ? t('side.scheduled') : each === 'calendar' ? t('calendar.calendar') : each === 'search' ? t('phone.search') : each === 'chat' ? t('chat.title') : t('phone.browse')}</span>
+            {each === 'calendar' ? <DayIcon /> : <Icon name={PLACE_ICONS[each]} />}
+            <span>{nameOfPlace(each)}</span>
             {each === 'chat' && chat.alerts > 0 && <em className="bdg">{chat.alerts > 99 ? '99+' : chat.alerts}</em>}
           </button>
         ))}
