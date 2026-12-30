@@ -2,6 +2,20 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.56
+
+Cards under a card, more than one person on a card, a right click on every screen, and Calendar on its own.
+
+- A big task has cards under it, each with its own column, date and person. Turn a subtask into a card, or put a card under another with Move under….
+- A card is given to as many people as work on it, agents too. It is in Mine of each of them.
+- A subtask has a description.
+- Right-click the empty ground of a screen for what can be made there, and a card, a task, a column or an event to change it without opening it.
+- Calendar is a row of its own under Tasks, and its Filter chooses what it shows.
+- Drag the rows of the sidebar into your own order: Custom, first in Sort by.
+- Every value of a keys file is hidden at first, under Key and Value headings.
+- An attached Markdown file opens in the app, to read.
+- A board changed on two devices at once keeps the settings its app gave it.
+
 ## 0.1.55
 
 Rooms others open show in Chat, and your sign-ins to servers are changed in the app.
