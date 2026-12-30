@@ -1,5 +1,5 @@
 import { t } from '@scrawlnotes/i18n';
-import { type MouseEvent, useEffect, useState } from 'react';
+import { type MouseEvent, useEffect, useMemo, useState } from 'react';
 import { type ChatLinks, Conversation } from '../Chat';
 import { Face, namesOf, titleOf } from '../ChatFaces';
 import { store as chats, useChat } from '../chatStore';
@@ -36,6 +36,8 @@ export function PhoneCall({ menu, links, onFollow, onPorts }: { menu: (event: Mo
   const [said, setSaid] = useState(() => !onIos() || iosSaid());
   // Asked for (a call started or joined, the strip tapped): on screen.
   useEffect(() => setDown(false), [shown]);
+  // What a link in the call's chat opens is a page under the call: the call is put away, its strip over that page.
+  const over = useMemo<ChatLinks>(() => ({ ...links, open: (href) => (links.stateOf(href) === 'here' && setDown(true), links.open(href)) }), [links]);
   const gotIt = () => {
     try {
       localStorage.setItem(IOS_SAID, '1');
@@ -55,7 +57,7 @@ export function PhoneCall({ menu, links, onFollow, onPorts }: { menu: (event: Mo
             </>
           )
         ) : (
-          <CallPage current={current} menu={menu} links={links} onFollow={onFollow} onPorts={onPorts} onDown={() => setDown(true)} />
+          <CallPage current={current} menu={menu} links={over} onFollow={(href) => (setDown(true), onFollow(href))} onPorts={onPorts} onDown={() => setDown(true)} />
         ))}
       {ring && <IncomingPage />}
       {current && !said && (

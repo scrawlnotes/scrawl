@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type Page } from '@playwright/test';
-import { expect, joinSpace, test, typeInto } from '../fixtures';
+import { browse, expect, joinSpace, test, typeInto } from '../fixtures';
 import { directMessage, invite, joinByLink, person, SERVER, spaceWithInvite } from '../server';
 
 // Calls (design/calls.md 11): a direct message's video call, rung, answered, seen and heard on both
@@ -273,6 +273,14 @@ async function openCalls(page: Page, phone = false) {
 
 /** A row of the Calls list, the first with these words. */
 const callRow = (page: Page, text: string | RegExp) => page.locator('.cl-r', { hasText: text }).first();
+
+/** A call's own window, opened from its row. */
+async function openCall(page: Page, name: string) {
+  await callRow(page, name.replace('#', '')).locator('.tx').click();
+  const dialog = page.getByRole('dialog', { name, exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
 
 test('a meeting is scheduled with an invite, shows in Calls and Tasks, both come into it, and its chat stays', async ({ app, second, phone }) => {
   test.skip(phone, 'A computer’s; a phone’s Calls is the test at the end.');
@@ -627,6 +635,17 @@ test('Calls rings someone at one click; the missed call is in both lists, and Ca
   await expect(callRow(app, 'Ben')).toContainText('No answer', { timeout: 20_000 });
   await expect(callRow(app, 'Ben')).not.toHaveClass(/missed/);
 
+  // The row opens the call's window, not the conversation: it is their first call, with none before it.
+  let dialog = await openCall(second, 'Ada');
+  await expect(dialog).toContainText('Missed call');
+  await expect(dialog).not.toContainText('Earlier calls');
+  await expect(second.getByRole('textbox', { name: 'Message Ada' })).toHaveCount(0);
+  await second.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  dialog = await openCall(app, 'Ben');
+  await expect(dialog).toContainText('Call · No answer');
+  await app.keyboard.press('Escape');
+
   // Call back from the row, then from the conversation's message.
   await missed.getByRole('button', { name: phone ? 'Call Ada' : 'Call back' }).click();
   await expect(app.getByRole('alertdialog')).toContainText('Ben', { timeout: 20_000 });
@@ -634,8 +653,36 @@ test('Calls rings someone at one click; the missed call is in both lists, and Ca
   await expect(second.locator(phone ? '.vc-ptop small' : '.vc-top')).toContainText(/\d\d:\d\d/, { timeout: 30_000 });
   await app.locator(phone ? '.vc-pbar' : '.vc-bar').getByRole('button', { name: phone ? 'End' : 'Leave', exact: true }).click();
   await expect(second.locator(phone ? '.vc-pcall' : '.tab.vc-tab')).toHaveCount(0, { timeout: 20_000 });
-  await openDirect(second, 'Ada', phone);
+  // The call just over has the one before it; Message opens the conversation.
+  if (!phone) await openCalls(second);
+  await expect(callRow(second, 'Ada')).not.toHaveClass(/missed/, { timeout: 20_000 });
+  dialog = await openCall(second, 'Ada');
+  await expect(dialog.locator('.cl-wh')).toContainText(/Call · \d+ (sec|min)/);
+  await expect(dialog.locator('.cl-wr')).toHaveCount(1);
+  await expect(dialog.locator('.cl-wr')).toContainText('Missed call');
+  await dialog.getByRole('button', { name: 'Message', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(second.getByRole('textbox', { name: 'Message Ada' })).toBeVisible();
   await expect(second.locator('.vc-cm.missed.mine').getByRole('button', { name: 'Call back' })).toBeVisible();
+});
+
+test('a call’s window has the four calls before it, then the rest, and Escape closes it after', async ({ app, second, phone }) => {
+  const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
+  test.skip(!server.calls, 'The test server has no LiveKit.');
+  const { dm, ben } = await twoPeople(app, second, phone);
+  await openCalls(app, phone);
+  for (let i = 1; i <= 6; i++) {
+    await fetch(`${SERVER}/api/v1/chat/${dm}/calls`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${ben}` }, body: JSON.stringify({ video: false }) });
+    await app.getByRole('alertdialog').getByRole('button', { name: 'Decline' }).click({ timeout: 20_000 });
+    await expect(app.locator('.cl-r', { hasText: 'Ben' })).toHaveCount(i, { timeout: 20_000 });
+  }
+  const dialog = await openCall(app, 'Ben');
+  await expect(dialog.locator('.cl-wr')).toHaveCount(4);
+  await dialog.getByRole('button', { name: 'Show 1 more' }).click();
+  await expect(dialog.locator('.cl-wr')).toHaveCount(5);
+  await expect(dialog.getByRole('button', { name: /^Show/ })).toHaveCount(0);
+  await app.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
 });
 
 test('New call picks several, and rings them all in their group', async ({ app, second, third, phone }) => {
@@ -655,6 +702,18 @@ test('New call picks several, and rings them all in their group', async ({ app, 
   for (const page of [second, third]) await expect(page.getByRole('alertdialog')).toContainText('Ada', { timeout: 20_000 });
   await second.getByRole('alertdialog').getByRole('button', { name: 'Accept', exact: true }).click();
   await expect(app.locator('.vc-one')).toBeVisible({ timeout: 30_000 });
+
+  // Cem says no, and both leave: the call's window tells who was in it and who was not, and calls them all again.
+  await third.getByRole('alertdialog').getByRole('button', { name: 'Decline' }).click();
+  for (const page of [app, second]) await page.locator(phone ? '.vc-pbar' : '.vc-bar').getByRole('button', { name: phone ? 'End' : 'Leave', exact: true }).click();
+  if (!phone) await openCalls(app);
+  const row = callRow(app, 'Ben, Cem');
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  const over = await openCall(app, 'Ben, Cem');
+  await expect(over.locator('.cl-wr')).toHaveText([/Ada.*started it/, /Ben/, /Cem.*declined/]);
+  await over.getByRole('button', { name: 'Video call' }).click();
+  await expect(over).toHaveCount(0);
+  for (const page of [second, third]) await expect(page.getByRole('alertdialog')).toContainText('Ada', { timeout: 20_000 });
 });
 
 test('a room’s call and a meeting about to start are offered from everywhere; a muted room’s only in Calls', async ({ app, second, phone }) => {
@@ -695,9 +754,21 @@ test('a room’s call and a meeting about to start are offered from everywhere; 
     await expect(room).toBeVisible();
   }
 
-  // Ada comes in from the list: both hear each other.
-  await room.getByRole('button', { name: 'Join general' }).click();
+  // Its window: who is in it, and Join. Ada comes in from it: both hear each other.
+  let dialog = await openCall(app, '#general');
+  await expect(dialog).toContainText('Going on now');
+  await expect(dialog.locator('.cl-wr')).toHaveText([/Ben.*started it/]);
+  await dialog.getByRole('button', { name: 'Join', exact: true }).click();
   await expect(app.locator('.vc-one')).toBeVisible({ timeout: 30_000 });
+
+  // It ends: the list has it among those over, with who was in it, and its chat a click away.
+  for (const page of [app, second]) await page.locator(phone ? '.vc-pbar' : '.vc-bar').getByRole('button', { name: phone ? 'End' : 'Leave', exact: true }).click();
+  if (!phone) await openCalls(app);
+  await expect(callRow(app, 'general')).toContainText('2 people', { timeout: 20_000 });
+  dialog = await openCall(app, '#general');
+  await expect(dialog.locator('.cl-wr')).toHaveCount(2);
+  await dialog.getByRole('button', { name: 'Open chat' }).click();
+  await expect(app.getByRole('textbox', { name: /^Message #general/ })).toBeVisible();
 });
 
 test('Search finds a person, to write to and to call', async ({ app, second, phone }) => {
@@ -731,4 +802,73 @@ test('Search finds a person, to write to and to call', async ({ app, second, pho
   await found.getByRole('button', { name: phone ? 'Call Ben' : 'Call', exact: true }).click();
   await expect(second.getByRole('alertdialog')).toContainText('Ada', { timeout: 20_000 });
   await second.getByRole('alertdialog').getByRole('button', { name: 'Decline' }).click();
+});
+
+test('on a phone, back from a conversation goes to where it was opened from: Calls, Search, Browse, the call’s chat', async ({ app, second, phone }) => {
+  test.skip(!phone, 'A phone’s pages; a computer has tabs.');
+  const server = (await (await fetch(`${SERVER}/api/v1/server`)).json()) as { calls?: boolean };
+  test.skip(!server.calls, 'The test server has no LiveKit.');
+  const { dm, ben } = await twoPeople(app, second, true);
+  const places = app.getByRole('navigation', { name: 'Places' });
+  const box = app.getByRole('textbox', { name: 'Message Ben' });
+  const back = (to: string) => app.locator('.mb-page.top').getByRole('button', { name: `Back to ${to}` }).click({ timeout: 10_000 });
+
+  // Calls: Message in a call's window opens the conversation; back is the list, and the place is still Calls.
+  await openCalls(app, true);
+  await app.getByRole('button', { name: 'Call Ben', exact: true }).first().click();
+  await second.getByRole('alertdialog').getByRole('button', { name: 'Decline' }).click({ timeout: 20_000 });
+  const row = callRow(app, 'Ben');
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  await expect(app.locator('.vc-pcall')).toHaveCount(0, { timeout: 20_000 });
+  await (await openCall(app, 'Ben')).getByRole('button', { name: 'Message', exact: true }).click();
+  await expect(box).toBeVisible();
+  // Its Info is over it, and back from there is the conversation.
+  await app.locator('.chp-mid').click();
+  await back('Ben');
+  await expect(box).toBeVisible();
+  await back('Calls');
+  await expect(box).toHaveCount(0);
+  await expect(row).toBeVisible();
+  await expect(places.getByRole('button', { name: 'Calls' })).toHaveAttribute('aria-current', 'page');
+
+  // Search: a person's Message and a message found; back is what was found, the word still there.
+  await browse(app, true);
+  await app.getByRole('button', { name: 'Search', exact: true }).click({ timeout: 10_000 });
+  const field = app.getByRole('searchbox', { name: 'Search' });
+  await field.fill('ben');
+  await app.locator('.mb-sx-person .q').click();
+  await expect(box).toBeVisible();
+  await back('Search');
+  await expect(field).toHaveValue('ben');
+  await field.fill('got a minute');
+  await app.locator('.mb-page.top').getByRole('button', { name: /Got a minute/ }).first().click();
+  await expect(box).toBeVisible();
+  await back('Search');
+  await expect(field).toHaveValue('got a minute');
+  await back('Browse');
+
+  // Chat's own list: back is the list.
+  await openDirect(app, 'Ben', true);
+  await expect(box).toBeVisible();
+  await back('Chat');
+  await expect(app.locator('.chp-list')).toBeVisible();
+
+  // In a call, a link in its chat opens over the page under it, the call put away; back is that page.
+  const { chats } = (await (await fetch(`${SERVER}/api/v1/chat`, { headers: { authorization: `Bearer ${ben}` } })).json()) as { chats: { id: string; name: string; kind: string }[] };
+  const room = chats.find((chat) => chat.kind === 'public' && chat.name === 'general')!;
+  await fetch(`${SERVER}/api/v1/chat/${dm}/messages`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${ben}` }, body: JSON.stringify({ id: `m-link-${Date.now()}`, body: `[The room](scrawl:chat/${encodeURIComponent(SERVER)}/${encodeURIComponent(room.id)}/)` }) });
+  await openCalls(app, true);
+  await app.getByRole('button', { name: 'Call Ben', exact: true }).first().click();
+  await second.getByRole('alertdialog').getByRole('button', { name: 'Accept' }).click({ timeout: 20_000 });
+  await app.locator('.vc-pbar').getByRole('button', { name: 'Chat', exact: true }).click();
+  await app.locator('.vc-pchat').getByText('The room').click();
+  await expect(app.locator('.vc-pstrip')).toBeVisible();
+  await expect(app.getByRole('textbox', { name: /^Message #general/ })).toBeVisible();
+  await back('Calls');
+  await expect(app.locator('.calls-view')).toBeVisible();
+  await app.locator('.vc-pstrip').click();
+  await expect(app.locator('.vc-pcall')).toBeVisible();
+  await expect(app.locator('.vc-pchat')).toHaveCount(0);
+  await app.locator('.vc-pbar').getByRole('button', { name: 'End' }).click();
+  await expect(app.locator('.calls-view')).toBeVisible();
 });

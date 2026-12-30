@@ -67,6 +67,8 @@ export type Place = 'search' | 'browse' | 'today' | 'calendar' | 'chat' | 'calls
 const PLACES: Place[] = ['search', 'browse', 'today', 'calendar'];
 const WITH_CALLS: Place[] = ['browse', 'today', 'calendar', 'chat', 'calls'];
 const PLACE_ICONS: Record<Place, IconName> = { search: 'search', browse: 'folder', today: 'tasks', calendar: 'calendar', chat: 'chat', calls: 'phone' };
+/** Each place that has pages, on the bar or not: something opened from a conversation is a page of Chat's or Calls'. */
+const ALL_PLACES = Object.keys(PLACE_ICONS) as Place[];
 const nameOfPlace = (place: Place) => t(({ search: 'phone.search', browse: 'phone.browse', today: 'side.scheduled', calendar: 'calendar.calendar', chat: 'chat.title', calls: 'calls.title' } as const)[place]);
 
 /**
@@ -880,7 +882,8 @@ export function Phone(props: PhoneProps) {
     if (action.id === 'calendar') return { ...action, run: () => setPlace('calendar') };
     if (action.id === 'files' || action.id === 'trash' || action.id === 'help') {
       const kind = action.id;
-      return { ...action, run: () => (setPlace('browse'), setStacks((current) => ({ ...current, browse: [current.browse[0]!, { kind, key: ++pageKeys }] }))) };
+      // From Browse's own search they open over it: back goes to what was found.
+      return { ...action, run: () => top.kind === 'search' ? push({ kind }) : (setPlace('browse'), setStacks((current) => ({ ...current, browse: [current.browse[0]!, { kind, key: ++pageKeys }] }))) };
     }
     return action;
   });
@@ -955,7 +958,7 @@ export function Phone(props: PhoneProps) {
     lastActive.current = active;
     const current = stacksNow.current;
     const next = { ...current };
-    for (const each of PLACES) {
+    for (const each of ALL_PLACES) {
       const pages = current[each].map((page) => (page.kind === 'item' && follow(page.id) !== page.id ? { ...page, id: follow(page.id) } : page));
       if (pages.some((page, i) => page !== current[each][i])) next[each] = pages;
     }
@@ -969,13 +972,13 @@ export function Phone(props: PhoneProps) {
       }
     }
     let gone: Page | null = null;
-    for (const each of PLACES) {
+    for (const each of ALL_PLACES) {
       const kept = next[each].filter((page) => page.kind !== 'item' || tabs.includes(page.id));
       if (kept.length === next[each].length) continue;
       if (each === place && kept[kept.length - 1] !== next[each][next[each].length - 1]) gone = next[each][next[each].length - 1]!;
       next[each] = kept;
     }
-    if (!added && !gone && next[place] === current[place] && PLACES.every((each) => next[each] === current[each])) return;
+    if (!added && !gone && next[place] === current[place] && ALL_PLACES.every((each) => next[each] === current[each])) return;
     setStacks(next);
     if (added && !first) slideIn(added.key);
     if (gone) {
@@ -1002,7 +1005,7 @@ export function Phone(props: PhoneProps) {
   // notification opened something first. What is gone meanwhile has no page.
   const [left, setLeft] = useState(readLeft);
   const chatThere = (url: string, id: string) => chat.servers.some((each) => each.url === url && (each.ready || each.chats.some((one) => one.id === id)));
-  const leftRead = !!left && ready && props.reading.size === 0 && (left.place !== 'calls' || calls) && (left.place !== 'chat' || (chat.servers.length > 0 && left.stacks.chat.every((page) => page.kind !== 'chatConv' || chatThere(page.url, page.chat))));
+  const leftRead = !!left && ready && props.reading.size === 0 && (left.place !== 'calls' || calls) && (left.place !== 'chat' || chat.servers.length > 0) && left.stacks[left.place].every((page) => page.kind !== 'chatConv' || chatThere(page.url, page.chat));
   useEffect(() => {
     if (!left) return;
     const stay = () => (writeLeft(null), setLeft(null));
@@ -1022,8 +1025,8 @@ export function Phone(props: PhoneProps) {
       if (page.kind === 'card') return !!props.card.view(page.board, page.id);
       // A new one: what was written in it is a quick note by now.
       if (page.kind === 'quickNote') return page.path !== null;
-      // Chat not on screen yet, its servers may still be opening: the page itself says when it is gone.
-      if (page.kind === 'chatConv' && left.place === 'chat') return !!chat.servers.find((each) => each.url === page.url)?.chats.some((each) => each.id === page.chat) || readRoom(page.url, page.chat);
+      // One not on screen yet, its server may still be opening: the page itself says when it is gone.
+      if (page.kind === 'chatConv' && left.stacks[left.place].includes(page)) return !!chat.servers.find((each) => each.url === page.url)?.chats.some((each) => each.id === page.chat) || readRoom(page.url, page.chat);
       return true;
     };
     // A conversation opens where it is now, not again at the message it was opened at.
@@ -1086,7 +1089,7 @@ export function Phone(props: PhoneProps) {
     if (!ready) return;
     const kept = new Set(recentOf(tabs, seen));
     if (active) kept.add(active);
-    for (const each of PLACES) for (const page of stacks[each]) if (page.kind === 'item') kept.add(page.id);
+    for (const each of ALL_PLACES) for (const page of stacks[each]) if (page.kind === 'item') kept.add(page.id);
     for (const id of closing.current) if (!tabs.includes(id)) closing.current.delete(id);
     for (const id of tabs) {
       if (kept.has(id) || closing.current.has(id)) continue;
@@ -1770,7 +1773,8 @@ export function Phone(props: PhoneProps) {
             menu={props.chat.menu}
             say={props.chat.links.say}
             onPart={(tab) => push({ kind: 'chatPart', url: page.url, chat: page.chat, tab })}
-            onLeft={() => setStacks((current) => ({ ...current, chat: [current.chat[0]!] }))}
+            // Left: its pages go, back to where it was opened from.
+            onLeft={() => setStacks((current) => ({ ...current, [of]: current[of].filter((each) => !('chat' in each && each.url === page.url && each.chat === page.chat)) }))}
             onClose={() => pop()}
           />
         </PageFrame>
@@ -2242,12 +2246,18 @@ export function Phone(props: PhoneProps) {
     if (room) chatStore.server(url)?.visit(room);
     return !!room;
   };
-  /** A conversation opens on Chat's place over its list, at a message when one is asked for. */
-  const openChat = (url: string, id: string, message?: string) => {
-    const page: Page = { kind: 'chatConv', url, chat: id, ...(message && { target: { message, at: Date.now() } }), key: ++pageKeys };
+  /**
+   * A conversation opens over the page on screen, at a message when one is asked for: back goes to
+   * where it was opened from, Calls, Search, a note. A notification tapped has nowhere to go back
+   * to: it opens on Chat's place, over its list (`onList`).
+   */
+  const openChat = (url: string, id: string, message?: string, onList = false) => {
+    const page: PageKind = { kind: 'chatConv', url, chat: id, ...(message && { target: { message, at: Date.now() } }) };
+    if (!onList) return push(page);
+    const added: Page = { ...page, key: ++pageKeys };
     setPlace('chat');
-    setStacks((current) => ({ ...current, chat: [current.chat[0]!, page] }));
-    slideIn(page.key);
+    setStacks((current) => ({ ...current, chat: [current.chat[0]!, added] }));
+    slideIn(added.key);
   };
   /** A message's link in a message: its conversation opens over the one it was in. */
   const followChat = (href: string) => {
@@ -2255,19 +2265,17 @@ export function Phone(props: PhoneProps) {
     if (!link) return;
     const server = chat.servers.find((each) => each.url === link.server);
     if (!server?.chats.some((each) => each.id === link.chat) && !readRoom(link.server, link.chat)) return props.chat.links.say(t('chat.linkGone'));
-    const page: Page = { kind: 'chatConv', url: link.server, chat: link.chat, ...(link.message && { target: { message: link.message, at: Date.now() } }), key: ++pageKeys };
-    setStacks((current) => ({ ...current, chat: [...current.chat, page] }));
-    slideIn(page.key);
+    openChat(link.server, link.chat, link.message);
   };
   /** From Info's parts back to the conversation, at the message. */
   const jumpChat = (url: string, id: string, message: string) =>
     setStacks((current) => {
-      const at = current.chat.map((page) => page.kind === 'chatConv' && page.url === url && page.chat === id).lastIndexOf(true);
+      const at = current[place].map((page) => page.kind === 'chatConv' && page.url === url && page.chat === id).lastIndexOf(true);
       if (at < 0) return current;
-      const conv = current.chat[at]!;
-      return { ...current, chat: [...current.chat.slice(0, at), { ...conv, target: { message, at: Date.now() } }] };
+      const conv = current[place][at]!;
+      return { ...current, [place]: [...current[place].slice(0, at), { ...conv, target: { message, at: Date.now() } }] };
     });
-  // A message's link followed in a note or a task's description opens Chat at it.
+  // A message's link followed in a note or a task's description, a conversation opened from Calls or Browse, a notification tapped.
   const followed = useRef(0);
   const goToLink = props.chat.goTo ? parseChatLink(props.chat.goTo.href) : null;
   const goToReady = canOpen(chat.servers, goToLink);
@@ -2286,7 +2294,7 @@ export function Phone(props: PhoneProps) {
     setSpaceMenu(undefined);
     setRemovingSpace(null);
     setHeld(null);
-    openChat(goToLink.server, goToLink.chat, goToLink.message);
+    openChat(goToLink.server, goToLink.chat, goToLink.message, goTo.notified);
     // A call's notification (design/calls.md 2.7): the call rings here if it still rings, else it has ended; the conversation is under it.
     if (goTo.notified && !goToLink.message) void ringFromNotice(goToLink.server, goToLink.chat).then((rings) => rings || props.chat.links.say(t('call.hasEnded')));
     // Each link once, when its conversation can open: a notification opens the app before any is in.
@@ -2488,7 +2496,7 @@ export function Phone(props: PhoneProps) {
         </div>
       )}
       {/* Not on Calls itself, whose list has it at the top. */}
-      {calls && place !== 'calls' && <LiveStrip onShown={setLiveOn} onCalls={() => setPlace('calls')} />}
+      {calls && place !== 'calls' && <LiveStrip onShown={setLiveOn} onCalls={() => (setPlace('calls'), setStacks((current) => ({ ...current, calls: [current.calls[0]!] })))} />}
       <PhoneCall menu={props.chat.menu} links={props.chat.links} onFollow={followChat} onPorts={() => push({ kind: 'helpNote', id: 'server-setup' })} />
       <nav className={places.length > 4 ? 'mb-tabbar five' : 'mb-tabbar'} aria-label={t('phone.places')}>
         {places.map((each) => (

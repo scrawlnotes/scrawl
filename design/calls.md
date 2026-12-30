@@ -630,7 +630,7 @@ Gerisi benim önerimdi, taslakla birlikte onaylandı.
 - **Now:** sürenler, içindeki kişi sayısı ve Join. Bu cihazın içinde olduğunda "Back to the call".
 - **Upcoming:** sıradaki üç toplantı (telefonda iki), kalanı "Show N more"; sonrası için linkler en sonda. Başlamasına 5 dakika kalandan başlangıcından 10 dakika sonrasına kadar satırında Join; öteki satırlarda üzerine gelince Copy link.
 - **Earlier today, Yesterday ve önceki günler:** bitenler, 20'şer, sonra Show more. DM aramasında arayan bir okla belli olur. Açmadığın arama kırmızıdır, Call back ile; gerisinde sağda aynı türden yeniden arama, room'da ve toplantıda chat'i.
-- Her satırda saat, yüz ya da simge, ad, süre, türü (Call, Video call, Meeting) ve kimlerin olduğu. Telefonda tür adın altındadır. Tıklayınca arama konuşmasını, toplantı penceresini açar.
+- Her satırda saat, yüz ya da simge, ad, süre, türü (Call, Video call, Meeting) ve kimlerin olduğu. Telefonda tür adın altındadır. Tıklayınca arama da toplantı da kendi penceresini açar (18.8).
 - Durum çubuğu: "2 going on now", yoksa "Next: Weekly sync, tomorrow 10:00".
 - Sunucu eski sürümse bitenler görünmez, gerisi çalışır.
 
@@ -651,7 +651,20 @@ Ctrl+K ve telefonda Search kişileri de bulur, en üstte: yüz, ad, Active, orta
 
 Tab bar: Browse, Tasks, Calendar, Chat, Calls. Yalnız sunucuda arama varsa; yoksa bugünkü gibi Search, Browse, Tasks, Calendar ve sunucu varsa Chat. Calls'ta üstte iki büyük düğme, kişiler, sonra tek liste.
 
-### 18.7 Dışarıda
+### 18.7 Geri dönüş (telefon)
+
+Konuşma nereden açıldıysa geri oraya döner: Calls, Search, Browse, bir not. Yalnız bildirimden açılan konuşma Chat listesinin üstünde açılır. Aramanın chat'inde bir linke basılınca arama yeşil şeride küçülür, açılan sayfa görünür.
+
+### 18.8 Arama penceresi
+
+Kaan'ın bulduğu sorundan çıktı: Calls'ta kişiye basınca Chat açılıyor, geri de Chat listesine dönüyordu. Satır artık aramanın penceresini açar, konuşma yalnız Message ile açılır. Taslak: `design/mockups.html`, Calls (arama penceresi). Telefonda sheet'tir.
+
+- **Üstü:** yüz (Active'se yeşil nokta) ya da room'un #'i, ad, aramanın nasıl geçtiği ("Call · 24 min", "Video call · No answer", kırmızı "Missed call"), günü ve saati, room'da space'i.
+- **Düğmeler:** kişide ve grupta Message, Call, Video call; room'da Open chat ve Start call; silinmiş toplantıda yalnız Open chat. Sürüyorsa "Going on now" ve Join; bu cihaz içindeyse Back to the call.
+- **Altı:** kişide önceki aramalar, dördü ve "Show N more". Room'da ve grupta kimlerin olduğu: başlatan "started it"; grupta gelmeyen "declined" ya da "didn’t answer". Kişiyle ilk aramaysa bu bölüm yoktur.
+- Önceki aramalar Calls listesinin okuduğu sayfalardan gelir, sunucuda yeni bir şey yoktur; daha eskisi Show more ile okunur.
+
+### 18.9 Dışarıda
 
 - Room araması yine kimseyi çaldırmaz (2.3).
 - Süren aramaya kişi eklemek yine yok (15. bölüm, 8).

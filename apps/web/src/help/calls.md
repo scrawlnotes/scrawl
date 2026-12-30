@@ -14,7 +14,7 @@ Under them is one list of calls and meetings, each with what it is:
 - **Upcoming**: the next meetings, then the links for later. **Join** comes on a meeting five minutes before it.
 - **Earlier today**, **Yesterday** and the days before: how long each lasted. An arrow says who called; a call you missed is red, with **Call back**.
 
-Click a call for its conversation, a meeting for its window. What goes on now, and a meeting about to start, stand under **Calls** in the sidebar too, with **Join**; a muted conversation's call does not.
+Click a call or a meeting for its window. A call’s tells how it went, with **Message**, **Call** and **Video call**, and the calls before it with that person; a room’s or a group’s tells who was in it. What goes on now, and a meeting about to start, stand under **Calls** in the sidebar too, with **Join**; a muted conversation's call does not.
 
 ## Calls
 

@@ -2205,7 +2205,7 @@ export function App() {
   /** `notified`: from a notification tapped, which a phone's call ringing is (design/calls.md 2.7). */
   openScrawl.current = (href, notified = false) => {
     if (!href.startsWith('scrawl:chat/')) return chatLinks.open(href);
-    // On a phone Chat comes in place of what was on screen, as a tab does: what was open over it goes,
+    // On a phone the conversation is a page of its own: what was open over the page on screen goes,
     // a box to add a task in, a sheet, a menu, a window (a notification is tapped from anywhere).
     if (phone) {
       setDialog(null);
@@ -2228,7 +2228,7 @@ export function App() {
       setChipPick(null);
     }
     setChatGoTo({ href, at: Date.now(), notified });
-    // On a phone Chat is a tab of its own, which opens at the message.
+    // On a phone it opens over the page on screen (Phone.tsx, openChat).
     if (!phone) void session.open(CHAT);
   };
   const openRoom = useCallback((url: string, id: string) => openScrawl.current(chatLink(url, id, '')), []);

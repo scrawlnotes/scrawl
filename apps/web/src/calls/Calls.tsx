@@ -11,9 +11,9 @@ import { useGround } from '../rightClick';
 import { Sheet } from '../sheets';
 import { dateWords } from '../TaskComposer';
 import { dueLabel } from '../Tasks';
-import { lasted } from './CallParts';
 import { type Past, useCallHistory } from './callHistory';
 import { type Coming, comingUp, type Going, goingOn, isSoon, type Mate, matesOf } from './callList';
+import { CallWindow, typeWord, wordsOf } from './CallWindow';
 import { backToCall, callPeople, joinCall, joinMeeting, startCall, useCallsPick } from './callStore';
 import { clockAt, copyLink, LinkDialog, make, NewMeeting, ScheduleDialog, startNow, subOf } from './Meetings';
 import { joinMeeting as joinMeetingCall, type Meeting, openMeeting, useMeetings, useMeetingsSnapshot } from './meetingStore';
@@ -36,8 +36,6 @@ type OpenChat = (url: string, chat: string) => void;
 
 /** Comes into what goes on, its meeting's or its conversation's call. */
 const joinGoing = (each: Going) => (each.meeting ? joinMeeting(each.url, { id: each.meeting, chat: each.chat, name: each.name }) : joinCall(each.url, each.chat, each.call.id, false));
-
-const typeWord = (kind: 'meeting' | 'video' | 'call') => t(kind === 'meeting' ? 'meet.meeting' : kind === 'video' ? 'call.videoCall' : 'call.call');
 
 /** What goes before a row: a person's face, or a room's or a meeting's mark. */
 function Lead({ kind, person }: { kind: Going['kind']; person?: ChatPerson }) {
@@ -90,7 +88,7 @@ function CallRow({ phone, when, now = false, lead, name, arrow, sub, type, faces
   );
 }
 
-function GoingRow({ each, phone, onOpenChat }: { each: Going; phone: boolean; onOpenChat: OpenChat }) {
+function GoingRow({ each, phone, onOpen }: { each: Going; phone: boolean; onOpen: () => void }) {
   const here = useCallsPick((calls) => calls.current?.id === each.call.id && calls.current.state !== 'ended');
   const type = typeWord(each.kind === 'meeting' ? 'meeting' : each.call.video ? 'video' : 'call');
   const since = t('meet.since', { time: clockAt(each.call.startedAt) });
@@ -104,7 +102,7 @@ function GoingRow({ each, phone, onOpenChat }: { each: Going; phone: boolean; on
       sub={phone ? `${type} · ${since}` : each.sub}
       type={type}
       faces={each.people}
-      onOpen={() => (each.meeting ? openMeeting(each.url, each.meeting) : onOpenChat(each.url, each.chat))}
+      onOpen={() => (each.meeting ? openMeeting(each.url, each.meeting) : onOpen())}
     >
       {here ? (
         <button type="button" className="st-btn" onClick={backToCall}>
@@ -143,18 +141,12 @@ function ComingRow({ meeting, at, phone, soon, today, say }: Coming & { phone: b
   );
 }
 
-function PastRow({ past, me, phone, onOpenChat }: { past: Past; me: string; phone: boolean; onOpenChat: OpenChat }) {
+function PastRow({ past, me, phone, onOpen, onOpenChat }: { past: Past; me: string; phone: boolean; onOpen: () => void; onOpenChat: OpenChat }) {
   const { call, url } = past;
   const chat = useChat().servers.find((server) => server.url === url)?.chats.find((each) => each.id === call.chat);
-  const them = past.people.filter((person) => person.id !== me);
-  const video = call.video && !call.meeting;
+  const { them, video, name, type, out, missed, nobody, went } = wordsOf(past, me);
   const kind = call.meeting ? 'meeting' : past.direct ? 'direct' : chat?.kind === 'private' ? 'private' : 'room';
-  const type = typeWord(call.meeting ? 'meeting' : video ? 'video' : 'call');
-  const missed = past.direct && call.rung.includes(me) && !call.joined.includes(me);
-  const time = lasted(call.endedAt! - (call.meeting ? call.startedAt : (call.answeredAt ?? call.startedAt)));
-  const held = past.direct ? (call.answeredAt === null ? t('call.noAnswer') : time) : call.joined.length < 2 && !call.meeting ? t('call.nobody') : `${time} · ${t('count.people', { count: call.joined.length })}`;
-  const name = past.name || them.map((person) => person.name).join(', ') || t('card.someone');
-  const open = () => (call.meeting && !past.deleted ? openMeeting(url, call.meeting) : onOpenChat(url, call.chat));
+  const held = past.direct || nobody ? went : `${went} · ${t('count.people', { count: call.joined.length })}`;
   const again = () => startCall(url, call.chat, video);
   return (
     <CallRow
@@ -162,12 +154,12 @@ function PastRow({ past, me, phone, onOpenChat }: { past: Past; me: string; phon
       when={clockAt(call.startedAt)}
       lead={<Lead kind={kind} person={past.direct && them.length === 1 ? them[0] : undefined} />}
       name={name}
-      arrow={past.direct ? (call.by === me ? 'out' : 'in') : undefined}
+      arrow={past.direct ? (out ? 'out' : 'in') : undefined}
       sub={phone ? (missed ? t(video ? 'call.missedVideo' : 'call.missed') : `${type} · ${held}`) : missed ? t('calls.missed') : held}
       type={type}
       faces={past.direct ? [] : past.people.filter((person) => call.joined.includes(person.id))}
       missed={missed}
-      onOpen={open}
+      onOpen={() => (call.meeting && !past.deleted ? openMeeting(url, call.meeting) : onOpen())}
     >
       {past.direct ? (
         missed && !phone ? (
@@ -209,6 +201,8 @@ export function CallsView({ phone = false, say, sheet, onOpenChat, onInvite, onS
   const [calling, setCalling] = useState(false);
   const [later, setLater] = useState<Meeting | null>(null);
   const [scheduling, setScheduling] = useState(false);
+  /** The call whose window is open. */
+  const [opened, setOpened] = useState<{ url: string; id: string } | null>(null);
   const [all, setAll] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const screen = useRef<HTMLElement>(null);
@@ -314,7 +308,7 @@ export function CallsView({ phone = false, say, sheet, onOpenChat, onInvite, onS
           <div className="cl-list">
             {going.length > 0 && <div className={sec}>{t('calls.now')}</div>}
             {going.map((each) => (
-              <GoingRow key={each.call.id} each={each} phone={phone} onOpenChat={onOpenChat} />
+              <GoingRow key={each.call.id} each={each} phone={phone} onOpen={() => setOpened({ url: each.url, id: each.call.id })} />
             ))}
             {coming.length > 0 && <div className={sec}>{t('calls.upcoming')}</div>}
             {shown.map((each) => (
@@ -329,7 +323,7 @@ export function CallsView({ phone = false, say, sheet, onOpenChat, onInvite, onS
               <div key={day} className={sec}>
                 {dayName(day)}
               </div>,
-              ...history.calls.filter((each) => dayIn(new Date(each.call.startedAt)) === day).map((each) => <PastRow key={each.call.id} past={each} me={meOf(each.url)} phone={phone} onOpenChat={onOpenChat} />),
+              ...history.calls.filter((each) => dayIn(new Date(each.call.startedAt)) === day).map((each) => <PastRow key={each.call.id} past={each} me={meOf(each.url)} phone={phone} onOpen={() => setOpened({ url: each.url, id: each.call.id })} onOpenChat={onOpenChat} />),
             ])}
             {history.more && (
               <button type="button" className="cl-more" onClick={history.older}>
@@ -341,6 +335,7 @@ export function CallsView({ phone = false, say, sheet, onOpenChat, onInvite, onS
         </>
       )}
       {calling && <NewCall people={people} say={say} onClose={() => setCalling(false)} />}
+      {opened && <CallWindow key={`${opened.url} ${opened.id}`} {...opened} going={going} history={history} onOpenChat={onOpenChat} onClose={() => setOpened(null)} />}
       {later && <LinkDialog meeting={later} onClose={() => setLater(null)} />}
       {scheduling && <ScheduleDialog meeting={null} say={say} onClose={() => setScheduling(false)} />}
     </section>

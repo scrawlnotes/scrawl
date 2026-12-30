@@ -1474,6 +1474,217 @@ button.r:hover {
   padding: 12px 8px;
 }
 
+/* a call's own window, from its row in Calls: who and how it went, ways to reach them, the calls before it */
+.backdrop > .dialog.cl-win {
+  position: relative;
+  gap: 0;
+  width: min(420px, calc(100vw - 32px));
+  max-height: min(640px, 100%);
+  padding: 0;
+  overflow-y: auto;
+}
+
+.cl-win > .x {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--sl-faint);
+}
+
+.cl-win > .x:hover {
+  background: color-mix(in srgb, var(--sl-fg) 8%, transparent);
+  color: var(--sl-fg);
+}
+
+.cl-win > .x .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.cl-wh {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 18px 44px 14px 18px;
+}
+
+.cl-wh > :is(.ch-face, .ld) {
+  width: 46px;
+  height: 46px;
+  font-size: 18px;
+}
+
+.cl-wh > .ch-face i {
+  right: 1px;
+  bottom: 1px;
+  width: 11px;
+  height: 11px;
+  box-shadow: 0 0 0 2.5px var(--sl-side);
+}
+
+.cl-wh > .ld {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sl-fg) 9%, transparent);
+  color: var(--sl-dim);
+  font-weight: 500;
+}
+
+.cl-wh > .ld .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.cl-wh .tx {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cl-wh .tx b {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-wh .tx span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sl-dim);
+  font-size: 13px;
+}
+
+.cl-wh .tx .icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.2;
+}
+
+.cl-wh .tx .miss,
+.cl-wr.miss > .icon,
+.cl-wr.miss .n {
+  color: var(--sl-p1);
+}
+
+.cl-wh .tx .now {
+  color: #3fb950;
+  font-weight: 600;
+}
+
+.cl-wa {
+  display: flex;
+  gap: 8px;
+  padding: 0 18px 16px;
+}
+
+.cl-wa button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  height: 34px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sl-fg) 9%, transparent);
+  color: var(--sl-fg);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.cl-wa button:hover {
+  background: color-mix(in srgb, var(--sl-fg) 14%, transparent);
+}
+
+.cl-wa button.go {
+  background: #2ea043;
+  color: #fff;
+}
+
+.cl-wa button.go:hover {
+  background: #3fb950;
+}
+
+.cl-wa .icon {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.cl-wl {
+  padding: 0 18px 12px;
+}
+
+.cl-wl > .sec {
+  margin: 2px 0 4px;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--sl-line);
+  color: var(--sl-dim);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cl-wr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  font-size: 13px;
+}
+
+.cl-wr > .icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--sl-dim);
+  stroke-width: 2.2;
+}
+
+.cl-wr > .ch-face {
+  width: 26px;
+  height: 26px;
+  font-size: 11px;
+}
+
+.cl-wr .n {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-wr .n small {
+  margin-left: 8px;
+  color: var(--sl-faint);
+  font-size: 12.5px;
+}
+
+.cl-wr > .t {
+  flex: none;
+  color: var(--sl-dim);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cl-wl .cl-more {
+  padding: 7px 0 2px;
+}
+
 .vc-dlg .dialog-actions button:has(.icon) {
   display: inline-flex;
   align-items: center;
@@ -2706,4 +2917,118 @@ button.r:hover {
   height: 44px;
   padding: 0 14px;
   font-size: 16px;
+}
+
+/* A call's window as a phone's sheet: the face on top in the middle, buttons a thumb's size */
+.mb-sheet.dialog.cl-win {
+  gap: 0;
+  padding: 0 0 calc(12px + env(safe-area-inset-bottom));
+}
+
+.mb-sheet.dialog.cl-win::before,
+.mb-sheet.cl-win > .x {
+  display: none;
+}
+
+.mb-sheet.dialog.cl-win > .mb-x {
+  align-self: start;
+  margin-right: 14px;
+}
+
+.mb-sheet.cl-win .cl-wh {
+  grid-row: 2;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 20px 18px;
+  text-align: center;
+}
+
+.mb-sheet.cl-win .cl-wh > :is(.ch-face, .ld) {
+  width: 76px;
+  height: 76px;
+  font-size: 30px;
+}
+
+.mb-sheet.cl-win .cl-wh > .ch-face i {
+  right: 3px;
+  bottom: 3px;
+  width: 15px;
+  height: 15px;
+  box-shadow: 0 0 0 3px var(--sl-side);
+}
+
+.mb-sheet.cl-win .cl-wh > .ld .icon {
+  width: 32px;
+  height: 32px;
+}
+
+.mb-sheet.cl-win .cl-wh .tx {
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+}
+
+.mb-sheet.cl-win .cl-wh .tx b {
+  max-width: 100%;
+  font-size: 21px;
+}
+
+.mb-sheet.cl-win .cl-wh .tx span {
+  font-size: 15px;
+}
+
+.mb-sheet.cl-win .cl-wh .tx .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.mb-sheet.cl-win .cl-wa {
+  gap: 10px;
+  padding: 0 16px 18px;
+}
+
+.mb-sheet.cl-win .cl-wa button {
+  flex-direction: column;
+  gap: 5px;
+  height: 66px;
+  border-radius: 14px;
+}
+
+.mb-sheet.cl-win .cl-wa .icon {
+  width: 23px;
+  height: 23px;
+}
+
+.mb-sheet.cl-win .cl-wl {
+  padding: 0 20px 6px;
+}
+
+.mb-sheet.cl-win .cl-wl > .sec {
+  margin: 4px 0;
+  font-size: 13.5px;
+}
+
+.mb-sheet.cl-win .cl-wr {
+  gap: 12px;
+  min-height: 46px;
+  font-size: 16px;
+}
+
+.mb-sheet.cl-win .cl-wr > .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.mb-sheet.cl-win .cl-wr .n small {
+  font-size: 14px;
+}
+
+.mb-sheet.cl-win .cl-wr > .t {
+  font-size: 14.5px;
+}
+
+.mb-sheet.cl-win .cl-more {
+  min-height: 44px;
+  padding: 12px 0;
+  font-size: 15.5px;
 }
