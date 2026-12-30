@@ -994,6 +994,8 @@ export class Session {
    * interface sets it where it has the window. Without it a quick note opens as a note does.
    */
   showQuick: ((path: string, spans?: [number, number][]) => void) | null = null;
+  /** On a phone, told as what is open is about to give its place to another, while it still shows. */
+  leaving: (() => void) | null = null;
   /** Says what a collection's rules did as records were saved, or where they stopped; the interface sets it, for its toast. */
   ruled: ((event: RuleEvent) => void) | null = null;
   /** A link tapped in a note on a touch screen; the interface sets it, to show what can be done with it. */
@@ -4625,6 +4627,8 @@ export class Session {
           state = editor.createState(text);
         }
         this.states.delete(id);
+        // Asked for twice while it was read, it is on screen by now.
+        if (id !== this.snapshot.active) this.leaving?.();
         // Set before the editor reports its new state, so the report is attributed to this note.
         this.set({ active: id, tabs: openTabs, written: null });
         editor.setState(state, this.scrolls.get(state));
@@ -4632,6 +4636,7 @@ export class Session {
         editor.setSourceMode(this.snapshot.source);
         void this.readWritten(id);
       } else {
+        this.leaving?.();
         this.set({ active: id, tabs: openTabs, stats: null, format: null, written: null });
       }
       this.saveWorkspace();

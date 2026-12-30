@@ -19695,10 +19695,14 @@ div.ol-cal {
 }
 
 .ch-m .hd b {
+  overflow: hidden;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ch-m .hd .t {
+  flex: none;
   color: var(--sl-faint);
   font-size: 12px;
   font-variant-numeric: tabular-nums;

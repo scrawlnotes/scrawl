@@ -30,6 +30,30 @@ const pathTo = (from: Element, to: Element): number[] => {
 };
 
 /**
+ * A copy of something as it is on screen, with what is typed in it; `place`, once it is in the page,
+ * scrolls what `scrollers` finds in it to where it was, without asking every node of the tree.
+ */
+export function stillOf(each: HTMLElement, scrollers: string): { copy: HTMLElement; place: () => void } {
+  const copy = each.cloneNode(true) as HTMLElement;
+  const scrollFrom = [each, ...each.querySelectorAll<HTMLElement>(scrollers)];
+  const scrollTo = [copy, ...copy.querySelectorAll<HTMLElement>(scrollers)];
+  const scrolled = scrollFrom.flatMap((element, i) =>
+    element.scrollTop || element.scrollLeft ? [{ copy: scrollTo[i]!, top: element.scrollTop, left: element.scrollLeft }] : [],
+  );
+  const inputTo = copy.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
+  each.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea').forEach((element, i) => {
+    if (inputTo[i]) inputTo[i]!.value = element.value;
+  });
+  const place = () => {
+    for (const { copy, top, left } of scrolled) {
+      copy.scrollTop = top;
+      copy.scrollLeft = left;
+    }
+  };
+  return { copy, place };
+}
+
+/**
  * A sheet or a menu that closes goes down off the screen and its dim fades, as on iOS: React takes
  * the real one away at once, so a copy of it, put where it was, does. Whatever closes it, Cancel, a
  * choice or the caller, it goes so, without the callers knowing. In React's StrictMode an effect is
@@ -47,22 +71,7 @@ function useLeaving(back: RefObject<HTMLElement | null>, panel: RefObject<HTMLEl
       if (!backNow || !panelNow || !parent || !panelNow.isConnected || stillMotion()) return;
       const box = panelNow.getBoundingClientRect();
       const nested = backNow.contains(panelNow);
-      const copies = (nested ? [backNow] : [backNow, panelNow]).map((each) => {
-        const copy = each.cloneNode(true) as HTMLElement;
-        // Preserve scroll positions and form values without querying every node in the tree.
-        const scrollSelector = '.mb-scroll, .choices, .mb-sheet, .mb-acts, .mb-form';
-        const scrollFrom = [each, ...each.querySelectorAll<HTMLElement>(scrollSelector)];
-        const scrollTo = [copy, ...copy.querySelectorAll<HTMLElement>(scrollSelector)];
-        const scrolled = scrollFrom.flatMap((element, i) =>
-          element.scrollTop || element.scrollLeft ? [{ copy: scrollTo[i]!, top: element.scrollTop, left: element.scrollLeft }] : [],
-        );
-        const inputFrom = each.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
-        const inputTo = copy.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
-        inputFrom.forEach((element, i) => {
-          if (inputTo[i]) inputTo[i]!.value = element.value;
-        });
-        return { copy, scrolled };
-      });
+      const copies = (nested ? [backNow] : [backNow, panelNow]).map((each) => stillOf(each, '.mb-scroll, .choices, .mb-sheet, .mb-acts, .mb-form'));
       const panelCopy = nested ? (pathTo(backNow, panelNow).reduce<Element | undefined>((at, i) => at?.children[i], copies[0]!.copy) as HTMLElement | undefined) : copies[1]!.copy;
       const distance = Math.max(0, window.innerHeight - box.top);
       // Pulled down, it is already that far on its way: it goes from there to below the screen.
@@ -71,16 +80,13 @@ function useLeaving(back: RefObject<HTMLElement | null>, panel: RefObject<HTMLEl
       flung = 0;
       queueMicrotask(() => {
         if (alive.current) return;
-        for (const { copy, scrolled } of copies) {
+        for (const { copy, place } of copies) {
           copy.classList.add('mb-leaving');
           copy.setAttribute('aria-hidden', 'true');
           copy.inert = true;
           copy.style.setProperty('--leave-ms', `${ms}ms`);
           parent.append(copy);
-          for (const each of scrolled) {
-            each.copy.scrollTop = each.top;
-            each.copy.scrollLeft = each.left;
-          }
+          place();
         }
         panelCopy?.classList.add('mb-leaving-panel');
         panelCopy?.style.setProperty('--leave', `${distance + pulled}px`);

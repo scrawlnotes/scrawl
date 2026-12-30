@@ -1054,3 +1054,54 @@ test('on a phone Chat’s box is over the keyboard as it is tapped, and sending 
   await box.tap();
   await expect.poll(foot, { timeout: 3000 }).toBeGreaterThan(over);
 });
+
+test('on a phone a note keeps its place over another tab, and shows under one opened from it', async ({ app, phone }) => {
+  test.skip(!phone);
+  await createNote(app, phone, 'Second');
+  await typeInto(editor(app), 'The second one');
+  await createNote(app, phone, 'First');
+  await typeInto(editor(app), 'Soon');
+  await expect.poll(() => vaultFile(app, 'First.md')).toBe('Soon');
+  // Written to its file, as sync writes one: typed in the note, a link's marks are only text.
+  await app.evaluate(async () => {
+    const write = async (dir: FileSystemDirectoryHandle): Promise<void> => {
+      // @ts-expect-error entries() is in every browser that has OPFS.
+      for await (const [name, handle] of dir.entries()) {
+        if (handle.kind === 'directory') await write(handle);
+        else if (name === 'First.md') {
+          const file = await handle.createWritable();
+          await file.write(`[Second](Second.md)\n${Array.from({ length: 60 }, (_, i) => `Line ${i + 1}`).join('\n')}`);
+          await file.close();
+        }
+      }
+    };
+    await write(await navigator.storage.getDirectory());
+  });
+  await app.reload();
+  await browse(app, phone);
+  await app.getByRole('button', { name: 'First', exact: true }).first().click();
+  const top = app.locator('.mb-page.top');
+  const place = (name: string) => app.getByRole('navigation', { name: 'Places' }).getByRole('button', { name }).click();
+  const scrolled = () => top.locator('.cm-scroller').evaluate((el) => Math.round(el.scrollTop));
+  await expect(top.locator('.cm-content')).toContainText('Line 1');
+  // The note itself, to write in, not the still copy a page keeps under another.
+  await expect(top.locator('.mb-holder [inert]')).toHaveCount(0);
+  await top.locator('.cm-scroller').evaluate((el) => el.scrollTo(0, 400));
+  await expect.poll(scrolled).toBe(400);
+  await place('Tasks');
+  await expect(top.getByRole('heading', { name: 'Tasks', level: 1 })).toBeVisible();
+  await place('Browse');
+  await expect.poll(scrolled).toBe(400);
+
+  await top.locator('.cm-scroller').evaluate((el) => el.scrollTo(0, 0));
+  await top.locator('.cm-sl-link').first().click();
+  await app.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(top.locator('.cm-content')).toContainText('The second one');
+  // What was there is seen as the pages slide and under a swipe back, and takes no touch.
+  const under = app.locator('.mb-page.under .mb-holder');
+  await expect(under).toContainText('Line 1');
+  await expect(under.locator('[inert]')).toHaveCount(1);
+  await expect(app.locator('[contenteditable="true"].cm-content')).toHaveCount(1);
+  await top.locator('.mb-back').click();
+  await expect(top.locator('.cm-content')).toContainText('Line 1');
+});

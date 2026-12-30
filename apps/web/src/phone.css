@@ -47,7 +47,9 @@ html.is-phone {
   .mb-trash-head button, .mb-files-head button, .mb-fbar .mb-rec button, .chp-mid, .chp-row .pl,
   .chp-row .mic, .chp-row .bar .ib, .chp-row .bar .send, .chp-rxbar .more, .chp-info .cap .all,
   .chat-conv.phone .ch-rx button, .chat-conv.phone .ch-voice .pl, .chat-conv.phone .ch-voice .spd,
-  .chat-conv.phone .ch-file .dl, .chat-conv.phone button.ch-q, .chat-conv.phone .msg-chip
+  .chat-conv.phone .ch-file .dl, .chat-conv.phone button.ch-q, .chat-conv.phone .msg-chip, .mb .ch-ban .x,
+  .mb .cm-sl-copy, .mb-ctl .tl-cm .more, .mb .blk-h .addl, .mb-rrow .rskip, .mb-rrow .rstart, .mb .cp-acts button,
+  .chp-fl button, .mb-app .app-empty button, .mb-chip
 ) {
   position: relative;
 }
@@ -59,11 +61,19 @@ html.is-phone {
   .mb-trash-head button, .mb-files-head button, .mb-fbar .mb-rec button, .chp-mid, .chp-row .pl,
   .chp-row .mic, .chp-row .bar .ib, .chp-row .bar .send, .chp-rxbar .more, .chp-info .cap .all,
   .chat-conv.phone .ch-rx button, .chat-conv.phone .ch-voice .pl, .chat-conv.phone .ch-voice .spd,
-  .chat-conv.phone .ch-file .dl, .chat-conv.phone button.ch-q, .chat-conv.phone .msg-chip
+  .chat-conv.phone .ch-file .dl, .chat-conv.phone button.ch-q, .chat-conv.phone .msg-chip, .mb .ch-ban .x,
+  .mb .cm-sl-copy, .mb-ctl .tl-cm .more, .mb .blk-h .addl, .mb-rrow .rskip, .mb-rrow .rstart, .mb .cp-acts button,
+  .chp-fl button, .mb-app .app-empty button, .mb-chip
 )::after {
   content: '';
   position: absolute;
   inset: min(0px, calc(50% - 22px));
+}
+
+/* at the note's edge: a square past it would let the note scroll sideways */
+.mb .cm-sl-copy::after {
+  right: -6px;
+  left: -16px;
 }
 
 /* the same for those that draw with ::after: a task's box, a view's options */
@@ -91,7 +101,9 @@ html.is-phone {
    on the keyboard, and the format bar, Find and the sheets sit on it. */
 .mb {
   /* The tab bar: its row, and under it the home indicator's room less what its labels can share. */
-  --ph-bar: calc(52px + max(env(safe-area-inset-bottom) - 14px, 0px));
+  --ph-tabs: calc(52px + max(env(safe-area-inset-bottom) - 14px, 0px));
+  /* What is left for it at the foot: none while a page with its own box to write in is on top, or the keyboard is up. */
+  --ph-bar: var(--ph-tabs);
   position: fixed;
   left: 0;
   right: 0;
@@ -133,6 +145,52 @@ html.is-phone {
   flex-direction: column;
   background: var(--sl-bg);
   transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* A page's own room at its foot: that of a page going out or under another stays as it was, so nothing in it moves. */
+  --ph-bar: var(--ph-tabs);
+  --ph-strip: var(--ph-strips);
+}
+
+.mb-page.whole,
+.mb.keyboard .mb-page {
+  --ph-bar: 0px;
+  --ph-strip: 0px;
+}
+
+/* its shadow at the left edge: none while it waits outside, coming with it and going with it */
+.mb-page::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 100%;
+  bottom: 0;
+  width: 28px;
+  background: linear-gradient(to left, rgb(0 0 0 / 0.14), transparent);
+  pointer-events: none;
+  transition: opacity 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.mb-page.enter::before,
+.mb-page.leave::before {
+  opacity: 0;
+}
+
+.mb-page.enter::before {
+  transition: none;
+}
+
+/* the dark over a page under another, as far as the other is over it; a swipe back sets it (Phone.tsx) */
+.mb-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  background: rgb(0 0 0 / 0.18);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.mb-page.under > .mb-shade {
+  opacity: 1;
 }
 
 .mb-page.enter,
@@ -142,11 +200,6 @@ html.is-phone {
 
 .mb-page.enter {
   transition: none;
-}
-
-.mb-page.top,
-.mb-page.leave {
-  box-shadow: -10px 0 24px rgb(0 0 0 / 0.2);
 }
 
 .mb-page.under {
@@ -159,14 +212,6 @@ html.is-phone {
   visibility: hidden;
   pointer-events: none;
   contain: strict;
-}
-
-.mb-page.under::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: rgb(0 0 0 / 0.18);
-  pointer-events: none;
 }
 
 /* the bar at the top: back on the left with where it goes, the menu on the right */
@@ -283,6 +328,14 @@ html.is-phone {
   right: 0;
   z-index: 2;
   border-top: 1px solid var(--sl-line);
+}
+
+/* A group's name parts it from what is above: no line at it, nor under it, nor by a record's row, which has its own. */
+.mb-app > .mb-sec::before,
+.mb-app > div:not([class])::before,
+.mb-app > .mb-sec + *::before,
+.mb-app > .mb-rrow::before {
+  display: none;
 }
 
 .mb-list.apart {
@@ -563,7 +616,7 @@ html.is-phone {
 .mb-fab {
   position: absolute;
   right: 16px;
-  bottom: calc(var(--ph-bar) + var(--ph-strip, 0px) + 16px);
+  bottom: calc(var(--ph-tabs) + var(--ph-strips) + 16px);
   z-index: 4;
   display: grid;
   place-items: center;
@@ -573,6 +626,15 @@ html.is-phone {
   background: var(--sl-accent);
   color: var(--sl-bg);
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+/* Seen, and pressed, from the first moment it comes; gone once it has faded. */
+.mb-fab.off {
+  transition: opacity 180ms ease, transform 180ms ease, visibility 180ms;
+  visibility: hidden;
+  opacity: 0;
+  transform: scale(0.7);
 }
 
 .mb .mb-fab .icon {
@@ -689,12 +751,20 @@ html.is-phone {
   z-index: 5;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  height: var(--ph-bar);
+  height: var(--ph-tabs);
   padding-bottom: max(env(safe-area-inset-bottom) - 14px, 0px);
   box-sizing: border-box;
   background: color-mix(in srgb, var(--sl-bg) 94%, transparent);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
+  transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* A page with a box to write in at its foot has no tab bar: it goes down as the page comes, and up as it goes. */
+.mb:is(.card-page, .chat-page) .mb-tabbar {
+  transition: transform 320ms cubic-bezier(0.2, 0.8, 0.2, 1), visibility 320ms;
+  visibility: hidden;
+  transform: translate3d(0, 100%, 0);
 }
 
 .mb.keyboard .mb-tabbar {
@@ -1093,6 +1163,8 @@ html.is-phone {
 }
 
 .mb-sh b {
+  flex: none;
+  max-width: 100%;
   overflow: hidden;
   font-size: 17px;
   font-weight: 600;
@@ -1101,8 +1173,12 @@ html.is-phone {
 }
 
 .mb-sh small {
+  min-width: 0;
+  overflow: hidden;
   color: var(--sl-faint);
   font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mb-sh.three {
@@ -1383,6 +1459,16 @@ html.is-phone {
   overflow: hidden;
   border-radius: 12px;
   background: var(--sl-bg);
+}
+
+/* A page is the color a group has in a sheet: there the group takes the other one. */
+.mb-page .mb-group {
+  background: var(--sl-side);
+}
+
+/* and its rows' arrows are as faint as a list's */
+.mb-page .mb-fr > .icon:last-child:not(:first-child) {
+  color: var(--sl-faint);
 }
 
 .mb-fr {
@@ -3078,7 +3164,7 @@ body > .mb-lifted {
 /* Reschedule, beside Overdue: a word that does it, not a heading's */
 .mb-tasks .sec .resch {
   min-height: 40px;
-  margin: -10px -8px -2px auto;
+  margin: -6px -8px -6px auto;
   padding: 0 8px;
   color: var(--sl-accent);
   font-size: 15px;
@@ -3376,7 +3462,9 @@ body > .mb-lifted {
 .mb-chips {
   display: flex;
   gap: 8px;
-  margin-top: 10px;
+  /* room for a finger above and under them, which the row's own scrolling would cut */
+  margin: 4px 0 -6px;
+  padding: 6px 0;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -4846,10 +4934,6 @@ body > .mb-lifted {
   --ph-bar: 0px;
 }
 
-.mb.card-page .mb-tabbar {
-  display: none;
-}
-
 .mb-cpage {
   display: flex;
   flex: 1;
@@ -4921,10 +5005,18 @@ body > .mb-lifted {
 
 .mb-cbody .mb-group {
   border-radius: 0;
+  background: none;
 }
 
 .mb-cbody .mb-fr {
   padding: 0 2px;
+}
+
+/* A field's name in full: its value is at the end, not after a column of names. */
+.mb-cbody .mb-fr .fl,
+.mb-create.fx-sheet .mb-fr .fl {
+  width: auto;
+  max-width: 60%;
 }
 
 /* A card's tick, its name in full and its switch at the end. */
@@ -5953,6 +6045,7 @@ body > .mb-lifted {
 /* In a tab with others, each says what it is: Planned, History. */
 .mb-rpage .mb-look.shared .blk-h {
   display: flex;
+  min-height: 32px;
 }
 
 .mb-look .look-days .tx b,
@@ -6000,6 +6093,7 @@ body > .mb-lifted {
 /* A button of the rules among them, Log first in the accent (design/scrawl-apps.md 3.1). */
 .mb-qact:not(:has(.icon)) {
   justify-content: center;
+  min-height: 44px;
   font-weight: 600;
 }
 
@@ -7641,7 +7735,7 @@ body > .mb-lifted {
 .mb-fr input.in.mono {
   color: var(--sl-dim);
   font-family: var(--sl-font-mono);
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .mb-srvfound {
@@ -9470,10 +9564,6 @@ body > .mb-lifted {
   --ph-bar: 0px;
 }
 
-.mb.chat-page .mb-tabbar {
-  display: none;
-}
-
 .chp-none {
   margin: 32px 16px;
   color: var(--sl-faint);
@@ -9550,7 +9640,8 @@ body > .mb-lifted {
   display: flex;
   flex: none;
   gap: 8px;
-  padding: 0 16px 10px;
+  margin-top: -6px;
+  padding: 6px 16px 10px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -9579,7 +9670,8 @@ body > .mb-lifted {
 
 .chp-fl .dd {
   color: var(--sl-faint);
-  font-size: 10px;
+  font-size: 16px;
+  line-height: 1;
 }
 
 .chp-hit {
@@ -11735,8 +11827,8 @@ html.is-phone .ch-view .go.next {
 
 /* A text's suggestions: what was written before, under its box. */
 .mb-chips.mb-sug {
-  margin: 0 0 6px;
-  padding: 0 16px;
+  margin: -6px 0 0;
+  padding: 6px 16px;
 }
 
 .mb-sug .mb-chip {
@@ -11882,20 +11974,21 @@ html.is-phone .ch-view .go.next {
 
 /* Over the tab bar while a space cannot sync, or brings a long gap in; what floats over the tab bar goes up over it. */
 .mb {
-  --ph-strip: 0px;
+  --ph-strips: 0px;
+  --ph-strip: var(--ph-strips);
 }
 
 .mb.strip {
-  --ph-strip: 64px;
+  --ph-strips: 64px;
 }
 
 /* A call or a meeting to come into (design/calls.md 18), right over the tab bar; the sync strip goes up over it. */
 .mb.live {
-  --ph-strip: 56px;
+  --ph-strips: 56px;
 }
 
 .mb.strip.live {
-  --ph-strip: 120px;
+  --ph-strips: 120px;
 }
 
 .mb.live .mb-sstrip {

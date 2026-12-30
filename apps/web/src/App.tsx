@@ -507,6 +507,11 @@ export function App() {
     layer.className = 'mb-item';
     return layer;
   });
+  /** The phone's own way of keeping a picture of it on the page it leaves (Phone.tsx). */
+  const itemLeaves = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    session.leaving = () => itemLeaves.current?.();
+  }, [session]);
   const [syncService] = useState(() => new SyncService(session));
   const sync = useSyncExternalStore(syncService.subscribe, syncService.getSnapshot);
   const home = useHome();
@@ -4015,6 +4020,7 @@ export function App() {
             filters={filters}
             counts={counts}
             item={itemLayer}
+            itemLeaves={itemLeaves}
             itemAsked={itemAsked}
             dueView={() => phoneTasksView(null)}
             dueHead={() => {

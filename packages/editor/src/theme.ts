@@ -28,7 +28,8 @@ const editorTheme = EditorView.theme({
 
   '.cm-sl-syntax': { color: 'var(--sl-faint)', fontWeight: '400', fontStyle: 'normal' },
   '.cm-sl-th': { fontWeight: '700' },
-  '.cm-sl-grid': { boxSizing: 'border-box', padding: '4px 28px 4px 12px', cursor: 'default' },
+  // Its words stay whole: a table wider than the note scrolls sideways in its own box.
+  '.cm-sl-grid': { boxSizing: 'border-box', padding: '4px 28px 4px 12px', overflowX: 'auto', overflowWrap: 'break-word', wordBreak: 'normal', cursor: 'default' },
   // A selected table is shown by its own highlight, not by the browser's text selection.
   '.cm-sl-grid ::selection': { backgroundColor: 'transparent' },
   '.cm-sl-cell-input::selection': { backgroundColor: 'var(--sl-sel)' },
@@ -73,12 +74,13 @@ const editorTheme = EditorView.theme({
     cursor: 'pointer',
   },
   '.cm-sl-grid button:hover': { color: 'var(--sl-fg)', backgroundColor: 'var(--sl-code)' },
-  '.cm-sl-grid-del': { position: 'absolute', lineHeight: '16px', opacity: '0' },
+  // Unseen, they are not pressed either: a finger has no hover to show them first.
+  '.cm-sl-grid-del': { position: 'absolute', lineHeight: '16px', opacity: '0', pointerEvents: 'none' },
   '.cm-sl-grid-del-col': { top: '-17px', left: '50%', transform: 'translateX(-50%)' },
   '.cm-sl-grid-del-row': { top: '50%', right: '-22px', transform: 'translateY(-50%)' },
-  '.cm-sl-grid th:hover .cm-sl-grid-del-col, .cm-sl-grid tr:hover .cm-sl-grid-del-row': { opacity: '1' },
-  '.cm-sl-grid-actions': { display: 'flex', gap: '4px', marginTop: '3px', opacity: '0' },
-  '.cm-sl-grid:hover .cm-sl-grid-actions, .cm-sl-grid:focus-within .cm-sl-grid-actions': { opacity: '1' },
+  '.cm-sl-grid th:hover .cm-sl-grid-del-col, .cm-sl-grid tr:hover .cm-sl-grid-del-row': { opacity: '1', pointerEvents: 'auto' },
+  '.cm-sl-grid-actions': { display: 'flex', gap: '4px', marginTop: '3px', opacity: '0', pointerEvents: 'none' },
+  '.cm-sl-grid:hover .cm-sl-grid-actions, .cm-sl-grid:focus-within .cm-sl-grid-actions': { opacity: '1', pointerEvents: 'auto' },
 
   '.cm-panels .cm-sl-find': {
     display: 'flex',

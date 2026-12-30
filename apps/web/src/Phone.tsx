@@ -34,7 +34,7 @@ import { PhoneChatSearch } from './ChatSearch';
 import type { Hit } from './messageSearch';
 import { useAwakeWhileWriting } from './awake';
 import { measureKeyboard } from './keyboardMeasure';
-import { ActionSheet, AskSheet, Empty, PageOnTop, setPhoneFrame, suppressClick, useViewport } from './sheets';
+import { ActionSheet, AskSheet, Empty, PageOnTop, setPhoneFrame, stillOf, suppressClick, useViewport } from './sheets';
 import { LabelsPage } from './labels';
 import type { ChatLinks } from './Chat';
 import { type AccessList, AccessWindow, useAccessChoice } from './AccessWindow';
@@ -185,6 +185,8 @@ export interface PhoneProps {
   counts: Record<string, number>;
   /** Where the app draws what is open; moved into the page that shows it. */
   item: HTMLElement;
+  /** Told by the app as what is open is about to give its place to another. */
+  itemLeaves: { current: (() => void) | null };
   /** Tasks. */
   dueView: () => ReactNode;
   /** What Tasks' page has around its title (design/tasks.md 5): whose work under it, the chips of what it is filtered by and how many, Today's summary as it opens (design/day-planning.md 7), Filter's sheet, and its ··· when that has anything. */
@@ -759,6 +761,9 @@ function RecentList({ tabs, seen, titles, filters, whereOf, onOpen, itemHold }: 
   );
 }
 
+/** A page with a box to write in at its foot, where the tab bar is on the others. */
+const wholePage = (page: Page) => page.kind === 'card' || page.kind === 'chatConv';
+
 /** How long after the last change of the phone's height the keyboard is taken to have settled. */
 const KEYBOARD_SETTLES_MS = 120;
 
@@ -767,8 +772,8 @@ export function Phone(props: PhoneProps) {
   // The app opens on Browse, with nothing over it but the onboarding note when it comes up; gone
   // over to a new version, it comes back to where it was (`left`, below).
   const [place, setPlace] = useState<Place>('browse');
-  // Remember each tab page's scroll offset across tab switches without keeping hidden duplicate DOM trees mounted.
-  const scrollPos = useRef(new Map<string, number>());
+  // Where each page was scrolled to, by the page's key: a place's pages are drawn only while it is on screen, and come back there.
+  const scrolls = useRef(new Map<number, Map<string, { top: number; left: number }>>());
   const [stacks, setStacks] = useState<Record<Place, Page[]>>(() => ({ search: [root()], browse: [root()], today: [root()], calendar: [root()], chat: [root()], calls: [root()] }));
   // Chat is a place with a server that has messaging; its number is what is unread and tells you.
   const chat = useChat();
@@ -838,6 +843,8 @@ export function Phone(props: PhoneProps) {
   };
   const stage = useRef<HTMLDivElement>(null);
   const holders = useRef(new Map<number, HTMLDivElement>());
+  /** What pages under an open item's showed as it left them (itemLeaves). */
+  const stills = useRef(new Map<number, ReturnType<typeof stillOf>>());
   const lastActive = useRef<string | null>(null);
   const lastTabs = useRef(tabs);
   const started = useRef(false);
@@ -1053,21 +1060,61 @@ export function Phone(props: PhoneProps) {
     if (active !== top.id) props.onOpen(top.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [place, top.key]);
+  // What is open is drawn once: it goes to the page on top as soon as it is that page's, and the page
+  // it leaves keeps a still copy of itself, seen while the two slide and under a swipe back.
+  props.itemLeaves.current = () => {
+    for (const key of [...stills.current.keys()]) if (!ALL_PLACES.some((each) => stacksNow.current[each].some((page) => page.key === key))) stills.current.delete(key);
+    const from = [...holders.current].find(([, holder]) => holder === item.parentElement);
+    if (!from) return;
+    const still = stillOf(item, '*');
+    still.copy.inert = true;
+    for (const each of still.copy.querySelectorAll('[contenteditable]')) each.removeAttribute('contenteditable');
+    from[1].replaceChildren(still.copy);
+    still.place();
+    stills.current.set(from[0], still);
+  };
   useLayoutEffect(() => {
-    const key = `${place}:${top.key}`;
-    const el = stage.current?.querySelector<HTMLElement>(':scope > .mb-page.top .mb-scroll');
-    if (!el) return;
-    const saved = scrollPos.current.get(key);
-    if (saved !== undefined) el.scrollTop = saved;
-    const onScroll = () => scrollPos.current.set(key, el.scrollTop);
-    el.addEventListener('scroll', onScroll, { passive: true });
-    return () => el.removeEventListener('scroll', onScroll);
-  }, [place, top.key]);
-  useLayoutEffect(() => {
-    if (top.kind !== 'item') return;
+    if (top.kind !== 'item' || top.id !== active) return;
     const holder = holders.current.get(top.key);
-    if (holder && item.parentElement !== holder) holder.appendChild(item);
-  }, [place, top.key, top.kind, item]);
+    if (!holder || item.parentElement === holder) return;
+    holder.replaceChildren(item);
+    stills.current.delete(top.key);
+  }, [place, top, item, active]);
+  // Scrolled places, kept as they are scrolled and put back when a page is drawn anew. A conversation keeps its own.
+  useEffect(() => {
+    const box = stage.current;
+    if (!box) return;
+    const keep = (event: Event) => {
+      const el = event.target as HTMLElement;
+      const page = el.closest?.<HTMLElement>('.mb-page.top');
+      if (!page || el.closest('.chat-conv, [inert]')) return;
+      const key = Number(page.dataset.page);
+      const kept = scrolls.current.get(key) ?? new Map<string, { top: number; left: number }>();
+      const name = `.${el.classList[0]}`;
+      kept.set(`${name} ${[...page.querySelectorAll(name)].indexOf(el)}`, { top: el.scrollTop, left: el.scrollLeft });
+      scrolls.current.set(key, kept);
+    };
+    box.addEventListener('scroll', keep, { capture: true, passive: true });
+    return () => box.removeEventListener('scroll', keep, true);
+  }, []);
+  useLayoutEffect(() => {
+    for (const key of [...scrolls.current.keys()]) if (!ALL_PLACES.some((each) => stacks[each].some((page) => page.key === key))) scrolls.current.delete(key);
+    const put = () => {
+      for (const page of stage.current?.querySelectorAll<HTMLElement>(':scope > .mb-page') ?? []) {
+        for (const [at, { top, left }] of was.get(Number(page.dataset.page)) ?? []) {
+          const [name, index] = at.split(' ');
+          page.querySelectorAll(name!)[Number(index)]?.scrollTo({ top, left, behavior: 'instant' });
+        }
+      }
+    };
+    // Again once drawn: a note's lines and a list read from its server have their height only then.
+    const was = new Map([...scrolls.current].map(([key, kept]) => [key, new Map(kept)]));
+    put();
+    const frame = requestAnimationFrame(put);
+    return () => cancelAnimationFrame(frame);
+    // As a place comes on screen, and as what is open comes back to its page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [place, active]);
 
   // What is on screen was seen now: Recent lists it first.
   useEffect(() => {
@@ -1281,6 +1328,8 @@ export function Phone(props: PhoneProps) {
     if (stack.length < 2) return;
     leaveAll([...stack].reverse(), () => {
       if (stack.some((page) => page.kind === 'card')) props.card.onClosed();
+      setLeaving({ place, page: top });
+      window.setTimeout(() => setLeaving(null), SLIDE_MS);
       setStacks((current) => ({ ...current, [place]: [current[place][0]!] }));
     });
   };
@@ -1313,6 +1362,10 @@ export function Phone(props: PhoneProps) {
     if (!at.under) return;
     at.under.style.transition = transition;
     at.under.style.transform = `translate3d(${-30 + (30 * x) / at.width}%, 0, 0)`;
+    const shade = at.under.querySelector<HTMLElement>(':scope > .mb-shade');
+    if (!shade) return;
+    shade.style.transition = ease ? `opacity ${ease.ms}ms ${ease.easing}` : 'none';
+    shade.style.opacity = String(1 - x / at.width);
   };
   const edgeStart = (event: globalThis.TouchEvent) => {
     const point = event.touches[0]!;
@@ -1353,10 +1406,16 @@ export function Phone(props: PhoneProps) {
     const ease = settle(back ? at.width - at.pulled : at.pulled, back ? speed : -speed);
     settling.current = true;
     placePages(at, back ? at.width : 0, ease);
+    // The tab bar comes back with the page under it, not after it.
+    const bar = back && !at.under?.classList.contains('whole') ? stage.current?.parentElement?.querySelector<HTMLElement>('.mb-tabbar') : null;
+    if (bar) Object.assign(bar.style, { visibility: 'visible', transform: 'none' });
     const clear = () => {
-      for (const page of [at.top, at.under]) {
-        page?.style.removeProperty('transition');
-        page?.style.removeProperty('transform');
+      bar?.style.removeProperty('visibility');
+      bar?.style.removeProperty('transform');
+      for (const each of [at.top, at.under, at.under?.querySelector<HTMLElement>(':scope > .mb-shade')]) {
+        each?.style.removeProperty('transition');
+        each?.style.removeProperty('transform');
+        each?.style.removeProperty('opacity');
       }
       settling.current = false;
     };
@@ -2228,8 +2287,13 @@ export function Phone(props: PhoneProps) {
         <div
           className="mb-holder"
           ref={(element) => {
-            if (element) holders.current.set(page.key, element);
-            else holders.current.delete(page.key);
+            if (!element) return void holders.current.delete(page.key);
+            holders.current.set(page.key, element);
+            // Its place back on screen, a page under another shows what it showed.
+            const still = stills.current.get(page.key);
+            if (!still || element.firstChild) return;
+            element.append(still.copy);
+            still.place();
           }}
         />
       </>
@@ -2361,20 +2425,21 @@ export function Phone(props: PhoneProps) {
           const isLeaving = leaving?.page.key === page.key;
           const onTop = index === stack.length - 1 && !isLeaving;
           // Only the page on top and the one under it are drawn on screen; deeper ones keep their state.
-          const depth = isLeaving ? 'leave' : onTop ? 'top' : index === stack.length - 2 ? 'under' : 'deep';
-          const classes = ['mb-page', depth, page.key === entering ? 'enter' : ''].filter(Boolean).join(' ');
+          // The page under one that comes in waits for it at the edge: the two go together.
+          const depth = isLeaving ? 'leave' : onTop ? 'top' : index === stack.length - 2 ? (top.key === entering ? 'before' : 'under') : 'deep';
+          const classes = ['mb-page', depth, page.key === entering ? 'enter' : '', wholePage(page) ? 'whole' : ''].filter(Boolean).join(' ');
           return (
-            <section key={page.key} className={classes} aria-hidden={!onTop}>
+            <section key={page.key} data-page={page.key} className={classes} aria-hidden={!onTop}>
               <PageOnTop.Provider value={onTop}>{pageOf(page, place, index, shownPages)}</PageOnTop.Provider>
+              <i className="mb-shade" aria-hidden="true" />
             </section>
           );
         })}
       </div>
-      {fab && (
-        <button type="button" className="mb-fab" aria-label={t('phone.create')} title={t('phone.create')} onClick={fab}>
-          <Icon name="plus" />
-        </button>
-      )}
+      {/* Always there, so that it comes and goes softly as pages do. */}
+      <button type="button" className={fab ? 'mb-fab' : 'mb-fab off'} aria-label={t('phone.create')} title={t('phone.create')} onClick={fab ?? undefined}>
+        <Icon name="plus" />
+      </button>
       {props.notice && (
         <div className="mb-toasts">
           {props.notice && (
