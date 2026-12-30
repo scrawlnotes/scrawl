@@ -9,7 +9,7 @@ import { mergeFields, mergeRecords } from './sync/merge-records';
 // is active again the next time they open the space. An agent is one of them too, written the
 // first time it changes something there (design/activity.md 2.3).
 
-const FILE = '.scrawl/people.json';
+export const PEOPLE_FILE = '.scrawl/people.json';
 
 /** A person's picture in a space, written beside its people when they set one. */
 export const pictureFile = (person: string) => `.scrawl/people/${person}.jpg`;
@@ -77,13 +77,13 @@ export const serializePeople = (people: Person[]) => `${JSON.stringify({ version
 
 export async function loadPeople(fs: VaultFs): Promise<Person[]> {
   try {
-    return parsePeople(await fs.readText(FILE));
+    return parsePeople(await fs.readText(PEOPLE_FILE));
   } catch {
     return [];
   }
 }
 
-export const savePeople = (fs: VaultFs, people: Person[]) => fs.writeText(FILE, serializePeople(people));
+export const savePeople = (fs: VaultFs, people: Person[]) => fs.writeText(PEOPLE_FILE, serializePeople(people));
 
 /** The person as they are now, in the list: their row brought up to date, or added; opening makes one active again. */
 export function withPerson(people: Person[], me: Me, now = new Date()): Person[] {

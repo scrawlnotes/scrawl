@@ -104,6 +104,18 @@ export async function directMessage(token: string, people: string[], body: strin
   return chat.id;
 }
 
+/** Messages from someone, by their key, in the #general of a space; gives the room's id and the last one's. */
+export async function inGeneral(token: string, space: string, bodies: string[]): Promise<{ chat: string; id: string }> {
+  const { chats } = await call<{ chats: { id: string; name: string; space: string | null }[] }>('/api/v1/chat', { token });
+  const chat = chats.find((each) => each.space === space && each.name === 'general')!.id;
+  let id = '';
+  for (const body of bodies) {
+    id = `m-${randomBytes(6).toString('hex')}`;
+    await call(`/api/v1/chat/${chat}/messages`, { body: { id, body }, token });
+  }
+  return { chat, id };
+}
+
 /** A file of a shared space as the server has it, read as its owner; null when it has none. */
 export async function spaceFile(space: string, path: string): Promise<string | null> {
   const response = await fetch(`${SERVER}/api/v1/spaces/${space}/files/${path.split('/').map(encodeURIComponent).join('/')}`, { headers: { authorization: `Bearer ${ownerToken()}` } });

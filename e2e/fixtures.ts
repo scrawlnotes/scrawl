@@ -44,14 +44,14 @@ export const test = base.extend<{ app: Page; phone: boolean; second: Page; third
 
 export { expect };
 
-/** Settings on a phone: the gear of Browse's first page. */
+/** Settings on a phone: a row of Browse's first page. */
 export async function phoneSettings(page: Page) {
-  const gear = page.getByRole('button', { name: 'Settings', exact: true });
+  const row = page.getByRole('button', { name: 'Settings', exact: true });
   const tab = page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Browse' });
   await tab.click();
   // A page open over Browse is left with a second tap.
-  if (!(await gear.isVisible())) await tab.click();
-  await gear.click();
+  if (!(await row.isVisible())) await tab.click();
+  await row.click();
 }
 
 // Joins a space of the test server from its invite link, as a new person: on a phone from Settings ›
@@ -145,6 +145,9 @@ export const vaultFile = (page: Page, name: string) =>
       }
     }
   }, name);
+
+/** The word before the caret, chosen with the keyboard as the computer's own system does it. */
+export const CHOOSE_WORD = process.platform === 'darwin' ? 'Shift+Alt+ArrowLeft' : 'Shift+Control+ArrowLeft';
 
 /** From now on no file this page writes gets its text, as when a page is closed in the middle of a save. */
 export const cutWrites = (page: Page) =>

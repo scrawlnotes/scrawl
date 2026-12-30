@@ -26,6 +26,15 @@ function isValid(path, response) {
 }
 
 /**
+ * A file from the network. The browser may keep the app's page in the place of a built file, for a
+ * year (it was asked for as a new version went out): then it is asked for past what is kept.
+ */
+async function load(path, request) {
+  const response = await fetch(request);
+  return path.startsWith('/assets/') && response.ok && !isValid(path, response) ? fetch(request, { cache: 'reload' }) : response;
+}
+
+/**
  * Installs every file in `FILES` into `CACHE`, reusing unchanged content-hashed `/assets/*` files
  * from previous `scrawl-*` caches (only after verifying they are still valid and not HTML).
  * If even one file is missing, non-2xx, or unexpectedly HTML, installation aborts and drops the
@@ -57,7 +66,7 @@ async function installAll() {
     // The page is asked for as a browser asks for it: only then does Cloudflare put its Web
     // Analytics script in, so that an opening from the device is counted too.
     const request = file === '/' ? new Request(file, { headers: { Accept: 'text/html' } }) : file;
-    const response = await fetch(request);
+    const response = await load(file, request);
     if (!isValid(file, response)) {
       throw new Error(`Invalid asset for ${file}: status=${response.status} type=${response.headers.get('content-type') || 'none'}`);
     }
@@ -117,7 +126,7 @@ self.addEventListener('fetch', (event) => {
     openCache().then((cache) =>
       cache.match(key).then((kept) => {
         if (kept && isValid(key, kept)) return kept;
-        return fetch(request).then((response) => {
+        return load(key, request).then((response) => {
           if (cacheable && isValid(key, response)) void cache.put(key, response.clone()).catch(() => undefined);
           return response;
         });

@@ -4,7 +4,7 @@ import type { VaultFs } from './fs';
 // personal one. What a space is called is kept inside it, so that everyone it is shared with sees
 // the same name.
 
-const FILE = '.scrawl/space.json';
+export const SPACE_FILE = '.scrawl/space.json';
 
 /** A space's own settings. Without a name it is shown under the name of its kind, "Personal". */
 export interface SpaceInfo {
@@ -31,10 +31,10 @@ export const serializeSpace = (space: SpaceInfo) => `${JSON.stringify({ version:
 /** The settings of the space a vault is; none when there is no file yet. */
 export async function loadSpace(fs: VaultFs): Promise<SpaceInfo> {
   try {
-    return parseSpace(await fs.readText(FILE));
+    return parseSpace(await fs.readText(SPACE_FILE));
   } catch {
     return {};
   }
 }
 
-export const saveSpace = (fs: VaultFs, space: SpaceInfo) => fs.writeText(FILE, serializeSpace(space));
+export const saveSpace = (fs: VaultFs, space: SpaceInfo) => fs.writeText(SPACE_FILE, serializeSpace(space));

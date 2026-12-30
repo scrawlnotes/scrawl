@@ -60,8 +60,8 @@ const HelpPhoneNote = lazy(() => import('./Help').then((m) => ({ default: m.Help
 
 /**
  * The places of the tab bar; Chat is the last with a server that has messaging. With one that has
- * calls, Calls comes after it, and Search leaves the bar for Browse's top, beside the gear (design/calls.md 18).
- * Settings is a page from the gear.
+ * calls, Calls comes after it, and Search leaves the bar for a search box at Browse's top (design/calls.md 18).
+ * Settings is a page from Browse's last rows.
  */
 export type Place = 'search' | 'browse' | 'today' | 'calendar' | 'chat' | 'calls';
 const PLACES: Place[] = ['search', 'browse', 'today', 'calendar'];
@@ -1727,6 +1727,7 @@ export function Phone(props: PhoneProps) {
           {props.spaces.length > 0 && <Row icon="at" label={t('mentions.title')} right={counts[MENTIONS] ? <b className="mb-alert">{counts[MENTIONS]}</b> : ''} onClick={() => push({ kind: 'mentions' })} />}
           <Row icon="trash" label={t('side.trash')} right={counts[TRASH] || ''} onClick={() => push({ kind: 'trash' })} />
           <Row icon="cloud" label={t('phone.sync')} right={syncRight} onClick={() => push({ kind: 'sync' })} />
+          <Row icon="cog" label={t('settings.title')} onClick={() => push({ kind: 'settings' })} />
           <Row icon="help" label={t('side.help')} onClick={() => push({ kind: 'help' })} />
           {/* In a browser, always: the strip's × does not take it away. */}
           {home.way && <Row icon="addHome" label={t('home.add')} className="home" onClick={askHome} />}
@@ -1864,20 +1865,14 @@ export function Phone(props: PhoneProps) {
       );
     }
     if (page.kind === 'root' && of === 'browse') {
-      const settings = (
-        <span className="mb-tk-acts">
+      return (
+        <PageFrame title={titleOf(page, of)}>
           {!places.includes('search') && (
-            <button type="button" aria-label={t('phone.search')} title={t('phone.search')} onClick={() => push({ kind: 'search' })}>
+            <button type="button" className="mb-searchbar chp-find" onClick={() => push({ kind: 'search' })}>
               <Icon name="search" />
+              <span>{t('phone.search')}</span>
             </button>
           )}
-          <button type="button" aria-label={t('settings.title')} title={t('settings.title')} onClick={() => push({ kind: 'settings' })}>
-            <Icon name="cog" />
-          </button>
-        </span>
-      );
-      return (
-        <PageFrame title={titleOf(page, of)} side={settings}>
           {browsePage()}
         </PageFrame>
       );

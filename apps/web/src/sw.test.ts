@@ -56,7 +56,7 @@ class SwRequest extends Request {
   }
 }
 
-function loadSw(version: string, files: string[], caches: MemoryCaches, fetcher: (input: RequestInfo | URL) => Promise<Response>) {
+function loadSw(version: string, files: string[], caches: MemoryCaches, fetcher: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
   const listeners: Record<string, Listener> = {};
   const self = {
     location: { origin: ORIGIN },
@@ -158,6 +158,19 @@ describe('service worker (sw.js)', () => {
     await expect(sw.install()).rejects.toThrow(/Invalid asset/);
     expect(caches.stores.has('scrawl-v2')).toBe(false);
     expect(caches.stores.has('scrawl-v1')).toBe(true);
+  });
+
+  it('asks again, past what the browser keeps, for a file it keeps the page in place of', async () => {
+    const caches = new MemoryCaches();
+    const fetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (pathOf(input) === '/') return ok('<html>v2</html>', 'text/html; charset=utf-8');
+      return init?.cache === 'reload' ? ok('export const a = 1;', 'application/javascript') : ok('<!doctype html><html>kept</html>', 'text/html; charset=utf-8');
+    };
+
+    const sw = loadSw('v2', ['/', '/assets/a-1.js'], caches, fetcher);
+    await sw.install();
+    expect(await (await (await caches.open('scrawl-v2')).match('/assets/a-1.js'))?.text()).toBe('export const a = 1;');
+    expect(await (await sw.request('/assets/b-2.js')).text()).toBe('export const a = 1;');
   });
 
   it('never caches a 200 text/html SPA fallback response during runtime fetch of an asset', async () => {

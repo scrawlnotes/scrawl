@@ -1,6 +1,6 @@
 import { type Page } from '@playwright/test';
 import { expect, joinSpace, test, typeInto } from '../fixtures';
-import { directMessage, invite, joinByLink, person, SERVER, spaceWithInvite } from '../server';
+import { directMessage, inGeneral, invite, joinByLink, person, SERVER, spaceWithInvite } from '../server';
 
 // Two people who join and talk take longer than one device.
 test.describe.configure({ timeout: 90_000 });
@@ -126,6 +126,27 @@ test('a notification opens its conversation from what the device keeps, before t
   await expect(second.getByRole('textbox', { name: 'Message #general' })).toBeVisible();
 });
 
+test('a conversation first opened after a message came to it shows those before it too', async ({ app, second, phone }) => {
+  const space = await spaceWithInvite('Chat');
+  const ben = await joinByLink(await invite(space.id), person('Ben'));
+  await inGeneral(ben.token, space.id, ['Written long before', 'And after that']);
+  await joinSpace(app, space.link, person('Ada'), phone);
+  await joinSpace(second, await invite(space.id), person('Cem'), phone);
+  const came = await inGeneral(ben.token, space.id, ['Came just now']);
+  for (const page of [app, second])
+    await expect.poll(() => page.evaluate(async (chat) => (await import('/src/chatStore.ts')).store.read().servers[0]?.messages[chat]?.length, came.chat), { timeout: 20_000 }).toBe(1);
+
+  await openChat(app, phone);
+  await expect(app.getByText('Came just now', { exact: true })).toBeVisible();
+  await expect(app.getByText('Written long before', { exact: true })).toBeVisible({ timeout: 15_000 });
+
+  // The same from its notification, which opens it at the message. What the device keeps is written a moment after.
+  await second.waitForTimeout(2000);
+  await second.goto(`/?chat=${encodeURIComponent(`scrawl:chat/${encodeURIComponent(SERVER)}/${encodeURIComponent(came.chat)}/${came.id}`)}`);
+  await expect(second.getByText('Came just now', { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(second.getByText('Written long before', { exact: true })).toBeVisible({ timeout: 15_000 });
+});
+
 test('a message is found by a word in it', async ({ app, phone }) => {
   const space = await spaceWithInvite('Chat');
   await joinSpace(app, space.link, person('Ada'), phone);
@@ -151,9 +172,9 @@ test('a message’s menu copies it as it reads or as Markdown, and Copy copies w
   // Bold as the box makes it: what is typed with ** is kept as it was typed.
   await app.getByRole('textbox', { name: 'Message #general' }).click();
   await app.keyboard.type('The ');
-  await app.keyboard.press('Control+b');
+  await app.keyboard.press('ControlOrMeta+b');
   await app.keyboard.type('plan');
-  await app.keyboard.press('Control+b');
+  await app.keyboard.press('ControlOrMeta+b');
   await app.keyboard.type(' is ready');
   await app.keyboard.press('Enter');
   // Sent, not still on its way (that row has no data-id): only then has it a menu.

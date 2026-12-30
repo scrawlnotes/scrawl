@@ -1,6 +1,6 @@
 # ⚙️ Settings
 
-**Settings**, the gear at the top right of **Browse**, is a page with a row for each section. What you choose is used at once.
+**Settings**, among the last rows of **Browse**, is a page with a row for each section. What you choose is used at once.
 
 ## Profile
 

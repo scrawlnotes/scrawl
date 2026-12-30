@@ -1,17 +1,17 @@
 // The web app on Cloudflare, at app.scrawlnotes.com: its built files, and every address that is not
-// a file opens the app. The Worker runs only for /google/* and /microsoft/*: it adds the web
-// client's secret to Google's and to OneDrive's sign-in (worker/signin.ts, design/cloud.md 10.6 and
-// 2.4); the secrets are set with `wrangler secret put GOOGLE_CLIENT_SECRET` and
+// a file opens the app. The Worker runs only for /google/* and /microsoft/*, and for what is not a
+// file (worker/index.ts): it adds the web client's secret to Google's and to OneDrive's sign-in
+// (worker/signin.ts, design/cloud.md 10.6 and 2.4); the secrets are set with `wrangler secret put GOOGLE_CLIENT_SECRET` and
 // `wrangler secret put MICROSOFT_CLIENT_SECRET`, never written here. Published with
 // `pnpm --filter @scrawlnotes/web run release`.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "scrawl-web",
   "compatibility_date": "2026-10-09",
-  "main": "./worker/signin.ts",
+  "main": "./worker/index.ts",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
     "run_worker_first": ["/google/*", "/microsoft/*"]
   },
   "vars": {

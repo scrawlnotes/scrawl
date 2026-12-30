@@ -1,4 +1,4 @@
-// The one Worker at app.scrawlnotes.com, run only for /google/* and /microsoft/* (wrangler.jsonc).
+// The sign-ins at app.scrawlnotes.com, run for /google/* and /microsoft/* (worker/index.ts).
 // A browser gets no lasting sign-in without a web client's secret, which a page may not hold: this
 // adds it, turns the sign-in's code into a key (/…/token) and renews the key (/…/refresh). Google's
 // lasts as long as the app is used; Microsoft's 90 days, renewed with each use, where a page's own
@@ -75,5 +75,3 @@ export async function handle(request: Request, env: Env, send: typeof fetch = fe
   }
   return new Response(await answer.text(), { status: answer.status, headers: { ...headers, 'Content-Type': 'application/json' } });
 }
-
-export default { fetch: (request: Request, env: Env) => handle(request, env) };

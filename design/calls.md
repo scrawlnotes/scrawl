@@ -614,7 +614,7 @@ Kaan aramayı ve toplantıyı öne çıkarmak, aramayı da kolaylaştırmak iste
 Kaan'ın kararları:
 
 - Aramalar ve toplantılar ayrı bölümlerde görünmez; tek listedir, satırda yalnız ne olduğu yazar (taslağın ilk hâlinde Meetings ve Recent ayrıydı).
-- Telefonda Calls tab bar'da beşinci sekmedir; yer açmak için Search tab bar'dan çıkar, Browse'un sağ üstünde çarkın yanında büyüteç olur (üç yol çizildi, bunu seçti).
+- Telefonda Calls tab bar'da beşinci sekmedir; yer açmak için Search tab bar'dan çıkar, Browse'un sağ üstünde çarkın yanında büyüteç olur (üç yol çizildi, bunu seçti). Aynı gün değişti: simgeler küçük kaldı; Search başlığın altında kutu, Settings altta satır oldu.
 
 Gerisi benim önerimdi, taslakla birlikte onaylandı.
 

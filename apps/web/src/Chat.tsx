@@ -937,6 +937,12 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
       () => (loading.current = false),
     );
   };
+  /** Too few to scroll, as when messages came to it before it was first opened: no scroll asks for those before them. */
+  const fill = () => {
+    const box = scroller.current;
+    if (box?.clientHeight && box.scrollHeight <= box.clientHeight) page(-1);
+  };
+  useEffect(fill, [messages, win]);
   /** The end drawn, as a message of one's own is written. */
   const live = () => {
     const list = one?.state.messages[chat.id] ?? messages;
@@ -964,7 +970,12 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
       await aim(id, smooth);
     } finally {
       // The scroll it makes is not the reader's: it puts no page more on either side.
-      requestAnimationFrame(() => requestAnimationFrame(() => (jumping.current = false)));
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          jumping.current = false;
+          fill();
+        }),
+      );
     }
   };
   const jumping = useRef(false);
@@ -2431,7 +2442,8 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
       field.style.paddingTop = '';
       field.style.marginTop = '';
     };
-  }, [phone, focused]);
+    // Empty, the box is taller (phone.css, `.blank`): its first letter changes both in one frame.
+  }, [phone, focused, text === '']);
 
   useEffect(() => {
     // Still in the tap on Reply, but once React is done: room is made for the keyboard at once, which it cannot do in an effect.
