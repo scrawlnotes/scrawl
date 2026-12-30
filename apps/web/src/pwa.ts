@@ -1,7 +1,7 @@
 import { signInSettled } from './cloud';
 import { lookAtOpening, waitingAtOpen } from './newVersion';
 import { openedByNotification } from './notificationClicks';
-import { isDesktop } from './storage';
+import { isTauri } from './storage';
 
 // The web app as an app of its own: its service worker, which keeps the app's files on the device
 // (sw/sw.js), and telling when a new version waits for the user to reload into it. Not on the
@@ -105,7 +105,7 @@ let touched = false;
  * draws and syncs anything: false then, the page going. See design/sync-gate.md 2.
  */
 export async function startWebApp(): Promise<boolean> {
-  if (isDesktop) return true;
+  if (isTauri) return true;
   // The notes live in the browser until they are synced: the browser is asked not to clear them when short of room.
   void navigator.storage?.persist?.().catch(() => undefined);
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return true;

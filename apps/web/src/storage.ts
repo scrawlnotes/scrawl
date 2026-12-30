@@ -4,8 +4,12 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { openBrowserVault, openBrowserVaultAt, removeBrowserVaultAt } from './opfsFs';
 import { TauriFs } from './tauriFs';
 
-/** True inside the desktop app, where notes are files in a folder on disk. */
-export const isDesktop = '__TAURI_INTERNALS__' in window;
+/** True inside an app of Scrawl's own, on a computer or an iPhone: notes are files in a folder on disk, keys are in the system's store. */
+export const isTauri = '__TAURI_INTERNALS__' in window;
+/** True inside the iOS app (design/mobile.md). An iPad's web view says it is a Mac; no Mac has a touch screen. */
+export const isIosApp = isTauri && (/iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+/** True inside the desktop app: the tray, updates of its own, folders the person chooses. */
+export const isDesktop = isTauri && !isIosApp;
 
 interface Settings {
   vault: string | null;
@@ -39,7 +43,7 @@ export const defaultVaultFolder = () => defaultFolder;
 
 /** Opens the vault: the browser's own storage, or on desktop the folder chosen or the default one, made by the shell. */
 export async function openVault(): Promise<VaultFs> {
-  if (!isDesktop) return inNfc(await openBrowserVault());
+  if (!isTauri) return inNfc(await openBrowserVault());
   const [loaded, fallback] = await Promise.all([invoke<{ vault?: string | null; spaces?: unknown }>('settings_load'), invoke<string>('default_vault_folder')]);
   settings = { vault: loaded.vault ?? null, spaces: readSpaceEntries(loaded.spaces) };
   defaultFolder = fallback;
@@ -148,7 +152,7 @@ export function setCarriedSeen(written: string) {
 
 /** The spaces beside the personal one, in the order the sidebar shows them. */
 export function spaceEntries(): SpaceEntry[] {
-  if (isDesktop) return settings.spaces;
+  if (isTauri) return settings.spaces;
   try {
     return readSpaceEntries(JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]'));
   } catch {
@@ -157,7 +161,7 @@ export function spaceEntries(): SpaceEntry[] {
 }
 
 async function saveSpaceEntries(entries: SpaceEntry[]): Promise<void> {
-  if (isDesktop) await saveSettings({ ...settings, spaces: entries });
+  if (isTauri) await saveSettings({ ...settings, spaces: entries });
   else localStorage.setItem(SPACES_KEY, JSON.stringify(entries));
 }
 
@@ -170,14 +174,14 @@ const browserFolder = (id: string) => `.spaces/${id}`;
  * or sit in it. Nothing is made for a space that is not there.
  */
 export async function openSpaceVault(entry: SpaceEntry): Promise<VaultFs | null> {
-  if (!isDesktop) return inNfc(await openBrowserVaultAt(browserFolder(entry.id)));
+  if (!isTauri) return inNfc(await openBrowserVaultAt(browserFolder(entry.id)));
   if (!entry.folder || (folder && foldersNest(entry.folder, folder))) return null;
   return (await invoke<boolean>('folder_exists', { folder: entry.folder })) ? inNfc(new TauriFs(entry.folder), entry.folder) : null;
 }
 
 /** A folder of its own for a new space: named after it in the app's data folder on desktop, under the browser's storage in the browser. */
 export async function newSpaceFolder(id: string, name: string): Promise<SpaceEntry> {
-  if (!isDesktop) return { id, name };
+  if (!isTauri) return { id, name };
   const made = await invoke<string>('space_folder_new', { name });
   if (folder && foldersNest(made, folder)) throw new Error(t('error.spaceNests'));
   return { id, name, folder: made };
@@ -198,7 +202,7 @@ export async function removeSpaceEntry(id: string, deleteFiles: boolean): Promis
   const entry = spaceEntries().find((each) => each.id === id);
   // Deleted while the settings still list it, which the shell asks for.
   if (deleteFiles && entry) {
-    if (!isDesktop) await removeBrowserVaultAt(browserFolder(id));
+    if (!isTauri) await removeBrowserVaultAt(browserFolder(id));
     else if (entry.folder) await invoke('space_folder_delete', { folder: entry.folder }).catch(() => undefined);
   }
   await saveSpaceEntries(spaceEntries().filter((each) => each.id !== id));
@@ -256,6 +260,8 @@ export function isOnDisk(path: string): boolean {
 /** Desktop: opens a file of a space with the program the system uses for it. */
 export async function openFileOnDesktop(path: string): Promise<void> {
   const at = await speltOnDisk(path);
+  // iOS opens no file for an app: its share sheet shows it, saves it or hands it on.
+  if (at && isIosApp) return downloadBlob(at[1].split('/').pop()!, await new TauriFs(at[0]).readBlob(at[1]));
   if (at) await invoke('open_file', { root: at[0], path: at[1] });
 }
 
@@ -351,6 +357,8 @@ export const fileUrl = (path: string): string | Promise<string> => {
  */
 /** Downloads a file in the browser, where downloads go. */
 export function downloadBlob(name: string, blob: Blob) {
+  // The iOS app has no downloads: the share sheet has Save to Files.
+  if (isIosApp) return void navigator.share({ files: [new File([blob], name, { type: blob.type })] }).catch(() => undefined);
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -380,12 +388,7 @@ export async function saveFile(name: string, blob: Blob, extension: string): Pro
 
 export async function saveTextFile(name: string, text: string, type: string, extension: string): Promise<boolean> {
   if (!isDesktop) {
-    const url = URL.createObjectURL(new Blob([text], { type }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(name, new Blob([text], { type }));
     return true;
   }
   const { save } = await import('@tauri-apps/plugin-dialog');

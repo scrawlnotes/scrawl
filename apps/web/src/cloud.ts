@@ -1,7 +1,7 @@
 import { FakeGraph, type GraphOptions, OneDriveAccount, OneDriveRemote, RemoteOffline, RemoteSignedOut, type RemoteStore, type VaultFs } from '@scrawlnotes/core';
 import { t } from '@scrawlnotes/i18n';
 import { openingLeaves, openingRefused, openingSignedIn } from './opening';
-import { isDesktop } from './storage';
+import { isTauri } from './storage';
 
 // Signing in to OneDrive and keeping the sign-in: the code flow with PKCE. On the desktop the sign-in
 // goes on in the system browser, its return is caught on this computer and the tokens are asked for
@@ -586,7 +586,7 @@ let cloud: Cloud | null | undefined;
  */
 export function oneDrive(): Cloud {
   if (cloud === undefined || cloud === null) {
-    cloud = isDesktop ? new DesktopCloud() : import.meta.env.DEV && import.meta.env.VITE_ONEDRIVE !== 'real' ? new FakeCloud() : new BrowserCloud();
+    cloud = isTauri ? new DesktopCloud() : import.meta.env.DEV && import.meta.env.VITE_ONEDRIVE !== 'real' ? new FakeCloud() : new BrowserCloud();
   }
   return cloud;
 }
@@ -638,7 +638,7 @@ export async function prepareSignIn(connectedAs: string | null): Promise<boolean
  * taken: the return is finished by `prepareSignIn`.
  */
 export function backFromRenewing(): { leftAt: number; before: number } | null {
-  if (isDesktop) return null;
+  if (isTauri) return null;
   const params = new URLSearchParams(window.location.search);
   if (!params.has('code') && !params.has('error')) return null;
   const pending = readJson<Pending>(sessionStorage, PENDING);

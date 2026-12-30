@@ -3,7 +3,8 @@ dist/
 *.log
 .DS_Store
 target/
-gen/
+**/gen/*
+!apps/desktop/src-tauri/gen/apple/
 .claude/
 .wrangler/
 apps/mcp/bundle/

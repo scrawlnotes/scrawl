@@ -13,7 +13,7 @@ import { serverFailure } from './ServerConnect';
 import { hostOf, type KnownServer, serverAccount, useKnownServers } from './servers';
 import type { SettingsValues } from './Settings';
 import { ActionSheet } from './sheets';
-import { isDesktop, openUrlOnDesktop } from './storage';
+import { isDesktop, isTauri, openUrlOnDesktop } from './storage';
 import { setBackground, useBackground } from './tray';
 
 // Settings › Agents (design/agent.md, 8.1): the person's agents, each once, wherever they are
@@ -53,7 +53,7 @@ export const ANTIGRAVITY_FILE = /Windows/.test(navigator.userAgent) ? '%USERPROF
 export const antigravityConfig = (name: string, url: string | null) =>
   JSON.stringify({ mcpServers: { [name]: url ? { serverUrl: mcpAddress(url) } : { command: 'npx', args: ['-y', MCP_PACKAGE] } } }, null, 2);
 
-const openLink = (href: string) => (isDesktop ? void openUrlOnDesktop(href).catch(() => undefined) : void window.open(href, '_blank', 'noopener'));
+const openLink = (href: string) => (isTauri ? void openUrlOnDesktop(href).catch(() => undefined) : void window.open(href, '_blank', 'noopener'));
 
 /** A day as a row says it: `Oct 15`. */
 const dayText = (at: number) => new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });

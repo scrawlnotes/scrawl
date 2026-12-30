@@ -1,7 +1,7 @@
 import { addDays, type CalendarEvent, dayIn, OutlookReader, OutlookWriter } from '@scrawlnotes/core';
 import { AUTHORITY, BACK, clientId, postFromPage, postFromShell, postViaWorker, throughWorker, tokenRequest } from './cloud';
 import { calendarAccount, type CalendarSource } from './calendarAccount';
-import { isDesktop } from './storage';
+import { isTauri } from './storage';
 
 // Outlook's calendar in Scrawl (design/outlook-calendar.md): Microsoft's sign-in for it, apart
 // from OneDrive's, through the app's registration. In the browser it comes back where OneDrive's
@@ -26,14 +26,14 @@ export const outlook = calendarAccount({
       ...extra,
     })}`,
   desktopRedirect: (port) => `http://localhost:${port}`,
-  tokens: (form, web) => tokenRequest(isDesktop ? postFromShell : web ? postViaWorker : postFromPage, { ...form, scope: SCOPES }),
+  tokens: (form, web) => tokenRequest(isTauri ? postFromShell : web ? postViaWorker : postFromPage, { ...form, scope: SCOPES }),
   back: () => (throughWorker() ? BACK : '/'),
   connect: { prompt: 'select_account' },
   renew: (email) => ({ prompt: 'none', ...(email ? { login_hint: email } : {}) }),
   renewsByLeaving: true,
   reader: (token) => new OutlookReader({ token }),
   writer: (token, timeZone) => new OutlookWriter({ token }, timeZone),
-  fake: !isDesktop && import.meta.env.DEV && import.meta.env.VITE_OUTLOOK !== 'real' ? fakeOutlook() : null,
+  fake: !isTauri && import.meta.env.DEV && import.meta.env.VITE_OUTLOOK !== 'real' ? fakeOutlook() : null,
 });
 
 // ---------- a stand-in while developing in the browser ----------

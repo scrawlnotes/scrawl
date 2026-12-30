@@ -1,7 +1,7 @@
 import { isPhone } from './device';
 import { log } from './log';
 import { APP_VERSION } from './pwa';
-import { isDesktop } from './storage';
+import { isDesktop, isIosApp } from './storage';
 
 // How long the app takes to open, written to the device's log a step a line: the page going to
 // Microsoft and back to renew the sign-in, the page's code, the sign-in, the shell drawn, each
@@ -29,7 +29,7 @@ export function openingLeaves(hoursOld: number): number {
   return performance.now();
 }
 
-const where = () => (isDesktop ? 'desktop' : isPhone() ? 'web, phone' : 'web');
+const where = () => (isIosApp ? 'ios app' : isDesktop ? 'desktop' : isPhone() ? 'web, phone' : 'web');
 
 /**
  * As the page's code runs: how long it was at Microsoft, when it comes back from renewing the

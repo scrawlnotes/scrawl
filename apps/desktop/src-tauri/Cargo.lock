@@ -3720,11 +3720,14 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 name = "scrawl"
 version = "0.1.56"
 dependencies = [
+ "apple-native-keyring-store",
  "block2",
  "clipboard-win",
  "keyring",
+ "keyring-core",
  "notify-debouncer-full",
  "objc2",
+ "objc2-foundation",
  "objc2-user-notifications",
  "reqwest",
  "serde",

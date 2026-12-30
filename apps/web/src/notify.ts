@@ -8,7 +8,7 @@ import { clock } from './chatMedia';
 import { type ChatServer, store } from './chatStore';
 import { onIos, standalone } from './device';
 import { takeClicks } from './notificationClicks';
-import { isDesktop } from './storage';
+import { isDesktop, isIosApp } from './storage';
 
 // Notifications of new messages on this device (design/chat.md, 6). On the desktop the app shows
 // them itself, from the live channel, while it runs, in the tray too (src-tauri/src/alerts.rs). In
@@ -61,6 +61,8 @@ const listeners = new Set<() => void>();
 
 function stateNow(): NotifyState {
   if (isDesktop) return read(CHOICE) === 'off' ? 'off' : 'on';
+  // Push to the iOS app goes through Apple, design/mobile.md 4: it is not there yet.
+  if (isIosApp) return 'unsupported';
   if (onIos() && !standalone()) return 'homeScreen';
   if (!canPush()) return 'unsupported';
   if (Notification.permission === 'denied') return 'blocked';

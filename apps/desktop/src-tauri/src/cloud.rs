@@ -225,8 +225,20 @@ const PART: usize = 2048;
 /// One at a time: requests ask for the same secret together, and macOS would ask for each.
 static STORE: Mutex<()> = Mutex::new(());
 
+#[cfg(target_os = "ios")]
+use keyring_core as keyring;
+
+#[cfg(not(target_os = "ios"))]
 fn entry(service: &str, name: &str) -> Result<keyring::Entry, String> {
     keyring::Entry::new(service, name).map_err(|e| e.to_string())
+}
+
+/// Readable from the phone's first unlock on: a notification that comes while it is locked needs
+/// the server's key (design/mobile.md 8).
+#[cfg(target_os = "ios")]
+fn entry(service: &str, name: &str) -> Result<keyring::Entry, String> {
+    use apple_native_keyring_store::protected::{AccessPolicy, Cred};
+    Cred::build(service, name, AccessPolicy::AfterFirstUnlock, None, false).map_err(|e| e.to_string())
 }
 
 fn part_name(name: &str, index: usize) -> String {

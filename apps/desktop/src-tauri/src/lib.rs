@@ -16,11 +16,17 @@ use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::Manager;
 use tauri_plugin_opener::OpenerExt;
 
+#[cfg(desktop)]
 mod alerts;
+#[cfg(desktop)]
 mod background;
 mod clipboard;
 mod cloud;
+#[cfg(target_os = "ios")]
+mod mobile;
+#[cfg(desktop)]
 mod update;
+#[cfg(desktop)]
 mod watch;
 
 #[derive(Serialize)]
@@ -300,7 +306,7 @@ struct SpaceEntry {
 }
 
 /// What the app remembers between runs. Kept in the app's own config folder, not in the vault.
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 struct Settings {
     /// The folder the notes are in.
     vault: Option<String>,
@@ -309,9 +315,58 @@ struct Settings {
     spaces: Vec<SpaceEntry>,
 }
 
+/// The folder of the app's own settings.
+fn config_home(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    #[cfg(target_os = "ios")]
+    return mobile::home(app);
+    #[cfg(not(target_os = "ios"))]
+    app.path().app_config_dir().map_err(|e| e.to_string())
+}
+
+/// The folder the spaces are in unless another is chosen. On iOS a folder of its own beside the settings.
+fn data_home(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    #[cfg(target_os = "ios")]
+    return Ok(mobile::home(app)?.join("Spaces"));
+    #[cfg(not(target_os = "ios"))]
+    app.path().app_data_dir().map_err(|e| e.to_string())
+}
+
 fn settings_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    Ok(dir.join("settings.json"))
+    Ok(config_home(app)?.join("settings.json"))
+}
+
+/// What the folders in the settings are kept relative to. iOS moves the app's folder with an
+/// update or a restore, so a whole path kept there would be of a folder that is gone; elsewhere none.
+fn moving_base(app: &tauri::AppHandle) -> Result<Option<PathBuf>, String> {
+    if cfg!(target_os = "ios") { data_home(app).map(Some) } else { Ok(None) }
+}
+
+impl Settings {
+    /// As read from the file; a missing or broken one reads as none kept.
+    fn read(text: &str, base: Option<&Path>) -> Settings {
+        let settings: Settings = serde_json::from_str(text).unwrap_or_default();
+        settings.with_folders(|folder| match base {
+            Some(base) => base.join(folder).to_string_lossy().into_owned(),
+            None => folder,
+        })
+    }
+
+    /// As the file keeps it.
+    fn text(self, base: Option<&Path>) -> Result<String, String> {
+        let kept = self.with_folders(|folder| match base.and_then(|base| Path::new(&folder).strip_prefix(base).ok()) {
+            Some(inside) => inside.to_string_lossy().into_owned(),
+            None => folder,
+        });
+        serde_json::to_string_pretty(&kept).map_err(|e| e.to_string())
+    }
+
+    fn with_folders(mut self, change: impl Fn(String) -> String) -> Settings {
+        self.vault = self.vault.map(&change);
+        for space in &mut self.spaces {
+            space.folder = space.folder.take().map(&change);
+        }
+        self
+    }
 }
 
 /// Lets the web view show files of the notes folder straight from disk (images, without
@@ -346,7 +401,7 @@ fn space_folder_name(name: &str) -> Option<String> {
 /// taken there gets a number.
 #[tauri::command]
 async fn space_folder_new(app: tauri::AppHandle, name: String) -> Result<String, String> {
-    let base = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let base = data_home(&app)?;
     let clean = space_folder_name(&name).ok_or("A space needs a name")?;
     blocking(move || {
         let mut dir = base.join(&clean);
@@ -385,10 +440,11 @@ fn space_copy_folder(folder: &Path, data: &Path, vault: Option<&str>, id: &str) 
 #[tauri::command]
 async fn space_folder_delete(app: tauri::AppHandle, folder: String) -> Result<(), String> {
     let settings_path = settings_file(&app)?;
-    let data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let data = data_home(&app)?;
+    let base = moving_base(&app)?;
     blocking(move || {
         let text = fs::read_to_string(settings_path).unwrap_or_default();
-        let settings: Settings = serde_json::from_str(&text).unwrap_or_default();
+        let settings = Settings::read(&text, base.as_deref());
         let Some(space) = settings.spaces.iter().find(|s| s.folder.as_deref() == Some(folder.as_str())) else {
             return Err("Not a space of this device".into());
         };
@@ -454,9 +510,10 @@ fn move_folder(from: &Path, to: &Path) -> Result<(), String> {
 #[tauri::command]
 async fn space_folder_move(app: tauri::AppHandle, id: String, to: String) -> Result<(), String> {
     let settings_path = settings_file(&app)?;
+    let base = moving_base(&app)?;
     blocking(move || {
         let text = fs::read_to_string(settings_path).unwrap_or_default();
-        let settings: Settings = serde_json::from_str(&text).unwrap_or_default();
+        let settings = Settings::read(&text, base.as_deref());
         let from = settings.spaces.iter().find(|s| s.id == id).and_then(|s| s.folder.clone()).ok_or("Not a space of this device")?;
         move_folder(Path::new(&from), Path::new(&to))
     })
@@ -474,8 +531,7 @@ async fn folder_exists(folder: String) -> bool {
 /// Where the notes go unless another folder is chosen: `Personal` in the app's own data folder
 /// (`AppDataRoaming` on Windows, `Library/Application Support` on macOS, `.local/share` on Linux).
 fn default_vault(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    Ok(dir.join("Personal"))
+    Ok(data_home(app)?.join("Personal"))
 }
 
 #[tauri::command]
@@ -489,13 +545,14 @@ async fn default_vault_folder(app: tauri::AppHandle) -> Result<String, String> {
 async fn settings_load(app: tauri::AppHandle) -> Result<Settings, String> {
     let settings_path = settings_file(&app)?;
     let fallback_dir = default_vault(&app)?;
+    let base = moving_base(&app)?;
     let settings = blocking(move || {
         let text = fs::read_to_string(&settings_path).unwrap_or_default();
-        let mut settings: Settings = serde_json::from_str(&text).unwrap_or_default();
+        let mut settings = Settings::read(&text, base.as_deref());
         if settings.vault.is_none() {
             fs::create_dir_all(&fallback_dir).map_err(message)?;
             settings.vault = Some(fallback_dir.to_string_lossy().into_owned());
-            let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+            let text = settings.clone().text(base.as_deref())?;
             write_atomic(&settings_path, text.as_bytes())?;
         }
         Ok(settings)
@@ -508,7 +565,7 @@ async fn settings_load(app: tauri::AppHandle) -> Result<Settings, String> {
 #[tauri::command]
 async fn settings_save(app: tauri::AppHandle, settings: Settings) -> Result<(), String> {
     let settings_path = settings_file(&app)?;
-    let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+    let text = settings.clone().text(moving_base(&app)?.as_deref())?;
     blocking(move || write_atomic(&settings_path, text.as_bytes())).await?;
     allow_vault(&app, &settings)
 }
@@ -520,8 +577,7 @@ struct Boot {
 }
 
 fn boot_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    Ok(dir.join("boot.json"))
+    Ok(config_home(app)?.join("boot.json"))
 }
 
 /// `#1e2229` as a colour; None for anything else.
@@ -551,6 +607,7 @@ async fn boot_color(app: tauri::AppHandle, bg: String) -> Result<(), String> {
 /// The page is drawn: a window that waited for it is shown, unless Scrawl started without one.
 #[tauri::command]
 fn window_ready(window: tauri::WebviewWindow) {
+    #[cfg(desktop)]
     if background::keeps_hidden(window.app_handle()) {
         return;
     }
@@ -575,10 +632,13 @@ fn open_window(app: &tauri::App, hidden: bool) -> Result<(), Box<dyn std::error:
         // The page's own colour before a theme is kept: the dark one.
         .unwrap_or(tauri::window::Color(0x1e, 0x22, 0x29, 255));
     let wait = cfg!(target_os = "macos") && !hidden;
-    let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
         .background_color(bg)
-        .visible(!wait && !hidden)
-        .build()?;
+        .visible(!wait && !hidden);
+    // No bar of ^ v and Done over the keyboard (design/mobile.md 2.5).
+    #[cfg(target_os = "ios")]
+    let builder = builder.with_input_accessory_view_builder(|_| None);
+    let window = builder.build()?;
     // Opened by the installer after an update, Windows would keep it behind the window in front.
     if !wait && !hidden {
         let _ = window.set_focus();
@@ -594,7 +654,9 @@ fn open_window(app: &tauri::App, hidden: bool) -> Result<(), Box<dyn std::error:
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_opener::init()).manage(cloud::Listeners::default());
+    #[cfg(desktop)]
+    let builder = builder
         // First: Scrawl started again while it runs brings its window back instead, unless it is
         // the computer starting it.
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -603,11 +665,8 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![background::BACKGROUND_ARG])))
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(cloud::Listeners::default())
         .manage(update::Updates::default())
         .manage(background::Background::default())
         .manage(watch::Watches::default())
@@ -628,7 +687,10 @@ pub fn run() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 background::on_close(window, api);
             }
-        })
+        });
+    #[cfg(mobile)]
+    let builder = builder.setup(|app| open_window(app, false));
+    builder
         .invoke_handler(tauri::generate_handler![
             boot_color,
             window_ready,
@@ -661,30 +723,47 @@ pub fn run() {
             cloud::secret_set,
             cloud::secret_delete,
             cloud::device_name,
+            #[cfg(desktop)]
             update::update_state,
+            #[cfg(desktop)]
             update::update_check,
+            #[cfg(desktop)]
             update::update_download,
+            #[cfg(desktop)]
             update::update_restart,
+            #[cfg(desktop)]
             background::tray_start,
+            #[cfg(desktop)]
             alerts::chat_notify,
+            #[cfg(desktop)]
             alerts::chat_unnotify,
+            #[cfg(desktop)]
             alerts::alerts_refused,
+            #[cfg(desktop)]
             alerts::alerts_settings,
+            #[cfg(desktop)]
             background::tray_status,
+            #[cfg(desktop)]
             background::background_get,
+            #[cfg(desktop)]
             background::background_set,
+            #[cfg(desktop)]
             background::autostart_get,
+            #[cfg(desktop)]
             background::autostart_set,
+            #[cfg(desktop)]
             background::quit_now,
+            #[cfg(desktop)]
             watch::watch_folders
         ])
         .build(tauri::generate_context!())
         .expect("error while running Scrawl")
-        .run(|app, event| match event {
-            tauri::RunEvent::ExitRequested { .. } => update::on_exit(app),
+        .run(|_app, event| match event {
+            #[cfg(desktop)]
+            tauri::RunEvent::ExitRequested { .. } => update::on_exit(_app),
             // The Dock's icon clicked with the window hidden or closed brings it back.
             #[cfg(target_os = "macos")]
-            tauri::RunEvent::Reopen { has_visible_windows: false, .. } => background::show(app),
+            tauri::RunEvent::Reopen { has_visible_windows: false, .. } => background::show(_app),
             _ => {}
         });
 }
@@ -752,6 +831,18 @@ mod tests {
         assert!(!from.exists());
         assert_eq!(fs::read_to_string(empty.join("Sales").join("Plan.md")).unwrap(), "# Plan");
         fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn folders_follow_an_app_folder_that_moves() {
+        let text = r#"{"vault":"/old/Spaces/Personal","spaces":[{"id":"sp-k7f3m2qa","folder":"/old/Spaces/Acme","name":"Acme"}]}"#;
+        let kept = Settings::read(text, None).text(Some(Path::new("/old/Spaces"))).unwrap();
+        assert!(!kept.contains("/old"));
+        let read = Settings::read(&kept, Some(Path::new("/new/Spaces")));
+        assert_eq!(read.vault.as_deref().map(Path::new), Some(Path::new("/new/Spaces/Personal")));
+        assert_eq!(read.spaces[0].folder.as_deref().map(Path::new), Some(Path::new("/new/Spaces/Acme")));
+        // On a computer a folder stays the whole path it was chosen as.
+        assert!(Settings::read(text, None).text(None).unwrap().contains("/old/Spaces/Acme"));
     }
 
     #[test]

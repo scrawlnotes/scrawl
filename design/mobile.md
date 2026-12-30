@@ -1,6 +1,6 @@
 # Mobil uygulama: iOS, sonra Android (taslak)
 
-Durum: 10 Aralık 2026 taslak; 12 Aralık'ta 11'deki 1, 2, 3, 4 ve 15 onaylandı. Kod yazılmadı, mockup çizilmedi.
+Durum: 10 Aralık 2026 taslak; 12 Aralık'ta 11'deki 1, 2, 3, 4 ve 15, 29 Aralık'ta 16, 17 ve 18 onaylandı. 1. dilim sürüyor: iskelet iPhone simülatöründe açılıyor (10).
 
 Sohbette kullanıcının verdikleri (10 Aralık):
 
@@ -40,13 +40,15 @@ PLAN 5.1 "Capacitor veya Tauri mobile" diyor; 12 Ekim'de sohbette Tauri iOS konu
 - Masaüstüne özgü parçalar (tepsi, açılışta başlama, güncelleyici, tek pencere, klasör izleme) `#[cfg(desktop)]` altına girer. iOS'a özgü olanlar yeni bir `mobile.rs`'te.
 - iOS ayarları `tauri.ios.conf.json`'da: bundle id `app.scrawlnotes`, en düşük iOS 17.4 (2.6'daki giriş ve etkileşimli widget bunu ister).
 - Swift tarafı yerel bir Tauri eklentisidir (`plugins/scrawl-ios`): CallKit, push numarası, paylaşılanlar, widget, Spotlight, titreşim. Web paketi onu `invoke` ile çağırır.
-- Ek hedefler Xcode projesine `gen/apple/project.yml` (XcodeGen) ile eklenir: bildirim servisi (Notification Service Extension), paylaşma (Share Extension), widget'lar ve Siri (WidgetKit + App Intents). Hepsi aynı App Group'u (`group.app.scrawlnotes`) ve aynı Keychain grubunu paylaşır.
-- Web tarafında `isDesktop` bugün `'__TAURI_INTERNALS__' in window`; iOS'ta da doğru olur. İkiye ayrılır: `isTauri` (gerçek klasör, Keychain) ve `isDesktop` (tepsi, güncelleyici, açılışta başlama, `oauth_listen`).
+- Xcode projesi `gen/apple`'dadır ve depoya girer; ayarları `project.yml`'de (XcodeGen). Ek hedefler oradan eklenir: bildirim servisi (Notification Service Extension), paylaşma (Share Extension), widget'lar ve Siri (WidgetKit + App Intents). Hepsi aynı App Group'u (`group.app.scrawlnotes`) ve aynı Keychain grubunu paylaşır.
+- Web tarafında `isTauri` (gerçek klasör, Keychain), `isIosApp` ve `isDesktop` (tepsi, güncelleyici, açılışta başlama, klasör seçme) ayrıdır (`storage.ts`).
+- iOS 27 SDK'sı `UIApplicationSceneManifest` ister; `project.yml`'de var.
 
 ### 2.2 Dosyalar gerçek bir klasörde
 
-- Space'ler masaüstündeki gibi gerçek klasörlerdir, App Group'un içinde: `Spaces/<id>/`. Web paketi bugünkü `TauriFs`'i ve `fs_*` komutlarını kullanır; telefondaki web'in OPFS'i native'de yoktur.
+- Space'ler masaüstündeki gibi gerçek klasörlerdir, App Group'un içinde: `Spaces/<ad>/`; ayar dosyası `settings.json` yanlarındadır. Web paketi bugünkü `TauriFs`'i ve `fs_*` komutlarını kullanır; telefondaki web'in OPFS'i native'de yoktur.
 - Neden şart: widget, paylaşma, bildirimde cevap ve Siri, WebView'den ayrı küçük programlardır; tarayıcı depolamasını okuyamazlar, App Group'taki dosyaları okurlar.
+- iOS uygulamanın klasörünü güncellemede ya da geri yüklemede başka yere taşıyabilir. Bu yüzden ayarlarda tam yol değil `Spaces/` içindeki yer durur, tam yol her açılışta bulunur; kişisel space'in sync kaydı da yola bağlı değildir.
 - PWA'daki veri native'e taşınamaz: Safari'nin deposuna başka uygulama erişemez. Sync'li space'ler bağlanınca iner. Sync'siz kişisel space için 11'de karar var.
 
 ### 2.3 Oturum Keychain'de
@@ -68,7 +70,10 @@ Sunucu, OneDrive, Google ve Outlook anahtarları bugün masaüstünde `keyring` 
 
 ### 2.6 OneDrive, Google ve Outlook'a giriş
 
-Masaüstü bugün tarayıcıyı açıp `localhost`'ta dönüşü bekliyor (`oauth_listen`); iOS'ta bu yok. iOS 17.4'ten beri `ASWebAuthenticationSession` https dönüşünü yakalıyor: web'in dönüş adresleri (`app.scrawlnotes.com/onedrive` ve `/google`) ve anahtar değişimi için Worker'daki `/microsoft` ve `/google` aynen kullanılır. Azure'a ve Google'a yeni dönüş adresi yazmak gerekmez.
+Masaüstü bugün tarayıcıyı açıp `localhost`'ta dönüşü bekliyor (`oauth_listen`); iOS'ta bu yok. iOS 17.4'ten beri `ASWebAuthenticationSession` https dönüşünü yakalıyor: web'in dönüş adresleri (`app.scrawlnotes.com/onedrive` ve Google için `/`) kullanılır; Azure'a ve Google'a yeni dönüş adresi yazmak gerekmez.
+
+- Bunun için alan adı dosyasında ve uygulamada `applinks`'in yanında `webcredentials:app.scrawlnotes.com` da olmalı (14).
+- Anahtar değişimi Worker'daki `/microsoft` ve `/google`'dan geçer, ama Worker bugün yalnız `https://app.scrawlnotes.com` ve `http://localhost:5173`'ten geleni kabul ediyor; uygulamanın adresi `tauri://localhost`'tur. İsteği kabuk (Rust) atar ya da Worker bu adresi de tanır; dönüş adresi iki durumda da `app.scrawlnotes.com`'unkidir.
 
 ### 2.7 Arayüzün güncellenmesi
 
@@ -108,6 +113,14 @@ Kendi hesabını silmek (12 Aralık, kullanıcının kararı: mesajlar silinir):
 - Owner silemez; sayfada "As its owner, your account stays while the server runs." yazar.
 - Silen cihazda sunucunun space'leri kopyalarıyla birlikte kalkar, sunucu listeden çıkar. Aynı e-posta sonra davetle yeni biri olarak gelebilir.
 - Web'de, masaüstünde ve telefonda aynı; Help › Server'da bir cümle.
+
+### 2.9 Şikâyet ve engelleme
+
+Apple, insanların içerik paylaştığı uygulamada dört şey ister (App Review 1.2, 29 Aralık'ta okundu); metinde ekip içi mesajlaşma için istisna yok: uygunsuz içeriği süzmek, şikâyet edilebilmesi ve zamanında karşılık verilmesi, rahatsız eden kişiyi engellemek, görünür bir iletişim adresi.
+
+- Mesajın menüsünde Report, kişide Block (29 Aralık, kullanıcı onayladı). Şikâyet sunucunun Owner ve Admin'ine gider.
+- Süzmenin nasıl olacağı ve iletişim adresinin yeri bu işin tasarımında sorulur; mockup önce çizilir.
+- 3. dilimden önce biter, çünkü ilk başvuru 3. dilimin sonundadır (10).
 
 ## 3. Aramalar
 
@@ -149,7 +162,7 @@ APNs'in anahtarı uygulamayı yayınlayanda durur, ekiplerin sunucusu tutamaz. B
 - Ayrı bir Worker'dır; `app.scrawlnotes.com`'un Worker'ına dokunmaz. Ücretsiz planda günde 100.000 istek ve istek başına 10 ms işlemci; Apple'ı beklerken geçen süre sayılmaz. Sınır aşılırsa fatura çıkmaz, o günün kalanı hata alır (Error 1027).
 - Hiçbir şey yazmaz; yalnız Apple'ın giriş anahtarını (JWT) KV'de tutar. Apple anahtarın 20 dakikadan sık yenilenmesini reddediyor; Worker'ın kopyaları ayrı yaşadığı için ortak yer KV'dir. 50 dakikada bir yenilenir, günde 30 kadar yazma (ücretsiz sınır 1.000).
 - Gizli anahtarlar Worker'ın secret'larında: `APNS_KEY` (.p8), `APNS_KEY_ID`, `APNS_TEAM_ID`; Android gelince `FCM_SERVICE_ACCOUNT`. Repoya girmez.
-- Workers'tan Apple'a HTTP/2 gönderimini henüz denemedim; Workers için yazılmış bir kütüphane düz `fetch()` kullanıyor. Dilimin ilk işi sandbox'a tek push. Olmazsa aktarıcı bizim sunucuda (İlkbyte, Coolify) küçük bir container olur.
+- Workers'tan Apple'a HTTP/2 gönderimini henüz denemedim; Workers için yazılmış bir kütüphane düz `fetch()` kullanıyor. Bu, 1. dilimle birlikte denenir: Worker'dan Apple'ın sandbox'ına tek push (kullanıcının Apple hesabından bir push anahtarı, `.p8`, gerekir). Olmazsa aktarıcı bizim sunucuda (İlkbyte, Coolify) küçük bir container olur.
 
 ### 4.3 Şifreleme
 
@@ -199,10 +212,11 @@ iOS uygulamayı ara ara arka planda uyandırır (`BGAppRefreshTask`); ne zaman v
 ## 7. App Store
 
 - **İnceleme:** kişisel space sunucusuz çalıştığı için inceleyen hesapsız deneyebilir. Chat ve arama için bizim sunucuda (`scrawl.kaanarslan.dev`) bir deneme hesabı verilir.
-- **Kurallar:** 2.8'deki hesap silme; gizlilik dosyası (`PrivacyInfo.xcprivacy`) ve App Store'daki gizlilik etiketi (başvurudan önce koda bakılarak doldurulur; aktarıcı yalnız iletir); şifreleme beyanı (yalnız standart şifreleme).
+- **Paketlenmiş web sitesi (4.2):** Apple uygulamanın bir web sitesinden öteye geçmesini ister; kararı inceleyen kişi verir, garantisi yoktur. Karşılığımız: gerçek dosyalar, internetsiz ve hesapsız çalışma, CallKit'li native arama, bildirimde cevap. İlk başvuru bu yüzden 3. dilimin sonunda; onaylanınca yayın elle başlatılır. Reddedilirse takılınan ekran native yapılır (ilk adaylar alt menü, görev listesi, sohbet).
+- **Kurallar:** 2.8'deki hesap silme; 2.9'daki şikâyet ve engelleme; gizlilik dosyası (`PrivacyInfo.xcprivacy`) ve App Store'daki gizlilik etiketi (başvurudan önce koda bakılarak doldurulur; aktarıcı yalnız iletir); şifreleme beyanı (yalnız standart şifreleme).
 - **Para:** uygulamada satış yok; lisans sunucudadır (PLAN 5.5). App Store'un ödeme kuralına girmez.
 - **Dağıtım:** `ios-v*` etiketi GitHub Actions'ta macOS runner'da derler, App Store Connect API anahtarıyla TestFlight'a yükler. Dahili test (100 kişiye kadar) incelemesiz; App Store'a gönderim elle. Repo açık olduğu için macOS runner ücretsiz.
-- **Xcode:** 28 Nisan 2026'dan beri App Store Connect'e yükleme Xcode 26 ve iOS 26 SDK ister; runner'ın Xcode'u yeter. Mac mini yalnız iPhone'a doğrudan kurup denemek için; Xcode 26.4 macOS Tahoe 26.2 ister, Sequoia 15.6'da en yenisi 26.3.
+- **Xcode:** Nisan 2027'den itibaren App Store Connect'e yükleme iOS 27 SDK'sı, yani Xcode 27 ister; GitHub'daki runner'ın da Xcode 27'si kullanılır. Kullanıcının Mac'inde Xcode 27.3 var, derleme ve simülatör orada; Mac mini gerekmez.
 - **Sürüm numarası:** masaüstüyle aynı, About'taki tek numara (11'de karar).
 
 ## 8. Güvenlik
@@ -218,12 +232,12 @@ Aynı Tauri projesine Android eklenir; çoğu iş aynıdır. Farklar: bildirim F
 
 ## 10. Dilimler
 
-1. **Temel:** Tauri iOS, App Group klasörü, Keychain, `isTauri`/`isDesktop` ayrımı, linkler, girişler (2.6), klavye çubuğu, saat şeridi, titreşim, eski sürüm uyarısı (2.7), hesap silme, TestFlight ve CI.
-2. **Bildirimler:** aktarıcı Worker'ı (önce sandbox'a tek push), sunucu (`push_devices`, `/push/native`, şifreleme, `SCRAWL_PUSH_RELAY`, ayrı sunucu sürümü), bildirim servisi, Reply ve Mark as read, gruplama.
-3. **Aramalar:** LiveKit Swift SDK, native arama ekranı, ses çıkışı ve ahize, CallKit, VoIP push, başka cihazda açılınca susma.
+1. **Temel:** Tauri iOS, App Group klasörü, Keychain, `isTauri`/`isDesktop` ayrımı, linkler, girişler (2.6), klavye çubuğu, saat şeridi, titreşim, eski sürüm uyarısı (2.7), hesap silme, TestFlight ve CI; aktarıcının tek push denemesi (4.2). Biten (29 Aralık): iskelet, App Group klasörü, Keychain, ayrım, klavye çubuğu, saat şeridinin rengi; simülatörde denendi. Hesap silme 12 Aralık'ta bitti.
+2. **Bildirimler:** aktarıcı Worker'ı, sunucu (`push_devices`, `/push/native`, şifreleme, `SCRAWL_PUSH_RELAY`, ayrı sunucu sürümü), bildirim servisi, Reply ve Mark as read, gruplama; şikâyet ve engelleme (2.9).
+3. **Aramalar:** LiveKit Swift SDK, native arama ekranı, ses çıkışı ve ahize, CallKit, VoIP push, başka cihazda açılınca susma. Sonunda ilk App Store başvurusu: gizlilik etiketi, ekran görüntüleri, deneme hesabı (7).
 4. **Dışarıdan giriş:** paylaşma, Siri ve Kısayollar, Action button.
 5. **Uygulama kapalıyken:** widget'lar, Spotlight, arka planda sync denemesi.
-6. **Yayın:** Help (iPhone uygulaması, bildirimlerin aktarıcıdan geçtiği), ekran görüntüleri, gizlilik etiketi, App Store başvurusu.
+6. **Yayın:** Help (iPhone uygulaması, bildirimlerin aktarıcıdan geçtiği), son özelliklerle güncel App Store sayfası.
 
 Bitti sayılır: App Store'dan kurulan Scrawl'da ekran kilitliyken arama sürüyor ve Speaker seçiliyor; uygulama kapalıyken gelen arama kilit ekranında çalıyor; mesaj bildiriminde Reply ile cevap gidiyor; Safari'den paylaşılan link Quick note oluyor; widget'ta bugünün görevi tiklenince bitiyor ve öbür cihazlarda da bitmiş görünüyor.
 
@@ -246,6 +260,9 @@ Sohbette numaralı liste olarak sunulur; kullanıcı onaylayınca buraya "onayl�
 13. Arka planda sync önce denenir; olmazsa sonraya.
 14. Native ilk açılışta bir kez "Remove Scrawl from your Home Screen" der (iki kez bildirim gelmesin).
 15. Onaylı (12 Aralık): iOS uygulamasının sürüm numarası masaüstüyle aynı.
+16. Onaylı (29 Aralık): ekranlar WebView'de kalır; React Native ya da tamamen Swift seçilmedi. Bir ekran telefonda yetmezse ya da Apple takılırsa yalnız o ekran native yapılır.
+17. Onaylı (29 Aralık): ilk App Store başvurusu 3. dilimin sonunda (7).
+18. Onaylı (29 Aralık): mesajda Report, kişide Block, 3. dilimden önce (2.9).
 
 ## 12. Dışarıda bırakılanlar (onay bekliyor)
 
@@ -270,6 +287,8 @@ Sohbette numaralı liste olarak sunulur; kullanıcı onaylayınca buraya "onayl�
 
 - [Apple: App Review, ortalama 24 saat](https://developer.apple.com/news/?id=uijoypq9)
 - [Apple: App Review Guidelines (2.5.2)](https://developer.apple.com/app-store/review/guidelines/)
+- [Apple forumu: ASWebAuthenticationSession'ın https dönüşü `webcredentials` ister](https://developer.apple.com/forums/thread/755809)
+- [Apple: App Store'a gönderim, Nisan 2027 SDK şartı](https://developer.apple.com/app-store/submissions/)
 - [Apple: Developer Program License Agreement (3.3.1(B))](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/)
 - [Apple: SDK en düşük gereksinimleri](https://developer.apple.com/news/upcoming-requirements/)
 - [Apple: Xcode sürümlerinin sistem gereksinimleri](https://developer.apple.com/xcode/system-requirements)

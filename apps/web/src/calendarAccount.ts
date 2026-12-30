@@ -17,7 +17,7 @@ import {
 import { t } from '@scrawlnotes/i18n';
 import { useEffect, useSyncExternalStore } from 'react';
 import { invoke, pkce, randomText, readJson, type TokenAnswer } from './cloud';
-import { isDesktop } from './storage';
+import { isTauri } from './storage';
 
 // A calendar account in Scrawl, Outlook's or Google's (design/outlook-calendar.md 4, 11.1): a
 // sign-in of its own, apart from OneDrive's and Drive's, and the events of the calendars the person
@@ -120,17 +120,17 @@ export function calendarAccount(p: CalendarProvider) {
   let asking: Promise<string> | null = null;
 
   async function keptKey(): Promise<string | null> {
-    if (isDesktop) return invoke<string | null>('secret_get', { name: p.secret });
+    if (isTauri) return invoke<string | null>('secret_get', { name: p.secret });
     return readJson<{ key: string }>(localStorage, BROWSER_KEY)?.key ?? null;
   }
 
   /** In the browser: whether the kept key came through the Worker, and lasts. */
-  const keptIsWeb = () => !isDesktop && readJson<{ web?: boolean }>(localStorage, BROWSER_KEY)?.web === true;
+  const keptIsWeb = () => !isTauri && readJson<{ web?: boolean }>(localStorage, BROWSER_KEY)?.web === true;
   /** Whether the sign-in being finished came back through the Worker's address. */
   let signingWeb = false;
 
   async function keepKey(key: string, fresh: boolean) {
-    if (isDesktop) return invoke('secret_set', { name: p.secret, value: key });
+    if (isTauri) return invoke('secret_set', { name: p.secret, value: key });
     // A page's renewed key ends when the first one does, a day after the sign-in, where keys do.
     const was = readJson<{ since: number; web?: boolean }>(localStorage, BROWSER_KEY);
     const since = fresh ? Date.now() : (was?.since ?? Date.now());
@@ -144,7 +144,7 @@ export function calendarAccount(p: CalendarProvider) {
 
   async function forgetKey() {
     access = null;
-    if (isDesktop) await invoke('secret_delete', { name: p.secret }).catch(() => undefined);
+    if (isTauri) await invoke('secret_delete', { name: p.secret }).catch(() => undefined);
     else localStorage.removeItem(BROWSER_KEY);
   }
 
@@ -222,7 +222,7 @@ export function calendarAccount(p: CalendarProvider) {
    * online. Returns false when the page is leaving.
    */
   async function prepare(): Promise<boolean> {
-    if (isDesktop || fake) return true;
+    if (isTauri || fake) return true;
     const params = new URLSearchParams(window.location.search);
     const pending = readJson<Pending>(sessionStorage, PENDING);
     if (pending && (params.has('code') || params.has('error')) && params.get('state') === pending.state) {
@@ -443,7 +443,7 @@ export function calendarAccount(p: CalendarProvider) {
         if (fake) {
           await new Promise((resolve) => setTimeout(resolve, 900));
           await signedInWith({ access_token: 'fake', refresh_token: 'fake', expires_in: 3600 });
-        } else if (isDesktop) await signInOnDesktop(more);
+        } else if (isTauri) await signInOnDesktop(more);
         else await leave('connect', undefined, more);
       } catch (error) {
         fail(error);

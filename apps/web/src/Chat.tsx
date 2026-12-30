@@ -42,7 +42,7 @@ import { type Hit, type HitFilters, useMessageSearch } from './messageSearch';
 import { hostOf } from './servers';
 import { Sheet, suppressClick } from './sheets';
 import { ITEM_DRAG_TYPE } from './Sidebar';
-import { clipboardFilesOnDesktop, isDesktop, openUrlOnDesktop } from './storage';
+import { clipboardFilesOnDesktop, isDesktop, isTauri, openUrlOnDesktop } from './storage';
 import { isPhone, onIos, pageBox, pageWindow } from './device';
 import { backFromEdge, haptic } from './motion';
 import { CallButtons, CallCard, callIn } from './calls/CallParts';
@@ -1837,7 +1837,7 @@ function onBodyClick(event: MouseEvent, onLink: (href: string) => void) {
   }
   // The desktop window opens no new window for target="_blank": a web address opens in the browser, as a note's does.
   const web = at.closest<HTMLAnchorElement>('a[href]');
-  if (web && isDesktop) {
+  if (web && isTauri) {
     event.preventDefault();
     return void openUrlOnDesktop(web.href).catch(() => undefined);
   }

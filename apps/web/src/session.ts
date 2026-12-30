@@ -429,7 +429,7 @@ import {
   removeSpaceEntry,
   spaceEntries,
   fileUrl,
-  isDesktop,
+  isDesktop, isTauri,
   openFileOnDesktop,
   clipboardFilesOnDesktop,
   copyFileOnDesktop,
@@ -1728,7 +1728,7 @@ export class Session {
       return;
     }
     if (!isInsideHref(href)) {
-      if (isDesktop) void openUrlOnDesktop(href).catch(() => undefined);
+      if (isTauri) void openUrlOnDesktop(href).catch(() => undefined);
       else window.open(href, '_blank', 'noopener');
       return;
     }
@@ -2366,7 +2366,7 @@ export class Session {
     try {
       const path = this.attached(home, src);
       if (isMarkdownFile(path)) return this.readMarkdown(path);
-      if (isDesktop) await openFileOnDesktop(path);
+      if (isTauri) await openFileOnDesktop(path);
       else window.open(URL.createObjectURL(new Blob([await this.fs.readBlob(path)], { type: typeOf(path) })), '_blank', 'noopener');
     } catch {
       // A file that is gone or cannot be opened simply does not open.
@@ -2493,7 +2493,7 @@ export class Session {
         const src = copy.image ? await saveAttachment(fs, file, new Date(), options) : await saveFile(fs, file, options);
         this.sizes.set(this.attached(home, src), file.size);
         // In the browser the copied file is at hand, so the image need not be read back.
-        if (copy.image && !isDesktop) {
+        if (copy.image && !isTauri) {
           const attached = this.attached(home, src);
           const href = URL.createObjectURL(file);
           this.images.set(attached, Promise.resolve(href));
@@ -2656,7 +2656,7 @@ export class Session {
 
   /** The address an attached image loads from, by its path in the app: Files shows it small. */
   imageOf = (path: string): string | Promise<string> => {
-    if (isDesktop) return fileUrl(path);
+    if (isTauri) return fileUrl(path);
     let url = this.images.get(path);
     if (url) {
       this.images.delete(path);
@@ -4900,7 +4900,7 @@ export class Session {
       const options = { ...(progress && { onProgress: progress }), ...(signal && { signal }) };
       const src = pasted ? await saveAttachment(fs, file, new Date(), options) : await saveFile(fs, file, options);
       this.sizes.set(this.attached(board, src), file.size);
-      if (file.type.startsWith('image/') && !isDesktop) {
+      if (file.type.startsWith('image/') && !isTauri) {
         const attached = this.attached(board, src);
         const href = URL.createObjectURL(file);
         this.images.set(attached, Promise.resolve(href));
@@ -5481,7 +5481,7 @@ export class Session {
     if (isMarkdownFile(path)) return this.readMarkdown(path, name);
     try {
       if (this.awayAt(path) && !(await this.download(path))) return;
-      if (isDesktop) await openFileOnDesktop(path);
+      if (isTauri) await openFileOnDesktop(path);
       else window.open(URL.createObjectURL(new Blob([await this.fs.readBlob(path)], { type: typeOf(path) })), '_blank', 'noopener');
     } catch {
       // A file that is gone or cannot be opened simply does not open.

@@ -314,7 +314,7 @@ import { type TrashChoice, type TrashSpace, TrashView } from './Trash';
 import { TrashPreviewDialog, TrashPreviewPage } from './TrashPreview';
 import type { DescriptionHost } from './Description';
 import { type FileActions, fileSortItems, FilesView, fileTitle, Thumb, useIcon, useTitle, useWord } from './Files';
-import { type AskOneDrive, chooseSpaceFolder, clipboardFilesOnDesktop, downloadBlob, isDesktop, isOnDisk, openUrlOnDesktop, saveFile, saveTextFile } from './storage';
+import { type AskOneDrive, chooseSpaceFolder, clipboardFilesOnDesktop, downloadBlob, isDesktop, isTauri, isOnDisk, openUrlOnDesktop, saveFile, saveTextFile } from './storage';
 
 type OpenDialog =
   // A folder's menu chooses the kind and the folder; Create alone leaves them to be chosen. The
@@ -2699,7 +2699,7 @@ export function App() {
     openRecord: (dir, id) => taskActions.openRecord(dir, id),
     openNote: (path) => void session.open(path),
     // The desktop app hands an address to the system; in a browser it opens beside the app.
-    openLink: (href) => (isDesktop ? void openUrlOnDesktop(href).catch(() => undefined) : void window.open(href, '_blank', 'noopener')),
+    openLink: (href) => (isTauri ? void openUrlOnDesktop(href).catch(() => undefined) : void window.open(href, '_blank', 'noopener')),
     menu: (event, items, head) => (phone ? showSheet(items, head) : openMenu(event, items)),
     ...(phone && {
       show: (dir: string, id: string) => setRecordAsked({ dir, id }),

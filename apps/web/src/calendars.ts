@@ -4,7 +4,7 @@ import type { CalendarState } from './calendarAccount';
 import { isMeetingEvent, openMeetingLink, useMeetingEvents } from './calls/meetingStore';
 import { google } from './google';
 import { outlook } from './outlook';
-import { isDesktop, openUrlOnDesktop } from './storage';
+import { isTauri, openUrlOnDesktop } from './storage';
 
 // The calendar accounts together, Google's and Outlook's (design/outlook-calendar.md 11.1): their
 // events in one list wherever Scrawl shows a day, each in its calendar's color, opening where it is;
@@ -43,7 +43,7 @@ export const calendarColor = (event: Pick<CalendarEvent, 'calendar'>) => (isMeet
 /** Opens an event where it is, in Outlook or in Google Calendar; a meeting, its window. */
 export function openCalendarEvent(event: CalendarEvent) {
   if (!event.link || openMeetingLink(event.link)) return;
-  if (isDesktop) void openUrlOnDesktop(event.link);
+  if (isTauri) void openUrlOnDesktop(event.link);
   else window.open(event.link, '_blank', 'noopener');
 }
 

@@ -1,7 +1,7 @@
 import { addDays, type CalendarEvent, dayIn, GoogleReader, GoogleWriter, RemoteOffline } from '@scrawlnotes/core';
 import { invoke, readTokenAnswer, type TokenPost } from './cloud';
 import { calendarAccount, type CalendarSource } from './calendarAccount';
-import { isDesktop } from './storage';
+import { isTauri } from './storage';
 
 // Google Calendar in Scrawl (design/outlook-calendar.md 11.1), apart from Google Drive's sign-in.
 // Google gives a browser no lasting key without the web registration's secret, so in the browser
@@ -47,7 +47,7 @@ const store = calendarAccount({
   secret: 'google-calendar',
   authorizeUrl: (redirect, state, challenge, extra) => {
     return `${AUTHORIZE}?${new URLSearchParams({
-      client_id: isDesktop ? DESKTOP_CLIENT : WEB_CLIENT,
+      client_id: isTauri ? DESKTOP_CLIENT : WEB_CLIENT,
       response_type: 'code',
       redirect_uri: redirect,
       scope: SCOPES,
@@ -59,7 +59,7 @@ const store = calendarAccount({
     })}`;
   },
   desktopRedirect: (port) => `http://127.0.0.1:${port}`,
-  tokens: async (form) => readTokenAnswer(await (isDesktop ? fromShell : fromWorker)(form)),
+  tokens: async (form) => readTokenAnswer(await (isTauri ? fromShell : fromWorker)(form)),
   // Google gives the lasting key only when it asks for consent.
   connect: { prompt: 'consent', scope: `${SCOPES} ${WRITE}` },
   renew: (email) => ({ prompt: 'consent', ...(email ? { login_hint: email } : {}) }),
@@ -70,7 +70,7 @@ const store = calendarAccount({
   // For an account connected before writing was asked for with reading, or one whose writing was left unticked:
   // Google adds it to what was granted before; a key from then on has both.
   write: { scope: WRITE, extra: (email) => ({ scope: `${SCOPES} ${WRITE}`, include_granted_scopes: 'true', prompt: 'consent', ...(email ? { login_hint: email } : {}) }) },
-  fake: !isDesktop && import.meta.env.DEV && import.meta.env.VITE_GOOGLE !== 'real' ? fakeGoogle() : null,
+  fake: !isTauri && import.meta.env.DEV && import.meta.env.VITE_GOOGLE !== 'real' ? fakeGoogle() : null,
 });
 
 export const google = {

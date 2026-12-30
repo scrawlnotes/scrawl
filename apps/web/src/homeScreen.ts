@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { onIos, standalone } from './device';
-import { isDesktop } from './storage';
+import { isTauri } from './storage';
 
 // Add to Home Screen (design/mockups.html, Tarayıcıdan girene): Scrawl opened in a phone's or a
 // tablet's browser says it can go on the Home Screen, where it opens full screen and can notify.
@@ -37,7 +37,7 @@ const listeners = new Set<() => void>();
 const android = () => /Android/.test(navigator.userAgent);
 
 function wayNow(): HomeWay {
-  if (isDesktop || standalone()) return null;
+  if (isTauri || standalone()) return null;
   if (onIos()) return 'steps';
   // A computer's browser keeps Get the desktop app.
   return install && android() ? 'install' : null;

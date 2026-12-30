@@ -1,6 +1,6 @@
 import { fillMe, type Me, type RemoteSignedOut, ServerAccount, type ServerAccountInfo, ServerError, ServerRemote, type ServerSignedIn, type SpaceEntry } from '@scrawlnotes/core';
 import { useSyncExternalStore } from 'react';
-import { isDesktop } from './storage';
+import { isTauri } from './storage';
 
 // The Scrawl servers this device is signed in to (design/server.md, section 7): each one's
 // address and who is signed in, for Add space to list; and each one's key, kept apart, in the
@@ -155,7 +155,7 @@ export const lastServer = (): KnownServer | undefined => knownServers().at(-1);
 
 /** This device's key on a server; null when it has none. */
 export async function serverKey(url: string): Promise<string | null> {
-  if (isDesktop) return invoke<string | null>('secret_get', { name: secretName(url) });
+  if (isTauri) return invoke<string | null>('secret_get', { name: secretName(url) });
   try {
     return localStorage.getItem(browserKey(url));
   } catch {
@@ -190,7 +190,7 @@ export const onServersChanged = (heard: () => void) => subscribe(heard);
 /** Signed in to a server, or set it up: its key is kept and it is listed, last. */
 export async function keepSignIn(url: string, { token, account }: ServerSignedIn): Promise<KnownServer> {
   markForgotten(url, false);
-  if (isDesktop) await invoke('secret_set', { name: secretName(url), value: token });
+  if (isTauri) await invoke('secret_set', { name: secretName(url), value: token });
   else localStorage.setItem(browserKey(url), token);
   // An email changed in Profile while signed out here is still to be told.
   const { emailTo } = knownServers().find((each) => each.url === url && each.id === account.id) ?? {};
@@ -317,7 +317,7 @@ export async function signOutOf(url: string) {
   await serverAccount(url)
     .signOut()
     .catch(() => undefined);
-  if (isDesktop) await invoke('secret_delete', { name: secretName(url) });
+  if (isTauri) await invoke('secret_delete', { name: secretName(url) });
   else localStorage.removeItem(browserKey(url));
   markForgotten(url, true);
   keepServers(knownServers().filter((each) => each.url !== url));

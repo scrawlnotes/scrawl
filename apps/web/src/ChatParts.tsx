@@ -10,7 +10,7 @@ import { isMarkdownFile, openMarkdownFile } from './markdownFiles';
 import { FIT, kept, placeOf, TAP_ZOOM, type Zoom, zoomedAt } from './photoZoom';
 import { askHome } from './homeScreen';
 import { closeBanner, turnOn, useNotify } from './notify';
-import { copyPicture, isDesktop, saveFile } from './storage';
+import { copyPicture, isTauri, saveFile } from './storage';
 
 // A message's files as its conversation shows them (design/chat.md, 4; design/mockups.html,
 // Messaging): photos in a grid that opens large, a video that plays where it is, a recording with
@@ -544,7 +544,7 @@ export async function copyImage(url: string, file: ChatFile) {
 
 /** Any other file: its name, size and kind. Open shows Markdown in the app, and what the browser shows there, else saves it. */
 export function FileRow({ url, file }: { url: string; file: ChatFile }) {
-  const viewable = !isDesktop && (file.type === 'application/pdf' || file.type.startsWith('text/'));
+  const viewable = !isTauri && (file.type === 'application/pdf' || file.type.startsWith('text/'));
   const open = async () => {
     if (isMarkdownFile(file.name))
       return openMarkdownFile({
