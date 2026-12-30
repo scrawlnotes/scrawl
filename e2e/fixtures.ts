@@ -3,6 +3,13 @@ import { test as base, type Browser, expect, type Locator, type Page, type TestI
 // Opens Scrawl on a page of a new device and waits for it to be ready; what nothing caught in it is kept.
 async function openDevice(page: Page, errors: string[]) {
   page.on('pageerror', (error) => errors.push(error.message));
+  // An iPhone keeps a sheet drawn in a page's scrolled part under the tab bar; this browser does not, so it is looked for.
+  await page.addInitScript(() =>
+    new MutationObserver(() => {
+      const sheet = document.querySelector('.mb-body .mb-sheet-back:not(.mb-leaving) .mb-sheet');
+      if (sheet) throw new Error(`The sheet “${sheet.getAttribute('aria-label')}” is in its page's scrolled part`);
+    }).observe(document, { childList: true, subtree: true }),
+  );
   await page.goto('/');
   // The welcome note opens on a new device once the space is ready. Dev serves the app's modules one by one: with several devices opening at once this takes a while.
   await expect(page.getByText('Welcome to Scrawl').first()).toBeVisible({ timeout: 30_000 });

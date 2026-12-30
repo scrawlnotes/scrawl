@@ -34,7 +34,7 @@ import { PhoneChatSearch } from './ChatSearch';
 import type { Hit } from './messageSearch';
 import { useAwakeWhileWriting } from './awake';
 import { measureKeyboard } from './keyboardMeasure';
-import { ActionSheet, AskSheet, Empty, setPhoneFrame, suppressClick, useViewport } from './sheets';
+import { ActionSheet, AskSheet, Empty, PageOnTop, setPhoneFrame, suppressClick, useViewport } from './sheets';
 import { LabelsPage } from './labels';
 import type { ChatLinks } from './Chat';
 import { type AccessList, AccessWindow, useAccessChoice } from './AccessWindow';
@@ -2365,7 +2365,7 @@ export function Phone(props: PhoneProps) {
           const classes = ['mb-page', depth, page.key === entering ? 'enter' : ''].filter(Boolean).join(' ');
           return (
             <section key={page.key} className={classes} aria-hidden={!onTop}>
-              {pageOf(page, place, index, shownPages)}
+              <PageOnTop.Provider value={onTop}>{pageOf(page, place, index, shownPages)}</PageOnTop.Provider>
             </section>
           );
         })}

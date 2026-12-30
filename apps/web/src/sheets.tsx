@@ -1,6 +1,6 @@
 import { KEYBOARD_COMING, keyboardOver } from '@scrawlnotes/editor';
 import { t } from '@scrawlnotes/i18n';
-import { Fragment, type KeyboardEvent, type ReactNode, type RefObject, type TouchEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, Fragment, type KeyboardEvent, type ReactNode, type RefObject, type TouchEvent, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import type { MenuHead, MenuItem } from './dialogs';
 import { Icon, type IconName } from './Icon';
@@ -106,6 +106,13 @@ export const setPhoneFrame = (frame: HTMLElement | null) => {
  * Priority menu then opened behind it.
  */
 export const overAll = (menu: ReactNode) => (phoneFrame ? createPortal(menu, phoneFrame.parentElement ?? phoneFrame) : menu);
+
+/**
+ * Within a page of the phone: whether it is the page on top; null outside pages. A sheet opened from
+ * a page is drawn in the phone's frame, over the tab bar: in the page's scrolled part an iPhone keeps
+ * it under the tab bar, its buttons cut off. While another page is over its own, it is not seen.
+ */
+export const PageOnTop = createContext<boolean | null>(null);
 
 /**
  * What a quick add sheet added last, said above it for a moment while the sheet stays open for
@@ -231,6 +238,7 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
   children: ReactNode;
 }) {
   const view = useViewport();
+  const onTop = useContext(PageOnTop);
   const back = useRef<HTMLDivElement>(null);
   const dim = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -304,11 +312,11 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
     place(0, at.height, settle(at.pull, -speed));
   };
 
-  return (
+  const drawn = (
     <div
       ref={back}
       className={view.keyboard ? 'mb-sheet-back kb' : 'mb-sheet-back'}
-      style={{ top: view.top, height: view.height }}
+      style={{ top: view.top, height: view.height, display: onTop === false ? 'none' : undefined }}
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
       <div ref={dim} className="mb-sheet-dim" aria-hidden="true" />
@@ -336,10 +344,12 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
         }}
       >
         <span className="mb-grab" aria-hidden="true" />
-        {children}
+        {/* A sheet over this one is drawn in it. */}
+        <PageOnTop.Provider value={null}>{children}</PageOnTop.Provider>
       </div>
     </div>
   );
+  return onTop !== null && phoneFrame ? createPortal(drawn, phoneFrame) : drawn;
 }
 
 /**

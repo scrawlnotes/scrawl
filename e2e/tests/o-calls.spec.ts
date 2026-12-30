@@ -681,6 +681,11 @@ test('a call’s window has the four calls before it, then the rest, and Escape 
   await dialog.getByRole('button', { name: 'Show 1 more' }).click();
   await expect(dialog.locator('.cl-wr')).toHaveCount(5);
   await expect(dialog.getByRole('button', { name: /^Show/ })).toHaveCount(0);
+  // A call coming in is over the window, and is declined there.
+  await fetch(`${SERVER}/api/v1/chat/${dm}/calls`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${ben}` }, body: JSON.stringify({ video: false }) });
+  await app.getByRole('alertdialog').getByRole('button', { name: 'Decline' }).click({ timeout: 20_000 });
+  await expect(app.getByRole('alertdialog')).toHaveCount(0);
+  await dialog.focus();
   await app.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });
