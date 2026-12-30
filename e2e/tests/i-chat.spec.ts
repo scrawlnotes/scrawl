@@ -172,9 +172,9 @@ test('a message’s menu copies it as it reads or as Markdown, and Copy copies w
   // Bold as the box makes it: what is typed with ** is kept as it was typed.
   await app.getByRole('textbox', { name: 'Message #general' }).click();
   await app.keyboard.type('The ');
-  await app.keyboard.press('Control+b');
+  await app.keyboard.press('ControlOrMeta+b');
   await app.keyboard.type('plan');
-  await app.keyboard.press('Control+b');
+  await app.keyboard.press('ControlOrMeta+b');
   await app.keyboard.type(' is ready');
   await app.keyboard.press('Enter');
   // Sent, not still on its way (that row has no data-id): only then has it a menu.

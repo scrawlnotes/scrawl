@@ -16,7 +16,8 @@ export function useNow(on: boolean, every = 1000): number {
     const timer = window.setInterval(() => setNow(Date.now()), every);
     return () => window.clearInterval(timer);
   }, [on, every]);
-  return now;
+  // Drawn between two ticks, as for a meeting that just came, it is the time then, not the last tick's.
+  return on ? Date.now() : now;
 }
 
 /** How long a call has lasted, as its clock shows it: 3:12, 1:04:31. */

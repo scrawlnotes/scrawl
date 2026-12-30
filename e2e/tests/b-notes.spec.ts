@@ -1,4 +1,4 @@
-import { browse, createNote, editor, expect, noteMenu, test, undoInNotice, vaultFile, typeInto } from '../fixtures';
+import { browse, CHOOSE_WORD, createNote, cutWrites, editor, expect, noteMenu, test, undoInNotice, vaultFile, typeInto } from '../fixtures';
 
 test('what is typed stays as typed, but a dash or a number at a line start makes a list (PLAN 4.2)', async ({ app, phone }) => {
   await createNote(app, phone, 'Typed');
@@ -11,7 +11,7 @@ test('what is typed stays as typed, but a dash or a number at a line start makes
 test('Bold from the format bar makes the chosen words bold', async ({ app, phone }) => {
   await createNote(app, phone, 'Formatted');
   await typeInto(editor(app), 'plain word');
-  await app.keyboard.press('Shift+Control+ArrowLeft');
+  await app.keyboard.press(CHOOSE_WORD);
   await app.getByRole('toolbar', { name: 'Formatting' }).getByRole('button', { name: 'Bold' }).click();
   await expect.poll(() => vaultFile(app, 'Formatted.md')).toBe('plain **word**');
 });
@@ -31,6 +31,28 @@ test('a note renamed from its menu keeps its text under the new name', async ({ 
   expect(await vaultFile(app, 'Draft.md')).toBeNull();
   await browse(app, phone);
   await expect(app.getByRole('button', { name: 'Final', exact: true }).first()).toBeVisible();
+});
+
+test('a note starred as the page closes, its save cut off, is in Favorites after, beside the one before it', async ({ app, phone }) => {
+  const star = async (name: string) => {
+    await createNote(app, phone, name);
+    await typeInto(editor(app), 'Kept');
+    await expect.poll(() => vaultFile(app, `${name}.md`)).toBe('Kept');
+    if (name === 'Second') await cutWrites(app);
+    await noteMenu(app, phone, name);
+    await app.getByRole('menuitem', { name: 'Add to favorites' }).click();
+  };
+  const favorites = () => vaultFile(app, '.scrawl/favorites.json');
+  await star('First');
+  await expect.poll(favorites).toContain('First.md');
+  if (phone) await browse(app, phone);
+  await star('Second');
+  await app.waitForTimeout(300);
+  expect(await favorites()).not.toContain('Second.md');
+  await app.reload();
+  await expect.poll(favorites, { timeout: 15_000 }).toMatch(/First\.md[^]*Second\.md/);
+  await browse(app, phone);
+  await expect(app.getByText('Favorites', { exact: true }).first()).toBeVisible();
 });
 
 test('a note deleted goes to Trash once asked, and Undo brings it back', async ({ app, phone }) => {

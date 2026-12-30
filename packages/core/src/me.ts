@@ -5,7 +5,7 @@ import type { VaultFs } from './fs';
 // the email may be empty; such a person shows as Unnamed where a name is expected, and the id
 // is what everything is tied to, so that a name set later reaches what was done before.
 
-const FILE = '.scrawl/me.json';
+export const ME_FILE = '.scrawl/me.json';
 
 /** The person's picture beside it, a small square JPEG, when they set one in Profile. */
 export const MY_PICTURE = '.scrawl/picture.jpg';
@@ -43,13 +43,13 @@ export const newMe = (name?: string, email?: string): Me => ({ id: crypto.random
 /** The person the personal space belongs to; none until the first start wrote one. */
 export async function loadMe(fs: VaultFs): Promise<Me | null> {
   try {
-    return parseMe(await fs.readText(FILE));
+    return parseMe(await fs.readText(ME_FILE));
   } catch {
     return null;
   }
 }
 
-export const saveMe = (fs: VaultFs, me: Me) => fs.writeText(FILE, serializeMe(me));
+export const saveMe = (fs: VaultFs, me: Me) => fs.writeText(ME_FILE, serializeMe(me));
 
 /**
  * The person, made with the first start without asking anything: an id of their own, the name

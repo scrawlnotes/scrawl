@@ -146,6 +146,9 @@ export const vaultFile = (page: Page, name: string) =>
     }
   }, name);
 
+/** The word before the caret, chosen with the keyboard as the computer's own system does it. */
+export const CHOOSE_WORD = process.platform === 'darwin' ? 'Shift+Alt+ArrowLeft' : 'Shift+Control+ArrowLeft';
+
 /** From now on no file this page writes gets its text, as when a page is closed in the middle of a save. */
 export const cutWrites = (page: Page) =>
   page.evaluate(() => {

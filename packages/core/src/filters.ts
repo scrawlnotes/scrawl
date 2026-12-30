@@ -59,7 +59,7 @@ export const GIVEN = { me: 'me', others: 'others', nobody: 'none' } as const;
 /** What Tasks asks as it opens (design/tasks.md 2.4): the user's own work, everywhere, and nothing else. */
 export const TASKS_OPENING: FilterChoices = { due: 'any', priorities: [], folders: [], text: '', assignees: [GIVEN.me] };
 
-const FILE = '.scrawl/filters.json';
+export const FILTERS_FILE = '.scrawl/filters.json';
 
 /** The words of a list, without what is not a word or is only spaces; none when nothing is left. */
 function words(raw: unknown): string[] | undefined {
@@ -133,7 +133,7 @@ export const serializeFilters = (filters: TaskFilter[], presets = 0) => `${JSON.
 /** The filters file of a vault; none when there is no file yet. */
 async function readFiltersFile(fs: VaultFs): Promise<FiltersFile> {
   try {
-    return parseFiltersFile(await fs.readText(FILE));
+    return parseFiltersFile(await fs.readText(FILTERS_FILE));
   } catch {
     return { filters: [], presets: 0 };
   }
@@ -145,7 +145,7 @@ export const loadFilters = async (fs: VaultFs): Promise<TaskFilter[]> => (await 
 /** Writes the saved filters, the file keeping which ready filters were given. */
 export async function saveFilters(fs: VaultFs, filters: TaskFilter[]): Promise<void> {
   const { presets } = await readFiltersFile(fs);
-  await fs.writeText(FILE, serializeFilters(filters, presets));
+  await fs.writeText(FILTERS_FILE, serializeFilters(filters, presets));
 }
 
 /** What the filters file says once the ready filters were taken away: an older version, which gave them at 1, gives none again. */
@@ -178,7 +178,7 @@ export async function clearPresetFilters(fs: VaultFs, starred: (id: string) => b
   const { filters, presets } = await readFiltersFile(fs);
   if (presets >= PRESETS || (presets === 0 && filters.length === 0)) return null;
   const left = filters.filter((filter) => !asGiven(filter) || starred(filter.id));
-  await fs.writeText(FILE, serializeFilters(left, PRESETS));
+  await fs.writeText(FILTERS_FILE, serializeFilters(left, PRESETS));
   return left;
 }
 

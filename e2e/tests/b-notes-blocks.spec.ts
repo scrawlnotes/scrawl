@@ -1,5 +1,5 @@
 import { type Page } from '@playwright/test';
-import { createNote, editor, expect, noteMenu, test, typeInto, vaultFile } from '../fixtures';
+import { CHOOSE_WORD, createNote, editor, expect, noteMenu, test, typeInto, vaultFile } from '../fixtures';
 
 const bar = (page: Page) => page.getByRole('toolbar', { name: 'Formatting' });
 
@@ -36,7 +36,7 @@ test('a callout from the format bar boxes the line', async ({ app, phone }) => {
 test('a word made a link keeps its address', async ({ app, phone }) => {
   await createNote(app, phone, 'Linked');
   await typeInto(editor(app), 'see docs');
-  await app.keyboard.press('Shift+Control+ArrowLeft');
+  await app.keyboard.press(CHOOSE_WORD);
   await bar(app).getByRole('button', { name: 'Link' }).click();
   await app.getByRole('combobox', { name: 'Link address' }).or(app.getByRole('textbox', { name: 'Link address' })).fill('https://example.com');
   await app.keyboard.press('Enter');

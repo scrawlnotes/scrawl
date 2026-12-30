@@ -2442,7 +2442,8 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
       field.style.paddingTop = '';
       field.style.marginTop = '';
     };
-  }, [phone, focused]);
+    // Empty, the box is taller (phone.css, `.blank`): its first letter changes both in one frame.
+  }, [phone, focused, text === '']);
 
   useEffect(() => {
     // Still in the tap on Reply, but once React is done: room is made for the keyboard at once, which it cannot do in an effect.

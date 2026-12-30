@@ -1,4 +1,4 @@
-import { addCard, newBoard, parseBoard, serializeBoard } from '@scrawlnotes/core';
+import { addCard, FAVORITES_FILE, LABELS_FILE, MemoryFs, MultiFs, newBoard, parseBoard, parseFavorites, parseLabels, saveFavorites, serializeBoard } from '@scrawlnotes/core';
 import { describe, expect, it } from 'vitest';
 
 // Session reads `window` and `localStorage` as it is imported; nothing here draws.
@@ -11,6 +11,7 @@ Object.assign(globalThis, {
 });
 
 const { Session } = await import('./session');
+const { UPCOMING } = await import('./items');
 
 describe('saving a note', () => {
   it('does not take its own save, still being written, for another program’s (no conflict copy)', async () => {
@@ -83,6 +84,7 @@ describe('a page that goes away before a change is in its file', () => {
     const s = new Session() as any;
     Object.assign(s, {
       fs: {
+        at: (at: string) => ({ local: at }),
         readText: async (at: string) => files.get(at)!,
         writeText: async (at: string, text: string) => (writes ? void files.set(at, text) : new Promise<void>(() => {})),
       },
@@ -119,5 +121,90 @@ describe('a page that goes away before a change is in its file', () => {
     expect(store.get('scrawl.unwritten')).toBeUndefined();
     s.goingAway();
     expect(store.get('scrawl.unwritten')).toBeUndefined();
+  });
+
+  it('leaves what the app closed in another tab kept, for the next opening to write', async () => {
+    const files = new Map([[path, serializeBoard(empty)]]);
+    const cut = session(files, false);
+    cut.changeBoard(path, (board: typeof empty) => addCard(board, { title: 'Press release' }));
+    cut.goingAway();
+
+    const other = session(files, true);
+    other.changeBoard(path, (board: typeof empty) => addCard(board, { title: 'From this tab' }));
+    await other.taskWrites;
+    expect(store.get('scrawl.unwritten')).toContain('Press release');
+
+    await session(files, true).writeUnsaved();
+    expect(titles(files.get(path)!)).toEqual(['From this tab', 'Press release']);
+  });
+});
+
+describe('settings changed as the page goes away', () => {
+  /** A session with these files, its writes ending or, once `cut`, never. */
+  const session = (personal: MemoryFs, team: MemoryFs) => {
+    const s = new Session() as any;
+    Object.assign(s, { personal, opened: new Map([['sp-0a1b2c3d', { fs: team }]]), fs: new MultiFs(personal, new Map([['sp-0a1b2c3d', team]])) });
+    return s;
+  };
+  const cut = (fs: MemoryFs) => Object.assign(fs, { writeText: () => new Promise<void>(() => {}) });
+  const uncut = (fs: MemoryFs) => delete (fs as Partial<MemoryFs>).writeText;
+  const starred = async (fs: MemoryFs) => parseFavorites(await fs.readText(FAVORITES_FILE)).map((each) => 'item' in each && each.item);
+
+  it('keeps the star and the label, and the next opening puts them beside what was written meanwhile', async () => {
+    const [personal, team] = [cut(new MemoryFs()), cut(new MemoryFs())];
+    const s = session(personal, team);
+    s.star({ item: 'Plan.md' }, true);
+    s.addLabel('@sp-0a1b2c3d/Launch.board.json', 'urgent');
+    s.goingAway();
+    // The writes begin, and are cut off.
+    await new Promise((done) => setTimeout(done));
+
+    uncut(personal);
+    uncut(team);
+    await saveFavorites(personal, [{ item: 'Elsewhere.md' }]);
+    await session(personal, team).writeUnsaved();
+    expect((await starred(personal)).sort()).toEqual(['Elsewhere.md', 'Plan.md']);
+    expect(parseLabels(await team.readText(LABELS_FILE)).map((label) => label.name)).toEqual(['urgent']);
+    expect(store.get('scrawl.unwritten')).toBeUndefined();
+  });
+
+  it('keeps only what is not written yet: a star put on, written, and taken off again stays off', async () => {
+    const [personal, team] = [new MemoryFs(), new MemoryFs()];
+    const s = session(personal, team);
+    s.star({ item: 'Plan.md' }, true);
+    s.star({ item: 'Plan.md' }, false);
+    const write = personal.writeText.bind(personal);
+    // The first is written, the second is cut off.
+    let writes = 0;
+    personal.writeText = (path, text) => (writes++ === 0 ? write(path, text) : new Promise<void>(() => {}));
+    await expect.poll(() => writes).toBe(2);
+    s.goingAway();
+
+    uncut(personal);
+    expect(await starred(personal)).toEqual(['Plan.md']);
+    await session(personal, team).writeUnsaved();
+    expect(await starred(personal)).toEqual([]);
+  });
+
+  it('keeps nothing once all is written', async () => {
+    const s = session(new MemoryFs(), new MemoryFs());
+    s.star({ item: 'Plan.md' }, true);
+    await s.taskWrites;
+    s.goingAway();
+    expect(store.get('scrawl.unwritten')).toBeUndefined();
+  });
+});
+
+describe('opening', () => {
+  it('leaves on screen what was opened while a note was still being read, as Tasks while the app opens', async () => {
+    let read!: (text: string) => void;
+    const s = new Session() as any;
+    Object.assign(s, { fs: { readText: () => new Promise<string>((done) => (read = done)) }, editor: { createState: () => ({}) }, saveWorkspace: () => {} });
+    s.set({ tabs: ['Plan.md'], active: null });
+    const first = s.open('Plan.md');
+    await s.open(UPCOMING);
+    read('Plan');
+    await first;
+    expect(s.getSnapshot()).toMatchObject({ active: UPCOMING, tabs: ['Plan.md', UPCOMING] });
   });
 });

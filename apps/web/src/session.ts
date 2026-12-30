@@ -129,11 +129,15 @@ import {
   loadCalendarChoice,
   NO_CHOICE,
   saveCalendarChoice,
+  serializeCalendarChoice,
+  CALENDARS_FILE,
   linesBlocks,
   linkedRecords,
   moveFavorites,
   relabelFavorites,
   saveFavorites,
+  serializeFavorites,
+  FAVORITES_FILE,
   starFavorite,
   clearPresetFilters,
   isFavorite,
@@ -144,6 +148,8 @@ import {
   relabelKnown,
   relabelTasks,
   saveLabels,
+  serializeLabels,
+  LABELS_FILE,
   type SpaceLabel,
   withLabel,
   type OptionColor,
@@ -167,6 +173,8 @@ import {
   refOf,
   samePerson,
   savePeople,
+  serializePeople,
+  PEOPLE_FILE,
   setActive,
   withPerson,
   MultiFs,
@@ -259,6 +267,8 @@ import {
   type Orders,
   placeNode,
   saveOrders,
+  serializeOrders,
+  ORDER_FILE,
   sortedNodes,
   isDefaultLook,
   readTrashed,
@@ -281,9 +291,14 @@ import {
   saveAttachment,
   saveFile,
   saveFilters,
+  serializeFilters,
+  FILTERS_FILE,
   saveMe,
+  ME_FILE,
   serializeMe,
   saveSpace,
+  serializeSpace,
+  SPACE_FILE,
   startMe,
   sectionTasks,
   saveWorkspace,
@@ -352,6 +367,8 @@ import {
   type QuickOrder,
   type QuickSort,
   saveQuickOrder,
+  serializeQuickOrder,
+  QUICK_NOTES_FILE,
   splitQuickNote,
   splitQuickTree,
   restrictingFirst,
@@ -451,10 +468,10 @@ import { keptConnection } from './sync';
 const SAVE_DELAY_MS = 400;
 // What was typed but not yet written when the page went away: a write started then may not finish.
 const UNSAVED_KEY = 'scrawl.unsaved';
-// Task lists, boards and keys files changed but not yet written then, each with what its file held before (`Unwritten`).
+// Task lists, boards, keys files and settings changed but not yet written then, each with what its file held before (`Unwritten`).
 const UNWRITTEN_KEY = 'scrawl.unwritten';
 
-/** A task list's, a board's or a keys file's text not in its file yet, and the text it was changed from. */
+/** A task list's, a board's, a keys file's or a settings file's text not in its file yet, and the text it was changed from. */
 interface Unwritten {
   text: string;
   base?: string;
@@ -1036,6 +1053,8 @@ export class Session {
   private readonly edits = new Map<string, number>();
   /** Of those changes, how many are in the file: one with fewer than `edits` is not written yet. */
   private readonly editsWritten = new Map<string, number>();
+  /** Settings files (`.scrawl/…`) changed here and not written yet, by their paths in the app. */
+  private readonly settings = new Map<string, Unwritten>();
   /** Keys files changed here and not written yet; like notes, they are written a moment after the last change. */
   private readonly keysPending = new Set<string>();
   private keysTimer = 0;
@@ -1097,6 +1116,7 @@ export class Session {
     pictureSession(this);
     this.personal = await openVault();
     await this.openSpaces();
+    await this.writeUnsaved();
     // The servers hear the person's time zone, for an agent's "today" there; nothing waits for them.
     tellTimeZones();
     // The servers the person owns or runs say whether a newer version of them is out.
@@ -1257,7 +1277,6 @@ export class Session {
     });
     // With no tabs from last time nothing is opened: the start page shows.
     const first = active && tabs.includes(active) ? active : this.touch ? undefined : tabs[0];
-    await this.writeUnsaved();
     const reading = this.readOpening(run, measure, first ?? null);
     if (first) await this.openFirst(first, measure);
     await reading;
@@ -1289,6 +1308,7 @@ export class Session {
   private async openFirst(first: string, measure: OpeningMeasure) {
     let id: string | undefined = first;
     const start = performance.now();
+    const { active } = this.snapshot;
     while (id) {
       try {
         await this.open(id);
@@ -1296,7 +1316,8 @@ export class Session {
       } catch {
         const tabs = this.snapshot.tabs.filter((tab) => tab !== id);
         this.set({ tabs });
-        id = tabs[0];
+        // Something the person opened meanwhile stays on screen.
+        id = this.snapshot.active === active ? tabs[0] : undefined;
       }
     }
     if (!id) return;
@@ -1634,11 +1655,12 @@ export class Session {
   setPersonActive(space: string, person: string, active: boolean) {
     const opened = this.opened.get(space);
     if (!opened) return;
-    this.set({ spaces: this.snapshot.spaces.map((each) => (each.id === space ? { ...each, people: setActive(each.people, person, active) } : each)), saved: false });
-    this.taskWrites = this.taskWrites
-      .then(async () => savePeople(opened.fs, setActive(await loadPeople(opened.fs), person, active)))
-      .catch(() => undefined)
-      .then(() => this.markSaved());
+    const was = this.snapshot.spaces.find((each) => each.id === space)?.people ?? [];
+    const people = setActive(was, person, active);
+    this.set({ spaces: this.snapshot.spaces.map((each) => (each.id === space ? { ...each, people } : each)), saved: false });
+    this.writeSettings(inSpace(space, PEOPLE_FILE), serializePeople(was), serializePeople(people), async () =>
+      savePeople(opened.fs, setActive(await loadPeople(opened.fs), person, active)),
+    );
   }
 
   // ---------- the other spaces ----------
@@ -1938,12 +1960,12 @@ export class Session {
   renameSpaceById(id: string, name: string) {
     const space = this.opened.get(id);
     if (!space) return;
+    const was = space.name;
     space.name = name.trim() || space.name;
     this.set({ spaces: this.snapshot.spaces.map((each) => (each.id === id ? { ...each, name: space.name } : each)), saved: false });
-    this.taskWrites = this.taskWrites
-      .then(async () => saveSpace(space.fs, { ...(await loadSpace(space.fs)), id, name: name.trim() }))
-      .catch(() => undefined)
-      .then(() => this.markSaved());
+    this.writeSettings(inSpace(id, SPACE_FILE), serializeSpace({ id, name: was }), serializeSpace({ id, name: name.trim() }), async () =>
+      saveSpace(space.fs, { ...(await loadSpace(space.fs)), id, name: name.trim() }),
+    );
   }
 
   /** Opens the spaces again after the device's list changed, and reads everything of them; a space added has the user among its people. */
@@ -2091,20 +2113,55 @@ export class Session {
   /** The page going away (closed, reloaded): what is not in its file yet is kept at once, then written as usual. */
   private goingAway = () => {
     keepTexts(UNSAVED_KEY, new Map([...this.writing, ...this.pending]));
-    keepTexts(UNWRITTEN_KEY, this.unwritten());
+    const unwritten = this.unwritten();
+    // Beside what another tab kept, which no opening has written yet.
+    if (unwritten.size) {
+      keepTexts(UNWRITTEN_KEY, new Map([...keptTexts<Unwritten>(UNWRITTEN_KEY), ...unwritten]));
+      this.keptUnwritten = true;
+    }
     void this.flush();
   };
 
-  /** The task lists, boards and keys files changed here and not yet in their files, as they are shown now. */
+  /** Whether this page kept some as it went away: what the app open in another tab kept is not its to forget. */
+  private keptUnwritten = false;
+
+  /** Shown again after it went away, as a page Back brings, and all written: what it kept is in the files. */
+  private forgetWritten() {
+    if (!this.keptUnwritten || this.unwritten().size) return;
+    this.keptUnwritten = false;
+    forgetTexts(UNWRITTEN_KEY);
+  }
+
+  /** The task lists, boards, keys files and settings changed here and not yet in their files, as they are shown now. */
   private unwritten(): Map<string, Unwritten> {
     const { boards, tasks, keys } = this.snapshot;
-    const texts = new Map<string, Unwritten>();
+    const texts = new Map(this.settings);
     for (const [path, count] of this.edits) {
       if (this.editsWritten.get(path) === count) continue;
       const text = path in boards ? this.serializeBoardAt(path, boards[path]!) : path in tasks ? this.serializeListAt(path, this.listAt(path)) : keys[path];
       if (text !== undefined) texts.set(path, { text, base: this.records.get(path) });
     }
     return texts;
+  }
+
+  /**
+   * Writes a settings file after the changes before it, and says so when it is in its file: until
+   * then the page keeps its text as it goes away, with `was`, the text it was changed from.
+   */
+  private writeSettings(path: string, was: string, text: string, write: () => Promise<void>) {
+    const change: Unwritten = { text, base: this.settings.get(path)?.base ?? was };
+    this.settings.set(path, change);
+    this.taskWrites = this.taskWrites
+      .then(write)
+      .then(() => {
+        const last = this.settings.get(path);
+        // Changed again meanwhile: that change is from what is in the file now.
+        if (last && last !== change) last.base = text;
+        else this.settings.delete(path);
+        this.forgetWritten();
+      })
+      .catch(() => undefined)
+      .then(() => this.markSaved());
   }
 
   /** Out of sight, as a phone's app put away: written now, not in 400 ms, as it may not run again. */
@@ -3126,11 +3183,9 @@ export class Session {
 
   /** `renamed` when the person just typed the name, which then wins over any a server has. */
   private keepMe(me: Me, renamed = false) {
+    const was = this.snapshot.me;
     this.set({ me, saved: false });
-    this.taskWrites = this.taskWrites
-      .then(() => saveMe(this.personal, me))
-      .catch(() => undefined)
-      .then(() => this.markSaved());
+    this.writeSettings(ME_FILE, was ? serializeMe(was) : '', serializeMe(me), () => saveMe(this.personal, me));
     // The spaces and the servers have the person as they are now.
     this.meetSpaces();
     this.tellServers(renamed);
@@ -3950,7 +4005,7 @@ export class Session {
     // what is in it stays, beside what is written.
     const disk = await this.fs.readText(path).catch(() => null);
     if (disk !== null && disk !== known && disk !== text) {
-      const merged = mergeFile(mergeKindOf(path) ?? 'text', known ?? '', text, disk);
+      const merged = mergeFile(mergeKindOf(this.at(path).local) ?? 'text', known ?? '', text, disk);
       if (merged.clean) written = merged.text;
     }
     await this.fs.writeText(path, written);
@@ -3959,7 +4014,7 @@ export class Session {
     if (edits === undefined) return written;
     this.editsWritten.set(path, edits);
     // All written: nothing kept from a page that went away is newer than the files.
-    if (!this.unwritten().size) forgetTexts(UNWRITTEN_KEY);
+    this.forgetWritten();
     return written;
   }
 
@@ -4138,31 +4193,25 @@ export class Session {
 
   /** Writes the orders by hand, when they changed. */
   private writeOrders(orders: Orders) {
-    if (orders === this.snapshot.orders) return;
+    const was = this.snapshot.orders;
+    if (orders === was) return;
     this.set({ orders, saved: false });
-    this.taskWrites = this.taskWrites
-      .then(() => saveOrders(this.personal, orders))
-      .catch(() => undefined)
-      .then(() => this.markSaved());
+    this.writeSettings(ORDER_FILE, serializeOrders(was), serializeOrders(orders), () => saveOrders(this.personal, orders));
   }
 
   /** Which of Outlook's calendars show, and whether any do: kept in the personal space for every device. */
   chooseCalendars(calendarChoice: CalendarChoice) {
+    const was = serializeCalendarChoice(this.snapshot.calendarChoice);
     this.set({ calendarChoice, saved: false });
-    this.taskWrites = this.taskWrites
-      .then(() => saveCalendarChoice(this.personal, calendarChoice))
-      .catch(() => undefined)
-      .then(() => this.markSaved());
+    this.writeSettings(CALENDARS_FILE, was, serializeCalendarChoice(calendarChoice), () => saveCalendarChoice(this.personal, calendarChoice));
   }
 
   /** Writes the favorites, when they changed. */
   private writeFavorites(favorites: Favorite[]) {
-    if (favorites === this.snapshot.favorites) return;
+    const was = this.snapshot.favorites;
+    if (favorites === was) return;
     this.set({ favorites, saved: false });
-    this.taskWrites = this.taskWrites
-      .then(() => saveFavorites(this.personal, favorites))
-      .catch(() => undefined)
-      .then(() => this.markSaved());
+    this.writeSettings(FAVORITES_FILE, serializeFavorites(was), serializeFavorites(favorites), () => saveFavorites(this.personal, favorites));
   }
 
   // ---------- quick notes (design/quick-notes.md) ----------
@@ -4424,30 +4473,24 @@ export class Session {
   }
 
   private writeQuickOrder(order: QuickOrder) {
+    const was = serializeQuickOrder(this.snapshot.quickOrder);
     this.set({ quickOrder: order, saved: false });
-    this.taskWrites = this.taskWrites
-      .then(() => saveQuickOrder(this.personal, order))
-      .catch(() => undefined)
-      .then(() => this.markSaved());
+    this.writeSettings(QUICK_NOTES_FILE, was, serializeQuickOrder(order), () => saveQuickOrder(this.personal, order));
   }
 
   /** Names the open space; a name of only spaces gives it back the name of its kind. */
   renameSpace(name: string) {
     const { name: _old, ...rest } = this.snapshot.space;
     const space: SpaceInfo = name.trim() ? { ...rest, name: name.trim() } : rest;
+    const was = serializeSpace(this.snapshot.space);
     this.set({ space, saved: false });
-    this.taskWrites = this.taskWrites
-      .then(() => saveSpace(this.personal, space))
-      .catch(() => undefined)
-      .then(() => this.markSaved());
+    this.writeSettings(SPACE_FILE, was, serializeSpace(space), () => saveSpace(this.personal, space));
   }
 
   private writeFilters(filters: TaskFilter[]) {
+    const was = serializeFilters(this.snapshot.filters);
     this.set({ filters, saved: false });
-    this.taskWrites = this.taskWrites
-      .then(() => saveFilters(this.personal, filters))
-      .catch(() => undefined)
-      .then(() => this.markSaved());
+    this.writeSettings(FILTERS_FILE, was, serializeFilters(filters), () => saveFilters(this.personal, filters));
   }
 
   /** The labels of the spaces read, by their key; a space gone from this device is not there. */
@@ -4478,14 +4521,11 @@ export class Session {
     const seen = withSeen(before, mentions, new Date().toISOString());
     if (seen === before) return;
     this.set({ seen: { ...this.snapshot.seen, [space]: seen }, saved: false });
-    this.taskWrites = this.taskWrites
-      .then(async () => {
-        // What another device saw meanwhile stays: the file is read again and both are kept.
-        const there = parseSeen(await fs.readText(seenPath(me)).catch(() => ''));
-        await fs.writeText(seenPath(me), serializeSeen({ ...there, ...seen }));
-      })
-      .catch(() => undefined)
-      .then(() => this.markSaved());
+    this.writeSettings(inSpace(space, seenPath(me)), serializeSeen(before), serializeSeen(seen), async () => {
+      // What another device saw meanwhile stays: the file is read again and both are kept.
+      const there = parseSeen(await fs.readText(seenPath(me)).catch(() => ''));
+      await fs.writeText(seenPath(me), serializeSeen({ ...there, ...seen }));
+    });
   }
 
   /** The labels of the space a path is in, as its file keeps them. */
@@ -4498,11 +4538,9 @@ export class Session {
     const key = spaceOf(path) ?? PERSONAL;
     const fs = key === PERSONAL ? this.personal : this.opened.get(key)?.fs;
     if (!fs) return;
+    const was = serializeLabels(this.labelsAt(path));
     this.set({ labels: { ...this.snapshot.labels, [key]: labels }, saved: false });
-    this.taskWrites = this.taskWrites
-      .then(() => saveLabels(fs, labels))
-      .catch(() => undefined)
-      .then(() => this.markSaved());
+    this.writeSettings(key === PERSONAL ? LABELS_FILE : inSpace(key, LABELS_FILE), was, serializeLabels(labels), () => saveLabels(fs, labels));
   }
 
   /** A label made from the picker or with @, in the space of `path`: kept with the color its name gives it, also before anything has it. */
@@ -4601,6 +4639,9 @@ export class Session {
     return () => this.putBack(list, trashed);
   }
 
+  /** How many times something was asked to open: what is still being read as another is asked for opens behind it. */
+  private asks = 0;
+
   /** Shows a note or a view, adding a tab for it when it has none. */
   async open(id: string) {
     // A quick note opens in its window, from wherever it is asked for: a search, a task's note, Files.
@@ -4610,20 +4651,28 @@ export class Session {
       this.askedFirst = id;
       return;
     }
-    const { active, tabs } = this.snapshot;
-    if (id !== active) {
+    const ask = ++this.asks;
+    if (id !== this.snapshot.active) {
+      let state = isNote(id) ? this.states.get(id) : undefined;
+      if (isNote(id) && !state) {
+        const text = await this.fs.readText(id);
+        // Something else was opened while it was read, as Tasks while the app opens: its tab is behind that.
+        if (ask !== this.asks) {
+          const { tabs } = this.snapshot;
+          if (!tabs.includes(id)) this.set({ tabs: [...tabs, id] });
+          this.saveWorkspace();
+          return;
+        }
+        this.disk.set(id, text);
+        state = editor.createState(text);
+      }
+      const { active, tabs } = this.snapshot;
       if (active && isNote(active)) {
         this.states.set(active, editor.view.state);
         this.scrolls.set(editor.view.state, editor.scrollPlace());
       }
       const openTabs = tabs.includes(id) ? tabs : [...tabs, id];
-      if (isNote(id)) {
-        let state = this.states.get(id);
-        if (!state) {
-          const text = await this.fs.readText(id);
-          this.disk.set(id, text);
-          state = editor.createState(text);
-        }
+      if (state) {
         this.states.delete(id);
         // Set before the editor reports its new state, so the report is attributed to this note.
         this.set({ active: id, tabs: openTabs, written: null });
