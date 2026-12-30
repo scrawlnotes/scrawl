@@ -1,5 +1,6 @@
 # The web app: its typecheck and unit tests, then the end-to-end tests (e2e/) on a computer's and a
-# phone's size against a server of their own. Only on GitHub's standard runner, which is free for a
+# phone's size against a server of their own, a quarter of them on each of four runners: on one they
+# took 25 minutes. Only on GitHub's standard runner, which is free for a
 # public repository; nothing is uploaded, so no storage is used either.
 name: Web
 
@@ -27,6 +28,11 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      # One quarter's failure does not stop the others: all that fail are seen at once.
+      fail-fast: false
+      matrix:
+        quarter: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -38,10 +44,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile --filter "@scrawlnotes/web..." --filter "@scrawlnotes/server..." --filter "@scrawlnotes/e2e..."
       - run: pnpm --filter @scrawlnotes/web typecheck
+        if: matrix.quarter == 1
       - run: pnpm --filter @scrawlnotes/web test
+        if: matrix.quarter == 1
       # LiveKit, the program the server's image carries for calls (design/calls.md 8), so the test server has calls.
       - run: docker create --name livekit livekit/livekit-server:v1.13.11 && sudo docker cp livekit:/livekit-server /usr/local/bin/livekit-server && docker rm livekit
       # The runner's own Chrome: no browser to download.
-      - run: pnpm e2e
+      - run: pnpm e2e --shard=${{ matrix.quarter }}/4
         env:
           E2E_CHANNEL: chrome
