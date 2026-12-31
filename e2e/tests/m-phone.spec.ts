@@ -760,8 +760,17 @@ test.describe('in an iPhone’s Safari', () => {
       await app.waitForTimeout(550);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
+    // The click of the finger lifted comes once the box is open, on a slow phone: @ is under it by then.
+    await app.evaluate(() => {
+      const row = document.querySelector('.chp-row')!;
+      new MutationObserver((_, watch) => {
+        const at = row.querySelector<HTMLElement>('.bar .ib[aria-label^="Mention"]');
+        if (at) (watch.disconnect(), at.click());
+      }).observe(row, { childList: true, subtree: true });
+    });
     await holdClosed('text/plain', Buffer.from('copied words').toString('base64'));
     await expect(box).toHaveText('copied words');
+    await expect(box).toBeFocused();
     await box.fill('');
     await holdClosed('image/png', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
     await expect(app.locator('.chp-row .ch-tray img')).toHaveCount(1);

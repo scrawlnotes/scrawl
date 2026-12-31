@@ -2341,6 +2341,7 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
   // An iPhone offers no Paste on a box not in use: held, it is asked for here.
   // shortcut: the phone allows that for 0.75 s after the finger came down; held longer, the box opens or nothing comes, and a tap in it offers Paste.
   const pressed = useRef<{ x: number; y: number; at: number } | null>(null);
+  const lifted = useRef(-Infinity);
   const paste = {
     onTouchStart: (event: TouchEvent) => {
       const touch = event.touches[0]!;
@@ -2352,7 +2353,15 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
       const touch = event.changedTouches[0]!;
       pressed.current = null;
       if (!from || Date.now() - from.at < HOLD_MS || Math.hypot(touch.clientX - from.x, touch.clientY - from.y) > 10) return;
+      lifted.current = event.timeStamp;
       if (editor.current) void pasteInto(editor.current.view);
+    },
+    // What is pasted may open the box before that finger's click comes: it is for the box, not for the button there by then.
+    onClickCapture: (event: MouseEvent) => {
+      if (event.timeStamp - lifted.current > 400 || !(event.target as Element).closest('button')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (editor.current) focusOnCapital(editor.current.view, true);
     },
   };
 
