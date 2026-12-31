@@ -158,8 +158,11 @@ export function sectionValue(id: Section, { mode, theme, spaceName, me, spaces }
 
 /** What a section has, in the window or on a phone's page. */
 export function SettingsSection({ section, ...values }: SettingsValues & { section: Section }) {
-  return section === 'profile' ? <Profile {...values} /> : section === 'appearance' ? <Appearance {...values} /> : section === 'general' ? <General /> : section === 'notifications' ? <Notifications /> : section === 'calendars' ? <Calendars {...values} /> : section === 'spaces' ? <Spaces {...values} /> : section === 'agents' ? <LazyBoundary inline><Agents {...values} /></LazyBoundary> : section === 'logs' ? <LogsSection /> : section === 'about' ? <About {...values} /> : <Language />;
+  return section === 'profile' ? <Profile {...values} /> : section === 'appearance' ? <Appearance {...values} /> : section === 'general' ? <General /> : section === 'notifications' ? <Notifications /> : section === 'calendars' ? <Calendars {...values} /> : section === 'spaces' ? <Spaces {...values} /> : section === 'agents' ? <LazyBoundary inline><Agents {...values} /></LazyBoundary> : section === 'logs' ? <LogsSection /> : section === 'about' ? <About {...values}>{values.sync.available && <ThisDevice sync={values.sync} service={values.syncService} />}</About> : <Language />;
 }
+
+/** What an About takes; `children`, this device's name, goes over the source. */
+type AboutProps = Pick<SettingsValues, 'onRestartUpdate'> & { children?: ReactNode };
 
 /** The source, under both Abouts. */
 function AboutSource({ open }: { open: (url: string) => void }) {
@@ -240,7 +243,7 @@ function useWebUpdate(onRestartUpdate: (() => void) | undefined): { state: React
   }
 }
 
-function WebAbout({ onRestartUpdate }: Pick<SettingsValues, 'onRestartUpdate'>) {
+function WebAbout({ onRestartUpdate, children }: AboutProps) {
   const { state, act } = useWebUpdate(onRestartUpdate);
   const acts = act && (
     <button type="button" className={act.go ? 'st-btn go' : 'st-btn'} disabled={act.disabled} onClick={act.run}>
@@ -267,6 +270,7 @@ function WebAbout({ onRestartUpdate }: Pick<SettingsValues, 'onRestartUpdate'>) 
         </div>
       </div>
       <p className="st-note">{t('about.webNote')}</p>
+      {children}
       <AboutSource open={(url) => void window.open(url, '_blank', 'noopener')} />
     </>
   );
@@ -276,7 +280,7 @@ function WebAbout({ onRestartUpdate }: Pick<SettingsValues, 'onRestartUpdate'>) 
  * Settings › About on a phone, as the web's: the version, when it went out and What's new, how the updates
  * stand, and under it Check for updates, which is Reload once a new version is ready.
  */
-export function PhoneAbout({ onRestartUpdate }: Pick<SettingsValues, 'onRestartUpdate'>) {
+export function PhoneAbout({ onRestartUpdate, children }: AboutProps) {
   const { state, act } = useWebUpdate(onRestartUpdate);
   return (
     <>
@@ -311,6 +315,7 @@ export function PhoneAbout({ onRestartUpdate }: Pick<SettingsValues, 'onRestartU
         </div>
       </div>
       <p className="mb-p">{t('about.webNote')}</p>
+      {children}
       <p className="mb-p">
         {t('about.openSource')}{' '}
         <button type="button" className="st-link" onClick={() => void window.open('https://github.com/scrawlnotes/scrawl', '_blank', 'noopener')}>
@@ -872,12 +877,12 @@ function SyncPart({ choice, onChoose, accounts }: { choice: CalendarChoice; onCh
 /** On a phone a choice is a switch on the right of its row; the box under it still takes the tap. */
 const PhoneSwitch = ({ on }: { on: boolean }) => (isPhone() ? <span className={`mb-sw${on ? ' on' : ''}`} aria-hidden="true" /> : null);
 
-function About({ onRestartUpdate }: Pick<SettingsValues, 'onRestartUpdate'>) {
-  if (!isDesktop) return <WebAbout onRestartUpdate={onRestartUpdate} />;
-  return <DesktopAbout onRestartUpdate={onRestartUpdate} />;
+function About({ onRestartUpdate, children }: AboutProps) {
+  if (!isDesktop) return <WebAbout onRestartUpdate={onRestartUpdate}>{children}</WebAbout>;
+  return <DesktopAbout onRestartUpdate={onRestartUpdate}>{children}</DesktopAbout>;
 }
 
-function DesktopAbout({ onRestartUpdate }: Pick<SettingsValues, 'onRestartUpdate'>) {
+function DesktopAbout({ onRestartUpdate, children }: AboutProps) {
   const version = useAppVersion();
   const update = useDesktopUpdate();
   useTicking(update.state === 'upToDate');
@@ -991,6 +996,7 @@ function DesktopAbout({ onRestartUpdate }: Pick<SettingsValues, 'onRestartUpdate
         </div>
       </div>
       <p className="st-note">{t('about.note')}</p>
+      {children}
       <AboutSource open={open} />
     </>
   );
@@ -1388,7 +1394,6 @@ function Spaces(values: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'spaceName
   return (
     <>
       <span className="st-label">{t('settings.personal')}</span>
-      <p className="st-note">{t('settings.personalAbout')}</p>
       <div className="st-list">
         <button type="button" className="st-li" onClick={() => setPage(null)}>
           <Icon name="space" />
@@ -1396,34 +1401,31 @@ function Spaces(values: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'spaceName
             <b>{personalName}</b>
             <small>{personalPlace(sync.connection)}</small>
           </span>
+          {sync.available && !sync.connection && <span className="r go">{t('personal.syncShort')}</span>}
         </button>
       </div>
       <span className="st-label">{t('settings.shared')}</span>
-      <p className="st-note">{t('settings.sharedAbout')}</p>
-      {spaces.length > 0 && (
-        <div className="st-list">
-          {spaces.map((space) => (
-            <div key={space.id} className={`st-li${menu?.id === space.id ? ' menu-on' : ''}`} onContextMenu={(event) => spaceMenu(event, space.id)}>
-              <button type="button" className="st-li-main" onClick={() => setPage(space.id)}>
-                <Icon name="space" />
-                <span className="nm">
-                  <b>{space.name}</b>
-                  <small>{spaceWords(space, values.me)}</small>
-                </span>
-              </button>
-              <button type="button" className="it-more" title={t('side.more')} aria-label={t('side.more')} onClick={(event) => spaceMenu(event, space.id)}>
-                ···
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="st-acts">
-        <button type="button" className="primary" onClick={() => setAdding(true)}>
+      <div className="st-list">
+        {spaces.map((space) => (
+          <div key={space.id} className={`st-li${menu?.id === space.id ? ' menu-on' : ''}`} onContextMenu={(event) => spaceMenu(event, space.id)}>
+            <button type="button" className="st-li-main" onClick={() => setPage(space.id)}>
+              <Icon name="space" />
+              <span className="nm">
+                <b>{space.name}</b>
+                <small>{spaceWords(space, values.me)}</small>
+              </span>
+            </button>
+            <button type="button" className="it-more" title={t('side.more')} aria-label={t('side.more')} onClick={(event) => spaceMenu(event, space.id)}>
+              ···
+            </button>
+          </div>
+        ))}
+        <button type="button" className="st-li add" onClick={() => setAdding(true)}>
           <Icon name="plus" />
-          {t('settings.addSpace')}
+          <span className="nm">
+            <b>{t('settings.addSpace')}</b>
+          </span>
         </button>
-        <small>{t('settings.addSpaceAbout')}</small>
       </div>
       {servers.length > 0 && (
         <>
@@ -1443,11 +1445,8 @@ function Spaces(values: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'spaceName
               </button>
             ))}
           </div>
-          <p className="st-note">{t('server.serversAbout')}</p>
         </>
       )}
-      {/* The device's name goes with every space's sync; on a phone it is on the personal space's page. */}
-      {sync.available && <ThisDevice sync={sync} service={syncService} />}
       {add}
       {menu && <ContextMenu at={menu.at} items={menuItems(menu.id)} onClose={() => setMenu(null)} />}
       {removing && <RemoveSpaceDialog space={removing} onRemove={(deleteFiles) => onRemoveSpace(removing.id, deleteFiles)} onClose={() => setRemoving(null)} />}
@@ -1769,6 +1768,8 @@ export interface PlaceSteps {
   pickServers(): void;
   pickServer(url: string): void;
   setConnecting(on: boolean): void;
+  /** OneDrive, chosen before the window opened, is being opened. */
+  opening?: boolean;
 }
 
 /**
@@ -2122,7 +2123,7 @@ function PlaceRows({ steps, oneDriveAbout, serverAbout, now, signInError = null 
       </>
     );
   }
-  if (steps.busy) return <p className="note">{t('sync.loading')}</p>;
+  if (steps.busy || steps.opening) return <p className="note">{t('sync.loading')}</p>;
   if (steps.stage === 'servers') {
     return (
       <>
@@ -2447,7 +2448,7 @@ const BackRow = ({ onBack }: { onBack: () => void }) => (
   </button>
 );
 
-/** The personal space: its name, its folder and its sync, as before; and this device's name. */
+/** The personal space: its name, what it syncs with or the places it can sync with, and its folder on this device. */
 function PersonalPage({
   spaceName,
   onRenameSpace,
@@ -2464,6 +2465,7 @@ function PersonalPage({
   // Where it syncs is chosen in one window; back from Microsoft with an account, it opens at OneDrive's folders.
   const [placing, setPlacing] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [first, setFirst] = useState<FirstPlace | null>(null);
   const [signedIn, setSignedIn] = useState<Connection['account'] | null>(null);
   // Move this device too: where the space went on another device.
   const [following, setFollowing] = useState<MovedMark | null>(null);
@@ -2478,6 +2480,28 @@ function PersonalPage({
       {onBack && <BackRow onBack={onBack} />}
       <div className="st-space">
         <SpaceTop name={name} sub={t('settings.onlyYou')} canRename onRename={onRenameSpace} />
+      </div>
+      {sync.available && (
+        <SyncRow
+          sync={sync}
+          service={syncService}
+          onFirst={(place) => {
+            setFirst(place);
+            setPlacing(true);
+          }}
+          onPlace={() => setPlacing(true)}
+          onStop={() => {
+            setStopping(true);
+            setPlacing(true);
+          }}
+          onFollow={() => {
+            setFollowing(sync.moved);
+            setPlacing(true);
+          }}
+        />
+      )}
+      <span className="st-label">{t(isDesktop ? 'notify.thisComputer' : 'notify.thisDevice')}</span>
+      <div className="st-space">
         <div className="st-row">
           <span className="fl">{t('settings.folder')}</span>
           {folder ? (
@@ -2502,19 +2526,6 @@ function PersonalPage({
             <span />
           )}
         </div>
-        {sync.available && <SyncRow
-            sync={sync}
-            service={syncService}
-            onPlace={() => setPlacing(true)}
-            onStop={() => {
-              setStopping(true);
-              setPlacing(true);
-            }}
-            onFollow={() => {
-              setFollowing(sync.moved);
-              setPlacing(true);
-            }}
-          />}
       </div>
       {placing && (
         <SyncPersonalDialog
@@ -2525,9 +2536,11 @@ function PersonalPage({
           account={signedIn}
           follow={following}
           stop={stopping}
+          first={first}
           onDone={() => {
             setPlacing(false);
             setStopping(false);
+            setFirst(null);
             setSignedIn(null);
             setFollowing(null);
           }}
@@ -2540,6 +2553,9 @@ function PersonalPage({
 /** Where the personal space syncs: nowhere, OneDrive, or a server by its address. */
 export type PersonalPlace = 'none' | 'onedrive' | (string & {});
 
+/** A place chosen on the personal space's page, before its window opens. */
+export type FirstPlace = 'onedrive' | 'server';
+
 /**
  * What Sync Personal goes through, in the window on a computer and in the sheet on a phone
  * (design/spaces.md 2.4), a step at a time: the place, OneDrive or a server, the one it syncs with
@@ -2550,7 +2566,7 @@ export type PersonalPlace = 'none' | 'onedrive' | (string & {});
  * the copy there. `stop` is only that last step, taking this device out. `follow`, the mark of a
  * move made on another device, opens it at the place that move went to, for this device to follow.
  */
-export function useSyncPersonal({ sync, service, name, account: given, follow, stop = false, onDone }: {
+export function useSyncPersonal({ sync, service, name, account: given, follow, stop = false, first = null, onDone }: {
   sync: SyncSnapshot;
   service: SyncService;
   /** What the personal space is called, which a new space on a server takes. */
@@ -2561,16 +2577,22 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, s
   follow?: MovedMark | null;
   /** Stop syncing on this device, instead of choosing a place. */
   stop?: boolean;
+  /** The place chosen already, on the personal space's page: it opens past the first step. */
+  first?: FirstPlace | null;
   onDone: () => void;
 }) {
   const current = sync.connection;
   const now: PersonalPlace = current ? (current.server ?? 'onedrive') : 'none';
+  // The place was chosen on the page: going back from what comes after it is going back there.
+  const direct = now === 'none' && (!!first || !!given);
   const followTo = follow?.to;
   const followUrl = followTo?.provider === 'server' ? followTo.place.url : undefined;
   const [servers, setServers] = useState<KnownServer[]>(() => knownServers());
   const [where, setWhere] = useState<PersonalPlace>(given ? 'onedrive' : followTo ? (followUrl ?? 'onedrive') : 'none');
-  const [stage, setStage] = useState<PlaceStage>(stop || followTo ? 'last' : 'place');
+  const [stage, setStage] = useState<PlaceStage>(stop || followTo ? 'last' : first === 'server' && servers.length > 0 ? 'servers' : 'place');
   const [tried, setTried] = useState(false);
+  // OneDrive chosen on the page is being opened: its sign-in or its folders come next, not the places.
+  const [opening, setOpening] = useState(first === 'onedrive');
   // Undefined while it is being asked whether a key is kept.
   const [account, setAccount] = useState<Connection['account'] | null | undefined>(given ?? undefined);
   const [folder, setFolder] = useState<Connection['folder'] | null>(() =>
@@ -2587,7 +2609,7 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, s
   const [keeps, setKeeps] = useState(true);
   const [serverSignedOut, setServerSignedOut] = useState<SignInWhy | null>(null);
   // Following to a server this device is not signed in to: connecting to it comes first.
-  const [connecting, setConnecting] = useState(!!followUrl && !servers.some((each) => each.url === followUrl));
+  const [connecting, setConnecting] = useState((!!followUrl && !servers.some((each) => each.url === followUrl)) || (first === 'server' && servers.length === 0));
   // Asked when it moves: the copy in the place it leaves goes too.
   const [deleteLeft, setDeleteLeft] = useState(false);
   // Where a move is before it goes: the old place synced once more, its large files brought.
@@ -2647,6 +2669,12 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, s
     if (who) setPicking(true);
     else await connect();
   };
+  const opened = useRef(false);
+  useEffect(() => {
+    if (first !== 'onedrive' || opened.current) return;
+    opened.current = true;
+    void pickOneDrive();
+  }, []);
   const pickServers = () => {
     setError(null);
     if (servers.length > 0) setStage('servers');
@@ -2659,15 +2687,20 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, s
     setStage('last');
   };
   const back = () => {
+    if (direct && !(stage === 'last' && server)) return onDone();
     setError(null);
     setStage(stage === 'last' && server ? 'servers' : 'place');
     setWhere('none');
     setFolder(null);
   };
-  /** Out of Connect a server…: following a move to a server, there is no step before it. */
+  /** Out of Connect a server…: following a move to a server, or opened at it, there is no step before it. */
   const leaveConnecting = () => {
     setConnecting(false);
-    if (followTo && !server) onDone();
+    if ((followTo && !server) || (first === 'server' && stage === 'place')) onDone();
+  };
+  const leavePicking = () => {
+    setPicking(false);
+    if (direct && stage === 'place') onDone();
   };
 
   const connect = async () => {
@@ -2687,8 +2720,13 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, s
       setAccount(await service.account());
       if (!followTo) setPicking(true);
     } catch (failure) {
+      if (failure instanceof DOMException && failure.name === 'AbortError') {
+        if (direct) onDone();
+        else setTried(true);
+        return;
+      }
       setTried(true);
-      if (failure instanceof DOMException && failure.name === 'AbortError') return;
+      setOpening(false);
       const message = String(failure instanceof Error ? failure.message : failure);
       setError(message === 'timeout' ? t('sync.signInTimeout') : t('sync.signInFailed', { error: message }));
     } finally {
@@ -2703,6 +2741,7 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, s
     if (own) return onDone();
     const refused = service.refusal(chosen);
     setError(refused);
+    setOpening(false);
     if (refused) return;
     setFolder(chosen);
     setStage('last');
@@ -2781,6 +2820,9 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, s
     back,
     /** The last step on its own, with none before it. */
     alone: stop || !!followTo,
+    /** The first step of the window: what leaves it is Cancel, not Back. */
+    atFirst: stage === 'place' || stop || !!followTo || (direct && stage === 'servers'),
+    opening,
     tried,
     pickOneDrive,
     pickServers,
@@ -2790,6 +2832,7 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, s
     folder,
     picking,
     setPicking,
+    leavePicking,
     signing,
     signInError: sync.signInError,
     error: error ?? sync.signInError,
@@ -2825,7 +2868,7 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, s
  * personal space syncs, chosen in one window, as `useSyncPersonal` goes through it. Connect a
  * server… is a step of the window.
  */
-function SyncPersonalDialog({ sync, service, me, name, account: given, follow, stop, onDone }: {
+function SyncPersonalDialog({ sync, service, me, name, account: given, follow, stop, first, onDone }: {
   sync: SyncSnapshot;
   service: SyncService;
   /** Who the user is, for setting up a server from here. */
@@ -2836,9 +2879,10 @@ function SyncPersonalDialog({ sync, service, me, name, account: given, follow, s
   /** Move this device too: where the space went on another device. */
   follow: MovedMark | null;
   stop: boolean;
+  first: FirstPlace | null;
   onDone: () => void;
 }) {
-  const p = useSyncPersonal({ sync, service, name, account: given, follow, stop, onDone });
+  const p = useSyncPersonal({ sync, service, name, account: given, follow, stop, first, onDone });
   const box = useStepFocus(p.stage, p.connecting, p.picking, p.signing, p.busy);
   const title = stop ? t('personal.stop') : t('personal.syncTitle', { name });
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -2957,8 +3001,8 @@ function SyncPersonalDialog({ sync, service, me, name, account: given, follow, s
               </p>
             )}
             <div className="foot">
-              <button type="button" className="st-btn" disabled={p.busy} onClick={() => (p.signing && !p.alone ? p.signing.cancel() : p.stage === 'place' || p.alone ? onDone() : p.back())}>
-                {t(p.stage === 'place' || p.alone ? 'dialog.cancel' : 'server.back')}
+              <button type="button" className="st-btn" disabled={p.busy} onClick={() => (p.signing && !p.alone ? p.signing.cancel() : p.atFirst ? onDone() : p.back())}>
+                {t(p.atFirst ? 'dialog.cancel' : 'server.back')}
               </button>
               {p.stage === 'last' && (
                 <button type="button" className="st-btn go" disabled={!p.ready} onClick={() => void p.apply()}>
@@ -2969,7 +3013,7 @@ function SyncPersonalDialog({ sync, service, me, name, account: given, follow, s
           </>
         )}
       </div>
-      {p.picking && p.account && <FolderPicker account={p.account} service={service} syncs={p.now === 'none'} onUse={(chosen) => p.choose(chosen)} onCancel={() => p.setPicking(false)} />}
+      {p.picking && p.account && <FolderPicker account={p.account} service={service} syncs={p.now === 'none'} onUse={(chosen) => p.choose(chosen)} onCancel={p.leavePicking} />}
     </div>
   );
 }

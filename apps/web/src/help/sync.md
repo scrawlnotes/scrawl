@@ -16,7 +16,7 @@ The status bar says how sync stands; click it for the list of every space, what 
 
 Your own Microsoft storage. Good for your own devices, and for a folder shared with others.
 
-1. Press the sync line at the bottom right of the window (**Not synced** until something syncs; then **Sync settings** in what it opens), then **Sync…**, and choose **OneDrive**.
+1. Press the sync line at the bottom right of the window (**Not synced** until something syncs; then **Sync settings** in what it opens), then **Personal**, and choose **OneDrive**.
 2. Sign in with your Microsoft account; its page opens by itself.
 3. Choose the folder the space goes in, or make a new one, and press **Sync to**.
 
@@ -28,7 +28,7 @@ A server your team runs. A change reaches the others in a second or two, and the
 
 On your phone or another computer, open Scrawl, press **Sync**, and choose the same OneDrive folder or the same server. Your shared spaces and servers come along with your personal space: once it has synced, they are listed there too.
 
-**Change location…**, on your personal space's page in **Settings › Spaces**, moves it to another folder or to a server. **Stop syncing…** there stops this device only; the copy in OneDrive or on the server and your other devices go on as they are.
+**Move to another place…**, on your personal space's page in **Settings › Spaces**, takes it to another folder or to a server. **Stop syncing…** there stops this device only; the copy in OneDrive or on the server and your other devices go on as they are.
 
 ## Sharing a OneDrive folder
 

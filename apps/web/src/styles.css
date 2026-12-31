@@ -13301,6 +13301,33 @@ button.st-li:hover,
   color: var(--sl-fg);
 }
 
+.st-acts button.stop,
+.st-note.err {
+  color: var(--sl-danger, #e5484d);
+}
+.st-li.add,
+.st-li.add > .icon,
+.st-li .r.go {
+  color: var(--sl-accent);
+}
+.st-li > .icon:last-child {
+  width: var(--icon-12);
+  height: var(--icon-12);
+  color: var(--sl-faint);
+}
+.st-sync.bare {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 0;
+  border-top: 0;
+}
+.st-sync.bare .what {
+  flex: 1;
+}
+.st-sync.bare > .st-btn {
+  flex: none;
+}
 .st-acts button.danger {
   border-color: color-mix(in srgb, var(--sl-danger, #e5484d) 60%, transparent);
   color: var(--sl-danger, #e5484d);

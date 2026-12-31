@@ -21,7 +21,7 @@ To have the same notes everywhere, sync them to one of these:
 | ☁️ **OneDrive** | Your own Microsoft storage | Your own devices; a folder shared with others |
 | 🗄️ **Scrawl server** | A server your team runs, with Docker | A team; changes reach others in seconds |
 
-1. Here, press **Not synced** at the bottom right of the window, then **Sync…**, and choose OneDrive or a server.
+1. Here, press **Not synced** at the bottom right of the window, then **Personal**, and choose OneDrive or a server.
 2. On your phone, open Scrawl and press **Sync** in **Browse**; on another computer, **Not synced** at the bottom right. Choose the same OneDrive folder or the same server.
 
 From then on, what you change on one shows up on the others.

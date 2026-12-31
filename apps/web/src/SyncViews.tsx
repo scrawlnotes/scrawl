@@ -99,15 +99,17 @@ export interface SyncRowProps {
 }
 
 /**
- * The personal space's sync, in its card (design/spaces.md 2.2): not synced, only on this device,
- * with Sync…; or where it syncs, how it stands, Sync now, Change location… and Stop syncing….
- * Sync… and Change location… open the window where its place is chosen (`onPlace`). Signing in again goes on in the system
- * browser; a folder that is gone is chosen again here. Moved on another device, it says where to
- * and that syncing here stopped, and Move this device too follows it (`onFollow`).
+ * The personal space's sync on its page (design/spaces.md 2.2): syncing nowhere, the places it can
+ * sync with, each opening its window past the first step (`onFirst`); or where it syncs, how it
+ * stands and Sync now, and under it Move to another place… (`onPlace`) and Stop syncing…. Signing
+ * in again goes on in the system browser; a folder that is gone is chosen again here. Moved on
+ * another device, it says where to and that syncing here stopped, and Move this device too follows
+ * it (`onFollow`).
  */
-export function SyncRow({ sync, service, onPlace, onStop, onFollow }: SyncRowProps & { onPlace: () => void; onStop: () => void; onFollow: () => void }) {
+export function SyncRow({ sync, service, onFirst, onPlace, onStop, onFollow }: SyncRowProps & { onFirst: (place: 'onedrive' | 'server') => void; onPlace: () => void; onStop: () => void; onFollow: () => void }) {
   const [signing, setSigning] = useState<{ cancel(): void } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [ownApp, setOwnApp] = useState(false);
   const [picking, setPicking] = useState<Connection['account'] | null>(null);
   const { connection } = sync;
   useTicking(connection !== null);
@@ -137,57 +139,76 @@ export function SyncRow({ sync, service, onPlace, onStop, onFollow }: SyncRowPro
     }
   };
 
-  if (signing) {
-    return (
-      <div className="st-sync">
-        <span className="fl">{t('sync.label')}</span>
-        <div className="what">
-          <p className="waiting">
-            <span className="spinner" aria-hidden="true" />
-            {t('sync.waitingForBrowser')}
-          </p>
-          <span className="acts">
-            <button
-              type="button"
-              className="st-btn"
-              onClick={() => {
-                signing.cancel();
-                setSigning(null);
-              }}
-            >
-              {t('sync.cancel')}
-            </button>
-          </span>
-        </div>
+  // Under "Synced with": what it syncs with in a card, and under it what can be done about it.
+  const card = (what: ReactNode, after?: ReactNode) => (
+    <>
+      <span className="st-label">{t('personal.syncedWith')}</span>
+      <div className="st-space">
+        <div className="st-sync bare">{what}</div>
       </div>
+      {after}
+    </>
+  );
+
+  if (signing) {
+    return card(
+      <div className="what">
+        <p className="waiting">
+          <span className="spinner" aria-hidden="true" />
+          {t('sync.waitingForBrowser')}
+        </p>
+        <span className="acts">
+          <button
+            type="button"
+            className="st-btn"
+            onClick={() => {
+              signing.cancel();
+              setSigning(null);
+            }}
+          >
+            {t('sync.cancel')}
+          </button>
+        </span>
+      </div>,
     );
   }
 
   const failed = error ?? sync.signInError;
 
   if (!connection) {
+    const row = (icon: ReactNode, name: string, about: string, run: () => void) => (
+      <button type="button" className="st-li" onClick={run}>
+        {icon}
+        <span className="nm">
+          <b>{name}</b>
+          <small>{about}</small>
+        </span>
+        <Icon name="chevron" />
+      </button>
+    );
     return (
-      <div className="st-sync">
-        <span className="fl">{t('sync.label')}</span>
-        <div className="what">
-          <span className="who">
-            <Icon name="laptop" />
-            <b>{t('sync.notSyncedShort')}</b>
-            <small>{t('sync.onlyHere')}</small>
-          </span>
-          <p>{t('sync.syncItAbout')}</p>
-          <span className="acts">
-            <button type="button" className="st-btn go" onClick={onPlace}>
-              {t('sync.syncDots')}
-            </button>
-          </span>
-          {failed && (
-            <p className="err" role="alert">
+      <>
+        <p className="st-note">{t('personal.onlyHere')}</p>
+        <span className="st-label">{t('personal.syncPlaces')}</span>
+        <div className="st-list">
+          {row(<CloudIcon />, t('sync.oneDrive'), t('personal.oneDriveAbout'), () => onFirst('onedrive'))}
+          {row(<ServerIcon />, t('server.name'), t('personal.serverAbout'), () => onFirst('server'))}
+        </div>
+        {failed && (
+          <>
+            <p className="st-note err" role="alert">
               {failed}
             </p>
-          )}
-        </div>
-      </div>
+            {ownApp ? (
+              <OwnApp onDone={() => setOwnApp(false)} />
+            ) : (
+              <button type="button" className="st-link" onClick={() => setOwnApp(true)}>
+                {t('sync.ownApp')}
+              </button>
+            )}
+          </>
+        )}
+      </>
     );
   }
 
@@ -209,59 +230,32 @@ export function SyncRow({ sync, service, onPlace, onStop, onFollow }: SyncRowPro
 
   if (sync.phase === 'moved' && sync.moved) {
     const { moved } = sync;
-    return (
-      <div className="st-sync">
-        <span className="fl">{t('sync.label')}</span>
-        <div className="what">
-          {who}
-          <span className="state moved" role="status">
-            <Icon name="warn" />
-            {t('personal.movedState', { place: placeOf(moved.to), device: moved.by || t('personal.anotherDevice') })}
-          </span>
-          <p>{t('personal.movedNote')}</p>
-          <span className="acts">
-            <button type="button" className="st-btn go" onClick={onFollow}>
-              {t('personal.follow')}
-            </button>
-          </span>
-        </div>
-      </div>
+    return card(
+      <div className="what">
+        {who}
+        <span className="state moved" role="status">
+          <Icon name="warn" />
+          {t('personal.movedState', { place: placeOf(moved.to), device: moved.by || t('personal.anotherDevice') })}
+        </span>
+        <p>{t('personal.movedNote')}</p>
+        <span className="acts">
+          <button type="button" className="st-btn go" onClick={onFollow}>
+            {t('personal.follow')}
+          </button>
+        </span>
+      </div>,
     );
   }
 
   const state = stateOf(sync);
   const notSynced = sync.turn?.progress.jobs.filter((job) => job.state === 'skipped' || job.state === 'refused').length ?? 0;
-  return (
-    <div className="st-sync">
-      <span className="fl">{t('sync.label')}</span>
+  return card(
+    <>
       <div className="what">
         {who}
         <span className={`state ${state.tone}${sync.live ? ' live' : ''}`} role="status">
           <i />
           {state.text}
-        </span>
-        <span className="acts">
-          {sync.phase === 'update' ? (
-            <UpdateButton run={() => service.updateApp()} />
-          ) : sync.phase === 'signedOut' ? (
-            <button type="button" className="st-btn go" onClick={() => (connection.server ? service.askServerSignIn(connection.server, connection.account.email) : void signIn())}>
-              {signInLabel(sync)}
-            </button>
-          ) : sync.phase === 'folderGone' && !connection.server ? (
-            <button type="button" className="st-btn go" onClick={() => setPicking(connection.account)}>
-              {t('sync.chooseFolder')}
-            </button>
-          ) : (
-            <button type="button" className="st-btn" disabled={sync.phase === 'syncing'} onClick={() => service.syncNow()}>
-              {t('sync.syncNow')}
-            </button>
-          )}
-          <button type="button" className="st-btn" onClick={onPlace}>
-            {t('personal.changePlace')}
-          </button>
-          <button type="button" className="st-btn" onClick={onStop}>
-            {t('personal.stopDots')}
-          </button>
         </span>
         {failed && (
           <p className="err" role="alert">
@@ -270,6 +264,21 @@ export function SyncRow({ sync, service, onPlace, onStop, onFollow }: SyncRowPro
         )}
         {notSynced > 0 && <p className="small">{t('sync.notSyncedCount', { count: notSynced })}</p>}
       </div>
+      {sync.phase === 'update' ? (
+        <UpdateButton run={() => service.updateApp()} />
+      ) : sync.phase === 'signedOut' ? (
+        <button type="button" className="st-btn go" onClick={() => (connection.server ? service.askServerSignIn(connection.server, connection.account.email) : void signIn())}>
+          {signInLabel(sync)}
+        </button>
+      ) : sync.phase === 'folderGone' && !connection.server ? (
+        <button type="button" className="st-btn go" onClick={() => setPicking(connection.account)}>
+          {t('sync.chooseFolder')}
+        </button>
+      ) : (
+        <button type="button" className="st-btn" disabled={sync.phase === 'syncing'} onClick={() => service.syncNow()}>
+          {t('sync.syncNow')}
+        </button>
+      )}
       {picking && (
         <FolderPicker
           account={picking}
@@ -282,7 +291,18 @@ export function SyncRow({ sync, service, onPlace, onStop, onFollow }: SyncRowPro
           onCancel={() => setPicking(null)}
         />
       )}
-    </div>
+    </>,
+    <>
+      <p className="st-note">{t(connection.server ? 'personal.everySpace' : 'personal.everyFolder')}</p>
+      <div className="st-acts">
+        <button type="button" className="st-btn" onClick={onPlace}>
+          {t('personal.changePlace')}
+        </button>
+        <button type="button" className="st-btn stop" onClick={onStop}>
+          {t('personal.stopDots')}
+        </button>
+      </div>
+    </>,
   );
 }
 

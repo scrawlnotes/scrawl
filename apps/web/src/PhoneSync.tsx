@@ -137,7 +137,7 @@ function FileRows({ jobs, top, place }: { jobs: readonly SyncJob[]; top: string;
 }
 
 /** How a space's sync stands on its row of the Sync page: while a turn runs its files, else as the panel says it. */
-function lineOf(unit: SpaceSync): string {
+export function lineOf(unit: SpaceSync): string {
   const progress = unit.turn?.progress;
   // Kept from going on: what waits to go here, else when it last synced (design/sync-strip.md).
   if (!['off', 'idle', 'syncing'].includes(unit.phase)) {

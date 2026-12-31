@@ -7243,6 +7243,10 @@ body > .mb-lifted {
   text-align: center;
 }
 
+.mb-row > .go {
+  color: var(--sl-accent);
+}
+
 .mb-row.stop .tx b {
   color: var(--sl-p1);
 }
