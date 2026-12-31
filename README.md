@@ -154,7 +154,7 @@ cp .env.example .env    # set SCRAWL_DOMAIN
 docker compose up -d
 ```
 
-Then, in Scrawl, choose Settings › Spaces › Add space… › Connect a server… and type its address. The
+Then, in Scrawl, choose Settings › Spaces › Add space… › Scrawl server and type its address. The
 first to connect becomes its owner.
 
 The [server's README](apps/server/README.md) has the rest: Cloudflare Tunnel, Coolify, the ports for

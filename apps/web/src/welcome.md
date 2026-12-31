@@ -108,7 +108,7 @@ What the agent changes carries its name. When it rewrites a note, the earlier ve
 - spaces with accounts and invite links, where a change reaches everyone in seconds;
 - Claude, ChatGPT or Gemini working on your notes from the web and the phone.
 
-The team runs it on its own machine with Docker ([steps](https://github.com/scrawlnotes/scrawl/tree/main/apps/server)). Then they connect it in **Settings › Spaces › Add space… › Connect a server…**
+The team runs it on its own machine with Docker ([steps](https://github.com/scrawlnotes/scrawl/tree/main/apps/server)). Then they connect it in **Settings › Spaces › Add space… › Scrawl server**
 
 ---
 

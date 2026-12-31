@@ -14,7 +14,7 @@ Everything the server keeps is in `/data`.
 
 ## Becoming its owner
 
-In Scrawl, go to **Settings › Spaces › Add space… › Connect a server…** and type the server's address. The first to connect becomes its **Owner**, and makes their account. Setting up stays open for an hour after the server starts; restarting it opens it again. With `SCRAWL_OWNER_EMAIL` set, only that email can set it up.
+In Scrawl, go to **Settings › Spaces › Add space… › Scrawl server** and type the server's address. The first to connect becomes its **Owner**, and makes their account. Setting up stays open for an hour after the server starts; restarting it opens it again. With `SCRAWL_OWNER_EMAIL` set, only that email can set it up.
 
 ## Spaces and people
 

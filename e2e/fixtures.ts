@@ -54,6 +54,14 @@ export async function phoneSettings(page: Page) {
   await row.click();
 }
 
+/** With a server signed in to already, they are listed first; with none, connecting to one is asked at once. */
+async function connectAnother(page: Page) {
+  const another = page.getByRole('button', { name: 'Connect a server…' });
+  const field = page.getByRole('textbox', { name: 'Server address or invite link' });
+  await expect(another.or(field).first()).toBeVisible();
+  if (await another.isVisible()) await another.click();
+}
+
 // Joins a space of the test server from its invite link, as a new person: on a phone from Settings ›
 // Spaces, in sheets one after another; on a computer from Sync, in one window.
 export async function joinSpace(page: Page, link: string, who: { name: string; email: string; password: string }, phone = false) {
@@ -61,8 +69,8 @@ export async function joinSpace(page: Page, link: string, who: { name: string; e
     await phoneSettings(page);
     await page.getByRole('button', { name: /^Spaces/ }).first().click();
     await page.getByRole('button', { name: 'Add space' }).click();
-    await page.getByRole('button', { name: /^Location/ }).click();
-    await page.getByRole('button', { name: 'Connect a server…' }).click();
+    await page.getByRole('dialog', { name: 'Add space' }).getByRole('button', { name: /^Scrawl server/ }).click();
+    await connectAnother(page);
     const sheet = page.getByRole('dialog', { name: 'Connect a server' });
     await sheet.getByRole('textbox', { name: 'Server address or invite link' }).fill(link);
     await sheet.getByRole('button', { name: 'Continue' }).click();
@@ -76,7 +84,8 @@ export async function joinSpace(page: Page, link: string, who: { name: string; e
   // Sync opens from the status bar: Not synced, on a device where nothing syncs yet.
   await page.getByRole('button', { name: 'Not synced', exact: true }).click();
   await page.getByRole('button', { name: /Add space/ }).click();
-  await page.getByRole('button', { name: 'Connect a server…' }).click();
+  await page.getByRole('dialog', { name: 'Add space' }).getByRole('button', { name: /^Scrawl server/ }).click();
+  await connectAnother(page);
   // Within Add space: Settings under it has a Name of its own, the device's.
   const add = page.getByRole('dialog', { name: 'Add space' });
   await add.getByRole('textbox', { name: 'Server address or invite link' }).fill(link);

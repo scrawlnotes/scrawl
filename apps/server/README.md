@@ -43,7 +43,7 @@ the ports `7881:7881` and `7882:7882/udp` and open them in the firewall.
 
 ## Set it up
 
-In Scrawl, Settings › Spaces › Add space… › Connect a server…, type the server's address. The
+In Scrawl, Settings › Spaces › Add space… › Scrawl server, type the server's address. The
 first to connect becomes its owner, and setting it up stays open for an hour after the server
 starts; restarting it opens it again. With `SCRAWL_OWNER_EMAIL` set, only that email can set it
 up. The owner then opens spaces and invites people with links; no mail is sent.

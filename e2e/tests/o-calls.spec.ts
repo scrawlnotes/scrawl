@@ -271,7 +271,7 @@ async function openCalls(page: Page, phone = false) {
   await expect(page.locator('.calls-view')).toBeVisible();
 }
 
-/** A row of the Calls list, the first with these words. */
+/** A row of the Calls list, the first with these words. Its window opens from `.tx`: a meeting about to start has a Join with its name too. */
 const callRow = (page: Page, text: string | RegExp) => page.locator('.cl-r', { hasText: text }).first();
 
 /** A call's own window, opened from its row. */
@@ -317,7 +317,7 @@ test('a meeting is scheduled with an invite, shows in Calls and Tasks, both come
 
   // Its window, for Ben: the link and the password to copy, who is invited; no Edit, no Delete.
   await openCalls(second);
-  await his.getByRole('button', { name: /Daily standup/ }).click();
+  await his.locator('.tx').click();
   const window = second.getByRole('dialog', { name: 'Daily standup' });
   await expect(window).toContainText('/m/');
   await expect(window).toContainText('Invited · 2');
@@ -325,7 +325,7 @@ test('a meeting is scheduled with an invite, shows in Calls and Tasks, both come
   await window.getByRole('button', { name: 'Close' }).click();
 
   // Ada starts it from its window: its tab is named after it, with Copy link.
-  await row.getByRole('button', { name: /Daily standup/ }).click();
+  await row.locator('.tx').click();
   await app.getByRole('dialog', { name: 'Daily standup' }).getByRole('button', { name: 'Join', exact: true }).click();
   await expect(app.locator('.tab.vc-tab')).toContainText('Daily standup', { timeout: 20_000 });
   await expect(app.locator('.vc-top').getByRole('button', { name: 'Copy link' })).toBeVisible();
@@ -345,7 +345,7 @@ test('a meeting is scheduled with an invite, shows in Calls and Tasks, both come
   await app.locator('.vc-bar').getByRole('button', { name: 'Leave' }).click();
   await expect(app.locator('.tab.vc-tab')).toHaveCount(0);
   await openCalls(app);
-  await row.getByRole('button', { name: /Daily standup/ }).click();
+  await row.locator('.tx').click();
   const mine = app.getByRole('dialog', { name: 'Daily standup' });
   await expect(mine).toContainText('Notes are in the doc', { timeout: 20_000 });
   // Its chat goes out as a conversation's does, from its window (design/calls.md 9).
@@ -359,7 +359,7 @@ test('a meeting is scheduled with an invite, shows in Calls and Tasks, both come
 
   // Ada renames it, then deletes it: Ben's list follows.
   await openCalls(app);
-  await row.getByRole('button', { name: /Daily standup/ }).click();
+  await row.locator('.tx').click();
   await mine.getByRole('button', { name: 'Edit' }).click();
   const edit = app.getByRole('dialog', { name: 'Edit meeting' });
   await edit.getByRole('textbox', { name: 'Name' }).fill('Standup');
@@ -431,7 +431,7 @@ test('a guest knocks at a meeting with its password, is let in, sees and hears i
 
   // Ada comes in: the guest hears someone can let her in; Ada sees her at the door and admits her.
   await openCalls(app);
-  await callRow(app, 'Acme onboarding').getByRole('button', { name: /Acme onboarding/ }).click();
+  await callRow(app, 'Acme onboarding').locator('.tx').click();
   await app.getByRole('dialog', { name: 'Acme onboarding' }).getByRole('button', { name: 'Join', exact: true }).click();
   await expect(second.getByRole('status')).toContainText('Waiting for someone to let you in.', { timeout: 20_000 });
   const knock = app.locator('.vc-knock');

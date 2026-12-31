@@ -29,10 +29,10 @@ Etiketi "Only you". Satırlar: Name, Folder (bu cihazdaki kopya, Change… ve Us
 
 Sync bölümü üç halde:
 - **Sync olmuyor:** "Not synced · only on this device", altında "Sync it to have Personal on your other devices, in your OneDrive or on a Scrawl server." ve Sync…
-- **Sync oluyor:** yer ve hesap, durum, Sync now ve Change…
+- **Sync oluyor:** yer ve hesap, durum, Sync now, Change location… ve Stop syncing…
 - **Başka cihaz taşıdı (2.7):** eski yer, sarı "Moved to <yer> on <cihaz> · syncing here stopped", Move this device too.
 
-Sync… ve Change… aynı pencereyi açar (2.4). Disconnect yoktur; sync'i bırakmak pencerede Not synced'i seçmektir.
+Sync… ve Change location… aynı pencereyi açar (2.4). Stop syncing… sorar ve yalnız bu cihazı durdurur.
 
 ### 2.3 Paylaşılan space'in sayfası
 
@@ -40,34 +40,33 @@ Etiketi "Shared". Bugünkü gibi: Name, Folder, Sync (yer, durum, Sync now; Chan
 
 ### 2.4 Tek pencere
 
-Bir pencere, iki kip. İkisinde de önce yer, sonra o yerde klasör ya da space:
+Bir pencere, iki kip, her adımda tek soru (30 Aralık; önceki hâlinde yer, klasör ve düğmeler tek ekrandaydı, OneDrive seçilince sunucu eklemek ve ayrıca Connect OneDrive görünüyordu, karışıktı):
 
-| | Sync Personal | Add space |
+| Adım | Sync Personal | Add space |
 |---|---|---|
-| Başlık | Sync Personal | Add space, sağında "Shared with others" |
-| Name | yok | var |
-| Location | Not synced, OneDrive, bağlı her sunucu, Connect a server… | OneDrive, bağlı her sunucu, Connect a server… |
-| Şimdiki yer | "Now" etiketli | — |
-| OneDrive'da | Folder: Choose folder… | Folder: Choose folder…, gerekirse Your name ve Your email |
-| Sunucuda | Space on <adres>: New space "Personal" ya da o hesabın oradaki kişisel space'i ("Personal · yours") | Space on <adres>: New space ya da davet edilip bu cihazda olmayan paylaşılan space'ler |
-| Başkasının sunucusu | "Not your server: The owner of <adres> can reach what is stored on it." | — |
-| Eski yerden ayrılırken | "Delete the copy in OneDrive" kutusu, kapalı | — |
-| Düğme | Sync with <yer>, Move to <yer>, Stop syncing | Add "<ad>" |
+| 1. Where should it be kept? | OneDrive, Scrawl server; şimdiki yer "Now" etiketli | OneDrive, Scrawl server |
+| 2. OneDrive | Bağlı değilse giriş kendiliğinden açılır, sonra klasörler | aynı; Shared'da linkle bulunan klasör de |
+| 2. Scrawl server | Which server?: bağlı sunucular, Connect a server…; hiç yoksa doğrudan adres | aynı; adres ya da davet linki |
+| 3. OneDrive'da son | İlk kez bağlarken yok: klasörün düğmesi Sync to "<ad>" bitirir. Taşırken klasör, notlar, eski kopyanın kutusu | Folder, Name (klasörün adı hazır), gerekirse Your name ve Your email |
+| 3. Sunucuda son | Space on <adres>: New space "Personal" ya da hesabın oradaki kişisel space'i; başkasının sunucusunda "Not your server" | New space ya da davet edilip bu cihazda olmayan space'ler; Name |
+| Düğme | Sync with <yer>, Move to <yer> | Add "<ad>" |
 
+- **Geri:** ilk adımda Cancel, sonrakilerde Back. Zaten durduğu yer ya da klasör seçilince pencere kapanır, bir şey değişmez.
+- **Kendi uygulama kaydı** (Use your own app registration) yalnız bir giriş olmayınca ilk adımda çıkar.
 - **Not:** ilk kez bağlarken "On your other devices, choose this same folder (space): what each has is put together, and nothing is lost."; taşırken "Your other devices go on syncing with <eski yer> until each is changed to this same space."
-- **Not synced seçilince** yalnız bu cihaz sync'i bırakır: bulut kopyası ve diğer cihazlar bugünkü gibi devam eder. Kutu ve taşındı işareti yoktur.
+- **Stop syncing…** yalnız bu cihaz sync'i bırakır: bulut kopyası ve diğer cihazlar bugünkü gibi devam eder. Kutu ve taşındı işareti yoktur.
 - **Sunucunun "senin" olması** o sunucuda Owner olmaktır; Admin ve Member için uyarı çıkar. Rol cihazdaki sunucu kaydında zaten durur (`KnownServer.role`).
 
 ### 2.5 Connect a server…, pencerenin bir adımı
 
-Bugün Connect a server… Add space'in üstünde ayrı bir pencere açar; kurulum, katılma ve giriş de öyle. Artık aynı pencerenin bir adımıdır: üstte "‹ Location", adres alanı, sunucu cevap verince ne istediği (giriş, kurulum ya da katılma) aynı adımda açılır; Sign in, Set up ya da Join'den sonra pencere Location'a döner ve sunucu seçili gelir. Sync Personal'da alan yalnız adres alır ("Server address"); davet linki paylaşılan bir space'e çağırır, kişisel space'te yeri yoktur. Telefonda bu zaten sheet'lerin içinde bir sayfadır, aynı kalır.
+Bugün Connect a server… Add space'in üstünde ayrı bir pencere açar; kurulum, katılma ve giriş de öyle. Artık aynı pencerenin bir adımıdır: adres alanı, sunucu cevap verince ne istediği (giriş, kurulum ya da katılma) aynı adımda açılır; Sign in, Set up ya da Join'den sonra o sunucunun son adımı gelir. Sync Personal'da alan yalnız adres alır ("Server address"); davet linki paylaşılan bir space'e çağırır, kişisel space'te yeri yoktur. Telefonda bu zaten sheet'lerin içinde bir sayfadır, aynı kalır.
 
 ### 2.6 Telefon
 
 - Settings › Spaces: Personal ve Shared bölümleri; Reorder yalnız Shared'ı sıralar.
-- Kişisel space'in sayfası: Name, Location (sheet'i açar), sync oluyorken Sync (sync sayfasını açar); ayrı bölümde This device.
-- Sync Personal bir sheet'tir: Cancel, başlık, sağda Sync ya da Move; Location ve Space on <adres> bölümleri; eski kopya için bir anahtar, kapalı. Uyarı ve notlar masaüstündekiyle aynı.
-- Sync sayfasında Connect OneDrive ve Disconnect kalkar; yer Location'dan seçilir.
+- Kişisel space'in sayfası: Name, Location (sync olmuyorken sheet'i açar), sync oluyorken Sync (sync sayfasını açar), altında Change location… ve Stop syncing…; ayrı bölümde This device.
+- Sync Personal bir sheet'tir: 2.4'teki adımlar; solda Cancel ya da Back, son adımda sağda Sync ya da Move; eski kopya için bir anahtar, kapalı. Uyarı ve notlar masaüstündekiyle aynı.
+- Sync sayfasında Connect OneDrive ve Disconnect kalkar; yer kişisel space'in sayfasından seçilir.
 
 ### 2.7 Personal moved
 

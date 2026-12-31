@@ -100,12 +100,12 @@ export interface SyncRowProps {
 
 /**
  * The personal space's sync, in its card (design/spaces.md 2.2): not synced, only on this device,
- * with Sync…; or where it syncs, how it stands, Sync now and Change…. Sync… and Change… open the
- * one window where its place is chosen (`onPlace`). Signing in again goes on in the system
+ * with Sync…; or where it syncs, how it stands, Sync now, Change location… and Stop syncing….
+ * Sync… and Change location… open the window where its place is chosen (`onPlace`). Signing in again goes on in the system
  * browser; a folder that is gone is chosen again here. Moved on another device, it says where to
  * and that syncing here stopped, and Move this device too follows it (`onFollow`).
  */
-export function SyncRow({ sync, service, onPlace, onFollow }: SyncRowProps & { onPlace: () => void; onFollow: () => void }) {
+export function SyncRow({ sync, service, onPlace, onStop, onFollow }: SyncRowProps & { onPlace: () => void; onStop: () => void; onFollow: () => void }) {
   const [signing, setSigning] = useState<{ cancel(): void } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState<Connection['account'] | null>(null);
@@ -257,7 +257,10 @@ export function SyncRow({ sync, service, onPlace, onFollow }: SyncRowProps & { o
             </button>
           )}
           <button type="button" className="st-btn" onClick={onPlace}>
-            {t('settings.change')}
+            {t('personal.changePlace')}
+          </button>
+          <button type="button" className="st-btn" onClick={onStop}>
+            {t('personal.stopDots')}
           </button>
         </span>
         {failed && (
@@ -271,6 +274,7 @@ export function SyncRow({ sync, service, onPlace, onFollow }: SyncRowProps & { o
         <FolderPicker
           account={picking}
           service={service}
+          syncs
           onUse={(folder) => {
             setPicking(null);
             void service.connect(picking, folder);
@@ -646,16 +650,22 @@ interface PickerProps {
   /** For a space: a folder someone shared can be chosen too, under Shared; `startShared` opens there. */
   withShared?: boolean;
   startShared?: boolean;
+  /** Using the folder starts syncing with it, and its button says so. */
+  syncs?: boolean;
   onUse: (folder: Connection['folder']) => void;
   onCancel: () => void;
 }
+
+/** What the folder window's button says: the folder used, or synced with at once. */
+export const folderAction = (name: string | null | undefined, syncs: boolean): string =>
+  name ? t(syncs ? 'sync.syncTo' : 'sync.use', { name }) : t(syncs ? 'sync.syncToNone' : 'sync.useNone');
 
 /**
  * Choosing the folder of the cloud drive the space goes in: its folders, gone into and out of,
  * one chosen, a new one made in place. At the top of the drive `Scrawl` is offered, made with
  * one click if it is not there.
  */
-export function FolderPicker({ account, service, suggested, withShared = false, startShared = false, onUse, onCancel }: PickerProps) {
+export function FolderPicker({ account, service, suggested, withShared = false, startShared = false, syncs = false, onUse, onCancel }: PickerProps) {
   const [tab, setTab] = useState<'mine' | 'shared'>(withShared && startShared ? 'shared' : 'mine');
   const [shared, setShared] = useState<Connection['folder'] | null>(null);
   const { suggested: SUGGESTED, trail, setTrail, here, atTop, folders, failed, chosen, setChosen, making, setMaking, busy, load, enter, up, suggestedNew, target, use, make } = useFolderChoice({ service, suggested, onUse });
@@ -797,11 +807,11 @@ export function FolderPicker({ account, service, suggested, withShared = false, 
           </button>
           {onShared ? (
             <button type="button" className="st-btn go" disabled={!shared} onClick={() => shared && onUse(shared)}>
-              {shared ? t('sync.use', { name: shared.path.slice(1) }) : t('sync.useNone')}
+              {folderAction(shared?.path.slice(1), syncs)}
             </button>
           ) : (
             <button type="button" className="st-btn go" disabled={!target || busy} onClick={() => void use()}>
-              {target ? t('sync.use', { name: target }) : t('sync.useNone')}
+              {folderAction(target, syncs)}
             </button>
           )}
         </div>

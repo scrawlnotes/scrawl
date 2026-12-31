@@ -7243,6 +7243,30 @@ body > .mb-lifted {
   text-align: center;
 }
 
+.mb-row.stop .tx b {
+  color: var(--sl-p1);
+}
+
+/* the folder chosen, used: always in sight under a long list */
+.mb-folders-go {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: 12px 16px 8px;
+  background: var(--sl-side);
+}
+
+.mb-folders-go .mb-btn {
+  overflow: hidden;
+  width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mb-folders-go .mb-btn:disabled {
+  opacity: 0.45;
+}
+
 .mb-folders .mb-seg {
   margin: 0 16px 8px;
 }

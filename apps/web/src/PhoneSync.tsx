@@ -10,6 +10,7 @@ import { PhoneSyncPersonalSheet } from './PhoneSpaces';
 import { isDesktop } from './storage';
 import type { Connection, SpaceSync, SyncService, SyncSnapshot } from './sync';
 import {
+  folderAction,
   ago,
   bytesOf,
   emptyOf,
@@ -319,6 +320,7 @@ export function PhoneSyncPage({ space, values, frame, onRemove }: { space: strin
     <PhoneFolderSheet
       account={picking}
       service={service}
+      syncs
       onUse={(folder) => {
         setPicking(null);
         void service.connect(picking, folder);
@@ -629,18 +631,20 @@ function SharedPane({ account, service, found, onFound }: {
 }
 
 /**
- * OneDrive's folders as a sheet, after the Phone sync more view of design/mockups.html: Cancel,
- * the folder it is in and Use at its top; a tap picks a folder, its › goes into it and the top
+ * OneDrive's folders as a sheet, after the Phone sync more view of design/mockups.html: Cancel
+ * and the folder it is in at its top, and what using the chosen one does at its foot; a tap picks a folder, its › goes into it and the top
  * left goes back out; New folder names one in place. At the top of the drive the suggested folder
  * is offered, made when it is used. For a space, My files and Shared, where a folder someone
  * shared is found by its link.
  */
-export function PhoneFolderSheet({ account, service, suggested, withShared = false, startShared = false, onUse, onCancel }: {
+export function PhoneFolderSheet({ account, service, suggested, withShared = false, startShared = false, syncs = false, onUse, onCancel }: {
   account: Connection['account'];
   service: SyncService;
   suggested?: string;
   withShared?: boolean;
   startShared?: boolean;
+  /** Using the folder starts syncing with it, and its button says so. */
+  syncs?: boolean;
   onUse: (folder: Connection['folder']) => void;
   onCancel: () => void;
 }) {
@@ -667,9 +671,7 @@ export function PhoneFolderSheet({ account, service, suggested, withShared = fal
           </button>
         )}
         <b>{onShared ? t('sync.oneDrive') : here.name}</b>
-        <button type="button" className="ok" disabled={!usable} onClick={() => (onShared ? shared && onUse(shared) : void use())}>
-          {t('phone.use')}
-        </button>
+        <span />
       </div>
       <p className="mb-hint top">{account.email || account.name}</p>
       {withShared && (
@@ -733,6 +735,11 @@ export function PhoneFolderSheet({ account, service, suggested, withShared = fal
           )}
         </>
       )}
+      <div className="mb-folders-go">
+        <button type="button" className="mb-btn" disabled={!usable} onClick={() => (onShared ? shared && onUse(shared) : void use())}>
+          {folderAction(onShared ? shared?.path.slice(1) : target, syncs)}
+        </button>
+      </div>
     </Sheet>
   );
 }
