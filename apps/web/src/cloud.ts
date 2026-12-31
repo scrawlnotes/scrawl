@@ -1,10 +1,11 @@
 import { FakeGraph, type GraphOptions, OneDriveAccount, OneDriveRemote, RemoteOffline, RemoteSignedOut, type RemoteStore, type VaultFs } from '@scrawlnotes/core';
 import { t } from '@scrawlnotes/i18n';
 import { openingLeaves, openingRefused, openingSignedIn } from './opening';
-import { isTauri } from './storage';
+import { isIosApp, isTauri } from './storage';
 
 // Signing in to OneDrive and keeping the sign-in: the code flow with PKCE. On the desktop the sign-in
-// goes on in the system browser, its return is caught on this computer and the tokens are asked for
+// goes on in the system browser, its return is caught on this computer (on the iPhone both are Apple's
+// sign-in window, which comes back to the app's own address) and the tokens are asked for
 // by the desktop shell, since Microsoft refuses to give a desktop app's tokens to a web page; the
 // long-lived key stays in the system's credential store. In the browser the page goes to Microsoft
 // and comes back to /onedrive, the tokens are asked for through the Worker at app.scrawlnotes.com,
@@ -177,6 +178,41 @@ export function readTokenAnswer(answer: { status: number; body: string }): Token
   return body as TokenAnswer & { access_token: string };
 }
 
+/** Where a sign-in in the app comes back: a port of this computer, or on the iPhone an address of the app's own. */
+export interface AppReturn {
+  computer(port: number): string;
+  phone: string;
+}
+
+/** Microsoft's sign-ins in the app: OneDrive's and Outlook's. The iPhone's address is in the app's registration. */
+export const MICROSOFT_RETURN: AppReturn = { computer: (port) => `http://localhost:${port}`, phone: 'msauth.app.scrawlnotes://auth' };
+
+/** The code in the address a sign-in came back to; the `state` must be the one it was started with. */
+export function codeFrom(back: string, state: string): string {
+  const params = new URLSearchParams(back.split('?')[1]?.split('#')[0]);
+  const error = params.get('error');
+  if (error === 'access_denied') throw new DOMException('Cancelled', 'AbortError');
+  if (error) throw new Error(params.get('error_description')?.split('\n')[0] || error);
+  const code = params.get('code');
+  if (!code || params.get('state') !== state) throw new Error('The sign-in came back with a different state');
+  return code;
+}
+
+/** In the app: opens the provider's page and waits for its code; `redirect` is the address the code is for. */
+export async function askInApp(to: AppReturn, state: string, authorize: (redirect: string) => string, done: string): Promise<{ code: string; redirect: string }> {
+  if (isIosApp) {
+    const redirect = to.phone;
+    const back = await invoke<string>('sign_in', { url: authorize(redirect), scheme: redirect.split(':')[0] }).catch((error: unknown) => {
+      throw error === 'cancelled' ? new DOMException('Cancelled', 'AbortError') : error;
+    });
+    return { code: codeFrom(back, state), redirect };
+  }
+  const port = await invoke<number>('oauth_listen');
+  const redirect = to.computer(port);
+  await invoke('open_url', { url: authorize(redirect) });
+  return { code: await invoke<string>('oauth_wait', { port, state, pages: { done, failed: t('cloud.browserFailed') } }), redirect };
+}
+
 /** A sign-in under way in the browser; `cancel` stops waiting for it. */
 export interface SignIn {
   done: Promise<void>;
@@ -300,12 +336,9 @@ class DesktopCloud extends SignedCloud implements Cloud {
     const done = (async () => {
       const { verifier, challenge } = await pkce();
       const state = randomText(16);
-      const port = await invoke<number>('oauth_listen');
-      const redirect = `http://localhost:${port}`;
-      const query = new URLSearchParams({
+      const query = {
         client_id: clientId(),
         response_type: 'code',
-        redirect_uri: redirect,
         response_mode: 'query',
         scope: scopesFor(intent),
         state,
@@ -313,9 +346,8 @@ class DesktopCloud extends SignedCloud implements Cloud {
         code_challenge_method: 'S256',
         // Allowing more is for the account connected already; any other sign-in chooses one.
         ...(intent === 'shared' && email ? { login_hint: email } : { prompt: 'select_account' }),
-      });
-      await invoke('open_url', { url: `${AUTHORITY}/authorize?${query}` });
-      const code = await invoke<string>('oauth_wait', { port, state, pages: { done: t('cloud.browserDone'), failed: t('cloud.browserFailed') } });
+      };
+      const { code, redirect } = await askInApp(MICROSOFT_RETURN, state, (back) => `${AUTHORITY}/authorize?${new URLSearchParams({ ...query, redirect_uri: back })}`, t('cloud.browserDone'));
       if (cancelled) return;
       await this.signedInWith(await tokenRequest(this.post, { grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier, scope: scopesFor(intent) }), intent);
     })();

@@ -16,7 +16,7 @@ import {
 } from '@scrawlnotes/core';
 import { t } from '@scrawlnotes/i18n';
 import { useEffect, useSyncExternalStore } from 'react';
-import { invoke, pkce, randomText, readJson, type TokenAnswer } from './cloud';
+import { type AppReturn, askInApp, invoke, pkce, randomText, readJson, type TokenAnswer } from './cloud';
 import { isTauri } from './storage';
 
 // A calendar account in Scrawl, Outlook's or Google's (design/outlook-calendar.md 4, 11.1): a
@@ -48,8 +48,8 @@ export interface CalendarProvider {
   secret: string;
   /** Where the sign-in starts, coming back to `redirect`. */
   authorizeUrl(redirect: string, state: string, challenge: string, extra: Record<string, string>): string;
-  /** The address the desktop's listener on `port` takes the answer at. */
-  desktopRedirect(port: number): string;
+  /** Where the app's sign-in comes back. */
+  appReturn: AppReturn;
   /** Asks for tokens: for a code, or with the key; `web` when the browser's sign-in came back to `back` and goes through the Worker. */
   tokens(form: Record<string, string>, web: boolean): Promise<Tokens>;
   /** In the browser, where the sign-in comes back; another than the root goes through the Worker and lasts. */
@@ -204,14 +204,11 @@ export function calendarAccount(p: CalendarProvider) {
     return true;
   }
 
-  /** On the desktop: the system browser, and the answer caught on this computer. */
-  async function signInOnDesktop(more: Record<string, string> = {}) {
+  /** In the app: the system browser or Apple's sign-in window, and the answer caught there. */
+  async function signInInApp(more: Record<string, string> = {}) {
     const { verifier, challenge } = await pkce();
     const at = randomText(16);
-    const port = await invoke<number>('oauth_listen');
-    const redirect = p.desktopRedirect(port);
-    await invoke('open_url', { url: p.authorizeUrl(redirect, at, challenge, { ...p.connect, ...more }) });
-    const code = await invoke<string>('oauth_wait', { port, state: at, pages: { done: t(`${p.id}.browserDone`), failed: t('cloud.browserFailed') } });
+    const { code, redirect } = await askInApp(p.appReturn, at, (back) => p.authorizeUrl(back, at, challenge, { ...p.connect, ...more }), t(`${p.id}.browserDone`));
     signingWeb = false;
     await signedInWith(await p.tokens({ grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier }, false));
   }
@@ -443,10 +440,11 @@ export function calendarAccount(p: CalendarProvider) {
         if (fake) {
           await new Promise((resolve) => setTimeout(resolve, 900));
           await signedInWith({ access_token: 'fake', refresh_token: 'fake', expires_in: 3600 });
-        } else if (isTauri) await signInOnDesktop(more);
+        } else if (isTauri) await signInInApp(more);
         else await leave('connect', undefined, more);
       } catch (error) {
-        fail(error);
+        // Closed by the person: nothing went wrong.
+        if (!(error instanceof DOMException && error.name === 'AbortError')) fail(error);
       } finally {
         state = { ...state, connecting: false };
         changed();

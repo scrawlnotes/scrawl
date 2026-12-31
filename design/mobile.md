@@ -58,7 +58,7 @@ Sunucu, OneDrive, Google ve Outlook anahtarları bugün masaüstünde `keyring` 
 ### 2.4 Linkler uygulamada açılır
 
 - `app.scrawlnotes.com/.well-known/apple-app-site-association` (düz dosya; Worker'a kod eklenmez) ve uygulamada `applinks:app.scrawlnotes.com`.
-- Uygulamada açılanlar: toplantı linki (`/meet#…`), bildirim ve sunucunun Join sayfasındaki Open düğmesi (`/?chat=…`), OneDrive ve Google dönüşleri.
+- Uygulamada açılanlar: toplantı linki (`/meet#…`), bildirim ve sunucunun Join sayfasındaki Open düğmesi (`/?chat=…`). Tarayıcıdaki girişin dönüşü (`/onedrive`, `/?code=…`) açılmaz: Safari'de başlayan giriş Safari'de biter.
 - Davet linki ekibin kendi alan adındadır (`<sunucu>/join/<kod>`); orası bizim değil. Join sayfası tarayıcıda açılır, sayfadaki Open düğmesi uygulamayı açar (bugünkü gibi).
 
 ### 2.5 Ekranın ayrıntıları
@@ -70,10 +70,12 @@ Sunucu, OneDrive, Google ve Outlook anahtarları bugün masaüstünde `keyring` 
 
 ### 2.6 OneDrive, Google ve Outlook'a giriş
 
-Masaüstü bugün tarayıcıyı açıp `localhost`'ta dönüşü bekliyor (`oauth_listen`); iOS'ta bu yok. iOS 17.4'ten beri `ASWebAuthenticationSession` https dönüşünü yakalıyor: web'in dönüş adresleri (`app.scrawlnotes.com/onedrive` ve Google için `/`) kullanılır; Azure'a ve Google'a yeni dönüş adresi yazmak gerekmez.
+Masaüstü tarayıcıyı açıp `localhost`'ta dönüşü bekliyor (`oauth_listen`); Google bu dönüşü iPhone uygulamalarında kapattı. iPhone'da sağlayıcının sayfası Apple'ın giriş penceresinde (`ASWebAuthenticationSession`) açılır ve uygulamanın kendi adresine döner:
 
-- Bunun için alan adı dosyasında ve uygulamada `applinks`'in yanında `webcredentials:app.scrawlnotes.com` da olmalı (14).
-- Anahtar değişimi Worker'daki `/microsoft` ve `/google`'dan geçer, ama Worker bugün yalnız `https://app.scrawlnotes.com` ve `http://localhost:5173`'ten geleni kabul ediyor; uygulamanın adresi `tauri://localhost`'tur. İsteği kabuk (Rust) atar ya da Worker bu adresi de tanır; dönüş adresi iki durumda da `app.scrawlnotes.com`'unkidir.
+- Microsoft (OneDrive ve Outlook): `msauth.app.scrawlnotes://auth`. Azure'daki kayda iOS dönüş adresi olarak eklenir.
+- Google: iOS türünde ayrı bir kayıt; dönüş adresi kaydın ters çevrilmiş kimliğidir, secret'ı yoktur.
+
+Anahtarı masaüstündeki gibi kabuk alır ve Keychain'e koyar. Worker kullanılmaz, alan adı dosyası girişler için gerekmez. Pencereyi kapatmak hata sayılmaz.
 
 ### 2.7 Arayüzün güncellenmesi
 

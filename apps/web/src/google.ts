@@ -1,7 +1,7 @@
 import { addDays, type CalendarEvent, dayIn, GoogleReader, GoogleWriter, RemoteOffline } from '@scrawlnotes/core';
 import { invoke, readTokenAnswer, type TokenPost } from './cloud';
 import { calendarAccount, type CalendarSource } from './calendarAccount';
-import { isTauri } from './storage';
+import { isIosApp, isTauri } from './storage';
 
 // Google Calendar in Scrawl (design/outlook-calendar.md 11.1), apart from Google Drive's sign-in.
 // Google gives a browser no lasting key without the web registration's secret, so in the browser
@@ -21,10 +21,13 @@ const WEB_CLIENT = '498960667148-tbn2glc3lolfqq8rcbf986bp8qqi0f4m.apps.googleuse
 const DESKTOP_CLIENT = '498960667148-mr6e8qpi7uarn0efrl90oklbcgkr0rij.apps.googleusercontent.com';
 const DESKTOP_SECRET = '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';
 
-/** On the desktop the shell posts to Google's token address, with the desktop registration. */
+/** The iPhone app's registration, which has no secret; its sign-in comes back to this ID turned around. */
+const IOS_CLIENT = '498960667148-mk7a3hqb91d96nd2ipl65qvcq93ij3sp.apps.googleusercontent.com';
+
+/** In the app the shell posts to Google's token address, with that app's registration. */
 const fromShell: TokenPost = async (form) => {
   try {
-    return await invoke('token_request', { url: TOKEN, form: { ...form, client_id: DESKTOP_CLIENT, client_secret: DESKTOP_SECRET } });
+    return await invoke('token_request', { url: TOKEN, form: { ...form, ...(isIosApp ? { client_id: IOS_CLIENT } : { client_id: DESKTOP_CLIENT, client_secret: DESKTOP_SECRET }) } });
   } catch (error) {
     if (String(error).includes('offline')) throw new RemoteOffline();
     throw error;
@@ -47,7 +50,7 @@ const store = calendarAccount({
   secret: 'google-calendar',
   authorizeUrl: (redirect, state, challenge, extra) => {
     return `${AUTHORIZE}?${new URLSearchParams({
-      client_id: isTauri ? DESKTOP_CLIENT : WEB_CLIENT,
+      client_id: isIosApp ? IOS_CLIENT : isTauri ? DESKTOP_CLIENT : WEB_CLIENT,
       response_type: 'code',
       redirect_uri: redirect,
       scope: SCOPES,
@@ -58,7 +61,7 @@ const store = calendarAccount({
       ...extra,
     })}`;
   },
-  desktopRedirect: (port) => `http://127.0.0.1:${port}`,
+  appReturn: { computer: (port) => `http://127.0.0.1:${port}`, phone: `com.googleusercontent.apps.${IOS_CLIENT.split('.')[0]}:/oauth` },
   tokens: async (form) => readTokenAnswer(await (isTauri ? fromShell : fromWorker)(form)),
   // Google gives the lasting key only when it asks for consent.
   connect: { prompt: 'consent', scope: `${SCOPES} ${WRITE}` },

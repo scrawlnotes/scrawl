@@ -10,6 +10,7 @@
 		06848948A9A2E8AF21712CC9 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2DE10D2CD15FEC52B908F635 /* WebKit.framework */; };
 		1957B0911E42EEA5368D3309 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 082573054495741FB9872FDB /* MetalKit.framework */; };
 		234FD7D427B734EAC0AE56BE /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 82D9CFFE7FCC13640C71FD2C /* Metal.framework */; };
+		39345ADB1526FA9A7D98CCD6 /* AuthenticationServices.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E24DE7DECF65AE22FA9C5806 /* AuthenticationServices.framework */; };
 		4FF7F7115D785E726631AE19 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 39C451591C924E19D213977F /* UIKit.framework */; };
 		5261A9C675A8B567EADAEADC /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A510D58005CB8ABF9F4407D8 /* Security.framework */; };
 		5B19A26316590280B472D74B /* assets in Resources */ = {isa = PBXBuildFile; fileRef = DA2A35346428B4B5371C8ADE /* assets */; };
@@ -44,6 +45,7 @@
 		C7B9876E6409FA5EC7A3E520 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		D0CEB774FD5C1F961B2290E2 /* libapp.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; path = libapp.a; sourceTree = "<group>"; };
 		DA2A35346428B4B5371C8ADE /* assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = assets; sourceTree = SOURCE_ROOT; };
+		E24DE7DECF65AE22FA9C5806 /* AuthenticationServices.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AuthenticationServices.framework; path = System/Library/Frameworks/AuthenticationServices.framework; sourceTree = SDKROOT; };
 		E4868E4998A50A9D8F0512CD /* alerts.rs */ = {isa = PBXFileReference; path = alerts.rs; sourceTree = "<group>"; };
 		F29CD9C98D7434291110BA3B /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
 		FF9EF76264938D3A88B40694 /* clipboard.rs */ = {isa = PBXFileReference; path = clipboard.rs; sourceTree = "<group>"; };
@@ -55,6 +57,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				93F5B67AD7C370A94F7F40A4 /* libapp.a in Frameworks */,
+				39345ADB1526FA9A7D98CCD6 /* AuthenticationServices.framework in Frameworks */,
 				F71661A13CC12DFF7F5A95F8 /* CoreGraphics.framework in Frameworks */,
 				234FD7D427B734EAC0AE56BE /* Metal.framework in Frameworks */,
 				1957B0911E42EEA5368D3309 /* MetalKit.framework in Frameworks */,
@@ -144,6 +147,7 @@
 		EC8C221394192ED28B788EC2 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
+				E24DE7DECF65AE22FA9C5806 /* AuthenticationServices.framework */,
 				6E6D67AEBD27209BB9158AD0 /* CoreGraphics.framework */,
 				D0CEB774FD5C1F961B2290E2 /* libapp.a */,
 				82D9CFFE7FCC13640C71FD2C /* Metal.framework */,

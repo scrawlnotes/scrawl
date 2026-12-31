@@ -1,5 +1,5 @@
 import { addDays, type CalendarEvent, dayIn, OutlookReader, OutlookWriter } from '@scrawlnotes/core';
-import { AUTHORITY, BACK, clientId, postFromPage, postFromShell, postViaWorker, throughWorker, tokenRequest } from './cloud';
+import { AUTHORITY, BACK, clientId, MICROSOFT_RETURN, postFromPage, postFromShell, postViaWorker, throughWorker, tokenRequest } from './cloud';
 import { calendarAccount, type CalendarSource } from './calendarAccount';
 import { isTauri } from './storage';
 
@@ -25,7 +25,7 @@ export const outlook = calendarAccount({
       code_challenge_method: 'S256',
       ...extra,
     })}`,
-  desktopRedirect: (port) => `http://localhost:${port}`,
+  appReturn: MICROSOFT_RETURN,
   tokens: (form, web) => tokenRequest(isTauri ? postFromShell : web ? postViaWorker : postFromPage, { ...form, scope: SCOPES }),
   back: () => (throughWorker() ? BACK : '/'),
   connect: { prompt: 'select_account' },

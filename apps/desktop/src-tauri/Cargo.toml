@@ -34,7 +34,11 @@ notify-debouncer-full = "0.5"
 [target.'cfg(target_os = "ios")'.dependencies]
 apple-native-keyring-store = { version = "1", features = ["protected"] }
 keyring-core = "1"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSFileManager", "NSString", "NSURL"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
+# Apple's sign-in window, where OneDrive's, Google's and Outlook's pages open.
+block2 = "0.6"
+objc2 = "0.6"
+objc2-authentication-services = { version = "0.3", default-features = false, features = ["std", "block2", "ASWebAuthenticationSession", "ASWebAuthenticationSessionCallback"] }
 
 # Files copied in Explorer, read from the clipboard when they are pasted into a note.
 [target.'cfg(windows)'.dependencies]

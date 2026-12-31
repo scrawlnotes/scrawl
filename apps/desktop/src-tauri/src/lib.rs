@@ -718,6 +718,8 @@ pub fn run() {
             clipboard::copy_file,
             cloud::oauth_listen,
             cloud::oauth_wait,
+            #[cfg(target_os = "ios")]
+            mobile::sign_in,
             cloud::token_request,
             cloud::secret_get,
             cloud::secret_set,
