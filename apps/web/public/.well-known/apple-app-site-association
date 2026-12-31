@@ -1,0 +1,14 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["ZDTWBUUYUS.app.scrawlnotes"],
+        "components": [
+          { "/": "/meet", "#": "?*", "comment": "A meeting's guest page" },
+          { "/": "/", "?": { "chat": "?*" }, "comment": "A conversation or a meeting" },
+          { "/": "/", "?": { "join": "?*" }, "comment": "Open on a server's invite page" }
+        ]
+      }
+    ]
+  }
+}

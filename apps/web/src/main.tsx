@@ -13,6 +13,11 @@ const bootDrawn = () =>
     setTimeout(resolve, 100);
   });
 
+// In the iPhone app, the links iOS opens it with.
+if ('__TAURI_INTERNALS__' in window) void import('./storage').then(async ({ isIosApp }) => {
+  if (isIosApp) await (await import('./links')).listenForLinks();
+});
+
 // A meeting's guest page is the call alone, without the app (design/calls.md 8.9).
 if (location.pathname === '/meet') void import('./meet/start');
 else {

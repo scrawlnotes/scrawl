@@ -877,3 +877,9 @@ test('on a phone, back from a conversation goes to where it was opened from: Cal
   await app.locator('.vc-pbar').getByRole('button', { name: 'End' }).click();
   await expect(app.locator('.calls-view')).toBeVisible();
 });
+
+test('a meeting’s link whose server does not answer says so, with Try again', async ({ page }) => {
+  await page.goto('/meet#http://localhost:1/abc');
+  await expect(page.getByText('Couldn’t reach the meeting. Try again.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+});

@@ -28,7 +28,7 @@ import { askHome, closeStrip, useHome } from './homeScreen';
 import type { SpaceSyncView } from './sync';
 import { percent, placeName, signInAsk, signInFresh, stripOf } from './SyncViews';
 import { leaveServerSpace, PhoneServerPage, YouAre } from './ServerPeople';
-import { hostOf, knownServers, pendingJoin } from './servers';
+import { hostOf, knownServers, onJoin, pendingJoin } from './servers';
 import { type PersonActions, PhoneSearch, type SearchAction, type Thing } from './Search';
 import { PhoneChatSearch } from './ChatSearch';
 import type { Hit } from './messageSearch';
@@ -820,6 +820,7 @@ export function Phone(props: PhoneProps) {
   const logView = useLogView();
   // Opened with an invite link, Add space opens with it.
   const [addingSpace, setAddingSpace] = useState(() => !!pendingJoin());
+  useEffect(() => onJoin(() => setAddingSpace(true)), []);
   // The menu of a space's page: a space by its id, null for the personal space's.
   const [spaceMenu, setSpaceMenu] = useState<string | null | undefined>(undefined);
   const closeSpaceMenu = useCallback(() => setSpaceMenu(undefined), []);

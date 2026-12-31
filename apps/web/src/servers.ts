@@ -52,10 +52,16 @@ async function invoke<T>(command: string, args?: Record<string, unknown>): Promi
   return (await import('@tauri-apps/api/core')).invoke<T>(command, args);
 }
 
+const JOINING = 'scrawl.joining';
+
 // An invite or a password link the web app was opened with, from the link's page on its server:
 // `?join=<link>`. It is taken off the address at once, and kept until Add space has it.
 let joining: string | null = (() => {
   try {
+    // Opened in the iPhone app from its guest page, which it left for the app.
+    const kept = sessionStorage.getItem(JOINING);
+    sessionStorage.removeItem(JOINING);
+    if (kept) return kept;
     const params = new URLSearchParams(location.search);
     const link = params.get('join');
     if (!link) return null;
@@ -74,6 +80,20 @@ export const pendingJoin = () => joining;
 /** Add space has the link: it is not offered again. */
 export function tookJoin() {
   joining = null;
+}
+
+const joins = new Set<() => void>();
+/** Tells when such a link is opened while the app runs, on the iPhone. */
+export function onJoin(tell: () => void) {
+  joins.add(tell);
+  return () => void joins.delete(tell);
+}
+
+/** An invite's or a password's link opened in the iPhone app: Add space takes it, once the app is there. */
+export function joinWith(link: string) {
+  joining = link;
+  if (location.pathname === '/meet') sessionStorage.setItem(JOINING, link);
+  for (const tell of joins) tell();
 }
 
 /** The address without `https://`, as the app shows a server: `kaan.scrawlnotes.com`. */

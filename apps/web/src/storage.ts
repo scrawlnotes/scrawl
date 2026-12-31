@@ -337,8 +337,9 @@ export async function clipboardFilesOnDesktop(): Promise<File[]> {
   return read.filter((file): file is File => file !== null);
 }
 
-/** Desktop: opens a web or mail address or a phone number in the default browser, mail program or phone program. */
+/** In the app: opens a web or mail address or a phone number in the default browser, mail program or phone program; on the iPhone a link of Scrawl's own opens here. */
 export async function openUrlOnDesktop(url: string): Promise<void> {
+  if (isIosApp && (await (await import('./links')).openAppLink(url))) return;
   await invoke('open_url', { url });
 }
 

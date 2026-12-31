@@ -279,7 +279,7 @@ import { BootGoes, LoadingView, Spin, stillOpening } from './Loading';
 import { AppView, PhoneAppHome } from './AppView';
 const AppMenuDialog = lazy(() => import('./AppMenuDialog').then((m) => ({ default: m.AppMenuDialog })));
 import { openingDrawn, openingFailed } from './opening';
-import { hostOf, pendingJoin, useServerUpdates } from './servers';
+import { hostOf, onJoin, pendingJoin, useServerUpdates } from './servers';
 import { accessIn, loadAccess, restrictionOf, serverPlaceOf, useAccessLists } from './access';
 import { type AccessList, type AccessTarget, AccessWindow } from './AccessWindow';
 import { type FavoriteRow, Sidebar } from './Sidebar';
@@ -314,7 +314,7 @@ import { type TrashChoice, type TrashSpace, TrashView } from './Trash';
 import { TrashPreviewDialog, TrashPreviewPage } from './TrashPreview';
 import type { DescriptionHost } from './Description';
 import { type FileActions, fileSortItems, FilesView, fileTitle, Thumb, useIcon, useTitle, useWord } from './Files';
-import { type AskOneDrive, chooseSpaceFolder, clipboardFilesOnDesktop, downloadBlob, isDesktop, isTauri, isOnDisk, openUrlOnDesktop, saveFile, saveTextFile } from './storage';
+import { type AskOneDrive, chooseSpaceFolder, clipboardFilesOnDesktop, downloadBlob, isDesktop, isIosApp, isTauri, isOnDisk, openUrlOnDesktop, saveFile, saveTextFile } from './storage';
 
 type OpenDialog =
   // A folder's menu chooses the kind and the folder; Create alone leaves them to be chosen. The
@@ -543,7 +543,9 @@ export function App() {
   // Opened from a server's page for an invite or a password link: Settings opens at Spaces, with
   // Add space joining with it.
   useEffect(() => {
-    if (pendingJoin()) setDialog({ kind: 'settings', section: 'spaces' });
+    const join = () => setDialog({ kind: 'settings', section: 'spaces' });
+    if (pendingJoin()) join();
+    return onJoin(join);
   }, []);
   const update = useSyncExternalStore(subscribeUpdate, updateReady);
   const goToUpdate = () => void session.beforeSync().then(reloadIntoUpdate);
@@ -812,6 +814,9 @@ export function App() {
   const setNotice = (text: string | null) => setShown(text === null ? null : { text });
   /** Said in a toast at the foot: what a meeting's buttons did (design/calls.md 3.2). */
   const toast = useCallback((text: string) => setShown({ text, toast: true }), []);
+  useEffect(() => {
+    if (isIosApp) void import('./links').then(({ onBusyLink }) => onBusyLink(() => toast(t('links.inCall'))));
+  }, [toast]);
   const undoable = (text: string, undo: () => void) => setShown({ text, undo });
   useEffect(() => {
     if (!notice) return;

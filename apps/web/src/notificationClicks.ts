@@ -66,6 +66,9 @@ function heard(click: Click) {
   take(click.href);
 }
 
+/** A link to a conversation opened in the iPhone app (links.ts), as a notification clicked is. */
+export const openClicked = (href: string, accept?: string) => heard({ type: 'open-chat', href, accept });
+
 /** Gives `open` the link of each notification clicked, one kept from before first. */
 export function takeClicks(open: (href: string) => void) {
   take = open;

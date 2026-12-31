@@ -28,9 +28,9 @@ function serviceWorker(): Plugin {
     writeBundle(options) {
       const outDir = options.dir ?? here('./dist');
       // Built from files actually written to `outDir` so Vite-stripped empty CSS chunks (e.g. `phone-*.js`) never enter FILES.
-      // `_headers` is read by the host, not served; `.woff` is an unused fallback beside `.woff2`.
+      // `_headers` is read by the host, not served, and `.well-known` by Apple; `.woff` is an unused fallback beside `.woff2`.
       const names = filesIn(outDir)
-        .filter((name) => name !== 'sw.js' && name !== '_headers' && !name.endsWith('.map') && !name.endsWith('.woff'))
+        .filter((name) => name !== 'sw.js' && name !== '_headers' && !name.startsWith('.well-known') && !name.endsWith('.map') && !name.endsWith('.woff'))
         .sort();
       const worker = readFileSync(here('./sw/sw.js'), 'utf8');
       // The worker's own code counts too: changed alone, it would install into the cache of the version running.

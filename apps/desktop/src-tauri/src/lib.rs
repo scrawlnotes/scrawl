@@ -690,7 +690,7 @@ pub fn run() {
         });
     #[cfg(mobile)]
     let builder = builder.setup(|app| open_window(app, false));
-    builder
+    let app = builder
         .invoke_handler(tauri::generate_handler![
             boot_color,
             window_ready,
@@ -720,6 +720,8 @@ pub fn run() {
             cloud::oauth_wait,
             #[cfg(target_os = "ios")]
             mobile::sign_in,
+            #[cfg(target_os = "ios")]
+            mobile::links_take,
             cloud::token_request,
             cloud::secret_get,
             cloud::secret_set,
@@ -759,13 +761,17 @@ pub fn run() {
             watch::watch_folders
         ])
         .build(tauri::generate_context!())
-        .expect("error while running Scrawl")
-        .run(|_app, event| match event {
+        .expect("error while running Scrawl");
+    #[cfg(target_os = "ios")]
+    mobile::keep_starting_link();
+    app.run(|_app, event| match event {
             #[cfg(desktop)]
             tauri::RunEvent::ExitRequested { .. } => update::on_exit(_app),
             // The Dock's icon clicked with the window hidden or closed brings it back.
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { has_visible_windows: false, .. } => background::show(_app),
+            #[cfg(target_os = "ios")]
+            tauri::RunEvent::Opened { urls } => mobile::opened(_app, &urls),
             _ => {}
         });
 }

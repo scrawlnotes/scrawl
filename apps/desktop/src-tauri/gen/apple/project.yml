@@ -69,6 +69,8 @@ targets:
         # The extensions read the spaces and the servers' keys from the same places (design/mobile.md 2.1).
         com.apple.security.application-groups: [group.app.scrawlnotes]
         keychain-access-groups: [$(AppIdentifierPrefix)app.scrawlnotes]
+        # Links to a conversation, a meeting and an invite open the app (public/.well-known, design/mobile.md 2.4).
+        com.apple.developer.associated-domains: [applinks:app.scrawlnotes.com]
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full

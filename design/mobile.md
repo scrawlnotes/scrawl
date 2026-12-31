@@ -58,8 +58,9 @@ Sunucu, OneDrive, Google ve Outlook anahtarları bugün masaüstünde `keyring` 
 ### 2.4 Linkler uygulamada açılır
 
 - `app.scrawlnotes.com/.well-known/apple-app-site-association` (düz dosya; Worker'a kod eklenmez) ve uygulamada `applinks:app.scrawlnotes.com`.
-- Uygulamada açılanlar: toplantı linki (`/meet#…`), bildirim ve sunucunun Join sayfasındaki Open düğmesi (`/?chat=…`). Tarayıcıdaki girişin dönüşü (`/onedrive`, `/?code=…`) açılmaz: Safari'de başlayan giriş Safari'de biter.
+- Uygulamada açılanlar: toplantı linki (`/meet#…`), bildirim ve toplantı sayfasındaki Open in Scrawl (`/?chat=…`), sunucunun Join sayfasındaki Open düğmesi (`/?join=…`). Tarayıcıdaki girişin dönüşü (`/onedrive`, `/?code=…`) açılmaz: Safari'de başlayan giriş Safari'de biter.
 - Davet linki ekibin kendi alan adındadır (`<sunucu>/join/<kod>`); orası bizim değil. Join sayfası tarayıcıda açılır, sayfadaki Open düğmesi uygulamayı açar (bugünkü gibi).
+- Linki kabuk alır (`RunEvent::Opened`) ve sayfa isteyene kadar tutar; `links.ts` ne açtığını okur. Scrawl'ın içindeki böyle bir link de Safari'ye gitmez. Aramadayken dokunulan toplantı linki aramayı kesmez, önce ayrılmak gerektiğini söyler. Misafir sayfasında uygulamaya dönmek için Go to Scrawl vardır.
 
 ### 2.5 Ekranın ayrıntıları
 

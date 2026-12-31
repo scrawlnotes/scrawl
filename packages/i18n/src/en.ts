@@ -3981,6 +3981,8 @@ export const en = {
   'guest.left': 'You left the meeting.',
   'guest.ended': 'The meeting has ended.',
   'guest.joinAgain': 'Join again',
+  'guest.toScrawl': 'Go to Scrawl',
+  'links.inCall': 'You are in a call. Leave it, then open the meeting’s link again.',
   'guest.cameraOff': 'Camera is off',
   'guest.micOn': 'Turn off microphone',
   'guest.micOff': 'Turn on microphone',

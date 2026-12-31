@@ -3,6 +3,7 @@ import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, 
 import { canShareScreen, chosenDevices, type DeviceKind, keepDevice, toggleCamera, toggleMic, toggleScreen, useCalls } from '../calls/room';
 import { BarButton, CallFace, clockOf, MediaButtons, Stage, useNow } from '../calls/stage';
 import { Icon, type IconName } from '../Icon';
+import { isIosApp } from '../storage';
 import { askAgain, type GuestMessage, type GuestSnapshot, knock, leave, load, say, showChat, useGuest } from './guest';
 
 // A meeting's guest page (design/calls.md 3.6; the mockup's guest pages): before coming in, as
@@ -172,7 +173,10 @@ function Door({ guest }: { guest: GuestSnapshot }) {
           )}
         </div>
       </div>
-      <div className="gm-foot">Scrawl · {guest.host}</div>
+      <div className="gm-foot">
+        {!asking && <ToScrawl />}
+        Scrawl · {guest.host}
+      </div>
     </div>
   );
 }
@@ -298,6 +302,14 @@ function GuestCall({ guest }: { guest: GuestSnapshot }) {
   );
 }
 
+/** In the iPhone app there is no tab to close: the way to the app itself. */
+const ToScrawl = () =>
+  isIosApp ? (
+    <button type="button" className="gm-plain" onClick={() => location.replace('/')}>
+      {t('guest.toScrawl')}
+    </button>
+  ) : null;
+
 /** What is said in the page's middle when there is nothing else: no such link, a deleted meeting, the meeting over. */
 function Said({ title, words, children }: { title?: string; words: string; children?: ReactNode }) {
   return (
@@ -306,6 +318,7 @@ function Said({ title, words, children }: { title?: string; words: string; child
         {title && <h1>{title}</h1>}
         <p>{words}</p>
         {children}
+        <ToScrawl />
       </div>
     </div>
   );
@@ -336,5 +349,13 @@ export function GuestMeeting() {
       </Said>
     );
   }
+  if (!guest.door)
+    return (
+      <Said words={guest.error ?? t('guest.notReached')}>
+        <button type="button" className="gm-go" onClick={() => void load()}>
+          {t('sync.retry')}
+        </button>
+      </Said>
+    );
   return <Door guest={guest} />;
 }
