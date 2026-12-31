@@ -22,7 +22,7 @@ import { type AgentApp, agentOf, APP_NAMES, linkId } from './agentList';
 import { useKnownAgents } from './agentStore';
 import { PhoneLogs, useLogView } from './Logs';
 import { Spin } from './Loading';
-import { PhoneAddSpaceSheet, PhonePersonalPage, PhoneSpaceMenu, PhoneSpacePage, PhoneSpacesList, RemoveSpaceSheet, spacePlace } from './PhoneSpaces';
+import { PhoneAddSpaceSheet, PhonePersonalPage, PhoneSpaceMenu, PhoneSpacePage, PhoneSpacesList, PhoneThisDevice, RemoveSpaceSheet, spacePlace } from './PhoneSpaces';
 import { PhoneSyncList, PhoneSyncPage, PhoneSyncStrip } from './PhoneSync';
 import { askHome, closeStrip, useHome } from './homeScreen';
 import type { SpaceSyncView } from './sync';
@@ -2147,7 +2147,9 @@ export function Phone(props: PhoneProps) {
     if (page.kind === 'section' && page.section === 'about') {
       return (
         <PageFrame title={titleOf(page, of)} nav={nav}>
-          <PhoneAbout onRestartUpdate={props.settings.values.onRestartUpdate} />
+          <PhoneAbout onRestartUpdate={props.settings.values.onRestartUpdate}>
+            <PhoneThisDevice values={props.settings.values} />
+          </PhoneAbout>
         </PageFrame>
       );
     }

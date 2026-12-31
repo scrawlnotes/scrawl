@@ -55,8 +55,7 @@ test('on a phone the personal space syncs to OneDrive from Settings › Spaces, 
   await phoneSettings(app);
   await app.getByRole('button', { name: /^Spaces/ }).first().click();
   await app.getByRole('button', { name: /^Personal/ }).first().click();
-  await app.getByRole('button', { name: /^Location/ }).click();
-  await app.getByRole('dialog', { name: 'Sync Personal' }).getByRole('button', { name: /^OneDrive/ }).click();
+  await app.getByRole('button', { name: /^OneDrive/ }).click();
   // Signed in at once, its folders open; Scrawl, new, is picked, and syncing to it is the last tap.
   await app.getByRole('dialog', { name: 'Choose a folder in OneDrive' }).getByRole('button', { name: 'Sync to “Scrawl”' }).click();
   await expect(app.getByRole('dialog')).toHaveCount(0);

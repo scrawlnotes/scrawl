@@ -18,21 +18,21 @@
 
 ### 2.1 Settings › Spaces
 
-İki bölüm, sonra bugünkü gibi Servers ve This device:
+Personal, Shared ve Servers, açıklama yazısı olmadan (30 Aralık):
 
-- **Personal:** tek satır. Altında nerede sync olduğu: "Not synced · only on this device", "OneDrive · My files › Scrawl" ya da sunucunun adresi. Menüsü yoktur. Notu: "Only yours; nobody else is in it. Sync it to your OneDrive or your Scrawl server to have it on your other devices too."
-- **Shared:** başkalarıyla çalışılan space'ler, kenar çubuğu sırasıyla. Her satırın ··· menüsü bugünkü gibidir (Settings…, Move up, Move down, Remove from this device). Altında Add space… ("A OneDrive folder, or a space on a Scrawl server."). Notu: "The spaces you work in with others, in a OneDrive folder or on a Scrawl server. The sidebar shows them under Personal, in this order."
+- **Personal:** tek satır. Altında nerede sync olduğu: "Only on this device" (sağında Sync), "OneDrive · My files › Scrawl" ya da sunucunun adresi. Menüsü yoktur.
+- **Shared:** başkalarıyla çalışılan space'ler, kenar çubuğu sırasıyla. Her satırın ··· menüsü bugünkü gibidir (Settings…, Move up, Move down, Remove from this device). Listenin son satırı Add space…
 
 ### 2.2 Kişisel space'in sayfası
 
-Etiketi "Only you". Satırlar: Name, Folder (bu cihazdaki kopya, Change… ve Use default bugünkü gibi), Sync. People yoktur.
+Etiketi "Only you". Sırası: Name, sync, en altta Folder (On this computer; bu cihazdaki kopya, Change… ve Use default bugünkü gibi). People yoktur.
 
-Sync bölümü üç halde:
-- **Sync olmuyor:** "Not synced · only on this device", altında "Sync it to have Personal on your other devices, in your OneDrive or on a Scrawl server." ve Sync…
-- **Sync oluyor:** yer ve hesap, durum, Sync now, Change location… ve Stop syncing…
+Sync üç halde:
+- **Sync olmuyor:** "Only on this device. Sync it to have it on your other devices too.", altında Sync with: OneDrive ve Scrawl server. Biri seçilince pencere ilk adımı atlar, giriş ya da klasörler (sunucular ya da adres) hemen gelir; vazgeçince bu sayfaya dönülür. Giriş olmazsa pencere yerleri nedeniyle gösterir.
+- **Sync oluyor:** Synced with: yer ve hesap, durum, Sync now; altında Move to another place… ve Stop syncing…
 - **Başka cihaz taşıdı (2.7):** eski yer, sarı "Moved to <yer> on <cihaz> · syncing here stopped", Move this device too.
 
-Sync… ve Change location… aynı pencereyi açar (2.4). Stop syncing… sorar ve yalnız bu cihazı durdurur.
+Move to another place… pencereyi ilk adımından açar (2.4). Stop syncing… sorar ve yalnız bu cihazı durdurur.
 
 ### 2.3 Paylaşılan space'in sayfası
 
@@ -64,7 +64,8 @@ Bugün Connect a server… Add space'in üstünde ayrı bir pencere açar; kurul
 ### 2.6 Telefon
 
 - Settings › Spaces: Personal ve Shared bölümleri; Reorder yalnız Shared'ı sıralar.
-- Kişisel space'in sayfası: Name, Location (sync olmuyorken sheet'i açar), sync oluyorken Sync (sync sayfasını açar), altında Change location… ve Stop syncing…; ayrı bölümde This device.
+- Kişisel space'in sayfası: 2.2'deki gibi; sync olmuyorken Sync with (OneDrive, Scrawl server), sync oluyorken Synced with (yer; altındaki durum satırı sync sayfasını açar), sonra Move to another place… ve Stop syncing…
+- This device (cihazın adı) telefonda da bilgisayarda da Settings › About'tadır: yalnız iki cihazda birden değişen notun kopyasının adında kullanılır.
 - Sync Personal bir sheet'tir: 2.4'teki adımlar; solda Cancel ya da Back, son adımda sağda Sync ya da Move; eski kopya için bir anahtar, kapalı. Uyarı ve notlar masaüstündekiyle aynı.
 - Sync sayfasında Connect OneDrive ve Disconnect kalkar; yer kişisel space'in sayfasından seçilir.
 
