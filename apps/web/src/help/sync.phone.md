@@ -17,16 +17,18 @@ Every device keeps a whole copy of each space and works on it, online or not. Sy
 Your own Microsoft storage. Good for your own devices, and for a folder shared with others.
 
 1. Open **Sync** in **Browse**, then **Sync…**, and choose **OneDrive**.
-2. Sign in with your Microsoft account.
-3. Choose the folder the space goes in, or make a new one.
+2. Sign in with your Microsoft account; its page opens by itself.
+3. Choose the folder the space goes in, or make a new one, and press **Sync to**.
 
 ## Scrawl server
 
-A server your team runs. A change reaches the others in a second or two, and the server adds accounts, invites and Chat. Connect it in **Settings › Spaces › Add space… › Connect a server…** with its address or an invite link. See [What a server is](server-about).
+A server your team runs. A change reaches the others in a second or two, and the server adds accounts, invites and Chat. Connect it in **Settings › Spaces › Add space… › Scrawl server** with its address or an invite link. See [What a server is](server-about).
 
 ## Your other devices
 
 On your computer or another device, open Scrawl, press **Sync**, and choose the same OneDrive folder or the same server. Your shared spaces and servers come along with your personal space: once it has synced, they are listed there too.
+
+**Change location…**, on your personal space's page in **Settings › Spaces**, moves it to another folder or to a server. **Stop syncing…** there stops this phone only; the copy in OneDrive or on the server and your other devices go on as they are.
 
 ## Sharing a OneDrive folder
 

@@ -57,14 +57,18 @@ test('on a phone the personal space syncs to OneDrive from Settings › Spaces, 
   await app.getByRole('button', { name: /^Personal/ }).first().click();
   await app.getByRole('button', { name: /^Location/ }).click();
   await app.getByRole('dialog', { name: 'Sync Personal' }).getByRole('button', { name: /^OneDrive/ }).click();
-  await app.getByRole('button', { name: 'Connect OneDrive' }).click();
-  // Scrawl, new, is picked: Use it, then Sync.
-  await app.getByRole('dialog', { name: 'OneDrive' }).getByRole('button', { name: 'Use', exact: true }).click();
-  await app.getByRole('dialog', { name: 'Sync Personal' }).getByRole('button', { name: 'Sync', exact: true }).click();
+  // Signed in at once, its folders open; Scrawl, new, is picked, and syncing to it is the last tap.
+  await app.getByRole('dialog', { name: 'Choose a folder in OneDrive' }).getByRole('button', { name: 'Sync to “Scrawl”' }).click();
+  await expect(app.getByRole('dialog')).toHaveCount(0);
   // The fake OneDrive of dev holds what was sent.
   await expect
     .poll(() => app.evaluate(async () => (await import('/src/cloud.ts')).fakeGraph()?.paths('Scrawl').some((p: string) => p.endsWith('Before sync.md'))), { timeout: 20_000 })
     .toBe(true);
+  // Stopped, only this phone does: the copy there stays.
+  await app.getByRole('button', { name: 'Stop syncing…' }).click();
+  await app.getByRole('dialog', { name: 'Stop syncing' }).getByRole('button', { name: 'Stop', exact: true }).click();
+  await expect(app.getByRole('button', { name: 'Stop syncing…' })).toHaveCount(0);
+  expect(await app.evaluate(async () => (await import('/src/cloud.ts')).fakeGraph()?.paths('Scrawl').some((p: string) => p.endsWith('Before sync.md')))).toBe(true);
 });
 
 async function openInbox(page: Page) {

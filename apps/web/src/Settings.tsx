@@ -1747,21 +1747,39 @@ function useOneDriveAsk(): [ReactNode, AskOneDrive] {
 }
 
 /**
- * Add space, after the Add space views of design/mockups.html: a name, where the space lives (a
- * row for each place, with the account it is connected to: OneDrive now, more later) and the
- * folder there, chosen in the drive's own window. Without a connection, connecting comes first.
- * A folder that is a space already keeps its id and gives its name; one that is the personal
- * space's, another space's, or inside one, is refused with a word why.
+ * The steps of Sync Personal and Add space, one question at a time (design/spaces.md 2.4): the
+ * place, OneDrive or a Scrawl server; the server, of those this device is signed in to; and the
+ * last, what goes there. Signing in, the folders and Connect a server… come between by themselves.
  */
+export type PlaceStage = 'place' | 'servers' | 'last';
+
+/** What the first two steps show and do, in the windows and in a phone's sheets. */
+export interface PlaceSteps {
+  stage: PlaceStage;
+  /** Undefined while it is being asked whether a key is kept. */
+  account: Connection['account'] | null | undefined;
+  signing: { cancel(): void } | null;
+  /** A sign-in that did not go through: one's own app registration is offered. */
+  tried: boolean;
+  busy: boolean;
+  servers: KnownServer[];
+  /** OneDrive: signed in to first when it is not, then its folders. */
+  pickOneDrive(): Promise<void>;
+  /** A server: those signed in to, or, with none, straight to connecting to one. */
+  pickServers(): void;
+  pickServer(url: string): void;
+  setConnecting(on: boolean): void;
+}
+
 /**
- * What adding a space goes through, in the window on a computer and in the sheet on a phone: a
- * name; where it lives, OneDrive or a Scrawl server this device is signed in to. In OneDrive: the
- * account, asked for, connected first when there is none; the folder there, chosen in the drive's
- * window, which a folder that is a space already, or one that cannot be one, answers; the others
- * there see you by Profile's name and email, so with either empty both are asked, and adding saves
- * them to Profile. On a server: a new space there, which only its owner and admins open, or one of
- * its spaces the person was invited to and that is not on this device yet; the account there says
- * who you are. Then adding it.
+ * What adding a space goes through, in the window on a computer and in the sheet on a phone, a
+ * step at a time: where it lives, OneDrive or a Scrawl server. In OneDrive: signing in when there
+ * is no account; the folder there, chosen in the drive's window. A folder that is a space already
+ * keeps its id and gives its name; one that is the personal space's, another space's, or inside
+ * one, is refused with a word why. The others there see you by Profile's name and email, so with
+ * either empty both are asked, and adding saves them to Profile. On a server: a new space there,
+ * which only its owner and admins open, or one of its spaces the person was invited to and that is
+ * not on this device yet; the account there says who you are. Last its name, and adding it.
  */
 export function useAddSpace({ service, account: given, me, onSaveProfile, onAdd, onDone, onDevice, preset }: {
   service: SyncService;
@@ -1803,6 +1821,8 @@ export function useAddSpace({ service, account: given, me, onSaveProfile, onAdd,
   // Where it lives: OneDrive, or a server by its address.
   const [servers, setServers] = useState<KnownServer[]>(() => knownServers());
   const [where, setWhere] = useState(preset?.server ?? 'onedrive');
+  const [stage, setStage] = useState<PlaceStage>(preset ? 'last' : 'place');
+  const [tried, setTried] = useState(false);
   const server = servers.find((each) => each.url === where) ?? null;
   // The server's spaces not on this device, null while it is asked; and the one chosen, `new` for a new one.
   const [serverSpaces, setServerSpaces] = useState<ServerSpace[] | null>(null);
@@ -1857,6 +1877,7 @@ export function useAddSpace({ service, account: given, me, onSaveProfile, onAdd,
     setServers(knownServers());
     setConnecting(false);
     setWhere(signedIn.url);
+    setStage('last');
     setServerSignedOut(null);
     if (after && 'reset' in after) {
       onDone(null);
@@ -1894,6 +1915,7 @@ export function useAddSpace({ service, account: given, me, onSaveProfile, onAdd,
       await service.leaveToSignIn('space');
       return;
     }
+    setTried(false);
     const attempt = cloud.signIn('space');
     setSigning(attempt);
     try {
@@ -1901,10 +1923,37 @@ export function useAddSpace({ service, account: given, me, onSaveProfile, onAdd,
       setAccount(await service.account());
       setPicking(true);
     } catch (failure) {
+      setTried(true);
       if (!(failure instanceof DOMException && failure.name === 'AbortError')) setError(t('sync.signInFailed', { error: failure instanceof Error ? failure.message : String(failure) }));
     } finally {
       setSigning(null);
     }
+  };
+
+  const pickOneDrive = async () => {
+    setError(null);
+    setWhere('onedrive');
+    const who = account ?? (await service.signedInAs());
+    setAccount(who);
+    if (who) setPicking(true);
+    else await connect();
+  };
+  const pickServers = () => {
+    setError(null);
+    if (servers.length > 0) setStage('servers');
+    else setConnecting(true);
+  };
+  const pickServer = (url: string) => {
+    setWhere(url);
+    setStage('last');
+  };
+  /** The step before: what was chosen after it is chosen anew. */
+  const back = () => {
+    setError(null);
+    setStage(stage === 'last' && server ? 'servers' : 'place');
+    setWhere('onedrive');
+    setFolder(null);
+    setName('');
   };
 
   const choose = async (chosen: Connection['folder']) => {
@@ -1920,12 +1969,15 @@ export function useAddSpace({ service, account: given, me, onSaveProfile, onAdd,
       // A folder that is a space already says what it is called; its id goes with it. One that is
       // not is named here, its folder's name to start with.
       const info = await service.spaceAt(chosen);
-      const folderName = chosen.path.split('/').filter(Boolean).pop();
+      const nameOf = (path: string) => path.split('/').filter(Boolean).pop();
+      const folderName = nameOf(chosen.path);
       if (info.id) setFolder({ folder: chosen, id: info.id, name: info.name ?? folderName ?? t('settings.unnamed') });
       else {
         setFolder({ folder: chosen });
-        if (folderName && !name.trim()) setName(folderName);
+        // A name typed stays; one taken from the folder chosen before goes with it.
+        if (folderName && (!name.trim() || name === nameOf(folder?.folder.path ?? ''))) setName(folderName);
       }
+      setStage('last');
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
     } finally {
@@ -2008,9 +2060,13 @@ export function useAddSpace({ service, account: given, me, onSaveProfile, onAdd,
     connect,
     choose,
     add,
+    stage,
+    back,
+    tried,
+    pickOneDrive,
+    pickServers,
+    pickServer,
     servers,
-    where,
-    setWhere,
     server,
     serverSpaces,
     choice,
@@ -2025,6 +2081,79 @@ export function useAddSpace({ service, account: given, me, onSaveProfile, onAdd,
     you,
     setYou,
   };
+}
+
+/** Keeps the keys in a window whose step changed: what was pressed is gone, and Escape would go to the settings behind. */
+function useStepFocus(...steps: unknown[]) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (box.current && !box.current.contains(document.activeElement)) box.current.focus();
+  }, steps);
+  return box;
+}
+
+/** The first two steps in a window: the place, then, for a server, which. `now` is where the space is kept already. */
+function PlaceRows({ steps, oneDriveAbout, serverAbout, now, signInError = null }: {
+  steps: PlaceSteps;
+  oneDriveAbout: string;
+  serverAbout: string;
+  now?: PersonalPlace;
+  /** A sign-in that failed as the page came back from Microsoft. */
+  signInError?: string | null;
+}) {
+  const [ownApp, setOwnApp] = useState(false);
+  const row = (key: string, icon: ReactNode, name: string, detail: string, current: boolean, run: () => void) => (
+    <button key={key} type="button" className="row step" onClick={run}>
+      {icon}
+      <span className="name">{name}</span>
+      {current && <em className="now">{t('personal.now')}</em>}
+      <small>{detail}</small>
+      <Icon name="chevron" />
+    </button>
+  );
+  if (steps.signing) {
+    return (
+      <>
+        <div className="connect">
+          <CloudIcon />
+          <span>{t('sync.waitingForBrowser')}</span>
+        </div>
+        <p className="note">{t('sync.access')}</p>
+      </>
+    );
+  }
+  if (steps.busy) return <p className="note">{t('sync.loading')}</p>;
+  if (steps.stage === 'servers') {
+    return (
+      <>
+        <span className="label">{t('space.whichServer')}</span>
+        <div className="list">
+          {steps.servers.map((each) => row(each.url, <ServerIcon />, hostOf(each.url), each.email, now === each.url, () => steps.pickServer(each.url)))}
+          <button type="button" className="row srv-new" onClick={() => steps.setConnecting(true)}>
+            <Icon name="plus" />
+            <span className="name">{t('server.connect')}</span>
+          </button>
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <span className="label">{t('space.whereKept')}</span>
+      <div className="list">
+        {row('onedrive', <CloudIcon />, t('sync.oneDrive'), steps.account ? steps.account.email || steps.account.name : oneDriveAbout, now === 'onedrive', () => void steps.pickOneDrive())}
+        {row('server', <ServerIcon />, t('server.name'), serverAbout, !!now && now !== 'none' && now !== 'onedrive', steps.pickServers)}
+      </div>
+      {(steps.tried || signInError) &&
+        (ownApp ? (
+          <OwnApp onDone={() => setOwnApp(false)} />
+        ) : (
+          <button type="button" className="st-link" onClick={() => setOwnApp(true)}>
+            {t('sync.ownApp')}
+          </button>
+        ))}
+    </>
+  );
 }
 
 function AddSpaceDialog({ sync, service, account: given, me, onDevice, preset, onSaveProfile, onAdd, onDone }: {
@@ -2043,7 +2172,8 @@ function AddSpaceDialog({ sync, service, account: given, me, onDevice, preset, o
 }) {
   const added = useAddSpace({ service, account: given, me, onSaveProfile, onAdd, onDone, onDevice, preset });
   const { name, setName, join, setJoin, naming, spaceName, account, folder, picking, setPicking, signing, error, setError, busy, ready, connect, choose, add } = added;
-  const { servers, where, setWhere, server, serverSpaces, choice, setChoice, serverSignedOut, connecting, setConnecting, connected, start, asking, you, setYou } = added;
+  const { stage, back, server, serverSpaces, choice, setChoice, serverSignedOut, connecting, setConnecting, connected, start, asking, you, setYou } = added;
+  const box = useStepFocus(stage, connecting, picking, signing, busy);
   // The name of a new space, under what it is made in: the server's New space, or a folder that is not a space yet.
   const nameField = naming && (
     <>
@@ -2085,7 +2215,7 @@ function AddSpaceDialog({ sync, service, account: given, me, onDevice, preset, o
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Escape' || picking) return;
-    // The settings behind close on Escape too; this window takes it first. Connecting, it goes back to Location.
+    // The settings behind close on Escape too; this window takes it first. Connecting, it goes back a step.
     event.preventDefault();
     event.stopPropagation();
     if (connecting) setConnecting(false);
@@ -2094,7 +2224,7 @@ function AddSpaceDialog({ sync, service, account: given, me, onDevice, preset, o
 
   return (
     <div className="fp-ovl" onMouseDown={(event) => event.target === event.currentTarget && onDone(null)}>
-      <div className="fp space-add" role="dialog" aria-modal="true" aria-label={t('space.addTitle')} tabIndex={-1} onKeyDown={onKeyDown}>
+      <div ref={box} className="fp space-add" role="dialog" aria-modal="true" aria-label={t('space.addTitle')} tabIndex={-1} onKeyDown={onKeyDown}>
         <h3>
           {t('space.addTitle')}
           <small>{t('space.sharedWithOthers')}</small>
@@ -2110,26 +2240,9 @@ function AddSpaceDialog({ sync, service, account: given, me, onDevice, preset, o
           />
         ) : (
           <>
-            <span className="label">{t('space.location')}</span>
-            <div className="list" role="radiogroup" aria-label={t('space.location')}>
-              <button type="button" role="radio" aria-checked={where === 'onedrive'} className={where === 'onedrive' ? 'row on' : 'row'} onClick={() => setWhere('onedrive')}>
-                <CloudIcon />
-                <span className="name">{t('sync.oneDrive')}</span>
-                <small>{account === undefined ? t('sync.loading') : account ? account.email || account.name : t('space.notConnected')}</small>
-              </button>
-              {servers.map((each) => (
-                <button key={each.url} type="button" role="radio" aria-checked={where === each.url} className={where === each.url ? 'row on' : 'row'} onClick={() => setWhere(each.url)}>
-                  <ServerIcon />
-                  <span className="name">{hostOf(each.url)}</span>
-                  <small>{each.email}</small>
-                </button>
-              ))}
-              <button type="button" className="row srv-new" onClick={() => setConnecting(true)}>
-                <Icon name="plus" />
-                <span className="name">{t('server.connect')}</span>
-              </button>
-            </div>
-            {server ? (
+            {stage !== 'last' ? (
+              <PlaceRows steps={added} oneDriveAbout={t('space.oneDriveAbout')} serverAbout={t('space.serverAbout')} signInError={sync.signInError} />
+            ) : server ? (
               <>
                 <span className="label">{t('space.space')}</span>
                 {serverSignedOut ? (
@@ -2144,7 +2257,7 @@ function AddSpaceDialog({ sync, service, account: given, me, onDevice, preset, o
                   <p className="note">{t('server.looking')}</p>
                 ) : (
                   <>
-                    <div className="list" role="radiogroup" aria-label={t('space.space')}>
+                    {(server.role !== 'member' || serverSpaces.length > 0) && <div className="list" role="radiogroup" aria-label={t('space.space')}>
                       {server.role !== 'member' && (
                         <button type="button" role="radio" aria-checked={choice === 'new'} className={choice === 'new' ? 'row on' : 'row'} onClick={() => setChoice('new')}>
                           <Icon name="plus" />
@@ -2160,26 +2273,12 @@ function AddSpaceDialog({ sync, service, account: given, me, onDevice, preset, o
                           </small>
                         </button>
                       ))}
-                    </div>
+                    </div>}
                     <p className="note">{server.role === 'member' ? t('space.onlyAdmins') : t('space.serverNote')}</p>
                     {nameField}
                   </>
                 )}
               </>
-            ) : account === null || signing ? (
-              <div className="connect">
-                <CloudIcon />
-                <span>{signing ? t('sync.waitingForBrowser') : t('space.connectFirst')}</span>
-                {signing ? (
-                  <button type="button" className="st-btn" onClick={() => signing.cancel()}>
-                    {t('sync.cancel')}
-                  </button>
-                ) : (
-                  <button type="button" className="st-btn go" onClick={() => void connect()}>
-                    {t('sync.connectOneDrive')}
-                  </button>
-                )}
-              </div>
             ) : (
               <>
                 <span className="label">{t('settings.folder')}</span>
@@ -2202,7 +2301,7 @@ function AddSpaceDialog({ sync, service, account: given, me, onDevice, preset, o
                 {nameField}
           </>
         )}
-        {asking && (
+        {asking && stage === 'last' && (
           <div className="you">
             <div>
               <label className="label" htmlFor="space-add-you-name">
@@ -2234,12 +2333,14 @@ function AddSpaceDialog({ sync, service, account: given, me, onDevice, preset, o
           </p>
         )}
         <div className="foot">
-          <button type="button" className="st-btn" onClick={() => onDone(null)}>
-            {t('dialog.cancel')}
+          <button type="button" className="st-btn" onClick={() => (signing ? signing.cancel() : stage === 'place' || preset ? onDone(null) : back())}>
+            {t(stage === 'place' || preset ? 'dialog.cancel' : 'server.back')}
           </button>
-          <button type="button" className="st-btn go" disabled={!ready} onClick={() => void add()}>
-            {spaceName ? t(naming && server && !join ? 'space.open' : 'space.add', { name: spaceName }) : t('settings.add')}
-          </button>
+          {stage === 'last' && (
+            <button type="button" className="st-btn go" disabled={!ready} onClick={() => void add()}>
+              {spaceName ? t(naming && server && !join ? 'space.open' : 'space.add', { name: spaceName }) : t('settings.add')}
+            </button>
+          )}
         </div>
           </>
         )}
@@ -2362,6 +2463,7 @@ function PersonalPage({
   const name = spaceName ?? t('settings.personal');
   // Where it syncs is chosen in one window; back from Microsoft with an account, it opens at OneDrive's folders.
   const [placing, setPlacing] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [signedIn, setSignedIn] = useState<Connection['account'] | null>(null);
   // Move this device too: where the space went on another device.
   const [following, setFollowing] = useState<MovedMark | null>(null);
@@ -2404,6 +2506,10 @@ function PersonalPage({
             sync={sync}
             service={syncService}
             onPlace={() => setPlacing(true)}
+            onStop={() => {
+              setStopping(true);
+              setPlacing(true);
+            }}
             onFollow={() => {
               setFollowing(sync.moved);
               setPlacing(true);
@@ -2418,8 +2524,10 @@ function PersonalPage({
           name={name}
           account={signedIn}
           follow={following}
+          stop={stopping}
           onDone={() => {
             setPlacing(false);
+            setStopping(false);
             setSignedIn(null);
             setFollowing(null);
           }}
@@ -2434,15 +2542,15 @@ export type PersonalPlace = 'none' | 'onedrive' | (string & {});
 
 /**
  * What Sync Personal goes through, in the window on a computer and in the sheet on a phone
- * (design/spaces.md 2.4): the place, Not synced, OneDrive or a server this device is signed in to,
- * the one it syncs with now marked; in OneDrive, connected first when it is not, then its folder;
- * on a server, the account's personal space there, or a new one, named as the personal space is,
- * with a word when the server is someone else's. Connect a server… is a step of it, an address
- * only. From one place to another it moves the space, leaving a mark in the old place and, asked,
- * deleting the copy there; Stop syncing takes this device out. `follow`, the mark of a move made on
- * another device, opens it at the place that move went to, for this device to follow.
+ * (design/spaces.md 2.4), a step at a time: the place, OneDrive or a server, the one it syncs with
+ * now marked. In OneDrive, signed in to first when it is not, then its folder, which is all it
+ * takes when it syncs nowhere yet. On a server, the account's personal space there, or a new one,
+ * named as the personal space is, with a word when the server is someone else's. From one place to
+ * another it moves the space, leaving a mark in the old place and, asked in the last step, deleting
+ * the copy there. `stop` is only that last step, taking this device out. `follow`, the mark of a
+ * move made on another device, opens it at the place that move went to, for this device to follow.
  */
-export function useSyncPersonal({ sync, service, name, account: given, follow, onDone }: {
+export function useSyncPersonal({ sync, service, name, account: given, follow, stop = false, onDone }: {
   sync: SyncSnapshot;
   service: SyncService;
   /** What the personal space is called, which a new space on a server takes. */
@@ -2451,6 +2559,8 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, o
   account: Connection['account'] | null;
   /** Move this device too: where the space went on another device. */
   follow?: MovedMark | null;
+  /** Stop syncing on this device, instead of choosing a place. */
+  stop?: boolean;
   onDone: () => void;
 }) {
   const current = sync.connection;
@@ -2458,7 +2568,9 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, o
   const followTo = follow?.to;
   const followUrl = followTo?.provider === 'server' ? followTo.place.url : undefined;
   const [servers, setServers] = useState<KnownServer[]>(() => knownServers());
-  const [where, setWhere] = useState<PersonalPlace>(given ? 'onedrive' : followTo ? (followUrl ?? 'onedrive') : now);
+  const [where, setWhere] = useState<PersonalPlace>(given ? 'onedrive' : followTo ? (followUrl ?? 'onedrive') : 'none');
+  const [stage, setStage] = useState<PlaceStage>(stop || followTo ? 'last' : 'place');
+  const [tried, setTried] = useState(false);
   // Undefined while it is being asked whether a key is kept.
   const [account, setAccount] = useState<Connection['account'] | null | undefined>(given ?? undefined);
   const [folder, setFolder] = useState<Connection['folder'] | null>(() =>
@@ -2524,7 +2636,38 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, o
     setServers(knownServers());
     setConnecting(false);
     setServerSignedOut(null);
-    setWhere(signedIn.url);
+    pickServer(signedIn.url);
+  };
+
+  const pickOneDrive = async () => {
+    setError(null);
+    setWhere('onedrive');
+    const who = account ?? (await service.signedInAs());
+    setAccount(who);
+    if (who) setPicking(true);
+    else await connect();
+  };
+  const pickServers = () => {
+    setError(null);
+    if (servers.length > 0) setStage('servers');
+    else setConnecting(true);
+  };
+  const pickServer = (url: string) => {
+    // It is kept there already.
+    if (url === now && !followTo) return onDone();
+    setWhere(url);
+    setStage('last');
+  };
+  const back = () => {
+    setError(null);
+    setStage(stage === 'last' && server ? 'servers' : 'place');
+    setWhere('none');
+    setFolder(null);
+  };
+  /** Out of Connect a server…: following a move to a server, there is no step before it. */
+  const leaveConnecting = () => {
+    setConnecting(false);
+    if (followTo && !server) onDone();
   };
 
   const connect = async () => {
@@ -2536,6 +2679,7 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, o
       await service.leaveToSignIn('connect');
       return;
     }
+    setTried(false);
     const attempt = cloud.signIn('connect');
     setSigning(attempt);
     try {
@@ -2543,6 +2687,7 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, o
       setAccount(await service.account());
       if (!followTo) setPicking(true);
     } catch (failure) {
+      setTried(true);
       if (failure instanceof DOMException && failure.name === 'AbortError') return;
       const message = String(failure instanceof Error ? failure.message : failure);
       setError(message === 'timeout' ? t('sync.signInTimeout') : t('sync.signInFailed', { error: message }));
@@ -2555,31 +2700,36 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, o
     setPicking(false);
     // The folder it syncs with now is its own; any other that a space has is refused.
     const own = current && !current.server && current.folder.id === chosen.id && current.folder.drive === chosen.drive;
-    const refused = own ? null : service.refusal(chosen);
+    if (own) return onDone();
+    const refused = service.refusal(chosen);
     setError(refused);
-    if (!refused) setFolder(own ? null : chosen);
+    if (refused) return;
+    setFolder(chosen);
+    setStage('last');
+    // Syncing nowhere yet, the folder is all there is to say.
+    if (now === 'none') void apply(chosen);
   };
 
   // A folder of OneDrive other than the one it syncs with now is another place too.
   const otherFolder = where === 'onedrive' && now === 'onedrive' && !!folder;
   // Following, the place it went is elsewhere by its mark, in OneDrive another folder.
   const changing = !!followTo || where !== now || otherFolder;
-  const stopping = where === 'none' && now !== 'none';
+  const stopping = stop && now !== 'none';
   const moving = !followTo && now !== 'none' && where !== 'none' && changing;
 
-  const apply = async () => {
+  const apply = async (into = folder) => {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      if (where === 'none') await service.disconnect();
+      if (stopping) await service.disconnect();
       else if (where === 'onedrive') {
-        if (!account || !folder) {
+        if (!account || !into) {
           setBusy(false);
           return;
         }
-        if (moving) await service.move({ provider: 'onedrive', account, folder }, deleteLeft, setStep);
-        else await service.connect(account, folder, follow?.at);
+        if (moving) await service.move({ provider: 'onedrive', account, folder: into }, deleteLeft, setStep);
+        else await service.connect(account, into, follow?.at);
       } else if (server) {
         // Opened here, it is there for another try should the move not go.
         const opened = followTo?.place.space || there ? null : await serverAccount(server.url).openSpace(newSpaceId(), name, true);
@@ -2601,7 +2751,7 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, o
   };
 
   const placeReady = where === 'onedrive' ? !!account && !!folder : !!server && there !== undefined && keeps && !serverSignedOut;
-  const ready = !busy && changing && (where === 'none' || placeReady);
+  const ready = !busy && (stopping || (changing && placeReady));
   const place = where === 'onedrive' ? t('sync.oneDrive') : server ? hostOf(server.url) : '';
   // What it leaves, by name: OneDrive, or the server's address.
   const left = current ? (current.server ? hostOf(current.server) : t('sync.oneDrive')) : '';
@@ -2627,12 +2777,21 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, o
     now,
     current,
     where,
-    setWhere,
+    stage,
+    back,
+    /** The last step on its own, with none before it. */
+    alone: stop || !!followTo,
+    tried,
+    pickOneDrive,
+    pickServers,
+    pickServer,
+    leaveConnecting,
     account,
     folder,
     picking,
     setPicking,
     signing,
+    signInError: sync.signInError,
     error: error ?? sync.signInError,
     busy,
     servers,
@@ -2666,7 +2825,7 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, o
  * personal space syncs, chosen in one window, as `useSyncPersonal` goes through it. Connect a
  * server… is a step of the window.
  */
-function SyncPersonalDialog({ sync, service, me, name, account: given, follow, onDone }: {
+function SyncPersonalDialog({ sync, service, me, name, account: given, follow, stop, onDone }: {
   sync: SyncSnapshot;
   service: SyncService;
   /** Who the user is, for setting up a server from here. */
@@ -2676,35 +2835,24 @@ function SyncPersonalDialog({ sync, service, me, name, account: given, follow, o
   account: Connection['account'] | null;
   /** Move this device too: where the space went on another device. */
   follow: MovedMark | null;
+  stop: boolean;
   onDone: () => void;
 }) {
-  const p = useSyncPersonal({ sync, service, name, account: given, follow, onDone });
-  const [ownApp, setOwnApp] = useState(false);
+  const p = useSyncPersonal({ sync, service, name, account: given, follow, stop, onDone });
+  const box = useStepFocus(p.stage, p.connecting, p.picking, p.signing, p.busy);
+  const title = stop ? t('personal.stop') : t('personal.syncTitle', { name });
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Escape' || p.picking || p.busy) return;
-    // The settings behind close on Escape too; this window takes it first. Connecting, it goes back to Location.
+    // The settings behind close on Escape too; this window takes it first. Connecting, it goes back a step.
     event.preventDefault();
     event.stopPropagation();
-    if (p.connecting) p.setConnecting(false);
+    if (p.connecting) p.leaveConnecting();
     else onDone();
   };
-  const placeRow = (place: PersonalPlace, icon: ReactNode, label: string, detail: string) => (
-    <button key={place} type="button" role="radio" aria-checked={p.where === place} className={p.where === place ? 'row on' : 'row'} onClick={() => p.setWhere(place)}>
-      {icon}
-      <span className="name">{label}</span>
-      {p.now === place && <em className="now">{t('personal.now')}</em>}
-      <small>{detail}</small>
-    </button>
-  );
-  // The folder it syncs with now, until another is chosen.
-  const ownFolder = p.current && !p.current.server ? p.current : null;
-  const shownFolder = p.folder ?? ownFolder?.folder ?? null;
-  const folderAccount = p.folder ? p.account : (ownFolder?.account ?? p.account);
-
   return (
     <div className="fp-ovl" onMouseDown={(event) => event.target === event.currentTarget && !p.busy && onDone()}>
-      <div className="fp space-add" role="dialog" aria-modal="true" aria-label={t('personal.syncTitle', { name })} tabIndex={-1} onKeyDown={onKeyDown}>
-        <h3>{t('personal.syncTitle', { name })}</h3>
+      <div ref={box} className="fp space-add" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} onKeyDown={onKeyDown}>
+        <h3>{title}</h3>
         {p.connecting ? (
           <ConnectStep
             addressOnly
@@ -2713,59 +2861,36 @@ function SyncPersonalDialog({ sync, service, me, name, account: given, follow, o
             again={p.serverSignedOut && p.server ? { url: p.server.url, email: p.server.email, why: p.serverSignedOut } : undefined}
             start={p.followUrl ?? null}
             onDone={p.connected}
-            onBack={() => p.setConnecting(false)}
+            onBack={p.leaveConnecting}
           />
         ) : (
           <>
-            <span className="label">{t('space.location')}</span>
-            <div className="list" role="radiogroup" aria-label={t('space.location')}>
-              {placeRow('none', <Icon name="laptop" />, t('sync.notSyncedShort'), t('sync.onlyHere'))}
-              {placeRow('onedrive', <CloudIcon />, t('sync.oneDrive'), p.account === undefined ? t('sync.loading') : p.account ? p.account.email || p.account.name : t('space.notConnected'))}
-              {p.servers.map((each) => placeRow(each.url, <ServerIcon />, hostOf(each.url), each.email))}
-              <button type="button" className="row srv-new" onClick={() => p.setConnecting(true)}>
-                <Icon name="plus" />
-                <span className="name">{t('server.connect')}</span>
-              </button>
-            </div>
-            {p.where === 'onedrive' &&
-              (!ownFolder && (p.account === null || p.signing) ? (
-                <>
-                  <div className="connect">
-                    <CloudIcon />
-                    <span>{p.signing ? t('sync.waitingForBrowser') : t('space.connectFirst')}</span>
-                    {p.signing ? (
-                      <button type="button" className="st-btn" onClick={() => p.signing?.cancel()}>
-                        {t('sync.cancel')}
-                      </button>
-                    ) : (
-                      <button type="button" className="st-btn go" onClick={() => void p.connect()}>
-                        {t('sync.connectOneDrive')}
-                      </button>
-                    )}
-                  </div>
-                  <p className="note">{t('sync.access')}</p>
-                  {ownApp ? (
-                    <OwnApp onDone={() => setOwnApp(false)} />
+            {p.stage !== 'last' && <PlaceRows steps={p} now={p.now} oneDriveAbout={t('personal.oneDriveAbout')} serverAbout={t('personal.serverAbout')} signInError={p.signInError} />}
+            {p.stage === 'last' &&
+              p.where === 'onedrive' &&
+              // Following a move into OneDrive, signing in to it is the one thing asked first.
+              (p.account === null || p.signing ? (
+                <div className="connect">
+                  <CloudIcon />
+                  <span>{p.signing ? t('sync.waitingForBrowser') : t('personal.followSignIn')}</span>
+                  {p.signing ? (
+                    <button type="button" className="st-btn" onClick={() => p.signing?.cancel()}>
+                      {t('sync.cancel')}
+                    </button>
                   ) : (
-                    <button type="button" className="st-link" onClick={() => setOwnApp(true)}>
-                      {t('sync.ownApp')}
+                    <button type="button" className="st-btn go" onClick={() => void p.connect()}>
+                      {t('sync.connectOneDrive')}
                     </button>
                   )}
-                </>
+                </div>
               ) : (
                 <>
                   <span className="label">{t('settings.folder')}</span>
                   <div className="pick">
-                    <span className={shownFolder ? 'path' : 'path none'}>
-                      {shownFolder ? (
-                        <>
-                          <CloudIcon />
-                          {placeWords(shownFolder.path, shownFolder.drive)}
-                          {folderAccount && <small>{folderAccount.email || folderAccount.name}</small>}
-                        </>
-                      ) : (
-                        t('space.noFolder')
-                      )}
+                    <span className="path">
+                      <CloudIcon />
+                      {p.folder && placeWords(p.folder.path, p.folder.drive)}
+                      {p.account && <small>{p.account.email || p.account.name}</small>}
                     </span>
                     {!p.following && (
                       <button type="button" className="st-btn" disabled={!p.account || p.busy} onClick={() => p.setPicking(true)}>
@@ -2775,7 +2900,7 @@ function SyncPersonalDialog({ sync, service, me, name, account: given, follow, o
                   </div>
                 </>
               ))}
-            {p.server && (
+            {p.stage === 'last' && p.server && (
               <>
                 <span className="label">{t('personal.spaceOn', { host: hostOf(p.server.url) })}</span>
                 {p.serverSignedOut ? (
@@ -2810,8 +2935,8 @@ function SyncPersonalDialog({ sync, service, me, name, account: given, follow, o
                 )}
               </>
             )}
-            {p.note && <p className="note">{p.note}</p>}
-            {p.moving && (
+            {p.stage === 'last' && p.note && <p className="note">{p.note}</p>}
+            {p.stage === 'last' && p.moving && (
               <>
                 <label className="check">
                   <input type="checkbox" checked={p.deleteLeft} onChange={(event) => p.setDeleteLeft(event.target.checked)} />
@@ -2832,17 +2957,19 @@ function SyncPersonalDialog({ sync, service, me, name, account: given, follow, o
               </p>
             )}
             <div className="foot">
-              <button type="button" className="st-btn" disabled={p.busy} onClick={onDone}>
-                {t('dialog.cancel')}
+              <button type="button" className="st-btn" disabled={p.busy} onClick={() => (p.signing && !p.alone ? p.signing.cancel() : p.stage === 'place' || p.alone ? onDone() : p.back())}>
+                {t(p.stage === 'place' || p.alone ? 'dialog.cancel' : 'server.back')}
               </button>
-              <button type="button" className="st-btn go" disabled={!p.ready} onClick={() => void p.apply()}>
-                {p.action}
-              </button>
+              {p.stage === 'last' && (
+                <button type="button" className="st-btn go" disabled={!p.ready} onClick={() => void p.apply()}>
+                  {p.action}
+                </button>
+              )}
             </div>
           </>
         )}
       </div>
-      {p.picking && p.account && <FolderPicker account={p.account} service={service} onUse={(chosen) => p.choose(chosen)} onCancel={() => p.setPicking(false)} />}
+      {p.picking && p.account && <FolderPicker account={p.account} service={service} syncs={p.now === 'none'} onUse={(chosen) => p.choose(chosen)} onCancel={() => p.setPicking(false)} />}
     </div>
   );
 }

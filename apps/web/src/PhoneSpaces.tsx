@@ -7,7 +7,7 @@ import { Icon } from './Icon';
 import { type SpacePeople, Who } from './People';
 import type { SpaceView } from './session';
 import type { Connection } from './sync';
-import { deleteWords, type PersonalPlace, type SettingsValues, spaceWords, useAddSpace, useSyncPersonal } from './Settings';
+import { deleteWords, type PersonalPlace, type PlaceSteps, type SettingsValues, spaceWords, useAddSpace, useSyncPersonal } from './Settings';
 import { OwnAppSheet, PhoneFolderSheet } from './PhoneSync';
 import { ActionSheet, Sheet, SheetClose, suppressClick, useActsPlace } from './sheets';
 import { CloudIcon, personalPlace, placeWords, providerName, ServerIcon, shortOf, sourcePlace } from './SyncViews';
@@ -366,12 +366,12 @@ export function PhoneSpaceMenu({ space, values, onRemove, onLeave, onDeleted, on
 
 /**
  * The personal space's page, after the Phone sync more view of design/mockups.html: where it is
- * kept, and its sync, which opens its sync page; this device's name apart, which conflict copies
+ * kept, its sync, which opens its sync page, and changing or stopping it; this device's name apart, which conflict copies
  * made here carry. Its name is changed from the page's ···.
  */
 export function PhonePersonalPage({ values, onSync }: { values: SettingsValues; onSync: () => void }) {
   const [naming, setNaming] = useState(false);
-  const [placing, setPlacing] = useState(false);
+  const [placing, setPlacing] = useState<'place' | 'stop' | null>(null);
   const { sync, syncService } = values;
   const unit = sync.all.find((each) => each.space === null);
   return (
@@ -379,17 +379,38 @@ export function PhonePersonalPage({ values, onSync }: { values: SettingsValues; 
       {sync.available && (
         <div className="mb-form">
           <div className="mb-group">
-            <button type="button" className="mb-fr" onClick={() => setPlacing(true)}>
-              <span className="fl">{t('space.location')}</span>
-              {sync.connection ? <span className="in">{sync.connection.server ? hostOf(sync.connection.server) : t('sync.oneDrive')}</span> : <span className="in none">{t('sync.notSyncedShort')}</span>}
-              <Icon name="chevron" />
-            </button>
+            {sync.connection ? (
+              <div className="mb-fr">
+                <span className="fl">{t('space.location')}</span>
+                <span className="in">{sync.connection.server ? hostOf(sync.connection.server) : t('sync.oneDrive')}</span>
+              </div>
+            ) : (
+              <button type="button" className="mb-fr" onClick={() => setPlacing('place')}>
+                <span className="fl">{t('space.location')}</span>
+                <span className="in none">{t('sync.notSyncedShort')}</span>
+                <Icon name="chevron" />
+              </button>
+            )}
             {sync.connection && <SyncField provider={sync.connection.provider} word={unit && shortOf(unit)} onSync={onSync} />}
           </div>
         </div>
       )}
+      {sync.available && sync.connection && (
+        <div className="mb-list apart">
+          <button type="button" className="mb-row srv-new" onClick={() => setPlacing('place')}>
+            <span className="tx">
+              <b>{t('personal.changePlace')}</b>
+            </span>
+          </button>
+          <button type="button" className="mb-row stop" onClick={() => setPlacing('stop')}>
+            <span className="tx">
+              <b>{t('personal.stopDots')}</b>
+            </span>
+          </button>
+        </div>
+      )}
       {!sync.connection && <p className="mb-p">{t('phone.onlyHereText')}</p>}
-      {placing && <PhoneSyncPersonalSheet values={values} account={null} onClose={() => setPlacing(false)} />}
+      {placing && <PhoneSyncPersonalSheet values={values} account={null} stop={placing === 'stop'} onClose={() => setPlacing(null)} />}
       {sync.available && (
         <>
           <div className="mb-sec">
@@ -412,94 +433,151 @@ export function PhonePersonalPage({ values, onSync }: { values: SettingsValues; 
 }
 
 /**
- * Sync Personal as a sheet, after the Phone views of design/mockups.html and design/spaces.md 2.6,
- * as `useSyncPersonal` goes through it: the place, Not synced, OneDrive or a server, the one it
- * syncs with now marked; in OneDrive, connected first when it is not, then its folder, chosen in
- * the drive's sheet; on a server, its personal space there or a new one, with a word when the
- * server is someone else's. Moving, a switch asks whether the copy it leaves goes, off; `follow`
- * opens it at where a move made on another device went. Connect a server… opens over it, for an
- * address only.
+ * The first two steps of Sync Personal and Add space in a sheet: the place, OneDrive or a server;
+ * then, for a server, which. A tap goes on. `now` is where the space is kept already.
  */
-export function PhoneSyncPersonalSheet({ values, account: given, follow = null, onClose }: {
+function PhonePlaceRows({ steps, oneDriveAbout, serverAbout, now, signInError }: {
+  steps: PlaceSteps;
+  oneDriveAbout: string;
+  serverAbout: string;
+  now?: PersonalPlace;
+  /** A sign-in that failed as the page came back from Microsoft. */
+  signInError: string | null;
+}) {
+  const [ownApp, setOwnApp] = useState(false);
+  const row = (key: string, icon: ReactNode, name: string, detail: string, current: boolean, run: () => void) => (
+    <button key={key} type="button" className="mb-row" onClick={run}>
+      {icon}
+      <span className="tx">
+        <b>
+          {name}
+          {current && <small className="you"> · {t('phone.now')}</small>}
+        </b>
+        <small>{detail}</small>
+      </span>
+      <Icon name="chevron" />
+    </button>
+  );
+  if (steps.signing) {
+    return (
+      <>
+        <div className="mb-wait">
+          <span className="spinner" aria-hidden="true" />
+          <span>{t('sync.waitingForBrowser')}</span>
+        </div>
+        <p className="mb-p">{t('sync.access')}</p>
+      </>
+    );
+  }
+  if (steps.busy) return <p className="mb-p">{t('sync.loading')}</p>;
+  if (steps.stage === 'servers') {
+    return (
+      <>
+        <div className="mb-sec">
+          <span>{t('space.whichServer')}</span>
+        </div>
+        <div className="mb-list">
+          {steps.servers.map((each) => row(each.url, <ServerIcon />, hostOf(each.url), each.email, now === each.url, () => steps.pickServer(each.url)))}
+          <button type="button" className="mb-row srv-new" onClick={() => steps.setConnecting(true)}>
+            <Icon name="plus" />
+            <span className="tx">
+              <b>{t('server.connect')}</b>
+            </span>
+          </button>
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="mb-sec">
+        <span>{t('space.whereKept')}</span>
+      </div>
+      <div className="mb-list">
+        {row('onedrive', <CloudIcon />, t('sync.oneDrive'), steps.account ? steps.account.email || steps.account.name : oneDriveAbout, now === 'onedrive', () => void steps.pickOneDrive())}
+        {row('server', <ServerIcon />, t('server.name'), serverAbout, !!now && now !== 'none' && now !== 'onedrive', steps.pickServers)}
+      </div>
+      {(steps.tried || signInError) && (
+        <button type="button" className="mb-link" onClick={() => setOwnApp(true)}>
+          {t('sync.ownApp')}
+        </button>
+      )}
+      {ownApp && <OwnAppSheet onClose={() => setOwnApp(false)} />}
+    </>
+  );
+}
+
+/** A step's way back at the top left of its sheet. */
+const StepBack = ({ busy = false, onBack }: { busy?: boolean; onBack: () => void }) => (
+  <button type="button" className="cancel back" disabled={busy} onClick={onBack}>
+    <Icon name="back" />
+    <span>{t('server.back')}</span>
+  </button>
+);
+
+/**
+ * Sync Personal as a sheet, a step at a time as `useSyncPersonal` goes through it (design/spaces.md
+ * 2.4, 2.6): the place; in OneDrive, signing in when it is not, then the folder, chosen in the
+ * drive's sheet; on a server, its personal space there or a new one, with a word when the server
+ * is someone else's. Moving, the last step has a switch that asks whether the copy it leaves goes,
+ * off; `follow` opens it at where a move made on another device went, `stop` at Stop syncing.
+ * Connect a server… opens over it, for an address only.
+ */
+export function PhoneSyncPersonalSheet({ values, account: given, follow = null, stop = false, onClose }: {
   values: SettingsValues;
   /** Back from signing in in the browser: the account whose folders are chosen from. */
   account: Connection['account'] | null;
   /** Move this phone too: where the space went on another device. */
   follow?: MovedMark | null;
+  /** Stop syncing on this phone, instead of choosing a place. */
+  stop?: boolean;
   onClose: () => void;
 }) {
   const { sync, syncService: service } = values;
   const name = values.spaceName ?? t('settings.personal');
-  const p = useSyncPersonal({ sync, service, name, account: given, follow, onDone: onClose });
-  const [ownApp, setOwnApp] = useState(false);
-  const placeRow = (place: PersonalPlace, icon: ReactNode, label: string, detail: string) => (
-    <button key={place} type="button" className="mb-row" onClick={() => p.setWhere(place)}>
-      {icon}
-      <span className="tx">
-        <b>
-          {label}
-          {p.now === place && <small className="you"> · {t('phone.now')}</small>}
-        </b>
-        <small>{detail}</small>
-      </span>
-      <Tick on={p.where === place} />
-    </button>
-  );
-  // The folder it syncs with now, until another is chosen.
-  const ownFolder = p.current && !p.current.server ? p.current : null;
-  const shownFolder = p.folder ?? ownFolder?.folder ?? null;
-  const folderAccount = p.folder ? p.account : (ownFolder?.account ?? p.account);
+  const p = useSyncPersonal({ sync, service, name, account: given, follow, stop, onDone: onClose });
+  const title = stop ? t('personal.stop') : t('personal.syncTitle', { name });
   return (
-    <Sheet label={t('personal.syncTitle', { name })} className="mb-create" onClose={() => !p.busy && onClose()}>
+    <Sheet label={title} className="mb-create" onClose={() => !p.busy && onClose()}>
       <div className="mb-sh three">
-        <button type="button" className="cancel" disabled={p.busy} onClick={onClose}>
-          {t('dialog.cancel')}
-        </button>
-        <b>{t('personal.syncTitle', { name })}</b>
-        <button type="button" className="ok" disabled={!p.ready} onClick={() => void p.apply()}>
-          {p.stopping ? t('personal.stopShort') : p.moving || p.following ? t('personal.moveShort') : t('personal.syncShort')}
-        </button>
+        {p.stage === 'place' || p.alone ? (
+          <button type="button" className="cancel" disabled={p.busy} onClick={() => (p.signing && !p.alone ? p.signing.cancel() : onClose())}>
+            {t('dialog.cancel')}
+          </button>
+        ) : (
+          <StepBack busy={p.busy} onBack={p.back} />
+        )}
+        <b>{title}</b>
+        {p.stage === 'last' ? (
+          <button type="button" className={p.stopping ? 'ok red' : 'ok'} disabled={!p.ready} onClick={() => void p.apply()}>
+            {p.stopping ? t('personal.stopShort') : p.moving || p.following ? t('personal.moveShort') : t('personal.syncShort')}
+          </button>
+        ) : (
+          <span />
+        )}
       </div>
-      <div className="mb-sec">
-        <span>{t('space.location')}</span>
-      </div>
-      <div className="mb-list">
-        {placeRow('none', <Icon name="device" />, t('sync.notSyncedShort'), t('phone.onlyHere'))}
-        {placeRow('onedrive', <CloudIcon />, t('sync.oneDrive'), p.account === undefined ? t('sync.loading') : p.account ? p.account.email || p.account.name : t('space.notConnected'))}
-        {p.servers.map((each) => placeRow(each.url, <ServerIcon />, hostOf(each.url), each.email))}
-        <button type="button" className="mb-row srv-new" onClick={() => p.setConnecting(true)}>
-          <Icon name="plus" />
-          <span className="tx">
-            <b>{t('server.connect')}</b>
-          </span>
-        </button>
-      </div>
-      {p.where === 'onedrive' &&
-        (!ownFolder && (p.account === null || p.signing) ? (
-          <>
-            <div className="mb-list apart">
-              {p.signing ? (
-                <div className="mb-wait">
-                  <span className="spinner" aria-hidden="true" />
-                  <span>{t('sync.waitingForBrowser')}</span>
-                  <button type="button" onClick={() => p.signing?.cancel()}>
-                    {t('sync.cancel')}
-                  </button>
-                </div>
-              ) : (
-                <button type="button" className="mb-row add" onClick={() => void p.connect()}>
-                  <CloudIcon />
-                  <span className="tx">
-                    <b>{t('sync.connectOneDrive')}</b>
-                  </span>
-                </button>
-              )}
-            </div>
-            <p className="mb-p">{t('sync.access')}</p>
-            <button type="button" className="mb-link" onClick={() => setOwnApp(true)}>
-              {t('sync.ownApp')}
+      {p.stage !== 'last' && <PhonePlaceRows steps={p} now={p.now} oneDriveAbout={t('personal.oneDriveAbout')} serverAbout={t('personal.serverAbout')} signInError={p.signInError} />}
+      {p.stage === 'last' &&
+        p.where === 'onedrive' &&
+        // Following a move into OneDrive, signing in to it is the one thing asked first.
+        (p.signing ? (
+          <div className="mb-wait">
+            <span className="spinner" aria-hidden="true" />
+            <span>{t('sync.waitingForBrowser')}</span>
+            <button type="button" onClick={() => p.signing?.cancel()}>
+              {t('sync.cancel')}
             </button>
-          </>
+          </div>
+        ) : p.account === null ? (
+          <div className="mb-list">
+            <button type="button" className="mb-row add" onClick={() => void p.connect()}>
+              <CloudIcon />
+              <span className="tx">
+                <b>{t('sync.connectOneDrive')}</b>
+                <small>{t('personal.followSignIn')}</small>
+              </span>
+            </button>
+          </div>
         ) : (
           <>
             <div className="mb-sec">
@@ -509,15 +587,15 @@ export function PhoneSyncPersonalSheet({ values, account: given, follow = null, 
               <button type="button" className="mb-row" disabled={p.following || !p.account || p.busy} onClick={() => p.setPicking(true)}>
                 <Icon name="folder" />
                 <span className="tx">
-                  <b>{shownFolder ? placeWords(shownFolder.path, shownFolder.drive) : t('space.noFolder')}</b>
-                  {folderAccount && <small>{folderAccount.email || folderAccount.name}</small>}
+                  <b>{p.folder && placeWords(p.folder.path, p.folder.drive)}</b>
+                  {p.account && <small>{p.account.email || p.account.name}</small>}
                 </span>
                 {!p.following && <Icon name="chevron" />}
               </button>
             </div>
           </>
         ))}
-      {p.server && (
+      {p.stage === 'last' && p.server && (
         <>
           <div className="mb-sec">
             <span>{t('personal.spaceOn', { host: hostOf(p.server.url) })}</span>
@@ -559,7 +637,7 @@ export function PhoneSyncPersonalSheet({ values, account: given, follow = null, 
           )}
         </>
       )}
-      {p.moving && (
+      {p.stage === 'last' && p.moving && (
         <div className="mb-form">
           <div className="mb-group">
             <button type="button" className="mb-fr" role="switch" aria-checked={p.deleteLeft} onClick={() => p.setDeleteLeft(!p.deleteLeft)}>
@@ -569,7 +647,7 @@ export function PhoneSyncPersonalSheet({ values, account: given, follow = null, 
           </div>
         </div>
       )}
-      {(p.note || p.moving) && <p className="mb-p">{[p.moving && t('personal.deleteLeftNote', { place: p.left }), p.note].filter(Boolean).join(' ')}</p>}
+      {p.stage === 'last' && (p.note || p.moving) && <p className="mb-p">{[p.moving && t('personal.deleteLeftNote', { place: p.left }), p.note].filter(Boolean).join(' ')}</p>}
       {p.stepText && (
         <div className="mb-wait" role="status">
           <span className="spinner" aria-hidden="true" />
@@ -581,8 +659,7 @@ export function PhoneSyncPersonalSheet({ values, account: given, follow = null, 
           {p.error}
         </p>
       )}
-      {p.picking && p.account && <PhoneFolderSheet account={p.account} service={service} onUse={(chosen) => p.choose(chosen)} onCancel={() => p.setPicking(false)} />}
-      {ownApp && <OwnAppSheet onClose={() => setOwnApp(false)} />}
+      {p.picking && p.account && <PhoneFolderSheet account={p.account} service={service} syncs={p.now === 'none'} onUse={(chosen) => p.choose(chosen)} onCancel={() => p.setPicking(false)} />}
       {p.connecting && (
         <ConnectServerSheet
           addressOnly
@@ -591,7 +668,7 @@ export function PhoneSyncPersonalSheet({ values, account: given, follow = null, 
           again={p.serverSignedOut && p.server ? { url: p.server.url, email: p.server.email, why: p.serverSignedOut } : undefined}
           start={p.followUrl ?? null}
           onDone={p.connected}
-          onClose={() => p.setConnecting(false)}
+          onClose={p.leaveConnecting}
         />
       )}
     </Sheet>
@@ -727,48 +804,6 @@ function PickHead({ title, onBack }: { title: string; onBack: () => void }) {
   );
 }
 
-/** Where a space lives, picked: OneDrive, a server this phone is signed in to, or one connected to now. */
-function LocationSheet({ account, servers, where, onPick, onConnect, onClose }: {
-  account: Connection['account'] | null | undefined;
-  servers: KnownServer[];
-  where: string;
-  onPick: (where: string) => void;
-  onConnect: () => void;
-  onClose: () => void;
-}) {
-  return (
-    <Sheet label={t('space.location')} className="mb-create" onClose={onClose}>
-      <PickHead title={t('space.location')} onBack={onClose} />
-      <div className="mb-list">
-        <button type="button" className="mb-row" onClick={() => onPick('onedrive')}>
-          <CloudIcon />
-          <span className="tx">
-            <b>{t('sync.oneDrive')}</b>
-            <small>{account ? account.email || account.name : t('space.notConnected')}</small>
-          </span>
-          <Tick on={where === 'onedrive'} />
-        </button>
-        {servers.map((server) => (
-          <button key={server.url} type="button" className="mb-row" onClick={() => onPick(server.url)}>
-            <ServerIcon />
-            <span className="tx">
-              <b>{hostOf(server.url)}</b>
-              <small>{server.email}</small>
-            </span>
-            <Tick on={where === server.url} />
-          </button>
-        ))}
-        <button type="button" className="mb-row srv-new" onClick={onConnect}>
-          <Icon name="plus" />
-          <span className="tx">
-            <b>{t('server.connect')}</b>
-          </span>
-        </button>
-      </div>
-    </Sheet>
-  );
-}
-
 /** A space on a server, picked: a new one, named as typed, or one of its spaces not on this phone. */
 function ServerSpaceSheet({ server, spaces, name, choice, onPick, onClose }: {
   server: KnownServer;
@@ -810,10 +845,10 @@ function ServerSpaceSheet({ server, spaces, name, choice, onPick, onClose }: {
 }
 
 /**
- * Add space as a sheet: its name, where it lives, and in OneDrive the folder there, chosen in the
- * drive's window, among the user's own or by a link someone sent; on a server, a new space there
- * or one of its spaces the user was invited to. In OneDrive, with Profile's name or email empty,
- * You asks for both, since the others see the user in a space.
+ * Add space as a sheet, a step at a time: where it lives; in OneDrive the folder, chosen in the
+ * drive's window, among the user's own or by a link someone sent, on a server a new space there or
+ * one of its spaces the user was invited to; then its name. In OneDrive, with Profile's name or
+ * email empty, You asks for both, since the others see the user in a space.
  */
 export function PhoneAddSpaceSheet({ values, onClose }: { values: SettingsValues; onClose: () => void }) {
   const { sync, syncService: service } = values;
@@ -826,10 +861,11 @@ export function PhoneAddSpaceSheet({ values, onClose }: { values: SettingsValues
     onDone: () => onClose(),
     onDevice: values.spaces.map((space) => space.id),
   });
-  const { name, setName, join, setJoin, naming, spaceName, account, folder, picking, setPicking, signing, error, setError, ready, connect, choose, add } = added;
-  const { servers, where, setWhere, server, serverSpaces, choice, setChoice, chosenSpace, serverSignedOut, connecting, setConnecting, connected, asking, you, setYou } = added;
-  const [locating, setLocating] = useState(false);
+  const { name, setName, join, setJoin, naming, spaceName, account, folder, picking, setPicking, error, setError, ready, choose, add } = added;
+  const { stage, back, server, serverSpaces, choice, setChoice, chosenSpace, serverSignedOut, connecting, setConnecting, connected, asking, you, setYou } = added;
   const [spacing, setSpacing] = useState(false);
+  // A member of the server, with no space there that is not on this phone.
+  const nothing = server?.role === 'member' && serverSpaces?.length === 0 && !serverSignedOut;
   // The account the page came back from Microsoft with is taken once.
   useEffect(() => {
     if (values.addingAs) service.donePicking();
@@ -837,33 +873,34 @@ export function PhoneAddSpaceSheet({ values, onClose }: { values: SettingsValues
   return (
     <Sheet label={t('space.addTitle')} className="mb-create" onClose={onClose}>
       <div className="mb-sh three">
-        <button type="button" className="cancel" onClick={onClose}>
-          {t('dialog.cancel')}
-        </button>
+        {stage === 'place' ? (
+          <button type="button" className="cancel" onClick={() => (added.signing ? added.signing.cancel() : onClose())}>
+            {t('dialog.cancel')}
+          </button>
+        ) : (
+          <StepBack onBack={back} />
+        )}
         <b>{t('space.addTitle')}</b>
-        <button type="button" className="ok" disabled={!ready} onClick={() => void add()}>
-          {t('settings.add')}
-        </button>
+        {stage === 'last' ? (
+          <button type="button" className="ok" disabled={!ready} onClick={() => void add()}>
+            {t('settings.add')}
+          </button>
+        ) : (
+          <span />
+        )}
       </div>
+      {stage !== 'last' && <PhonePlaceRows steps={added} oneDriveAbout={t('space.oneDriveAbout')} serverAbout={t('space.serverAbout')} signInError={sync.signInError} />}
+      {stage === 'last' && (
       <div className="mb-form">
         <div className="mb-group">
-          <button type="button" className="mb-fr" disabled={!!signing} onClick={() => setLocating(true)}>
+          <div className="mb-fr">
             <span className="fl">{t('space.location')}</span>
-            {server ? (
-              <span className="val place">
-                <ServerIcon />
-                {hostOf(server.url)}
-              </span>
-            ) : (
-              <span className="val place">
-                <CloudIcon />
-                {t('sync.oneDrive')}
-                {account === null && <small> · {t('space.notConnected')}</small>}
-              </span>
-            )}
-            <Icon name="chevron" />
-          </button>
-          {server ? (
+            <span className="val place">
+              {server ? <ServerIcon /> : <CloudIcon />}
+              {server ? hostOf(server.url) : t('sync.oneDrive')}
+            </span>
+          </div>
+          {nothing ? null : server ? (
             <button type="button" className="mb-fr" disabled={serverSpaces === null || !!serverSignedOut} onClick={() => setSpacing(true)}>
               <span className="fl">{t('space.space')}</span>
               <span className="val">
@@ -911,8 +948,10 @@ export function PhoneAddSpaceSheet({ values, onClose }: { values: SettingsValues
           )}
         </div>
       </div>
-      {naming && server && !join && <p className="mb-hint">{t('space.addMeOff')}</p>}
-      {server && serverSignedOut && (
+      )}
+      {stage === 'last' && nothing && !error && <p className="mb-hint">{t('space.onlyAdmins')}</p>}
+      {stage === 'last' && naming && server && !join && <p className="mb-hint">{t('space.addMeOff')}</p>}
+      {stage === 'last' && server && serverSignedOut && (
         <p className="mb-hint">
           {signInWords(serverSignedOut, hostOf(server.url))}{' '}
           <button type="button" className="mb-link inline" onClick={() => setConnecting(true)}>
@@ -920,14 +959,12 @@ export function PhoneAddSpaceSheet({ values, onClose }: { values: SettingsValues
           </button>
         </p>
       )}
-      {!server && account === null && !signing && <p className="mb-hint">{t('space.connectFirst')}</p>}
-      {signing && <p className="mb-hint">{t('sync.waitingForBrowser')}</p>}
       {error && (
         <p className="mb-hint err" role="alert">
           {error}
         </p>
       )}
-      {asking && (
+      {asking && stage === 'last' && (
         <>
           <div className="mb-sec">{t('settings.you')}</div>
           <div className="mb-form">
@@ -954,23 +991,6 @@ export function PhoneAddSpaceSheet({ values, onClose }: { values: SettingsValues
           </div>
           <p className="mb-hint end">{spaceName ? t('space.youNote', { space: spaceName }) : t('space.youNoteUnnamed')}</p>
         </>
-      )}
-      {locating && (
-        <LocationSheet
-          account={account}
-          servers={servers}
-          where={where}
-          onPick={(picked) => {
-            setLocating(false);
-            setWhere(picked);
-            if (picked === 'onedrive' && account === null) void connect();
-          }}
-          onConnect={() => {
-            setLocating(false);
-            setConnecting(true);
-          }}
-          onClose={() => setLocating(false)}
-        />
       )}
       {spacing && server && serverSpaces && (
         <ServerSpaceSheet

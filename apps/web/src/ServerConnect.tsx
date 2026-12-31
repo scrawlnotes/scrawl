@@ -381,10 +381,9 @@ export function ConnectServerDialog({ onClose, ...options }: ConnectOptions & { 
 }
 
 /**
- * Connect a server…, as a step of Add space on a computer (design/spaces.md 2.5): under "‹ Location",
- * the field, and as soon as the server answers, what it asks for in the same step, setting up a new
- * server, signing in to one, or joining a space with an invite link. Done, the window is back at
- * Location with the server chosen; Back goes there too. For the personal space it takes an
+ * Connect a server…, as a step of Add space on a computer (design/spaces.md 2.5): the field, and as soon as the server answers, what it asks for in the same step, setting up a new
+ * server, signing in to one, or joining a space with an invite link. Done, the window is at
+ * its last step with the server chosen; Back is the step before. For the personal space it takes an
  * address only (`addressOnly`): an invite link calls to a shared space.
  */
 export function ConnectStep({ onBack, addressOnly = false, ...options }: ConnectOptions & { onBack: () => void; addressOnly?: boolean }) {
@@ -402,10 +401,6 @@ export function ConnectStep({ onBack, addressOnly = false, ...options }: Connect
   };
   return (
     <form className="srv-step" onSubmit={onSubmit}>
-      <button type="button" className="step-back" onClick={onBack}>
-        <Icon name="back" />
-        {t('space.location')}
-      </button>
       <label className="label" htmlFor="srv-address">
         {t(addressOnly ? 'server.address' : 'server.field')}
       </label>

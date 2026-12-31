@@ -24,11 +24,10 @@ test('the personal space syncs to OneDrive, and a note made before goes with it'
   await app.getByRole('button', { name: 'Not synced', exact: true }).click();
   await app.getByRole('button', { name: /^Personal/ }).last().click();
   await app.getByRole('button', { name: 'Sync…' }).click();
-  await app.getByRole('radio', { name: /OneDrive/ }).click();
-  await app.getByRole('button', { name: 'Connect OneDrive' }).click();
+  // Choosing OneDrive signs in to it, and its folders open; the folder is the last thing asked.
+  await app.getByRole('dialog', { name: 'Sync Personal' }).getByRole('button', { name: /^OneDrive/ }).click();
   const choose = app.getByRole('dialog', { name: 'Choose a folder in OneDrive' });
-  await choose.getByRole('button', { name: /^Use/ }).click();
-  await app.getByRole('button', { name: 'Sync with OneDrive' }).click();
+  await choose.getByRole('button', { name: 'Sync to “Scrawl”' }).click();
 
   // The fake OneDrive of dev holds what was sent.
   await expect
@@ -41,11 +40,10 @@ test('moving the personal space to another folder takes what only the old one ha
   await app.getByRole('button', { name: 'Not synced', exact: true }).click();
   await app.getByRole('button', { name: /^Personal/ }).last().click();
   await app.getByRole('button', { name: 'Sync…' }).click();
-  await app.getByRole('radio', { name: /OneDrive/ }).click();
-  await app.getByRole('button', { name: 'Connect OneDrive' }).click();
-  await app.getByRole('dialog', { name: 'Choose a folder in OneDrive' }).getByRole('button', { name: /^Use/ }).click();
-  await app.getByRole('button', { name: 'Sync with OneDrive' }).click();
-  await expect(app.getByRole('button', { name: 'Change…' })).toBeVisible();
+  // Choosing OneDrive signs in to it, and its folders open; the folder is the last thing asked.
+  await app.getByRole('dialog', { name: 'Sync Personal' }).getByRole('button', { name: /^OneDrive/ }).click();
+  await app.getByRole('dialog', { name: 'Choose a folder in OneDrive' }).getByRole('button', { name: 'Sync to “Scrawl”' }).click();
+  await expect(app.getByRole('button', { name: 'Change location…' })).toBeVisible();
 
   // A large file another device attached: a turn leaves it in the cloud, over 10 MB.
   await app.evaluate(async () => {
@@ -56,8 +54,8 @@ test('moving the personal space to another folder takes what only the old one ha
   await app.getByRole('button', { name: 'Sync now' }).last().click();
   await expect(app.getByRole('button', { name: 'Big file', exact: true })).toBeVisible({ timeout: 20_000 });
 
-  await app.getByRole('button', { name: 'Change…' }).click();
-  await app.getByRole('button', { name: 'Choose folder…' }).click();
+  await app.getByRole('button', { name: 'Change location…' }).click();
+  await app.getByRole('dialog', { name: 'Sync Personal' }).getByRole('button', { name: /^OneDrive/ }).click();
   const choose = app.getByRole('dialog', { name: 'Choose a folder in OneDrive' });
   await choose.getByRole('option', { name: /Work/ }).click();
   await choose.getByRole('button', { name: 'Use “Work”' }).click();
