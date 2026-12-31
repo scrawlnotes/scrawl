@@ -15,7 +15,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { backFromRenewing, prepareSignIn } from './cloud';
 import { startDesktopUpdates } from './desktopUpdate';
-import { applyLanguage, applyNumbers, applySize, applyTheme, isPhone, keepTyping, loadMode, loadTheme, onTurn, shadeOfMode, systemShade } from './device';
+import { applyClock, applyLanguage, applyNumbers, applySize, applyTheme, isPhone, keepTyping, loadMode, loadTheme, onTurn, shadeOfMode, systemShade } from './device';
 import { openingBegins } from './opening';
 import { prepareCalendars } from './calendars';
 import { installChunkErrorListener } from './LazyBoundary';
@@ -29,6 +29,7 @@ openingBegins(backFromRenewing());
 // The theme, the size and the language this device keeps are set before the app is drawn, so
 // that its first frame is already right.
 applyLanguage();
+applyClock();
 applyNumbers();
 applyTheme(loadTheme(), shadeOfMode(loadMode(), systemShade()));
 applySize();

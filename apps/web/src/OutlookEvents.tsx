@@ -7,6 +7,7 @@ import { Icon } from './Icon';
 import { type RightClick, useRightClick } from './rightClick';
 import { accountOf, CALENDAR_ACCOUNTS, calendarColor, eventsShown, openCalendarEvent as openOutlookEvent, useCalendarAccounts, useCalendarDay } from './calendars';
 import { isMeetingEvent, joinMeeting, meetingCall, meetingOfEvent } from './calls/meetingStore';
+import { clockText } from './text';
 
 // Outlook's and Google's events where Scrawl shows a day (design/outlook-calendar.md 2.4 and 11.1,
 // design/mockups.html › Outlook takvimi): at the head of Today and of each day of Upcoming's List
@@ -56,7 +57,7 @@ function MeetingEvent({ event, day, today }: { event: CalendarEvent; day: string
 function whenOn(event: CalendarEvent, day: string, short: boolean): string {
   if (!timedOn(event, day)) return t('outlook.allDay');
   const end = event.end && event.end.slice(0, 10) === day ? clockOf(event.end) : '24:00';
-  return short ? clockOf(event.start!) : `${clockOf(event.start!)}–${end}`;
+  return short ? clockText(clockOf(event.start!)) : `${clockText(clockOf(event.start!))}–${clockText(end)}`;
 }
 
 /**
@@ -186,7 +187,7 @@ export function EventChip({ event, day, today }: { event: CalendarEvent; day: st
         openOutlookEvent(event);
       }}
     >
-      {timed ? <em>{clockOf(event.start!)}</em> : <i />}
+      {timed ? <em>{clockText(clockOf(event.start!))}</em> : <i />}
       <span>{titleOf(event)}</span>
     </button>
   );

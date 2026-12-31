@@ -1,6 +1,7 @@
 import { basename, type SyncJob } from '@scrawlnotes/core';
 import { locale, type MessageKey, t } from '@scrawlnotes/i18n';
 import type { SpaceSync, SyncPhase } from './sync';
+import { clockTime } from './text';
 
 // How sync is said in a few words: how long ago, a share, a space's word on a phone, and the
 // strip over a phone's tab bar. Plain words with no screen, so they can be tested alone.
@@ -58,7 +59,7 @@ const LONG_GAP_MS = 60 * 60 * 1000;
 /** When a space last synced, as the strip says it: `21:40`, `yesterday, 21:40`, `Sun, Nov 2, 21:40`; `Nov 2, 21:40` short. */
 export function syncedWhen(at: number, now: number, short = false): string {
   const day = new Date(at);
-  const time = day.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const time = clockTime(at);
   const today = new Date(now);
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
   if (day.toDateString() === today.toDateString()) return time;

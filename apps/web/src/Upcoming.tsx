@@ -95,6 +95,7 @@ import {
   WhoseContext,
 } from './Tasks';
 import type { Place } from './taskPlace';
+import { clockText } from './text';
 
 // Tasks on a computer (design/tasks.md; Scheduled before, and Today and Upcoming before that): the
 // one view over every list and board. Its header says whose work it shows, the user's own as it
@@ -319,7 +320,7 @@ export function RepeatChip({ ahead, className = 'cal-t', onOpen }: { ahead: Repe
       }}
     >
       <i />
-      {task.time && <em>{task.time}</em>}
+      {task.time && <em>{clockText(task.time)}</em>}
       <span>{task.title}</span>
     </button>
   );
@@ -488,7 +489,7 @@ export function TodayBrief({ lists, boards: all, today, actions, mentions, onGo,
   const names = (items: { title: string; ref: Opens; p1?: boolean; time?: string }[]) =>
     joined(
       items.map((each) => {
-        const name = each.time ? filled(t('brief.at', { time: each.time }), { title: named(each.title, each.ref) }) : named(each.title, each.ref);
+        const name = each.time ? filled(t('brief.at', { time: clockText(each.time) }), { title: named(each.title, each.ref) }) : named(each.title, each.ref);
         return each.p1 ? filled(t('brief.p1Mark'), { title: name }) : name;
       }),
     );
@@ -520,7 +521,7 @@ export function TodayBrief({ lists, boards: all, today, actions, mentions, onGo,
     else if (part.kind === 'over') {
       const { minutes, limit } = part.load;
       said.push(filled(t('brief.alone'), { a: link(t('brief.over', { minutes: lengthWords(minutes), limit: lengthWords(limit!) }), () => onGo('calendar', today), true) }));
-    } else if (part.kind === 'next') said.push(filled(t('brief.next'), { what: link(t('brief.at', { title: shortName(part.title), time: part.time }), () => open(part.ref), false, part.title) }));
+    } else if (part.kind === 'next') said.push(filled(t('brief.next'), { what: link(t('brief.at', { title: shortName(part.title), time: clockText(part.time) }), () => open(part.ref), false, part.title) }));
     else if (part.kind === 'allDay') said.push(filled(t('brief.allDay'), { items: joined([...part.items.map((each) => named(each.title, each.ref)), ...(part.more > 0 ? [t('brief.more', { count: part.more })] : [])]) }));
     else if (part.kind === 'p1')
       said.push(part.items.length > 0 ? filled(t('brief.p1', { count: part.count }), { items: joined(part.items.map((each) => named(each.title, each.ref))) }) : filled(t('brief.alone'), { a: link(t('brief.p1s', { count: part.count }), () => onGo('list', today)) }));
@@ -534,7 +535,7 @@ export function TodayBrief({ lists, boards: all, today, actions, mentions, onGo,
       sayLast();
       const what = [
         ...(part.named ? [names(part.named)] : part.open > 0 ? [filled(t('brief.tasksIn'), { tasks: link(t('brief.tasks', { count: part.open }), () => onGo('list', tomorrow)), places: where(part.where) })] : []),
-        ...(part.meetings > 0 ? [filled(t('brief.from', { time: part.first! }), { meetings: link(t('brief.meetings', { count: part.meetings }), () => onGo('calendar', tomorrow)) })] : []),
+        ...(part.meetings > 0 ? [filled(t('brief.from', { time: clockText(part.first!) }), { meetings: link(t('brief.meetings', { count: part.meetings }), () => onGo('calendar', tomorrow)) })] : []),
       ];
       said.push(what.length === 0 ? t('brief.tomorrowNone') : filled(t('brief.tomorrowIs'), { what: what.length > 1 ? filled(t('brief.with'), { a: what[0], b: what[1] }) : what[0] }));
     }
@@ -1397,7 +1398,7 @@ function DayChip({ entry, day, today, boards, lifted, onDragStart, onDragEnd, on
           onOpen();
         }}
       >
-        {time ? <em>{time}</em> : <i className="sq" />}
+        {time ? <em>{clockText(time)}</em> : <i className="sq" />}
         <span>{name}</span>
       </button>
     );
@@ -1425,7 +1426,7 @@ function DayChip({ entry, day, today, boards, lifted, onDragStart, onDragEnd, on
       }}
     >
       <i className={isCard ? 'sq' : undefined} />
-      {time && <em>{time}</em>}
+      {time && <em>{clockText(time)}</em>}
       {isCard && boards[entry.board] && <span className="key">{keyOf(boards[entry.board]!, entry.card)}</span>}
       <span>{title}</span>
     </button>
@@ -1495,21 +1496,21 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
   }
   for (const each of [...ahead.values()].flat()) if (each.task.time) boxes.push(aheadBox(each));
   const dueOf = new Map(timed.map((due) => [recordKey(due), due]));
-  const moved = (box: CalendarBox, start: string) => t('calendar.moved', { name: box.title, when: `${dateWords(start.slice(0, 10), today)}, ${timeOf(start)}` });
+  const moved = (box: CalendarBox, start: string) => t('calendar.moved', { name: box.title, when: `${dateWords(start.slice(0, 10), today)}, ${clockText(timeOf(start)!)}` });
   const moveBox = (box: CalendarBox, start: string) => {
     const task = taskOf.get(box.key);
     if (task) return actions.retime(task.list, task.task.id, { due: start.slice(0, 10), time: timeOf(start) }, moved(box, start));
     const due = dueOf.get(box.key);
     const values = due && movedValues(due.schema, due.view.calendar!, due, start);
-    if (due && values) actions.moveRecord(due.collection, due.record.id, values, t('calendar.moved', { name: box.title, when: `${dateWords(start.slice(0, 10), today)}, ${timeOf(start)}` }));
+    if (due && values) actions.moveRecord(due.collection, due.record.id, values, t('calendar.moved', { name: box.title, when: `${dateWords(start.slice(0, 10), today)}, ${clockText(timeOf(start)!)}` }));
   };
   const stretchBox = (box: CalendarBox, end: string) => {
     const task = taskOf.get(box.key);
     const minutes = Math.min(MAX_MINUTES, Math.round((new Date(end).getTime() - new Date(box.start).getTime()) / 60_000));
-    if (task) return actions.retime(task.list, task.task.id, { duration: minutes }, t('calendar.stretched', { name: box.title, time: timeOf(atMinutes(box.start.slice(0, 10), (minutesOfDay(box.start) ?? 0) + minutes)) ?? '' }));
+    if (task) return actions.retime(task.list, task.task.id, { duration: minutes }, t('calendar.stretched', { name: box.title, time: clockText(timeOf(atMinutes(box.start.slice(0, 10), (minutesOfDay(box.start) ?? 0) + minutes)) ?? '') }));
     const due = dueOf.get(box.key);
     const values = due && stretchedValues(due.schema, due.view.calendar!, due, end);
-    if (due && values) actions.moveRecord(due.collection, due.record.id, values, t('calendar.stretched', { name: box.title, time: timeOf(end) ?? '' }));
+    if (due && values) actions.moveRecord(due.collection, due.record.id, values, t('calendar.stretched', { name: box.title, time: clockText(timeOf(end) ?? '') }));
   };
   useEffect(
     () =>
@@ -1530,7 +1531,7 @@ function UpcomingWeek({ lists, boards, today, actions, places, onAdd, onStatus, 
   const dropAt = (day: string, minutes: number) => {
     const name = draggedTask && tasks.find((each) => each.list === draggedTask.list && each.task.id === draggedTask.id)?.task.title;
     const start = atMinutes(day, minutes);
-    if (draggedTask && name) actions.retime(draggedTask.list, draggedTask.id, { due: day, time: timeOf(start) }, t('calendar.moved', { name, when: `${dateWords(day, today)}, ${timeOf(start)}` }));
+    if (draggedTask && name) actions.retime(draggedTask.list, draggedTask.id, { due: day, time: timeOf(start) }, t('calendar.moved', { name, when: `${dateWords(day, today)}, ${clockText(timeOf(start)!)}` }));
     end();
   };
   // A task's box let go on the all-day row is that day's, with no time.

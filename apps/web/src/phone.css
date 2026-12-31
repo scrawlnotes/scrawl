@@ -1064,6 +1064,16 @@ html.is-phone {
   animation: mb-dim 220ms ease;
 }
 
+/* A sheet over another: only the top one's dim is seen, and the page is dark once. */
+.mb-sheet-dim,
+.mb-acts-back {
+  transition: opacity 220ms ease;
+}
+
+.mb-under {
+  opacity: 0;
+}
+
 .mb-sheet-back > :not(.mb-sheet-dim) {
   position: relative;
   z-index: 1;
@@ -11549,7 +11559,6 @@ html.is-phone .ch-view .go.next {
   padding: 0;
 }
 
-.qn.phone .qn-empty,
 .qn.phone .qn-none {
   margin-top: 56px;
   font-size: 15px;
@@ -11983,6 +11992,11 @@ html.is-phone .ch-view .go.next {
   font-size: 13.5px;
 }
 
+/* As tall as a finger needs. */
+.mb .steps button {
+  min-height: 44px;
+}
+
 .mb-rhead .mb-steps {
   margin-top: 10px;
 }
@@ -12217,11 +12231,6 @@ html.is-phone .ch-view .go.next {
 .mentions-view.phone .mn-t {
   padding-top: 0;
   font-size: 13px;
-}
-
-.mentions-view.phone .mn-empty {
-  margin: 18px 16px;
-  font-size: 15px;
 }
 
 .mb-alert {

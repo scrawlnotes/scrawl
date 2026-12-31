@@ -11,11 +11,12 @@ import { useGround } from '../rightClick';
 import { Sheet } from '../sheets';
 import { dateWords } from '../TaskComposer';
 import { dueLabel } from '../Tasks';
+import { clockTime } from '../text';
 import { type Past, useCallHistory } from './callHistory';
 import { type Coming, comingUp, type Going, goingOn, isSoon, type Mate, matesOf } from './callList';
 import { CallWindow, typeWord, wordsOf } from './CallWindow';
 import { backToCall, callPeople, joinCall, joinMeeting, startCall, useCallsPick } from './callStore';
-import { clockAt, copyLink, LinkDialog, make, NewMeeting, ScheduleDialog, startNow, subOf } from './Meetings';
+import { copyLink, LinkDialog, make, NewMeeting, ScheduleDialog, startNow, subOf } from './Meetings';
 import { joinMeeting as joinMeetingCall, type Meeting, openMeeting, useMeetings, useMeetingsSnapshot } from './meetingStore';
 import { useNow } from './stage';
 
@@ -91,7 +92,7 @@ function CallRow({ phone, when, now = false, lead, name, arrow, sub, type, faces
 function GoingRow({ each, phone, onOpen }: { each: Going; phone: boolean; onOpen: () => void }) {
   const here = useCallsPick((calls) => calls.current?.id === each.call.id && calls.current.state !== 'ended');
   const type = typeWord(each.kind === 'meeting' ? 'meeting' : each.call.video ? 'video' : 'call');
-  const since = t('meet.since', { time: clockAt(each.call.startedAt) });
+  const since = t('meet.since', { time: clockTime(each.call.startedAt) });
   return (
     <CallRow
       phone={phone}
@@ -121,7 +122,7 @@ function GoingRow({ each, phone, onOpen }: { each: Going; phone: boolean; onOpen
 
 function ComingRow({ meeting, at, phone, soon, today, say }: Coming & { phone: boolean; /** It is about to start: Join is on it. */ soon: boolean; today: string; say: (text: string) => void }) {
   const type = typeWord('meeting');
-  const when = at === null ? '' : `${dueLabel(dayIn(new Date(at)), today)} ${clockAt(at)}`;
+  const when = at === null ? '' : `${dueLabel(dayIn(new Date(at)), today)} ${clockTime(at)}`;
   return (
     <CallRow phone={phone} when={phone ? '' : when} lead={<Lead kind="meeting" />} name={meeting.name} sub={phone ? `${type} · ${when || t('meet.forLater')}` : subOf(meeting)} type={type} faces={meeting.people} onOpen={() => openMeeting(meeting.url, meeting.id)}>
       {soon ? (
@@ -151,7 +152,7 @@ function PastRow({ past, me, phone, onOpen, onOpenChat }: { past: Past; me: stri
   return (
     <CallRow
       phone={phone}
-      when={clockAt(call.startedAt)}
+      when={clockTime(call.startedAt)}
       lead={<Lead kind={kind} person={past.direct && them.length === 1 ? them[0] : undefined} />}
       name={name}
       arrow={past.direct ? (out ? 'out' : 'in') : undefined}
@@ -229,7 +230,7 @@ export function CallsView({ phone = false, say, sheet, onOpenChat, onInvite, onS
   const none = going.length + coming.length + history.calls.length === 0;
   const alone = people.length === 0 && none;
   const next = coming[0];
-  const status = going.length ? t('calls.goingOn', { count: going.length }) : next?.at ? t('calls.next', { name: next.meeting.name, when: `${dueLabel(dayIn(new Date(next.at)), today).toLowerCase()} ${clockAt(next.at)}` }) : t('calls.title');
+  const status = going.length ? t('calls.goingOn', { count: going.length }) : next?.at ? t('calls.next', { name: next.meeting.name, when: `${dueLabel(dayIn(new Date(next.at)), today).toLowerCase()} ${clockTime(next.at)}` }) : t('calls.title');
   useEffect(() => {
     onStatus?.([status]);
     return () => onStatus?.(null);

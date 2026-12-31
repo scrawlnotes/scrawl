@@ -7,7 +7,7 @@ import { Icon } from './Icon';
 import { type SpacePeople, Who } from './People';
 import type { SpaceView } from './session';
 import type { Connection } from './sync';
-import { deleteWords, type PersonalPlace, type PlaceSteps, type SettingsValues, spaceWords, useAddSpace, useSyncPersonal } from './Settings';
+import { deleteWords, type PersonalPlace, type PlaceSteps, type SettingsValues, SpaceWords, useAddSpace, useSyncPersonal } from './Settings';
 import { OwnAppSheet, PhoneFolderSheet } from './PhoneSync';
 import { ActionSheet, Sheet, SheetClose, suppressClick, useActsPlace } from './sheets';
 import { CloudIcon, personalPlace, placeWords, providerName, ServerIcon, shortOf, sourcePlace } from './SyncViews';
@@ -77,7 +77,7 @@ export function PhoneSpacesList({ values, reordering, onOpen, onAdd, onServer }:
                 <Icon name="space" />
                 <span className="tx">
                   <b>{space.name}</b>
-                  <small>{spaceWords(space, me)}</small>
+                  <small><SpaceWords space={space} me={me} /></small>
                 </span>
                 <button type="button" className="mb-ib" aria-label={t('side.moveUp')} title={t('side.moveUp')} disabled={i === 0} onClick={() => values.onMoveSpace(space.id, -1)}>
                   <Icon name="up" />
@@ -91,7 +91,7 @@ export function PhoneSpacesList({ values, reordering, onOpen, onAdd, onServer }:
                 <Icon name="space" />
                 <span className="tx">
                   <b>{space.name}</b>
-                  <small>{spaceWords(space, me)}</small>
+                  <small><SpaceWords space={space} me={me} /></small>
                 </span>
                 <Icon name="chevron" />
               </button>

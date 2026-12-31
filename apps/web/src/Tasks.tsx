@@ -92,6 +92,7 @@ import { Empty, liftUntilTouch, suppressClick } from './sheets';
 import { useHold } from './Phone';
 import { holdToDrag, pressOnField } from './touchDrag';
 import { backFromEdge, haptic, rubber, settle, Speed } from './motion';
+import { clockText } from './text';
 
 /** A task in its list, or a card on its board: something with a day to move. */
 /**
@@ -411,7 +412,7 @@ export function repeatWords(rule: string): string {
 
 /** A task's day, time and length as its date chip says them: `Fri 10:00 · 45m`; empty with none of them. */
 export const whenWords = (task: { due?: string | null; time?: string | null; duration?: number | null }, today: string, dayWords = dueLabel) =>
-  [task.due && `${dayWords(task.due, today)}${task.time ? ` ${task.time}` : ''}`, task.duration && lengthWords(task.duration)].filter(Boolean).join(' · ');
+  [task.due && `${dayWords(task.due, today)}${task.time ? ` ${clockText(task.time)}` : ''}`, task.duration && lengthWords(task.duration)].filter(Boolean).join(' · ');
 
 /** ⟳ after a repeating task's title; its rule shows over it. */
 export const RepeatMark = ({ rule }: { rule: string }) => (
@@ -816,13 +817,13 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
       <span key="due" className={passed ? 'due late' : dueClass(due, today)}>
         <Icon name="calendar" />
         {dueLabel(due, today)}
-        {task.time && ` ${task.time}`}
+        {task.time && ` ${clockText(task.time)}`}
       </span>
     ),
     // Under a day's heading, its time and length (design/day-planning.md 2.3).
     !due && (task.time || length) && (
       <span key="when" className={passed ? 'late' : undefined}>
-        {[task.time, length].filter(Boolean).join(' · ')}
+        {[task.time && clockText(task.time), length].filter(Boolean).join(' · ')}
       </span>
     ),
     due && length && <span key="length">{length}</span>,
@@ -1148,7 +1149,7 @@ function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, gr
       {due && (
         <button type="button" className={passed ? 'due late' : dueClass(due, today)} title={t('tasks.changeDate')} onClick={dateMenu}>
           {dueLabel(due, today)}
-          {task.time && ` ${task.time}`}
+          {task.time && ` ${clockText(task.time)}`}
         </button>
       )}
       {loneTime && <span className={passed ? 'late' : undefined}>{loneTime}</span>}
@@ -1319,7 +1320,7 @@ function DesktopTaskItem({ list, task, tasks, today, showDone, actions, flat, gr
   const className = ['task', task.done && 'done', editing && 'editing', picks?.get(task.id) === false && 'kin'].filter(Boolean).join(' ');
   // A day's times stand in a column of their own before the titles (design/day-planning.md 2.3).
   const bodyClass = clock ? 'task-body timed' : 'task-body';
-  const tm = clock && <span className={passed ? 'tm past' : 'tm'}>{task.time}</span>;
+  const tm = clock && <span className={passed ? 'tm past' : 'tm'}>{task.time && clockText(task.time)}</span>;
 
   return (
     <>
@@ -2651,7 +2652,7 @@ export function recordWhen(due: Pick<CalendarRecord, 'start' | 'end' | 'minutes'
   const from = timeOf(due.start);
   if (!from || due.start.slice(0, 10) < day) return t('collection.allDay');
   const end = due.end ? (due.end.slice(0, 10) === day ? timeOf(due.end) : null) : due.minutes ? timeOf(atMinutes(day, (minutesOfDay(due.start) ?? 0) + due.minutes)) : null;
-  return end ? `${from} – ${end}` : from;
+  return end ? `${clockText(from)} – ${clockText(end)}` : clockText(from);
 }
 
 /** What a record's row says after its time: its collection, then the fields its calendar names, or its first person and its first link. */
@@ -2718,7 +2719,7 @@ export function RecordRow({ due, day, today, actions }: { due: DueRecord; day: s
   if (isPhone()) {
     return (
       <div className={[past ? 'mb-rrow past' : 'mb-rrow', buttons && 'rep'].filter(Boolean).join(' ')} style={style} role="button" tabIndex={0} onClick={open} onKeyDown={(event) => event.key === 'Enter' && open()}>
-        <em>{minutesOfDay(due.start) === null || due.start.slice(0, 10) < day ? t('collection.allDay') : timeOf(due.start)}</em>
+        <em>{minutesOfDay(due.start) === null || due.start.slice(0, 10) < day ? t('collection.allDay') : clockText(timeOf(due.start)!)}</em>
         <span>
           <b>{title}</b>
           <small>

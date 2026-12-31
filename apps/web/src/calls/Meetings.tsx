@@ -14,6 +14,7 @@ import { dueLabel } from '../Tasks';
 import { PickRow } from '../PhoneChatNew';
 import { Sheet } from '../sheets';
 import { saveFile } from '../storage';
+import { clockTime } from '../text';
 import { useNow } from './CallParts';
 import { changeMeeting, closeMeeting, createMeeting, deleteMeeting, joinMeeting, loadMeeting, type Meeting, meetingCall, meetingOf, meetingServer, nextOf, openMeeting, useMeetings, useMeetingsSnapshot } from './meetingStore';
 
@@ -24,8 +25,8 @@ const openMeetingWindow = (meeting: Meeting) => openMeeting(meeting.url, meeting
 
 const DURATIONS = [15, 30, 45, 60, 90, 120];
 const pad = (n: number) => String(n).padStart(2, '0');
-/** A time on this device's clock: 09:30. */
-export const clockAt = (at: number) => {
+/** A moment's time as a time field takes it: 09:30. */
+const clockAt = (at: number) => {
   const date = new Date(at);
   return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
@@ -363,7 +364,7 @@ function whenWords(meeting: Meeting, today: string): string {
   const at = nextOf(meeting) ?? meeting.startsAt;
   if (at === null) return t('meet.forLater');
   const day = dayIn(new Date(at));
-  const span = `${clockAt(at)}–${clockAt(at + meeting.durationMin * 60_000)}`;
+  const span = `${clockTime(at)}–${clockTime(at + meeting.durationMin * 60_000)}`;
   const dayWords = dueLabel(day, today);
   if (!meeting.repeat) return [dayWords, span].join(' · ');
   const next = day === today ? dayWords : t('meet.nextOn', { day: day === addDays(today, 1) ? dayWords.toLowerCase() : dayWords });

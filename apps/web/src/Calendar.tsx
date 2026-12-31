@@ -4,6 +4,7 @@ import { type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEve
 import { hueStyle } from './choices';
 import { Icon } from './Icon';
 import { backFromEdge } from './motion';
+import { clockText } from './text';
 
 // A day or a week of the calendar, after the Calendar mockups (design/calendar.md 3): the days'
 // names, the all-day row, then the hours, scrolled to 07:00, today's column tinted and a line at
@@ -45,7 +46,9 @@ export interface CalendarBox {
 }
 
 const pad =(n: number) => String(n).padStart(2, '0');
-const clock = (minutes: number) => `${pad(Math.floor(minutes / 60) % 24)}:${pad(minutes % 60)}`;
+const clock = (minutes: number) => clockText(`${pad(Math.floor(minutes / 60) % 24)}:${pad(minutes % 60)}`);
+/** An hour beside the grid: `09:00`, or `9 AM`. */
+const hourText = (hour: number) => clock(hour * 60).replace(/:00(?=\s)/, '');
 const snap = (minutes: number) => Math.round(minutes / STEP) * STEP;
 /** The quarter hour of a day's column a drag is over. */
 const quarterAt = (event: ReactMouseEvent<HTMLElement>) =>
@@ -284,7 +287,7 @@ export function TimeGrid({ days, today, allDay, boxes, onOpen, onBoxMenu, onMove
           <div className="tg-hours" aria-hidden="true">
             {Array.from({ length: 23 }, (_, i) => (
               <span key={i} style={{ top: (i + 1) * HOUR }}>
-                {clock((i + 1) * 60)}
+                {hourText(i + 1)}
               </span>
             ))}
           </div>
@@ -463,7 +466,7 @@ export function PhoneHours({ day, today, boxes, onOpen, onSwipe, onMove, onTarge
         <div className="mb-hlabels" aria-hidden="true">
           {Array.from({ length: 23 }, (_, i) => (
             <span key={i} style={{ top: (i + 1) * PHONE_HOUR }}>
-              {clock((i + 1) * 60)}
+              {hourText(i + 1)}
             </span>
           ))}
         </div>
@@ -570,7 +573,7 @@ function MonthLine({ chip, lifted, onDragStart, onDragEnd }: { chip: MonthChip; 
         chip.onOpen(event);
       }}
     >
-      {chip.done ? <Icon name="check" /> : chip.time ? <em>{chip.time}</em> : <i className={chip.cardKey || chip.color ? 'sq' : undefined} />}
+      {chip.done ? <Icon name="check" /> : chip.time ? <em>{clockText(chip.time)}</em> : <i className={chip.cardKey || chip.color ? 'sq' : undefined} />}
       {chip.cardKey && <span className="key">{chip.cardKey}</span>}
       <span>{chip.title}</span>
     </button>

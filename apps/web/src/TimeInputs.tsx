@@ -5,6 +5,7 @@ import { Icon } from './Icon';
 import { MonthGrid, useMonth } from './MonthGrid';
 import { Sheet, SheetClose } from './sheets';
 import { dueLabel } from './Tasks';
+import { clockText } from './text';
 
 // A day with its time, a time of day and a duration, as they are typed and picked: on a computer a
 // day's box with the time's beside it, which can be cleared to leave the day alone; on a phone a
@@ -14,7 +15,7 @@ import { dueLabel } from './Tasks';
 export function dateLabel(value: string, today: string): string {
   const time = timeOf(value);
   const day = dueLabel(value.slice(0, 10), today);
-  return time ? `${day} · ${time}` : day;
+  return time ? `${day} · ${clockText(time)}` : day;
 }
 
 /** A day and the time written together, or the day alone. */
@@ -111,7 +112,7 @@ const minutesFor = (m: number) => [...new Set([...Array.from({ length: 12 }, (_,
 const two = (n: number) => String(n).padStart(2, '0');
 
 /** One turning column of a wheel: the middle row is what is picked. */
-function WheelColumn({ items, value, label, onPick }: { items: number[]; value: number; label: string; onPick: (value: number) => void }) {
+function WheelColumn({ items, value, label, words = two, onPick }: { items: number[]; value: number; label: string; words?: (value: number) => string; onPick: (value: number) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const settle = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
@@ -142,19 +143,22 @@ function WheelColumn({ items, value, label, onPick }: { items: number[]; value: 
     >
       {items.map((item) => (
         <button key={item} type="button" role="option" aria-selected={item === value} className={item === value ? 'on' : undefined} onClick={() => onPick(item)}>
-          {two(item)}
+          {words(item)}
         </button>
       ))}
     </div>
   );
 }
 
+/** An hour of the wheel: `14`, or `2 PM`. */
+export const hourWords = (h: number) => clockText(`${two(h)}:00`).replace(/:00/, '');
+
 /** A time picked on a wheel of hours and one of minutes, as a phone does. */
 export function TimeWheel({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const [h, m] = [Number(value.slice(0, 2)), Number(value.slice(3, 5))];
   return (
     <div className="tw">
-      <WheelColumn items={HOURS} value={h} label={t('collection.hours')} onPick={(next) => onChange(`${two(next)}:${two(m)}`)} />
+      <WheelColumn items={HOURS} value={h} label={t('collection.hours')} words={hourWords} onPick={(next) => onChange(`${two(next)}:${two(m)}`)} />
       <span className="sep">:</span>
       <WheelColumn items={minutesFor(m)} value={m} label={t('collection.minutes')} onPick={(next) => onChange(`${two(h)}:${two(next)}`)} />
     </div>
@@ -189,7 +193,7 @@ export function DateTimeSheet({ label, title, value, today, onChange, onClose }:
       <button type="button" className="mb-tmrow" aria-pressed={time !== null} disabled={!day} onClick={() => onChange(joined(day ?? today, time === null ? '09:00' : null))}>
         <Icon name="clock" />
         <b>{t('collection.time')}</b>
-        {time !== null ? <span className="tm">{time}</span> : <span className="all">{t('collection.allDayLong')}</span>}
+        {time !== null ? <span className="tm">{clockText(time)}</span> : <span className="all">{t('collection.allDayLong')}</span>}
         <span className={time !== null ? 'mb-sw on' : 'mb-sw'} />
       </button>
       {time !== null && day && <TimeWheel value={time} onChange={(next) => onChange(joined(day, next))} />}

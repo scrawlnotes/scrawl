@@ -1,6 +1,7 @@
 import { type CalendarChoice, type CalendarProviderId, type ComputerAgent, dayOf, WORKDAY, type Workday, workdayOf, isAgent, isShown, type Me, type MovedMark, newSpaceId, NOTIFY_CHOICES, type NotifyChoices, ownerName, type Person, RemoteSignedOut, rowGoes, type ServerSpace, type SpaceSource } from '@scrawlnotes/core';
 import { languages, locale, type MessageKey, t } from '@scrawlnotes/i18n';
 import { type ChangeEvent, type CSSProperties, Fragment, type KeyboardEvent, lazy, type MouseEvent, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { serverPlaceOf, useAccessPeople } from './access';
 import { ConfirmDialog, ContextMenu, Dialog, type MenuItem } from './dialogs';
 import type { SpaceView } from './session';
 import { chooseLanguage, isPhone, languageTag, type Mode, NUMBER_CHOICES, type Numbers, shadeOfMode, SIZES, type SizeKind, thisSizeKind } from './device';
@@ -1408,7 +1409,7 @@ function Spaces(values: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'spaceName
                 <Icon name="space" />
                 <span className="nm">
                   <b>{space.name}</b>
-                  <small>{spaceWords(space, values.me)}</small>
+                  <small><SpaceWords space={space} me={values.me} /></small>
                 </span>
               </button>
               <button type="button" className="it-more" title={t('side.more')} aria-label={t('side.more')} onClick={(event) => spaceMenu(event, space.id)}>
@@ -1456,18 +1457,19 @@ function Spaces(values: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'spaceName
 }
 
 /** Who is in a space, as its row in the list says it: just you, or how many people are active. */
-function peopleWords(people: Person[], me: Me | null): string | null {
-  const active = people.filter((person) => person.active && !isAgent(person));
+function peopleWords(active: { id: string }[], me: { id: string } | null): string | null {
   if (active.length === 0) return null;
   if (active.length === 1 && active[0]!.id === me?.id) return t('settings.justYou');
   return t('count.people', { count: active.length });
 }
 
 /** A space's row in the list: where it lives, whose folder it is when someone shared it, and who is in it. */
-export function spaceWords(space: SpaceView, me: Me | null): string {
+export function SpaceWords({ space, me }: { space: SpaceView; me: Me | null }) {
+  // Its server knows who is in it; its own file has only those who opened it.
+  const { people: server } = useAccessPeople(serverPlaceOf(space));
   if (!space.source) return space.folder ?? t('settings.inBrowser');
   const owner = space.source.place.owner;
-  const who = peopleWords(space.people, me);
+  const who = server ? peopleWords(server.members, { id: server.me }) : peopleWords(space.people.filter((person) => person.active && !isAgent(person)), me);
   const where = space.source.provider === 'server' ? sourcePlace(space.source) : providerName(space.source.provider);
   return [where, ...(owner ? [t('settings.ownersFolder', { owner })] : []), ...(who ? [who] : [])].join(' · ');
 }

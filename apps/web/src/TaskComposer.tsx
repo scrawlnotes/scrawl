@@ -34,6 +34,7 @@ import { listLabel, spaceLabel } from './items';
 import { MonthDays, monthOf, WeekInitials } from './MonthGrid';
 import { priorityItems } from './PhoneTasks';
 import { lengthWords, nextWeek, RecordPicker, RepeatMark, repeatWords, TitleField, toDate, whenWords } from './Tasks';
+import { clockText } from './text';
 
 // Adding a task on a computer, after the List, add views of the Upcoming mockups: its name and
 // description, then chips for its date, priority and record, and at the foot the list it goes in,
@@ -218,7 +219,7 @@ export function DatePop({ anchor, current, today, time, duration, onTime, repeat
         <div className="day-foot">
           <button type="button" className={time || duration ? 'on' : undefined} onClick={() => setPanel('time')}>
             <Icon name="clock" />
-            <span>{time || duration ? [time, duration && lengthWords(duration)].filter(Boolean).join(' · ') : t('tasks.time')}</span>
+            <span>{time || duration ? [time && clockText(time), duration && lengthWords(duration)].filter(Boolean).join(' · ') : t('tasks.time')}</span>
           </button>
           {onRepeat && (
             <button type="button" className={repeat ? 'on' : undefined} onClick={() => setPanel('repeat')}>
@@ -253,7 +254,7 @@ function TimePanel({ day, today, time, duration, onSave, onCancel }: {
   onSave: (time: string | null, duration: number | null) => void;
   onCancel: () => void;
 }) {
-  const [typed, setTyped] = useState(time ?? '');
+  const [typed, setTyped] = useState(time ? clockText(time) : '');
   const [length, setLength] = useState(duration);
   const [other, setOther] = useState(duration && !LENGTHS.includes(duration) ? lengthWords(duration) : '');
   const clock = typed.trim() ? clockOfWords(typed) : null;
@@ -289,8 +290,8 @@ function TimePanel({ day, today, time, duration, onSave, onCancel }: {
       </label>
       <div ref={list} className="times" role="listbox" aria-label={t('tasks.time')}>
         {QUARTERS.map((quarter) => (
-          <button key={quarter} type="button" role="option" aria-selected={quarter === clock} className={quarter === clock ? 'on' : undefined} onClick={() => setTyped(quarter)}>
-            {quarter}
+          <button key={quarter} type="button" role="option" aria-selected={quarter === clock} className={quarter === clock ? 'on' : undefined} onClick={() => setTyped(clockText(quarter))}>
+            {clockText(quarter)}
             {quarter === clock && <Icon name="check" />}
           </button>
         ))}

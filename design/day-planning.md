@@ -38,7 +38,7 @@ Benim önerimle dışarıda kalanlar (onaylı): 14. bölüm.
 
 ### 2.1 Ne tutulur
 
-- **Saat:** `10:00` gibi, 24 saat. Yalnız tarihli görevde olur; tarih kalkınca saat de kalkar.
+- **Saat:** dosyada `10:00` gibi, 24 saat. Bilgisayarda öyle yazılır; telefonda bütün ekranlarda (Chat, Calendar, görevler) telefonun kendi 12/24 saat ayarına uyar. Yalnız tarihli görevde olur; tarih kalkınca saat de kalkar.
 - **Süre:** 5 dakika ile 12 saat arası. Saatten bağımsızdır: saati olmayan görevin de süresi olabilir ("45 dk sürer, gün içinde bir ara").
 - **Saat dilimi:** saat, görevi kim nerede açarsa onun saatidir. İstanbul'da 10:00 yazılan görev Londra'da da 10:00 görünür, Todoist'teki gibi. Takvim etkinlikleri ve toplantılar kendi saat dilimleriyle gelir.
 

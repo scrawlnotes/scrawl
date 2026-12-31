@@ -2,6 +2,7 @@ import { type Audience, setNumberLocale } from '@scrawlnotes/core';
 import { languages, setLanguage } from '@scrawlnotes/i18n';
 import { invoke } from '@tauri-apps/api/core';
 import { isTauri } from './storage';
+import { setTwelveHours } from './text';
 import { paletteOf, type Shade, shadeOf, themeById } from './themes';
 
 // What this device remembers about the app, apart from any space: the mode, the theme, the size,
@@ -81,6 +82,28 @@ export const thisSizeKind = (): SizeKind => (isPhone() ? 'phone' : 'computer');
 
 /** An iPhone or an iPad, an iPad saying it is a Mac. */
 export const onIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+/**
+ * Whether a phone's clock has 12 hours; a computer writes 24. An iPhone tells a page `en-US` whatever
+ * it is set to, but draws its own time field by its setting: with AM or PM it is wider than the digits.
+ */
+function twelveHours(): boolean {
+  if (!isPhone()) return false;
+  if (!onIos()) return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12 ?? false;
+  const width = (el: HTMLElement) => {
+    el.style.cssText = 'position:absolute;visibility:hidden;width:auto;min-width:0;padding:0;border:0;font:16px monospace;white-space:nowrap;-webkit-appearance:none;appearance:none';
+    document.body.append(el);
+    const wide = el.offsetWidth;
+    el.remove();
+    return wide;
+  };
+  const field = Object.assign(document.createElement('input'), { type: 'time', value: '22:00' });
+  const digits = Object.assign(document.createElement('span'), { textContent: '22:00' });
+  return width(field) > width(digits) * 1.2;
+}
+
+/** Has times written as this device's clock writes them, before anything is drawn. */
+export const applyClock = () => setTwelveHours(twelveHours());
 
 /** Opened from the Home Screen, as an app: on an iPhone, the only Scrawl a push reaches. */
 export const standalone = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;

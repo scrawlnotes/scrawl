@@ -1116,3 +1116,28 @@ test('on a phone a note keeps its place over another tab, and shows under one op
   await top.locator('.mb-back').click();
   await expect(top.locator('.cm-content')).toContainText('Line 1');
 });
+
+for (const [locale, at, hour] of [['en-US', '2:30 PM', '2 PM'], ['en-GB', '14:30', '14']] as const) {
+  test.describe(`a phone set to ${locale}`, () => {
+    test.use({ locale });
+    test(`writes a task's time as its clock does, ${at}, and is dark once under two sheets`, async ({ app, phone }) => {
+      test.skip(!phone, 'A computer writes 24 hours, and its dialogs dim nothing twice.');
+      await app.locator('.mb-tabbar').getByRole('button', { name: 'Calendar' }).tap();
+      await app.getByRole('button', { name: /^Add a task on/ }).tap();
+      const sheet = app.getByRole('dialog', { name: 'Add task' });
+      await sheet.getByRole('textbox', { name: 'Task name' }).fill('Call at 14:30');
+      const seen = () => app.locator('.mb-sheet-dim, .mb-acts-back').evaluateAll((dims) => dims.reduce((sum, dim) => sum + Number(getComputedStyle(dim).opacity), 0));
+      await sheet.getByRole('button', { name: new RegExp(at) }).tap();
+      await expect(app.locator('.mb-sheet')).toHaveCount(2);
+      await expect.poll(seen).toBe(1);
+      await app.locator('.mb-sheet').last().getByRole('button', { name: /^Time/ }).tap();
+      await expect(app.getByRole('option', { name: hour, exact: true, selected: true })).toBeVisible();
+      await app.getByRole('button', { name: 'Cancel', exact: true }).last().tap();
+      await app.locator('.mb-sheet').last().getByRole('button', { name: 'Close' }).tap();
+      await expect(app.locator('.mb-sheet')).toHaveCount(1);
+      await expect.poll(seen).toBe(1);
+      await sheet.getByRole('button', { name: 'Add', exact: true }).tap();
+      await expect(app.locator('.tg-box, .mb-hours').getByText(at).first()).toBeVisible();
+    });
+  });
+}

@@ -11,6 +11,7 @@ import type { SpacePeople } from './People';
 import { aheadBox, CompletedToday, countOf, datedByDay, RepeatAheadRow, RepeatChip, repeatsAhead, dayHeading, type Entry, entryKey, EntryRow, freeWords, LoadLine, monthWords, NoDate, NoMatch, PeopleRows, useDayLoads, useNoDate, WaitingOnYou } from './Upcoming';
 import { calendarColor, eventsShown, openCalendarEvent, useCalendarEvents } from './calendars';
 import { EventBox, eventBoxes, openEventBox } from './OutlookEvents';
+import { clockText } from './text';
 
 // Tasks on a phone (design/tasks.md 5; Scheduled before, and Today and Upcoming before that): what
 // its look asks for, as on a computer. Not as it opens, only what matches shows, without the
@@ -139,7 +140,7 @@ function PhoneDay({ lists, boards, today, actions, day, onDay, plain, hidden, st
   const aheadChips = ahead.filter((each) => !each.task.time);
   const move = (box: CalendarBox, start: string) => {
     const task = timedTasks.get(box.key);
-    const when = t('calendar.moved', { name: box.title, when: `${dateWords(start.slice(0, 10), today)}, ${start.slice(11)}` });
+    const when = t('calendar.moved', { name: box.title, when: `${dateWords(start.slice(0, 10), today)}, ${clockText(start.slice(11))}` });
     if (task) return actions.retime(task.list, task.task.id, { due: start.slice(0, 10), time: start.slice(11, 16) }, when);
     const due = timed.find((each) => `${each.collection}@${each.record.id}` === box.key);
     const values = due && movedValues(due.schema, due.view.calendar!, due, start);

@@ -87,7 +87,7 @@ import { DateSheet } from './PhoneTasks';
 import { Empty, Sheet, SheetClose, suppressClick } from './sheets';
 import { dueClass, dueLabel } from './Tasks';
 import { dateLabel, DateTimeSheet, TimeSheet } from './TimeInputs';
-import { quote } from './text';
+import { clockText, quote } from './text';
 
 // A collection on a phone, after the Phone collection views of design/mockups.html. The table is a
 // list: a record's name and two or three of its fields a row, under a search box and the views as
@@ -199,6 +199,7 @@ function ShownValue({ field, value, today, values }: { field: Field; value: Fiel
     return <span className="tx">{links.map((link) => recordLabel(link)).join(', ')}</span>;
   }
   if (field.type === 'date' && typeof value === 'string') return <span className="tx">{field.yearless ? dayWords(value) : dateLabel(value, today)}</span>;
+  if (field.type === 'time' && typeof value === 'string') return <span className="tx">{clockText(value)}</span>;
   if (typeof value === 'number') return <span className="tx">{formatNumber(value, field.format)}</span>;
   return <span className="tx">{valueText(value)}</span>;
 }
@@ -209,6 +210,7 @@ function ListValue({ field, value, today, values }: { field: Field; value: Field
   if (field.type === 'select' || field.type === 'multi-select') return <ShownValue field={field} value={value} today={today} values={values} />;
   if (field.type === 'link') return <span>{(Array.isArray(value) ? value : [value]).filter(isLink).map((link) => recordLabel(link)).join(', ')}</span>;
   if (isDay(value)) return <span>{dateLabel(value, today)}</span>;
+  if (field.type === 'time' && typeof value === 'string') return <span>{clockText(value)}</span>;
   if (typeof value === 'number') return <span>{formatNumber(value, field.format, currencyOf(field.format, values))}</span>;
   return <span>{valueText(value ?? null)}</span>;
 }

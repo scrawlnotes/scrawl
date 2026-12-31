@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { when } from './Activity';
 import { Icon } from './Icon';
 import { firstName, WhoOf } from './People';
+import { Empty } from './sheets';
 
 // Mentions (design/mentions.html): where someone wrote @ of the person on a card or a task, the
 // newest first, under Today and Earlier; each opens what it is in, at the comment.
@@ -108,7 +109,9 @@ export function MentionsView({ mentions, today, me, onOpen, onReadAll, phone = f
         </div>
       )}
       <div className="tl">
-        {sorted.length === 0 ? (
+        {sorted.length === 0 && phone ? (
+          <Empty icon="at" title={t('mentions.emptyTitle')} text={t('mentions.emptyText', { name: me ?? '' })} />
+        ) : sorted.length === 0 ? (
           <p className="mn-empty">
             <Icon name="at" />
             {t('mentions.empty', { name: me ?? '' })}

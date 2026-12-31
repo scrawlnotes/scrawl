@@ -29,9 +29,20 @@ export function pastDayLabel(day: string, today: string): string {
   return new Date(y, m - 1, d).toLocaleDateString(locale(), sameYear ? SHORT : { ...SHORT, year: 'numeric' });
 }
 
-/** The time of day of a moment, on a 24-hour clock: `14:41`. */
-export const clockTime = (iso: string) =>
-  new Date(iso).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+let twelve: Intl.DateTimeFormat | null = null;
+/** Whether times are written on a 12-hour clock from here on; `device.ts` says it as the app starts. */
+export const setTwelveHours = (on: boolean) => {
+  twelve = on ? new Intl.DateTimeFormat(locale(), { hour: 'numeric', minute: '2-digit', hour12: true }) : null;
+};
+
+/** A time of day, written `14:41` in the files, as this device's clock has it: `14:41` or `2:41 PM`. */
+export function clockText(time: string): string {
+  return twelve ? twelve.format(new Date(2000, 0, 1, Number(time.slice(0, 2)), Number(time.slice(3, 5)))) : time;
+}
+
+/** The time of day of a moment, as `clockText` writes it. */
+export const clockTime = (at: string | number) =>
+  clockText(new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
 
 /** When a note was last written, as the status bar says it: `Modified today, 22:31`, `Modified Oct 14, 12:55`. */
 export function writtenText(at: number, now = new Date()): string {

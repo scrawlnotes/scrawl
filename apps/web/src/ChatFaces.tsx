@@ -2,9 +2,11 @@ import type { ChatInfo } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
 import type { ReactNode } from 'react';
 import type { ChatServer } from './chatStore';
+import { isPhone } from './device';
 import { hueOf } from './hue';
 import { Icon } from './Icon';
 import { usePicture } from './pictures';
+import { clockTime } from './text';
 
 // What Chat's windows show of people and conversations alike: a face in its colour with its dot,
 // what a conversation is called and the mark before its name, someone's name by id, and times.
@@ -67,6 +69,7 @@ export function PictureOr({ id, children }: { id: string | undefined; children: 
 let cachedTimeLocale = '';
 let cachedTimeFmt: Intl.DateTimeFormat | null = null;
 export const timeOf = (at: number) => {
+  if (isPhone()) return clockTime(at);
   const loc = locale();
   if (loc !== cachedTimeLocale || !cachedTimeFmt) {
     cachedTimeLocale = loc;

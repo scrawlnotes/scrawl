@@ -35,6 +35,8 @@ import { NameOf, WhoOf } from './People';
 import { ActionSheet, Sheet, SheetClose, useAdded } from './sheets';
 import { dueClass, dueLabel, lengthWords, RepeatMark, repeatWords, type TaskActions, TitleField, whenWords } from './Tasks';
 import { clockNow, dateWords, repeatChoices, TypedMarks, useHashLists, wordsOf } from './TaskComposer';
+import { clockText } from './text';
+import { hourWords } from './TimeInputs';
 
 // Tasks on a phone, after the Phone tasks views of design/mockups.html: a task opens as a sheet
 // with everything about it; its date, its record and the list a new task goes in are picked in
@@ -157,7 +159,7 @@ export function DateSheet({ label = t('tasks.date'), title, current, today, time
             <span className="tx">
               <b>{t('tasks.time')}</b>
             </span>
-            <span className="wd">{[time, duration && lengthWords(duration)].filter(Boolean).join(' · ')}</span>
+            <span className="wd">{[time && clockText(time), duration && lengthWords(duration)].filter(Boolean).join(' · ')}</span>
             <span className="go">
               <Icon name="back" />
             </span>
@@ -272,7 +274,7 @@ const LENGTHS = [15, 30, 45, 60, 90, 120, 180];
 const WHEEL_ROW = 40;
 
 /** A column of a time's wheel, scrolled and stopping on a row; the row in the middle is the value. */
-function Wheel({ label, values, value, onChange }: { label: string; values: string[]; value: string; onChange: (value: string) => void }) {
+function Wheel({ label, values, value, words, onChange }: { label: string; values: string[]; value: string; words?: (value: string) => string; onChange: (value: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (box.current) box.current.scrollTop = values.indexOf(value) * WHEEL_ROW;
@@ -292,7 +294,7 @@ function Wheel({ label, values, value, onChange }: { label: string; values: stri
     >
       {values.map((each, i) => (
         <button key={each} type="button" role="option" aria-selected={each === value} className={each === value ? 'on' : undefined} onClick={() => box.current?.scrollTo({ top: i * WHEEL_ROW, behavior: 'smooth' })}>
-          {each}
+          {words ? words(each) : each}
         </button>
       ))}
     </div>
@@ -332,7 +334,7 @@ function TimeSheet({ day, time, duration, onSave, onCancel }: {
         </button>
       </div>
       <div className="mb-wheel">
-        <Wheel label={t('tasks.hour')} values={HOURS} value={hour} onChange={setHour} />
+        <Wheel label={t('tasks.hour')} values={HOURS} value={hour} words={(each) => hourWords(Number(each))} onChange={setHour} />
         <Wheel label={t('tasks.minutes')} values={minutes} value={minute} onChange={setMinute} />
       </div>
       <div className="mb-cap">{t('tasks.duration')}</div>

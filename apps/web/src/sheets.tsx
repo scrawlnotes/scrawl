@@ -97,6 +97,24 @@ function useLeaving(back: RefObject<HTMLElement | null>, panel: RefObject<HTMLEl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 }
+
+/** The dims on screen, the lowest first: only the top one is seen, so a sheet over another does not darken the page twice. */
+const dims: HTMLElement[] = [];
+function useOneDim(dim: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const mine = dim.current!;
+    dims.at(-1)?.classList.add('mb-under');
+    dims.push(mine);
+    return () => {
+      dims.splice(dims.indexOf(mine), 1);
+      const under = dims.at(-1);
+      under?.classList.remove('mb-under');
+      under?.style.removeProperty('opacity');
+      under?.style.removeProperty('transition');
+    };
+  }, [dim]);
+}
+
 /** How long a quick add sheet says what it added last. */
 const ADDED_MS = 4000;
 
@@ -252,6 +270,7 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
   /** The finger on the sheet: where it started, sheet height cached on start, how far down it has pulled, and how fast. */
   const touch = useRef<{ y: number; height: number; pull: number | null; speed: Speed } | null>(null);
   useLeaving(back, panel);
+  useOneDim(dim);
 
   /** The sheet `pull` pixels down, the page under it lighter as it goes; `ease` animates it there. */
   const place = (pull: number, height: number, ease?: { ms: number; easing: string }) => {
@@ -263,9 +282,13 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
       each.style.transition = transition;
       each.style.transform = pull ? `translate3d(0, ${pull}px, 0)` : '';
     }
-    if (dim.current) {
-      dim.current.style.transition = ease ? `opacity ${ease.ms}ms ${ease.easing}` : 'none';
-      dim.current.style.opacity = pull ? String(Math.max(0, 1 - pull / Math.max(1, height))) : '';
+    // The dim of the sheet under it comes back as this one's goes.
+    const under = dim.current && dims[dims.indexOf(dim.current) - 1];
+    for (const each of [dim.current, under]) {
+      if (!each) continue;
+      const gone = Math.min(1, pull / Math.max(1, height));
+      each.style.transition = ease ? `opacity ${ease.ms}ms ${ease.easing}` : 'none';
+      each.style.opacity = pull ? String(each === under ? gone : 1 - gone) : '';
     }
   };
 
@@ -454,6 +477,7 @@ export function ActionSheet({ head, items: all, onClose }: { head?: MenuHead; it
   const back = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   useLeaving(back, panel);
+  useOneDim(back);
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => event.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -532,6 +556,7 @@ export function AskSheet({ title, message, action, danger = true, onConfirm, onC
   const back = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   useLeaving(back, panel);
+  useOneDim(back);
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => event.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);

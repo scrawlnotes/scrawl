@@ -151,7 +151,7 @@ import { FilterSheet, LinkedTab as PhoneLinkedTab, PhoneCollectionList, ViewShee
 import { Subtasks } from './Subtasks';
 import { dueClass, dueLabel } from './Tasks';
 import { DateTimeBox, DurationBox } from './TimeInputs';
-import { quote } from './text';
+import { clockText, quote } from './text';
 import type { Place } from './taskPlace';
 
 // A collection, after the Collection views of design/mockups.html: one table of its records, a
@@ -680,7 +680,7 @@ export function Cell({ field, value, ctx, values }: {
     return (
       <span className="ct dt">
         {value.slice(0, 10)}
-        {time ? <span className="tm">{time}</span> : field.time && <span className="allday">{t('collection.allDay')}</span>}
+        {time ? <span className="tm">{clockText(time)}</span> : field.time && <span className="allday">{t('collection.allDay')}</span>}
       </span>
     );
   }
@@ -1401,7 +1401,7 @@ function DayList({ block, source, rows, today, onOpen, onAdd }: { block: LinkedB
             const sub = block.sub ? valueText(e.r.values[block.sub] ?? null) : '';
             return (
               <button key={`${e.r.id}-${i}`} type="button" className="ld-row" onClick={() => onOpen(source, e.r)} style={typeof kind === 'string' && kind ? hueStyle(choice ? optionColor(choice, kind) : undefined, kind) : undefined}>
-                <span className="tm">{e.when.length > 10 ? e.when.slice(11, 16) : ''}</span>
+                <span className="tm">{e.when.length > 10 ? clockText(e.when.slice(11, 16)) : ''}</span>
                 <span className="ic">{sign ?? ''}</span>
                 <span className="tx">
                   <b>
@@ -1460,7 +1460,7 @@ function ThreadList({ block, source, rows, onOpen }: { block: LinkedBlock; sourc
             const kind = choice ? r.values[choice.key] : null;
             const by = block.person ? valueText(r.values[block.person] ?? null) : '';
             const text = block.sub ? valueText(r.values[block.sub] ?? null) : recordTitle(r);
-            const time = when(r).length > 10 ? when(r).slice(11, 16) : '';
+            const time = when(r).length > 10 ? clockText(when(r).slice(11, 16)) : '';
             return (
               <button key={r.id} type="button" className="lt-msg" onClick={() => onOpen(source, r)} style={typeof kind === 'string' && kind ? hueStyle(choice ? optionColor(choice, kind) : undefined, kind) : undefined}>
                 <span className="h">
@@ -1528,7 +1528,7 @@ function CheckList({ block, source, groups, rows, ctx, today, tick, onTick, onOp
   // tower"), under it its day, "Fri, 30 Oct · 10:00", red when late, and the other fields.
   const stepLines = (r: Record) => {
     const at = r.values[block.time!];
-    const when = typeof at === 'string' && at ? `${new Date(`${at.slice(0, 10)}T00:00`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })}${timeOf(at) ? ` · ${timeOf(at)}` : ''}` : '';
+    const when = typeof at === 'string' && at ? `${new Date(`${at.slice(0, 10)}T00:00`).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })}${timeOf(at) ? ` · ${clockText(timeOf(at)!)}` : ''}` : '';
     const subField = schema.fields.find((f) => f.key === block.sub);
     const held = subField ? fieldValueOf(r, subField, schema, today) : null;
     const of = isLink(held) ? held.name : valueText(held);

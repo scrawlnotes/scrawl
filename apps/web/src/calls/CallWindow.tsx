@@ -6,11 +6,11 @@ import { useChat } from '../chatStore';
 import { Dialog } from '../dialogs';
 import { Icon, type IconName } from '../Icon';
 import { dueLabel } from '../Tasks';
+import { clockTime } from '../text';
 import { lasted } from './CallParts';
 import type { Past, useCallHistory } from './callHistory';
 import type { Going } from './callList';
 import { backToCall, joinCall, startCall, useCallsPick } from './callStore';
-import { clockAt } from './Meetings';
 
 // A call's own window (design/calls.md 18.8): who and how it went, the ways to reach them, then the
 // calls before it with that person, or who was in a room's or a group's. A row of Calls opens it, as
@@ -81,7 +81,7 @@ export function CallWindow({ url, id, going, history, onOpenChat, onClose }: {
 
   const { call } = each;
   const today = dayIn(new Date());
-  const when = (at: number) => `${dueLabel(dayIn(new Date(at)), today)} ${clockAt(at)}`;
+  const when = (at: number) => `${dueLabel(dayIn(new Date(at)), today)} ${clockTime(at)}`;
   const kind = 'kind' in each ? each.kind : call.meeting ? 'meeting' : direct ? 'direct' : chat?.kind === 'private' ? 'private' : 'room';
   const name = `${kind === 'room' ? '#' : ''}${words?.name ?? each.name}`;
   const space = direct || kind === 'meeting' ? '' : (chat?.spaceName ?? '');
@@ -128,7 +128,7 @@ export function CallWindow({ url, id, going, history, onOpenChat, onClose }: {
           ) : (
             <span className="now">{t('calls.goingOnNow')}</span>
           )}
-          <span>{[live ? t('meet.since', { time: clockAt(call.startedAt) }) : when(call.startedAt), space].filter(Boolean).join(' · ')}</span>
+          <span>{[live ? t('meet.since', { time: clockTime(call.startedAt) }) : when(call.startedAt), space].filter(Boolean).join(' · ')}</span>
         </span>
       </div>
       <div className="cl-wa">

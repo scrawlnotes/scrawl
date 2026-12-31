@@ -38,6 +38,7 @@ import { type Option, Picker, useEscape } from './choices';
 import { type CollectionActions, ConditionRow } from './Collection';
 import { type CalendarRange } from './device';
 import { Icon } from './Icon';
+import { clockText } from './text';
 
 // A collection's Calendar view, after the Calendar mockups of stage 15 slice 3 (design/calendar.md
 // 4): its records on their days and hours, by the date field it goes by, as long as its end or its
@@ -221,7 +222,7 @@ export function calendarStatus(items: readonly CalendarRecord[], nav: CalendarNa
 const whenWords = (value: string) => {
   const day = toDate(value.slice(0, 10)).toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' });
   const time = timeOf(value);
-  return time ? `${day}, ${time}` : day;
+  return time ? `${day}, ${clockText(time)}` : day;
 };
 
 /**
@@ -254,7 +255,7 @@ export function CollectionCalendar({ collection, records, view, nav, today, acti
   };
   const stretch = (item: CalendarRecord, end: string) => {
     const values = stretchedValues(schema, settings, item, end);
-    if (values) actions.moveRecord(dir, item.record.id, values, t('calendar.stretched', { name: title(item.record), time: timeOf(end) ?? '' }));
+    if (values) actions.moveRecord(dir, item.record.id, values, t('calendar.stretched', { name: title(item.record), time: clockText(timeOf(end) ?? '') }));
   };
   const byKey = new Map(items.map((item) => [item.record.id, item]));
   if (settings.lanes && nav.range === 'day') {
@@ -439,7 +440,7 @@ function LaneDay({ collection, records, items, day, lanes, actions, colorOf, tit
           <span className="nm" />
           <span className="tl">
             {Array.from({ length: LANE_HOURS }, (_, i) => (
-              <i key={i}>{`${String(LANE_FROM + i).padStart(2, '0')}:00`}</i>
+              <i key={i}>{clockText(`${String(LANE_FROM + i).padStart(2, '0')}:00`).replace(/:00(?=\s)/, '')}</i>
             ))}
           </span>
         </div>
@@ -475,7 +476,7 @@ function LaneDay({ collection, records, items, day, lanes, actions, colorOf, tit
                       onClick={() => onOpen(item.record.id)}
                     >
                       <b>{title(item.record)}</b>
-                      <small>{[timeOf(item.start), subOf(schema, item.record)].filter(Boolean).join(' · ')}</small>
+                      <small>{[timeOf(item.start) && clockText(timeOf(item.start)!), subOf(schema, item.record)].filter(Boolean).join(' · ')}</small>
                     </button>
                   );
                 })}
@@ -816,7 +817,7 @@ export function PhoneCollectionCalendar({ collection, records, view, nav, today,
         </div>
         {list.map((item) => (
           <button key={`${item.record.id}/${item.start}`} type="button" className={['mb-rrow', stateOf(item)].filter(Boolean).join(' ')} style={{ '--cc': colorOf(item) } as CSSProperties} onClick={(event) => press(event, item)}>
-            <em>{stateOf(item) === 'done' ? <Icon name="check" /> : (timeOf(item.start) ?? t('collection.allDay'))}</em>
+            <em>{stateOf(item) === 'done' ? <Icon name="check" /> : (timeOf(item.start) ? clockText(timeOf(item.start)!) : t('collection.allDay'))}</em>
             <span>
               <b>{title(item.record)}</b>
               {subOf(schema, item.record) && <small>{subOf(schema, item.record)}</small>}

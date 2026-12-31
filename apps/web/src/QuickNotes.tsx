@@ -6,6 +6,7 @@ import { Dialog, type MenuHead, type MenuItem } from './dialogs';
 import { Icon } from './Icon';
 import { useGround } from './rightClick';
 import type { QuickOpened } from './session';
+import { Empty } from './sheets';
 import { writtenText } from './text';
 import { holdToDrag } from './touchDrag';
 
@@ -724,7 +725,9 @@ export function QuickNotes({ notes, texts, order, sort, created, open, bar, acti
             setDrag(null);
           }}
         >
-          {notes.length === 0 ? (
+          {notes.length === 0 && phone ? (
+            <Empty icon="quick" title={t('quick.emptyTitle')} text={t('quick.empty')} />
+          ) : notes.length === 0 ? (
             <div className="qn-empty">
               <Icon name="quick" />
               <span>{t('quick.empty')}</span>
