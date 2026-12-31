@@ -1086,6 +1086,13 @@ test('on a phone a note keeps its place over another tab, and shows under one op
   await expect(top.locator('.cm-content')).toContainText('Line 1');
   // The note itself, to write in, not the still copy a page keeps under another.
   await expect(top.locator('.mb-holder [inert]')).toHaveCount(0);
+  // Once its lines are measured, as they are long before a finger scrolls them.
+  const height = () => top.locator('.cm-scroller').evaluate((el) => el.scrollHeight);
+  await expect(async () => {
+    const was = await height();
+    await app.waitForTimeout(200);
+    expect(await height()).toBe(was);
+  }).toPass();
   await top.locator('.cm-scroller').evaluate((el) => el.scrollTo(0, 400));
   await expect.poll(scrolled).toBe(400);
   await place('Tasks');

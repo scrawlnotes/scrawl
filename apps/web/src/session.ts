@@ -4680,7 +4680,8 @@ export class Session {
         if (id !== this.snapshot.active) this.leaving?.();
         // Set before the editor reports its new state, so the report is attributed to this note.
         this.set({ active: id, tabs: openTabs, written: null });
-        editor.setState(state, this.scrolls.get(state));
+        this.backAt = this.scrolls.get(state);
+        editor.setState(state, this.backAt);
         // Source mode is one setting for the whole window, not per note.
         editor.setSourceMode(this.snapshot.source);
         void this.readWritten(id);
@@ -4707,6 +4708,13 @@ export class Session {
 
   /** Where each note left in its tab was scrolled to, by the state it was left with: a note read anew starts at its top. */
   private scrolls = new WeakMap<EditorState, ScrollPlace>();
+  private backAt: ScrollPlace | undefined;
+
+  /** On a phone, as the note comes into its page: out of one its lines had no heights to go to its place by. */
+  scrollBack() {
+    if (this.backAt) this.editor?.view.dispatch({ effects: this.backAt });
+    this.backAt = undefined;
+  }
 
   /** The hidden field that holds the keyboard on a phone from a tap until the note it opens is shown. */
   private keeper: HTMLInputElement | null = null;

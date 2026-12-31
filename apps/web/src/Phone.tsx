@@ -187,6 +187,8 @@ export interface PhoneProps {
   item: HTMLElement;
   /** Told by the app as what is open is about to give its place to another. */
   itemLeaves: { current: (() => void) | null };
+  /** What is open is in its page again: a note goes to where it was. */
+  onItemBack: () => void;
   /** Tasks. */
   dueView: () => ReactNode;
   /** What Tasks' page has around its title (design/tasks.md 5): whose work under it, the chips of what it is filtered by and how many, Today's summary as it opens (design/day-planning.md 7), Filter's sheet, and its ··· when that has anything. */
@@ -1099,18 +1101,21 @@ export function Phone(props: PhoneProps) {
   }, []);
   useLayoutEffect(() => {
     for (const key of [...scrolls.current.keys()]) if (!ALL_PLACES.some((each) => stacks[each].some((page) => page.key === key))) scrolls.current.delete(key);
-    const put = () => {
+    const put = (drawn: boolean) => {
       for (const page of stage.current?.querySelectorAll<HTMLElement>(':scope > .mb-page') ?? []) {
         for (const [at, { top, left }] of was.get(Number(page.dataset.page)) ?? []) {
           const [name, index] = at.split(' ');
+          // A note's lines are measured after this: from here on the editor holds its own place.
+          if (drawn && name === '.cm-scroller') continue;
           page.querySelectorAll(name!)[Number(index)]?.scrollTo({ top, left, behavior: 'instant' });
         }
       }
     };
-    // Again once drawn: a note's lines and a list read from its server have their height only then.
+    // Again once drawn: a list read from its server has its height only then.
     const was = new Map([...scrolls.current].map(([key, kept]) => [key, new Map(kept)]));
-    put();
-    const frame = requestAnimationFrame(put);
+    put(false);
+    props.onItemBack();
+    const frame = requestAnimationFrame(() => put(true));
     return () => cancelAnimationFrame(frame);
     // As a place comes on screen, and as what is open comes back to its page.
     // eslint-disable-next-line react-hooks/exhaustive-deps

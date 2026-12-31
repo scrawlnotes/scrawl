@@ -4021,6 +4021,7 @@ export function App() {
             counts={counts}
             item={itemLayer}
             itemLeaves={itemLeaves}
+            onItemBack={() => session.scrollBack()}
             itemAsked={itemAsked}
             dueView={() => phoneTasksView(null)}
             dueHead={() => {
