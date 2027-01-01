@@ -887,8 +887,10 @@ test('on a phone a photo opened and a message held are over the whole screen, th
 
   const png = await app.evaluate(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 40;
-    canvas.getContext('2d')!.fillRect(0, 0, 40, 40);
+    canvas.width = 800;
+    canvas.height = 2000;
+    canvas.getContext('2d')!.fillStyle = '#357';
+    canvas.getContext('2d')!.fillRect(0, 0, 800, 2000);
     return canvas.toDataURL('image/png').split(',')[1]!;
   });
   const picking = app.waitForEvent('filechooser');
@@ -901,7 +903,10 @@ test('on a phone a photo opened and a message held are over the whole screen, th
   // Its buttons are under the clock; a finger resting on the photo has the same in a menu.
   const view = app.locator('.ch-view');
   for (const name of ['Copy image', 'Share', 'Download', 'Close']) expect((await view.getByRole('button', { name }).boundingBox())!.y).toBeGreaterThanOrEqual(59);
+  // A photo as tall as a screenshot starts under them.
   const photo = (await view.locator('img').boundingBox())!;
+  const close = (await view.getByRole('button', { name: 'Close' }).boundingBox())!;
+  expect(close.y + close.height).toBeLessThanOrEqual(photo.y);
   await view.locator('img').dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 6, isPrimary: true, clientX: photo.x + 10, clientY: photo.y + 10 });
   await expect(app.getByRole('menuitem')).toHaveText(['Copy image', 'Share', 'Download']);
   await view.locator('img').dispatchEvent('pointerup', { pointerType: 'touch', pointerId: 6, isPrimary: true, clientX: photo.x + 10, clientY: photo.y + 10 });

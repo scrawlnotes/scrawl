@@ -11631,13 +11631,14 @@ body > .mb-lifted {
 /* A photo opened on a phone takes the screen's width, as Photos does; its arrows go over it. */
 html.is-phone .ch-view {
   padding: calc(env(safe-area-inset-top) + 48px) 0 env(safe-area-inset-bottom);
+  background: #000;
 }
 
 /* under the phone's clock, its buttons icons a finger finds */
 html.is-phone .ch-view .bar {
+  top: env(safe-area-inset-top);
   gap: 0;
-  height: calc(env(safe-area-inset-top) + 48px);
-  padding: env(safe-area-inset-top) 4px 0 16px;
+  padding: 0 4px 0 16px;
   font-size: 15px;
 }
 
@@ -11647,6 +11648,11 @@ html.is-phone .ch-view .bar button {
   width: 44px;
   height: 44px;
   padding: 0;
+}
+
+/* larger, the photo goes under the clock too */
+html.is-phone .ch-view.zoomed .bar {
+  box-shadow: 0 calc(-1 * env(safe-area-inset-top)) rgb(8 10 14 / 0.75);
 }
 
 html.is-phone .ch-view .bar button span {
