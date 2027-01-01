@@ -179,6 +179,14 @@ export function ConnectDevice({ at, me, sync, service, onOneDrive, onSyncPersona
   const [joined, setJoined] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const again = useRef<() => void>(() => undefined);
+  // Closed while the spaces come, it has nothing more to close: another window may be open by then.
+  const open = useRef(true);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   const close = () => {
     if (link) doneWithLink(link);
@@ -201,6 +209,7 @@ export function ConnectDevice({ at, me, sync, service, onOneDrive, onSyncPersona
         trouble ??= serverFailure(failure, hostOf(server.url));
       }
     }
+    if (!open.current) return;
     if (trouble) return setFailed(trouble);
     if (!space || !first) return onClose();
     setJoined(space.name);

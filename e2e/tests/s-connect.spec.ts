@@ -189,6 +189,29 @@ test('a code brings the spaces removed from the device before, signed in to it o
   await expect(ask.getByRole('button', { name: 'Add here' })).toHaveCount(0);
 });
 
+// The spaces go on coming after Cancel; done, they do not close what was opened meanwhile.
+test('a window opened while the spaces come stays open once they are here', async ({ app, second, phone }) => {
+  const space = await spaceWithInvite('Acme');
+  await joinSpace(app, space.link, person('Mert'), phone);
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await second.route(`${SERVER}/api/v1/spaces`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await second.goto(await deviceLink(app, phone));
+  await second.getByRole('button', { name: 'Sign in as Mert' }).click();
+  await second.getByRole('dialog', { name: 'Signed in' }).getByRole('button', { name: 'Cancel' }).click();
+  const link = await app.evaluate(() => `${location.origin}/#device=localhost/none`);
+  await second.goto(link);
+  const ask = second.getByRole('dialog', { name: /^Sign in on this/ });
+  await expect(ask).toBeVisible();
+  release();
+  await expect.poll(() => second.evaluate(() => localStorage.getItem('scrawl.spaces') ?? ''), { timeout: 20_000 }).toContain(space.id);
+  await second.waitForTimeout(1000);
+  await expect(ask).toBeVisible();
+});
+
 test('a device signed in as someone else is left as it is', async ({ app, second, phone }) => {
   const space = await spaceWithInvite('Acme');
   await joinSpace(app, space.link, person('Mert'), phone);
