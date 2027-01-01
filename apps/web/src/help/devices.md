@@ -28,7 +28,7 @@ What you write is kept in that browser. Another browser, or a private window, st
 
 On the web, press **Get the desktop app** at the foot of the sidebar and install it. Your notes are files in a folder on your computer.
 
-- When a new version is out, the sidebar says so; it comes when you choose, and **Restart to update** puts it in place.
+- A new version comes by itself while the window is closed. While it is open, Scrawl asks once, and **Update to** in the sidebar stays until you update.
 - With **Keep running when the window is closed**, in **Settings › General**, Scrawl stays in the tray, or the menu bar on a Mac, and keeps syncing. **Open at login** starts it with your computer.
 - Agents on your computer, such as Claude Code or Claude Desktop, need the desktop app: in a browser your notes are out of their reach. See [Agents](ai-agents).
 

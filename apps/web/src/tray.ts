@@ -33,10 +33,10 @@ const onMac = () => /Mac/.test(navigator.userAgent);
 
 /**
  * Gives the shell the tray's words, which puts the icon there, and answers its Quit and an update
- * going in with the window closed (design/background.md 6): what was typed is written first.
- * Returns what stops listening.
+ * going in with the window closed (design/background.md 6): what was typed is written first, and
+ * while `busy`, in a call for one, the update waits. Returns what stops listening.
  */
-export function startTray(writeFirst: () => Promise<void>): () => void {
+export function startTray(writeFirst: () => Promise<void>, busy: () => boolean): () => void {
   if (!isDesktop) return () => undefined;
   const words = { open: t('tray.open'), quit: t('tray.quit'), toldTitle: t('tray.toldTitle'), toldBody: t(onMac() ? 'tray.toldBodyMac' : 'tray.toldBody') };
   void invoke('tray_start', { words }).catch(() => undefined);
@@ -46,7 +46,8 @@ export function startTray(writeFirst: () => Promise<void>): () => void {
       .catch(() => undefined)
       .finally(() => void invoke(command).catch(() => undefined));
   };
-  const stops = [listen('quit', after('quit_now')), listen('install-update', after('update_restart'))];
+  const install = () => (busy() ? void invoke('update_wait').catch(() => undefined) : after('update_restart')());
+  const stops = [listen('quit', after('quit_now')), listen('install-update', install)];
   return () => stops.forEach((stop) => void stop.then((off) => off()));
 }
 

@@ -5,9 +5,10 @@ import { useSyncExternalStore } from 'react';
 import { isDesktop } from './storage';
 
 // The desktop app's own updates, as its shell tells them (src-tauri/src/update.rs): it looks for
-// a new version by itself and only says so, in the sidebar's row; the update window opens from it,
-// and nothing is downloaded until the person says Update. Then the app restarts into it; a download not restarted into goes
-// in when the app closes. The web app has its own way (pwa.ts).
+// a new version by itself. With the window closed it puts it in by itself; with it open the update
+// window asks once for each version, the sidebar's row says so until it is in, and nothing is
+// downloaded until the person says Update. Then the app restarts into it; a download not restarted
+// into goes in when the window or the app closes. The web app has its own way (pwa.ts).
 
 /** How the updates stand. */
 export type UpdateStatus =
@@ -29,7 +30,14 @@ export const LATEST_RELEASE = 'https://github.com/scrawlnotes/scrawl/releases/la
 export const releasePage = (version: string) => `https://github.com/scrawlnotes/scrawl/releases/tag/desktop-v${version}`;
 
 let status: UpdateStatus = { state: 'idle' };
+/** The version the update window asked about, kept on the device: each is asked about once. */
+const ASKED = 'scrawl.updateAsked';
+/** How long the keys and the mouse rest before the window asks by itself. */
+const REST_MS = 10_000;
+
 let version = '';
+/** The person said Update, and the download has not come to its end. */
+let wanted = false;
 let ask: UpdateAsk = null;
 /** The newest version found, kept through a download that failed; '' when up to date. */
 let found = '';
@@ -43,14 +51,16 @@ function changed() {
 
 function set(next: UpdateStatus) {
   if (next.state === 'available') {
-    // Not asked: the sidebar's row says so, and opens the window.
     found = next.version;
   } else if (next.state === 'upToDate') {
     found = '';
     if (ask !== null) ask = null;
-  } else if (next.state === 'ready' && ask === null) {
-    // Downloaded with the window closed: asked once to restart.
-    ask = 'ready';
+  } else if (next.state === 'ready') {
+    // Said Update and closed the window: asked once to restart. One downloaded by itself asks nothing.
+    if (wanted && ask === null) ask = 'ready';
+    wanted = false;
+  } else if (next.state === 'failed') {
+    wanted = false;
   }
   status = next;
   changed();
@@ -72,6 +82,32 @@ export function startDesktopUpdates() {
   });
 }
 
+/**
+ * Asks about a version found, once for each, while nothing goes on: `busy` is false, and no key or
+ * button was pressed for a moment, Scrawl's opening counted as one. Returns what stops it.
+ */
+export function askOnce(busy: () => boolean): () => void {
+  if (!isDesktop) return () => undefined;
+  let touched = Date.now();
+  const touch = () => {
+    touched = Date.now();
+  };
+  const look = () => {
+    if (status.state !== 'available' || ask !== null || localStorage.getItem(ASKED) === found) return;
+    if (Date.now() - touched < REST_MS || busy()) return;
+    ask = 'ask';
+    changed();
+  };
+  window.addEventListener('keydown', touch, true);
+  window.addEventListener('pointerdown', touch, true);
+  const timer = window.setInterval(look, 1000);
+  return () => {
+    window.removeEventListener('keydown', touch, true);
+    window.removeEventListener('pointerdown', touch, true);
+    window.clearInterval(timer);
+  };
+}
+
 export const useDesktopUpdate = () => useSyncExternalStore(subscribe, () => status);
 
 /** How the updates stand, with the update window and the version found. */
@@ -85,6 +121,8 @@ export const checkForUpdates = () => invoke<UpdateStatus>('update_check').then(s
 
 /** Update: the newest version is downloaded, then the app restarts into it (App.tsx). */
 export function downloadUpdate() {
+  if (found) localStorage.setItem(ASKED, found);
+  wanted = true;
   ask = 'download';
   changed();
   return invoke<UpdateStatus>('update_download').then(set);
@@ -96,8 +134,9 @@ export function openUpdate() {
   changed();
 }
 
-/** Later, or the window closed: a download goes on. */
+/** Later, or the window closed: a download goes on, and the version is not asked about again. */
 export function closeUpdate() {
+  if (ask === 'ask') localStorage.setItem(ASKED, found);
   ask = null;
   changed();
 }

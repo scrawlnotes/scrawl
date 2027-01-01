@@ -71,7 +71,8 @@ Ayar açıksa blok bugünkü gibi kalır.
 Bugün indirilen güncelleme Restart'a basılınca ya da uygulama kapanınca kurulur. Arka planda çalışan uygulama haftalarca kapanmayabilir, bu yüzden:
 
 - Güncelleme hazır olduğunda pencere kapalıysa kendiliğinden kurulur. Uygulama yeni sürümle yine penceresiz açılır. Kullanıcı bir şey görmez.
-- Pencere açıksa bugünkü gibi status bar'da Restart çıkar. Basılmazsa pencere kapatılınca kurulur.
+- Pencere açıksa kendiliğinden kurulmaz; pencere kapatılınca kurulur.
+- 1 Ocak'tan beri pencere kapalıyken indirme de kendiliğindendir (`design/desktop-release.md` 3).
 - Quit ile çıkarken hazır güncelleme bugünkü gibi kurulur.
 - Windows kapanırken ya da kullanıcı oturumu kapatırken kurulmaz. Bu sırada kurulum yarıda kesilebilir. Güncelleme bir sonraki açılışta yeniden indirilir ve pencere kapalıyken kurulur. (Bugün kapanışta kurulum her durumda yapılıyor; arka planda çalışan uygulama da çoğunlukla Windows kapanırken çıkacağı için bu risk büyürdü.)
 
@@ -255,7 +256,7 @@ Onaydan sonra, ayrıca önerilip onayla yapılır:
 
 - **Kurulum biçimi:** `tauri-plugin-updater` 2.14 kurulum biçimini ayardan alır (`/P` ya da `/S`); kurulum başına eklenebilen argümanlar `/ARGS`'tan sonra gelir ve yükleyiciye değil uygulamaya gider. Bu yüzden 6. bölümdeki yedek yol uygulandı: `installMode: "quiet"`, Windows'ta bütün güncellemeler sessiz. Restart'a basılınca ilerleme penceresi görünmez, pencere kapanır ve birkaç saniye sonra yeni sürümle açılır. `design/desktop-release.md` 3 ve 7 buna göre.
 - **Ne zaman kurulur:** indirme bittiğinde pencere görünmüyorsa ya da güncelleme hazırken pencere kapatılınca (gizlenince). Rust `install-update` der; web tarafı yazılanı kaydeder ve Restart'la aynı `update_restart`'ı çağırır. Web tarafı on saniyede cevap vermezse güncelleme yine kurulur. Küçültülmüş pencere görünür sayılır, o sırada kurulmaz.
-- **Yeni sürümün penceresiz açılması:** kurmadan önce `shell.json`'a `startHiddenAt` (zaman) yazılır; yeni sürüm açılışta bunu okur, beş dakikadan yeni ise penceresiz başlar ve işareti her durumda siler. Eski bir işaret (kurulum yarıda kaldıysa) daha sonra elle açılan pencereyi gizlemez. Kurulum hata verirse ya da pencere bu sırada açılırsa işaret silinir. Windows'ta yükleyici uygulamayı eski sürümün argümanlarıyla açar; açılışta başlamış bir uygulama `--background`'u zaten taşır.
+- **Yeni sürümün penceresiz açılması:** kurmadan önce `shell.json`'a `startHiddenAt` (zaman) yazılır; yeni sürüm açılışta bunu okur, beş dakikadan yeni ise penceresiz başlar ve işareti her durumda siler. Eski bir işaret (kurulum yarıda kaldıysa) daha sonra elle açılan pencereyi gizlemez. Kurulum hata verirse ya da pencere bu sırada açılırsa işaret silinir. Windows'ta yükleyici uygulamayı eski sürümün argümanlarıyla açar; açılışta başlamış bir uygulama `--background`'u zaten taşır. Pencere açıkken kurulan güncelleme bu yüzden `startShownAt` yazar (1 Ocak): işaret argümandan önce gelir, yeni sürüm penceresiyle açılır.
 - **Kapanışta kurulum:** yalnız kişi kapatınca: tepsideki Quit ya da arka planda çalışma kapalıyken pencereyi kapatmak. Sistem kapanırken ya da oturum kapanırken kurulmaz; macOS'ta Cmd+Q ile çıkış da sistemin kapatmasından ayrılamadığı için kurmaz. Bu durumlarda güncelleme bir sonraki açılışta yeniden iner ve pencere kapalıyken kurulur.
 - **Testler:** Rust'ta işaretin zamanı (yeni, eski, yok, geri alınmış saat); Rust 23 test.
 - **Windows'ta denendi**, ayrı kimlikle (sonra silindi): yeni işaretle açılan uygulama penceresiz başladı, on dakikalık işaretle açılan pencereyle açıldı, ikisinde de işaret silindi.

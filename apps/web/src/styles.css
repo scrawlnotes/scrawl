@@ -1306,11 +1306,21 @@ input:focus {
   font-size: 12px;
 }
 
-/* The sidebar's row while a new version waits: in the accent, above Files. */
-.side-foot .it.update-row,
+/* The sidebar's button while a new version waits: filled with the accent, above Files and apart. */
+.side-foot .it.update-row {
+  margin-bottom: 6px;
+  border-radius: 6px;
+  background: var(--sl-accent);
+  color: var(--sl-bg);
+  font-weight: 600;
+}
+
 .side-foot .it.update-row:hover {
-  background: color-mix(in srgb, var(--sl-accent) 13%, transparent);
-  color: var(--sl-accent);
+  background: color-mix(in srgb, var(--sl-accent) 88%, var(--sl-fg));
+}
+
+.side-foot .it.update-row .it-main {
+  min-height: 32px;
 }
 
 .backdrop > .dialog:not(.history) {

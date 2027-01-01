@@ -677,7 +677,7 @@ pub fn run() {
             links::keep(links::in_args(std::env::args()));
             background::load(app.handle());
             // Started by the computer, or the new version of an app updated with its window closed.
-            let hidden = background::asks_hidden(&std::env::args().collect::<Vec<_>>()) || background::reopens_hidden(app.handle());
+            let hidden = background::opens_hidden(app.handle(), &std::env::args().collect::<Vec<_>>());
             if hidden {
                 background::start_hidden(app.handle());
             }
@@ -740,6 +740,8 @@ pub fn run() {
             update::update_download,
             #[cfg(desktop)]
             update::update_restart,
+            #[cfg(desktop)]
+            update::update_wait,
             #[cfg(desktop)]
             background::tray_start,
             #[cfg(desktop)]

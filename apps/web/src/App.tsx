@@ -270,7 +270,7 @@ const Help = lazy(() => import('./Help').then((m) => ({ default: m.Help })));
 import { StartPage } from './StartPage';
 import { keptConnection, type SpaceSyncView, SyncService } from './sync';
 import { checkForWebUpdate, reloadIntoUpdate, subscribeUpdate, updateReady } from './pwa';
-import { restartIntoUpdate, useUpdateView } from './desktopUpdate';
+import { askOnce, restartIntoUpdate, useUpdateView } from './desktopUpdate';
 import { SyncStatus, syncWord, trayText } from './SyncViews';
 import { startTray, trayStatus } from './tray';
 import { startWatching } from './watch';
@@ -297,6 +297,7 @@ import { type ChatLinks, type ChipState, ChatView } from './Chat';
 import { store as chatStore, useChat } from './chatStore';
 import { closeSteps, useHome } from './homeScreen';
 import { onNotificationClick, startNotifications } from './notify';
+import { callSnapshot } from './calls/room';
 import { callLabel, callPeople, startCalls, useCallsPick } from './calls/callStore';
 import { CallsView } from './calls/Calls';
 import { MeetingWindow, ScheduleDialog } from './calls/Meetings';
@@ -423,6 +424,8 @@ const TAB_DRAG_TYPE = 'application/x-scrawl-tab';
 
 /** How long a notification's card or task is waited for while the app opens with it: its space read, its file there. */
 const NOTICE_WAIT_MS = 20_000;
+/** What on screen holds something not written yet, lost if the app restarts: a window but the ones only looked at, a voice message, files to send, a task being added. */
+const UNSAVED = '.backdrop:not(.settings-backdrop, .sx-backdrop, .update-backdrop, :has(> .desktop-update)), .ch-rec, .ch-tray, .task-composer';
 /** The files a collection imports: CSV and Excel. */
 const IMPORTABLE = '.csv,text/csv,.xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel';
 
@@ -520,8 +523,17 @@ export function App() {
   const [syncService] = useState(() => new SyncService(session));
   const sync = useSyncExternalStore(syncService.subscribe, syncService.getSnapshot);
   const home = useHome();
-  // On the desktop, the tray's icon and its line of sync; Quit there writes what was typed first.
-  useEffect(() => startTray(() => session.beforeSync()), [session]);
+  // On the desktop, the tray's icon, whose Quit writes what was typed first.
+  // An update waits for what a restart would lose: a call, a recording, files not sent yet, a form open.
+  useEffect(() => {
+    const busy = () => {
+      const { current, ring } = callSnapshot();
+      return !!current || !!ring || !!session.getSnapshot().recording || document.querySelector(UNSAVED) !== null;
+    };
+    const stops = [startTray(() => session.beforeSync(), busy), askOnce(() => busy() || document.querySelector('.backdrop') !== null)];
+    return () => stops.forEach((stop) => stop());
+  }, [session]);
+  // And its line of sync.
   useEffect(() => trayStatus(trayText(sync.all)), [sync]);
   // On the desktop, what another program writes in the spaces' folders, an agent above all, syncs at once.
   useEffect(() => startWatching(session, syncService), [session, syncService]);

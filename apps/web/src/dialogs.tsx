@@ -265,7 +265,8 @@ export function DesktopUpdateDialog({ onRestart }: { onRestart: () => void }) {
         </p>
         <div className="dialog-actions">
           {later}
-          <button type="button" className="primary" autoFocus onClick={() => void downloadUpdate()}>
+          {/* Not focused: the window comes by itself, and an Enter meant for something else would update. */}
+          <button type="button" className="primary" onClick={() => void downloadUpdate()}>
             {t('update.update')}
           </button>
         </div>

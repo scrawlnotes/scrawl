@@ -25,9 +25,9 @@ pub const BACKGROUND_ARG: &str = "--background";
 
 /// How long Quit waits for the web app to write what was typed before the app closes anyway.
 const QUIT_WAIT: Duration = Duration::from_secs(3);
-/// How soon after an update was put in with the window closed the app must start again to open
-/// hidden: a mark older than this is one whose install did not come through.
-const REOPEN_HIDDEN_MS: u64 = 5 * 60 * 1000;
+/// How soon after an update was put in the app must start again to open as it was, hidden or with
+/// its window: a mark older than this is one whose install did not come through.
+const REOPEN_MS: u64 = 5 * 60 * 1000;
 
 /// What the app keeps of running in the background, in its config folder beside settings.json.
 /// Not in settings.json: the web app writes that one whole with the fields it knows.
@@ -43,11 +43,17 @@ pub struct Shell {
     /// When an update was put in with the window closed, in milliseconds since 1970, 0 for none:
     /// the version it brings starts hidden, as the one before was.
     pub start_hidden_at: u64,
+    /// The same for an update put in with the window open: the version it brings opens its window,
+    /// though it is started with the arguments of the one before, `--background` among them.
+    pub start_shown_at: u64,
+    /// The last version put in with the window closed: one that did not come through is not tried
+    /// by itself again, or the app would close and open on and on.
+    pub update_tried: String,
 }
 
 impl Default for Shell {
     fn default() -> Self {
-        Shell { background: true, background_told: false, autostart_set: false, start_hidden_at: 0 }
+        Shell { background: true, background_told: false, autostart_set: false, start_hidden_at: 0, start_shown_at: 0, update_tried: String::new() }
     }
 }
 
@@ -74,8 +80,9 @@ struct Tray {
 }
 
 /// The app's running in the background: `shell.json` as read, the tray once it is there,
-/// whether the window is kept hidden since a start without one, and whether the person is closing
-/// the app (Quit, or the window closed with Background off), which the updates ask.
+/// whether the window is hidden, closed to the tray or not shown since a start without one, and
+/// whether the person is closing the app (Quit, or the window closed with Background off), which
+/// the updates ask.
 #[derive(Default)]
 pub struct Background {
     shell: Mutex<Shell>,
@@ -108,32 +115,53 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_millis() as u64)
 }
 
-/// Whether an update put in at `at` with the window closed is this start: a moment ago.
+/// Whether an update put in at `at` is this start: a moment ago.
 pub fn reopening(at: u64, now: u64) -> bool {
-    at > 0 && now >= at && now - at < REOPEN_HIDDEN_MS
+    at > 0 && now >= at && now - at < REOPEN_MS
 }
 
-/// Whether this start is the new version of an app updated with its window closed. The mark is
-/// taken either way, so that it never hides a window opened later.
-pub fn reopens_hidden(app: &AppHandle) -> bool {
+/// Whether this start has no window: the new version of an updated app opens as the one before
+/// was, whatever its arguments, which are that one's; any other start goes by its arguments.
+fn starts_hidden(shell: &Shell, args: &[String], now: u64) -> bool {
+    !reopening(shell.start_shown_at, now) && (asks_hidden(args) || reopening(shell.start_hidden_at, now))
+}
+
+/// Whether the app opens without its window (`starts_hidden`). An update's mark is taken either
+/// way, so that it says nothing of a later start.
+pub fn opens_hidden(app: &AppHandle, args: &[String]) -> bool {
     let state = app.state::<Background>();
-    let mut shell = state.shell.lock().unwrap();
-    if shell.start_hidden_at == 0 {
-        return false;
-    }
-    let hidden = reopening(shell.start_hidden_at, now());
-    shell.start_hidden_at = 0;
-    let _ = save(app, &shell);
+    let hidden = starts_hidden(&state.shell.lock().unwrap(), args, now());
+    mark_reopen(app, None);
     hidden
 }
 
-/// An update goes in with the window closed: the version it brings opens hidden too; or it did
-/// not go in, and nothing is to open hidden.
-pub fn mark_reopen_hidden(app: &AppHandle, on: bool) {
+/// An update goes in, with the window hidden or not: the version it brings opens the same; or,
+/// None, it did not go in.
+pub fn mark_reopen(app: &AppHandle, hidden: Option<bool>) {
     let state = app.state::<Background>();
     let mut shell = state.shell.lock().unwrap();
-    shell.start_hidden_at = if on { now() } else { 0 };
+    let (hidden_at, shown_at) = match hidden {
+        Some(true) => (now(), 0),
+        Some(false) => (0, now()),
+        None => (0, 0),
+    };
+    if (shell.start_hidden_at, shell.start_shown_at) == (hidden_at, shown_at) {
+        return;
+    }
+    (shell.start_hidden_at, shell.start_shown_at) = (hidden_at, shown_at);
     let _ = save(app, &shell);
+}
+
+/// An update goes in with the window closed: its version is not tried by itself again.
+pub fn mark_tried(app: &AppHandle, version: &str) {
+    let state = app.state::<Background>();
+    let mut shell = state.shell.lock().unwrap();
+    shell.update_tried = version.into();
+    let _ = save(app, &shell);
+}
+
+pub fn tried(app: &AppHandle, version: &str) -> bool {
+    app.state::<Background>().shell.lock().unwrap().update_tried == version
 }
 
 /// Whether the person is closing the app: Quit in the tray, or the window closed while it does
@@ -150,8 +178,9 @@ pub fn start_hidden(app: &AppHandle) {
     let _ = app.set_dock_visibility(false);
 }
 
-/// Whether the window was started hidden and not shown since: the page's being drawn does not
-/// show it then.
+/// Whether the window is hidden: closed to the tray, or not shown since a start without one. The
+/// page's being drawn does not show it then. One minimized, or still waiting for its page as
+/// Scrawl opens, is not hidden.
 pub fn keeps_hidden(app: &AppHandle) -> bool {
     app.state::<Background>().hidden.load(Ordering::SeqCst)
 }
@@ -200,12 +229,13 @@ pub fn on_close(window: &Window, api: &CloseRequestApi) {
 fn hide(window: &Window) {
     let _ = window.hide();
     let app = window.app_handle();
+    app.state::<Background>().hidden.store(true, Ordering::SeqCst);
     // On macOS the app is then in the menu bar only, not in the Dock.
     #[cfg(target_os = "macos")]
     let _ = app.set_dock_visibility(false);
     tell_once(app);
-    // An update waiting for the window to close goes in now.
-    crate::update::install_when_hidden(app);
+    // An update waiting for the window to close is downloaded and goes in now.
+    crate::update::update_when_hidden(app);
 }
 
 /// The first time the window is closed, the system says once that Scrawl goes on in the tray.
@@ -224,12 +254,12 @@ fn tell_once(app: &AppHandle) {
     let _ = app.notification().builder().title(&words.told_title).body(&words.told_body).show();
 }
 
-/// Brings the window back: shown, not minimized, in front. An update about to go in while it was
-/// hidden opens the new version with its window then.
+/// Brings the window back: shown, not minimized, in front. An update going in while it was hidden
+/// opens the new version with its window then.
 pub fn show(app: &AppHandle) {
     app.state::<Background>().hidden.store(false, Ordering::SeqCst);
     if app.state::<Background>().shell.lock().unwrap().start_hidden_at != 0 {
-        mark_reopen_hidden(app, false);
+        mark_reopen(app, Some(false));
     }
     #[cfg(target_os = "macos")]
     let _ = app.set_dock_visibility(true);
@@ -407,13 +437,13 @@ mod tests {
     #[test]
     fn a_missing_shell_file_runs_in_the_background() {
         let shell: Shell = serde_json::from_str("{}").unwrap();
-        assert_eq!(shell, Shell { background: true, background_told: false, autostart_set: false, start_hidden_at: 0 });
+        assert_eq!(shell, Shell { background: true, background_told: false, autostart_set: false, start_hidden_at: 0, start_shown_at: 0, update_tried: String::new() });
         // A file from the version before opening at login: it is turned on once.
         let off: Shell = serde_json::from_str(r#"{ "background": false, "backgroundTold": true }"#).unwrap();
-        assert_eq!(off, Shell { background: false, background_told: true, autostart_set: false, start_hidden_at: 0 });
+        assert_eq!(off, Shell { background: false, background_told: true, ..Shell::default() });
         assert_eq!(
             serde_json::to_value(&off).unwrap(),
-            serde_json::json!({ "background": false, "backgroundTold": true, "autostartSet": false, "startHiddenAt": 0 })
+            serde_json::json!({ "background": false, "backgroundTold": true, "autostartSet": false, "startHiddenAt": 0, "startShownAt": 0, "updateTried": "" })
         );
     }
 
@@ -421,10 +451,26 @@ mod tests {
     fn only_a_fresh_update_opens_hidden() {
         let at = 1_000_000_000;
         assert!(reopening(at, at + 20_000));
-        assert!(!reopening(at, at + REOPEN_HIDDEN_MS));
+        assert!(!reopening(at, at + REOPEN_MS));
         assert!(!reopening(0, at));
         // A clock set back since: not this start.
         assert!(!reopening(at, at - 1));
+    }
+
+    #[test]
+    fn an_updated_app_opens_as_it_was_whatever_its_arguments() {
+        let at = 1_000_000_000;
+        let login = ["scrawl.exe".to_string(), BACKGROUND_ARG.to_string()];
+        let plain = ["scrawl.exe".to_string()];
+        let shown = Shell { start_shown_at: at, ..Shell::default() };
+        let hidden = Shell { start_hidden_at: at, ..Shell::default() };
+        // Started by the computer, opened, then updated: the window comes back.
+        assert!(!starts_hidden(&shown, &login, at + 20_000));
+        assert!(starts_hidden(&hidden, &plain, at + 20_000));
+        // The install did not come through: the computer's next start has no window.
+        assert!(starts_hidden(&shown, &login, at + REOPEN_MS));
+        assert!(starts_hidden(&Shell::default(), &login, at));
+        assert!(!starts_hidden(&Shell::default(), &plain, at));
     }
 
     #[test]

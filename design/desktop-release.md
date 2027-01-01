@@ -6,23 +6,25 @@ Aşama dışı bir altyapı işi. Durum: plan onaylandı (16 Ekim 2026): imzası
 
 - Her sürümde Windows setup'ı GitHub Releases'ta durur; sonra mac de.
 - Yayın tek adımdır: tag push. Derleme, yükleme ve yayın CI'dadır.
-- Kurulu uygulama yeni sürümü görünür biçimde haber verir; kişi isterse günceller. Otomatik güncelleme yok.
+- Kurulu uygulama pencere kapalıyken kendini günceller. Pencere açıkken yeni sürümü görünür biçimde haber verir, kişi isterse günceller.
 
 ## 2. İnsanlar nasıl yapıyor
 
 Çoğu uygulama (VS Code, Chrome, Slack, Electron'un `autoUpdater`'ı) arka planda sessizce indirip "Restart to update" düğmesi gösterir. Scrawl 6 Kasım'a kadar böyleydi. 6 Kasım'da değişti: kullanıcı otomatik güncelleme istemiyor, sessiz indirme de yok. Yeni sürüm sorulur, kişi Update derse iner.
 
+1 Ocak'ta yeniden değişti: kimse güncellemiyordu, çünkü kenar çubuğundaki soluk satır görülmüyordu. Pencere kapalıyken güncelleme kendiliğinden iner ve kurulur; pencere açıkken yine hiçbir şey kendiliğinden inmez, her sürüm bir kez sorulur.
+
 ## 3. Kullanıcı ne görür
 
-6 Kasım'da onaylanan akış (mockup sohbette, uygulama penceresinin içinde tıklanabilir):
+6 Kasım'da onaylanan, 1 Ocak'ta değişen akış (mockup sohbette):
 
 1. `latest.json` açılıştan 3 sn sonra ve yarım saatte bir okunur. Pencere tepsiden ya da Dock'tan geri getirilince de okunur, son başarılı bakış 10 dakikadan eskiyse. Önceki "30 sn sonra ve 4 saatte bir" pratikte işlemiyordu: uygulama girişte tepsiye başlayıp günlerce açık kalıyor, pencereyi açıp kapamak yeniden başlatmıyor, 4 saatlik bekleme de bilgisayar uyurken ilerlemiyor.
-2. Yeni sürüm varsa hiçbir şey inmez, kendiliğinden pencere de açılmaz (7 Kasım: açılıştaki pencere rahatsız ediyordu, kaldırıldı). Kenar çubuğunun altında, Files'ın üstünde vurgulu **Update to 0.1.24** satırı güncellenene kadar kalır.
-3. Satıra tıklamak ortada pencereyi açar: **Scrawl 0.1.24 is out**, "You have 0.1.23.", What's new linki, **Later** ve **Update**. Later pencereyi kapatır, satır kalır.
+2. **Pencere kapalıyken** (tepside ya da bilgisayar açılınca penceresiz başlamışken) yeni sürüm iner, kurulur ve uygulama yine penceresiz açılır; soru ve bildirim yoktur. Açıkken bulunmuş sürüm de pencere kapatılınca böyle gelir. Arama, çalan arama, ses kaydı, gönderilmemiş dosya ya da açık bir form varken kurulmaz, 15 saniyede bir yeniden bakılır. Bir sürüm kapalıyken bir kez denenir: kurulamadıysa kişiye kalır.
+3. **Pencere açıkken** hiçbir şey kendiliğinden inmez. Ortada pencere her sürüm için bir kez sorar: **Scrawl 0.1.24 is out**, "You have 0.1.23.", What's new linki, **Later** ve **Update**. On saniye tuşa ve fareye basılmamışken, başka pencere, arama ya da kayıt yokken çıkar. Later, × ya da Esc'ten sonra o sürüm yeniden başlatılınca da sorulmaz; yalnız kenar çubuğunun altında, Files'ın üstündeki dolu renkli **Update to 0.1.24** düğmesi kalır ve pencereyi yeniden açar. (7 Kasım'da kaldırılan pencere her açılışta ve tepsiden her dönüşte soruyordu.)
 4. Update: en yeni sürüm iner, pencerede yüzde ve çubuk görünür. Pencere kapatılabilir, iniş sürer, satır "Downloading · 62%" der. İnince uygulama kendiliğinden yeniden başlar (Update'e basıldı). Pencere kapatılmışsa yeniden başlamaz, bir kez "0.1.24 is ready · Later / Restart" diye sorar, satır "Restart to update" olur.
 5. İnmezse pencere nedenini söyler, Try again ve Later çıkar. Satır yine "Update to 0.1.24" der.
 6. Restart: yazılan kaydedilir, uygulama kapanır, yeni sürümle açılır. Kurulum sessizdir (NSIS quiet, 24 Ekim'den beri).
-7. İnmiş ama Restart'a basılmamış güncelleme: pencere tepsiye kapatılınca kurulur, yeni sürüm penceresiz açılır; Quit ile çıkılınca kurulur. Sistem kapanırken kurulmaz (`design/background.md` 2.6). İnen yalnız Update'e basılınca indiği için bu da kişinin kararıdır.
+7. İnmiş ama Restart'a basılmamış güncelleme: pencere tepsiye kapatılınca kurulur, yeni sürüm penceresiz açılır; Quit ile çıkılınca kurulur. Sistem kapanırken kurulmaz (`design/background.md` 2.6). Kapalıyken inmeye başlamış ve bu sırada pencere açılmışsa iner ama kurulmaz, düğme "Restart to update" olur, soru çıkmaz.
 8. Başka bir pencere açıksa güncelleme penceresi onun üstüne çıkmaz, o kapanınca çıkar.
 9. Settings › About: sürüm, What's new, Check for updates ve sonucu. Check yalnız bakar; yeni sürüm varsa **Update** ve What's new in 0.1.24 çıkar, iniş ve Restart burada da görünür. Durum çubuğunda artık güncelleme yazısı yok.
 10. İnternet yoksa ya da GitHub'a ulaşılamazsa kendiliğinden bakışta hiçbir şey görünmez.
@@ -68,15 +70,15 @@ Secret'lar: `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. �
 
 - `tauri-plugin-updater` kaydı. Yalnız release derlemede çalışır, `tauri dev`'de kapalıdır.
 - Durum: `Idle`, `Checking`, `UpToDate { checked }`, `Available { version }`, `Downloading { version, percent }`, `Ready { version }`, `Failed { offline, reason }`. İnen setup bellekte durur (birkaç MB).
-- Zamanlayıcı: 3 sn sonra ve yarım saatte bir yalnız `check` → `Available` ya da `UpToDate`. `background::show` pencereyi geri getirince `look_if_stale` son başarılı bakış 10 dakikadan eskiyse bakar. `Available` iken kendiliğinden bakış tekrar edilmez; Update zaten en yenisini indirir. Her değişiklik `update` event'iyle web'e gider.
-- Komutlar: `update_state`, `update_check` (About'tan, yalnız bakar), `update_download` (Update: `check` + `download` → `Ready`; pencere gizliyse kurulur), `update_restart` (`install`, `restart_after_install(true)`).
+- Zamanlayıcı: 3 sn sonra ve yarım saatte bir yalnız `check` → `Available` ya da `UpToDate`. `background::show` pencereyi geri getirince `look_if_stale` son başarılı bakış 10 dakikadan eskiyse bakar. Pencere kapalıysa `update_when_hidden` bulunan sürümü indirir. `Available` iken kendiliğinden bakış tekrar edilmez; Update zaten en yenisini indirir. Her değişiklik `update` event'iyle web'e gider.
+- Komutlar: `update_state`, `update_check` (About'tan, yalnız bakar), `update_download` (Update ya da pencere kapalıyken kendiliğinden: `check` + `download` → `Ready`; pencere gizliyse kurulur), `update_wait` (web meşgul, 15 sn sonra yeniden), `update_restart` (`install`, `restart_after_install(true)`).
 - `RunEvent::ExitRequested`: durum `Ready` ise `restart_after_install(false)` ile `install`. Windows'ta `install` uygulamayı kendisi kapatır.
 - Config: `plugins.updater` içinde `pubkey`, `endpoints`, `windows.installMode: "quiet"` (24 Ekim'e kadar `"passive"`). `bundle.createUpdaterArtifacts: true` yalnız `tauri.release.conf.json`'da, CI `--config` ile verir: yoksa elle `pnpm desktop:build` özel anahtar ister.
 - JS eklentisinin izinleri (`updater:default`) verilmez. Web yalnız bizim üç komutumuzu çağırır.
 
 **Web:**
 
-- `apps/web/src/desktopUpdate.ts`: `pwa.ts`'nin masaüstü eşi (durum ve abonelik) ve güncelleme penceresinin adımı (`ask` / `download` / `ready`); `ask` yalnız satırdan açılır.
+- `apps/web/src/desktopUpdate.ts`: `pwa.ts`'nin masaüstü eşi (durum ve abonelik) ve güncelleme penceresinin adımı (`ask` / `download` / `ready`); `ask` satırdan ya da her sürüm için bir kez `askOnce` ile açılır (`localStorage` `scrawl.updateAsked`).
 - `dialogs.tsx` `DesktopUpdateDialog`; `App.tsx` onu başka pencere yokken gösterir, Update'ten sonra iniş bitince Restart'ı çağırır (önce `session.beforeSync()`, sonra `update_restart`).
 - `Sidebar.tsx`: alt kısımda güncelleme satırı.
 - Settings › About; i18n `update.*`, `side.updateTo` ve yanındakiler.

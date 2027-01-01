@@ -1,10 +1,11 @@
 //! The app's own updates (`design/desktop-release.md`). When the app opens, when its window is
-//! brought back and every half hour it looks on GitHub for a newer version and only tells the web
-//! app, which asks the person. Nothing is downloaded until the person says Update; once it is,
-//! Restart installs it and opens the new version. A downloaded update not restarted into goes in
-//! when the window is closed to the tray, the new version opening hidden too
-//! (`design/background.md` 6), or when the person quits the app. Not when the system closes it,
-//! shutting down: an installer cut short there would leave no app.
+//! brought back and every half hour it looks on GitHub for a newer version. With the window open
+//! it only tells the web app, which asks the person, and nothing is downloaded until they say
+//! Update; once it is, Restart installs it and opens the new version. With the window closed to
+//! the tray, or as it is closed, the update is downloaded and goes in by itself, the new version
+//! opening hidden too (`design/background.md` 6), unless a call or the like goes on. One
+//! downloaded also goes in when the person quits the app. Not when the system closes it, shutting
+//! down: an installer cut short there would leave no app.
 //!
 //! Only a built app looks by itself: while developing, nothing is looked for until Settings ›
 //! About asks.
@@ -19,6 +20,10 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 /// typed, before it goes in anyway.
 const HIDDEN_WAIT: Duration = Duration::from_secs(10);
 use tauri_plugin_updater::{Error, Update, UpdaterExt};
+
+/// How long an update waits to ask again while the web app is busy, in a call for one. Longer than
+/// `HIDDEN_WAIT`.
+const BUSY_WAIT: Duration = Duration::from_secs(15);
 
 /// The first look, a moment after the app opens so that it does not slow the start.
 const FIRST: Duration = Duration::from_secs(3);
@@ -38,7 +43,7 @@ pub enum Status {
     Checking,
     /// No newer version; when it was last looked for, in milliseconds since 1970.
     UpToDate { checked: u64 },
-    /// A newer version is out; nothing is downloaded until the person says Update.
+    /// A newer version is out; with the window open nothing is downloaded until the person says Update.
     Available { version: String },
     /// The share that has come, when the size is known.
     Downloading { version: String, percent: Option<u8> },
@@ -59,6 +64,8 @@ struct Inner {
     ready: Option<(Update, Vec<u8>)>,
     /// The update is going in with the window closed.
     installing: bool,
+    /// Counted up each time one starts to, so that the wait of an earlier one does not put it in.
+    attempt: u32,
     /// When a look last came through, in milliseconds since 1970.
     looked: u64,
 }
@@ -151,7 +158,24 @@ async fn look(app: &AppHandle, asked: bool) -> Status {
         app.state::<Updates>().0.lock().unwrap().looked = now();
     }
     set(app, status.clone());
+    update_when_hidden(app);
     status
+}
+
+/// With the window closed, a version found is downloaded and goes in, and one downloaded goes in.
+/// A version that did not come through once waits for the person.
+pub fn update_when_hidden(app: &AppHandle) {
+    if !crate::background::keeps_hidden(app) {
+        return;
+    }
+    let status = app.state::<Updates>().0.lock().unwrap().status.clone();
+    match status {
+        Status::Ready { .. } => install_when_hidden(app),
+        Status::Available { version } if !cfg!(debug_assertions) && !crate::background::tried(app, &version) => {
+            tauri::async_runtime::spawn(update_download(app.clone()));
+        }
+        _ => {}
+    }
 }
 
 /// The window is brought back: it looks again unless a look came through a little while ago.
@@ -213,8 +237,8 @@ pub async fn update_check(app: AppHandle) -> Status {
     look(&app, true).await
 }
 
-/// Update, said by the person: the newest version is downloaded. Downloaded with the window
-/// closed, it goes in.
+/// Update, said by the person, or the window closed: the newest version is downloaded. Downloaded
+/// with the window closed, it goes in.
 #[tauri::command]
 pub async fn update_download(app: AppHandle) -> Status {
     let begun = app.state::<Updates>().0.lock().unwrap().begin_download();
@@ -234,35 +258,60 @@ pub async fn update_download(app: AppHandle) -> Status {
 /// An update is downloaded and the window is not on screen, closed or not shown since a start at
 /// login: it goes in now, and the new version opens hidden too. The web app writes what was typed
 /// first, as for Restart (`install-update`, then `update_restart`); if it does not answer, the
-/// update goes in a little later anyway.
-pub fn install_when_hidden(app: &AppHandle) {
-    let hidden = app.get_webview_window("main").is_some_and(|window| !window.is_visible().unwrap_or(true));
-    {
+/// update goes in a little later anyway; busy, it says `update_wait`.
+fn install_when_hidden(app: &AppHandle) {
+    let hidden = crate::background::keeps_hidden(app);
+    let attempt = {
         let updates = app.state::<Updates>();
         let mut inner = updates.0.lock().unwrap();
         if !hidden || inner.ready.is_none() || inner.installing {
             return;
         }
         inner.installing = true;
-    }
-    crate::background::mark_reopen_hidden(app, true);
+        inner.attempt += 1;
+        inner.attempt
+    };
     let _ = app.emit("install-update", ());
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(HIDDEN_WAIT);
-        let _ = install_now(&app);
+        let goes = {
+            let updates = app.state::<Updates>();
+            let inner = updates.0.lock().unwrap();
+            inner.installing && inner.attempt == attempt
+        };
+        if goes {
+            let _ = install_now(&app);
+        }
     });
 }
 
-/// Installs the downloaded update and opens the new version. On Windows the installer takes over
-/// and the app exits here; it opens the new version itself, with the arguments this one had.
+/// The web app is in a call, recording, or has a form open: the update asks again a little later,
+/// if the window is still closed.
+#[tauri::command]
+pub fn update_wait(app: AppHandle) {
+    app.state::<Updates>().0.lock().unwrap().installing = false;
+    std::thread::spawn(move || {
+        std::thread::sleep(BUSY_WAIT);
+        install_when_hidden(&app);
+    });
+}
+
+/// Installs the downloaded update and opens the new version, hidden only if this one is. On Windows
+/// the installer takes over and the app exits here; it opens the new version itself, with the
+/// arguments this one had.
 fn install_now(app: &AppHandle) -> Result<(), String> {
     let ready = app.state::<Updates>().0.lock().unwrap().ready.take();
     let Some((update, bytes)) = ready else {
         return Err("No update is ready.".into());
     };
+    let hidden = crate::background::keeps_hidden(app);
+    crate::background::mark_reopen(app, Some(hidden));
+    if hidden {
+        crate::background::mark_tried(app, &update.version);
+    }
     if let Err(error) = update.install(&bytes) {
-        crate::background::mark_reopen_hidden(app, false);
+        crate::background::mark_reopen(app, None);
         app.state::<Updates>().0.lock().unwrap().installing = false;
         set(app, Status::Failed { offline: false, reason: error.to_string() });
         return Err(error.to_string());
