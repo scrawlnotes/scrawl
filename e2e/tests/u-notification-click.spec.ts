@@ -84,26 +84,87 @@ const places: { name: string; go: (page: Page) => Promise<void> }[] = [
   },
 ];
 
-for (const { name, go } of places)
-  test(`a notification tapped opens what it is of: ${name}`, async ({ app, phone }) => {
-    test.skip(!phone, 'The phone’s pages and sheets.');
+/** The same on a computer: what was open over the page. */
+const windows: typeof places = [
+  {
+    name: 'Settings on Spaces',
+    go: async (page) => {
+      await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
+      await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Spaces' }).click();
+    },
+  },
+  {
+    name: 'the search window',
+    go: async (page) => {
+      await page.keyboard.press('ControlOrMeta+KeyK');
+      await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible();
+    },
+  },
+  {
+    name: 'Help',
+    go: async (page) => {
+      await page.getByRole('button', { name: 'Help', exact: true }).click();
+      await expect(page.getByRole('dialog', { name: 'Help' })).toBeVisible();
+    },
+  },
+  {
+    name: 'New note',
+    go: async (page) => {
+      await page.keyboard.press('Alt+KeyN');
+      await expect(page.getByRole('dialog')).toBeVisible();
+    },
+  },
+  {
+    name: "the board's Fields",
+    go: async (page) => {
+      await page.getByRole('button', { name: /^Roadmap/ }).first().click();
+      await page.getByRole('button', { name: 'Fields', exact: true }).click();
+      await expect(page.getByRole('dialog', { name: 'Fields' })).toBeVisible();
+    },
+  },
+];
+
+const each = [...places.map((place) => ({ ...place, on: 'phone' })), ...windows.map((window) => ({ ...window, name: `with ${window.name} open`, on: 'desktop' }))];
+
+for (const { name, go, on } of each)
+  test(`a notification on a ${on === 'phone' ? 'phone' : 'computer'} opens what it is of: ${name}`, async ({ app, phone }, info) => {
+    test.skip(info.project.name !== on, 'The other width has its own.');
     const work = await withWork(app, phone);
     const notices: { of: string; href: string; opens: (page: Page) => Locator }[] = [
-      { of: 'a message', href: work.message, opens: (page) => page.locator('.mb-page.top').getByText('Lunch at noon?', { exact: true }) },
-      { of: 'a card', href: work.card, opens: (page) => page.locator('.card-page .mb-page.top').getByText('Fix the login').first() },
-      { of: 'a task', href: work.task, opens: (page) => page.getByRole('dialog').getByText('Call the dentist').first() },
-      { of: 'what is due today', href: 'scrawl:today', opens: (page) => page.locator('.mb-page.top').getByRole('heading', { name: 'Tasks', level: 1 }) },
-      { of: 'an agent that stopped', href: 'scrawl:agents', opens: (page) => page.locator('.mb-page.top').getByRole('heading', { name: 'Agents', level: 1 }) },
+      { of: 'a message', href: work.message, opens: (page) => (phone ? page.locator('.mb-page.top') : page.locator('.main')).getByText('Lunch at noon?', { exact: true }) },
+      { of: 'a card', href: work.card, opens: (page) => (phone ? page.locator('.card-page .mb-page.top').getByText('Fix the login').first() : page.locator('.card-backdrop').getByText('ROA-1', { exact: true }).first()) },
+      { of: 'a task', href: work.task, opens: (page) => (phone ? page.getByRole('dialog') : page.locator('.main')).getByText('Call the dentist').first() },
+      { of: 'what is due today', href: 'scrawl:today', opens: (page) => (phone ? page.locator('.mb-page.top').getByRole('heading', { name: 'Tasks', level: 1 }) : page.locator('.tab.on', { hasText: 'Tasks' })) },
+      { of: 'an agent that stopped', href: 'scrawl:agents', opens: (page) => (phone ? page.locator('.mb-page.top').getByRole('heading', { name: 'Agents', level: 1 }) : page.getByRole('dialog', { name: 'Settings' }).getByText('Test agent').first()) },
     ];
     for (const { of, href, opens } of notices)
       await test.step(of, async () => {
         await app.reload();
-        await browse(app, phone);
+        if (phone) await browse(app, phone);
         await expect(app.getByRole('button', { name: /^Roadmap/ }).first()).toBeVisible({ timeout: 20_000 });
         await go(app);
         await tapNotification(app, href);
         await expect.soft(opens(app), of).toBeVisible();
-        // Nothing over it: a tap would reach it.
+        // Nothing over it: a click would reach it.
         await opens(app).click({ trial: true, timeout: 5_000 }).catch((error) => expect.soft(String(error), of).toBe(''));
       });
   });
+
+test('a window with something unsaved asks before a notification closes it', async ({ app, phone }) => {
+  test.skip(phone, 'A computer’s window.');
+  const work = await withWork(app, phone);
+  await app.getByRole('button', { name: /^Roadmap/ }).first().click({ timeout: 20_000 });
+  await app.getByRole('button', { name: 'Fields', exact: true }).click();
+  const fields = app.getByRole('dialog', { name: 'Fields' });
+  await fields.getByRole('button', { name: /Add field/ }).click();
+  const question = app.getByRole('dialog', { name: 'Discard changes?' });
+  await tapNotification(app, work.message);
+  await question.getByRole('button', { name: 'Cancel' }).click();
+  await expect(fields).toBeVisible();
+  await expect(app.locator('.tab.on')).toContainText('Roadmap');
+
+  await tapNotification(app, work.message);
+  await question.getByRole('button', { name: 'Discard' }).click();
+  await app.locator('.main').getByText('Lunch at noon?', { exact: true }).click({ trial: true });
+  await expect(app.getByRole('dialog')).toHaveCount(0);
+});

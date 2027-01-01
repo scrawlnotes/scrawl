@@ -148,6 +148,7 @@ import type { FormSave, StopNote } from './session';
 import { collectionLabel } from './items';
 import { useNarrow } from './narrow';
 import { FilterSheet, LinkedTab as PhoneLinkedTab, PhoneCollectionList, ViewSheet } from './PhoneCollection';
+import { useClosedByNotice } from './sheets';
 import { Subtasks } from './Subtasks';
 import { dueClass, dueLabel } from './Tasks';
 import { DateTimeBox, DurationBox } from './TimeInputs';
@@ -2319,16 +2320,14 @@ export function RecordDialog({ collection, record, values, line, parent, today, 
   // What was typed in a new one is not lost without asking.
   const leave = (then: () => void = onClose) => {
     if (!dirty) return then();
-    if (kept) {
-      void write().then((ok) => ok && then());
-      return;
-    }
+    if (kept) return write().then((ok) => (ok && then(), ok));
     const typed = named && draft.values[named.key];
     actions.ask(t('collection.discardTitle'), t('collection.discardText', { name: quote(typeof typed === 'string' && typed.trim() ? typed.trim() : record ? recordTitle(record) : t('collection.newRecordShort')) }), then, t('collection.discard'));
   };
   const menu = (event: MouseEvent) =>
     record && actions.menu(event, [{ label: t('menu.delete'), run: () => actions.removeRecord(dir, record) }]);
   useEscape(backdrop, () => leave());
+  useClosedByNotice(() => leave());
 
   // The record opened over this one, as it is now; it closes when it is gone.
   const overCollection = over && 'dir' in over ? actions.collection(over.dir) : null;
@@ -2790,6 +2789,7 @@ function FilterDialog({ schema, first, conditions, count, records, showAs, view,
   const panel = useRef<HTMLDivElement>(null);
   const add = () => setDraft([...draft, { field: first.key, op: opsFor(showAs(first).type)[0]! }]);
   useEscape(backdrop, onClose);
+  useClosedByNotice(onClose);
   const shown = count(draft);
   // The keyboard comes into the window, so that Esc closes it before anything is clicked.
   useEffect(() => {

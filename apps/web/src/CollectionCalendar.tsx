@@ -38,6 +38,7 @@ import { type Option, Picker, useEscape } from './choices';
 import { type CollectionActions, ConditionRow } from './Collection';
 import { type CalendarRange } from './device';
 import { Icon } from './Icon';
+import { useClosedByNotice } from './sheets';
 import { clockText } from './text';
 
 // A collection's Calendar view, after the Calendar mockups of stage 15 slice 3 (design/calendar.md
@@ -635,6 +636,7 @@ export function CalendarViewDialog({ schema, view, showAs, records, count, onSav
   const [conditions, setConditions] = useState<Condition[]>(view?.conditions ?? []);
   const backdrop = useRef<HTMLDivElement>(null);
   useEscape(backdrop, onClose);
+  useClosedByNotice(onClose);
   // The day a time is shown by the type of what it gives.
   const shownType = (f: Field) => showAs(f).type;
   const ends = endFields(schema, settings.start).filter((f) => shownType(f) === 'date');

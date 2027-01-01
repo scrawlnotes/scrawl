@@ -15,6 +15,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { type Option, Picker, useEscape } from './choices';
 import { Icon } from './Icon';
 import { collectionLabel } from './items';
+import { useClosedByNotice } from './sheets';
 
 // A CSV or Excel file coming into a collection, after the CSV and Excel import views of
 // design/mockups.html: each column of the file goes to a field, found by its name where one
@@ -62,6 +63,7 @@ export function ImportDialog({ collection, fileName, header, rows, sheets, sheet
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus({ preventScroll: true });
   }, []);
   useEscape(backdrop, onClose);
+  useClosedByNotice(onClose);
 
   const plan = useMemo(() => planImport(collection, header, rows, columns, mode, targets), [collection, header, rows, columns, mode, targets]);
   const named = schema.fields.some((f) => f.type === 'name' || f.type === 'code');

@@ -11,6 +11,7 @@ import type { Connection, SpaceSync, SpaceSyncView, SyncPhase, SyncService, Sync
 import { hostOf } from './servers';
 import { isDesktop } from './storage';
 import { clockTime } from './text';
+import { useClosedByNotice } from './sheets';
 import { ago, doneGroups, percent, shortOf, takenWhy } from './syncWords';
 import { useCalendarSyncLine } from './calendarSync';
 
@@ -1484,6 +1485,7 @@ interface PanelProps {
  * only the rows in sight are drawn.
  */
 function SyncPanel({ sync: whole, narrow, anchor, kept, onEnter, onLeave, onClose, onSyncNow, onSettings, onSignIn, onUpdate, calendar, onCalendars }: PanelProps) {
+  useClosedByNotice(onClose);
   const box = useRef<HTMLElement>(null);
   // With more than one space, each is a row on top. Under them every space is told in one list,
   // whatever turn goes on where; one space alone when it is chosen, or when it cannot go on.

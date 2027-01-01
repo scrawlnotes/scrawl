@@ -2318,24 +2318,31 @@ export function App() {
     const timer = window.setTimeout(() => setNoticeGoTo((now) => (now ? { ...now } : null)), Math.min(left, 1000));
     return () => window.clearTimeout(timer);
   }, [noticeGoTo, spaces, boards, tasks]);
+  // A notification clicked: what is open over the page closes first, then what it is of opens.
+  const [noticed, setNoticed] = useState<{ href: string; closed?: boolean } | null>(null);
+  useEffect(() => {
+    if (!noticed) return;
+    if (!noticed.closed) return void closeForNotice().then((closed) => setNoticed(closed ? { ...noticed, closed } : null));
+    setNoticed(null);
+    const { href } = noticed;
+    // A window asks about what was not saved: Discard goes on to the notification's, Cancel stays.
+    if (dialog?.kind === 'confirm') {
+      const { run } = dialog;
+      return setDialog({ ...dialog, run: () => (run(), setNoticed({ href })) });
+    }
+    setDialog(null);
+    setDayAt(null);
+    setDrawer(false);
+    // Chat at its message, or the card or the task it is of; an agent that stopped watching, Settings › Agents.
+    if (href === 'scrawl:today') openToday.current();
+    else if (href === 'scrawl:agents') setDialog({ kind: 'settings', section: 'agents' });
+    else if (openMeetingLink(href)) return;
+    else if (href.startsWith('scrawl:item/')) setNoticeGoTo({ href, until: Date.now() + NOTICE_WAIT_MS });
+    else openScrawl.current(href, true);
+  }, [noticed]);
   useEffect(() => {
     session.openScrawl = (href) => openScrawl.current(href);
-    // A notification clicked opens Chat at its message, or the card or the task it is of; an agent that stopped watching, Settings › Agents.
-    const stop = onNotificationClick((href) => {
-      if (phone) {
-        closeForNotice();
-        setDialog(null);
-      }
-      return href === 'scrawl:today'
-        ? openToday.current()
-        : href === 'scrawl:agents'
-          ? setDialog({ kind: 'settings', section: 'agents' })
-          : openMeetingLink(href)
-            ? undefined
-            : href.startsWith('scrawl:item/')
-            ? setNoticeGoTo({ href, until: Date.now() + NOTICE_WAIT_MS })
-            : openScrawl.current(href, true);
-    });
+    const stop = onNotificationClick((href) => setNoticed({ href }));
     return () => {
       session.openScrawl = null;
       stop();

@@ -3,7 +3,7 @@ import { locale, t } from '@scrawlnotes/i18n';
 import { type FormEvent, type KeyboardEvent, useEffect, useState } from 'react';
 import { Icon } from './Icon';
 import { hostOf, keepSignIn, knownServers, type KnownServer, serverAccount, type SignInWhy } from './servers';
-import { Sheet } from './sheets';
+import { Sheet, useClosedByNotice } from './sheets';
 import { ServerIcon } from './SyncViews';
 
 // Connect a server…, after the Server part of design/mockups.html: one field, the server's address
@@ -242,6 +242,7 @@ function foundWords(found: Found | null, short = false): { card?: { title: strin
 /** Signing in to a server whose spaces wait for it, as a window on a computer. */
 export function ConnectServerDialog({ onClose, ...options }: ConnectOptions & { again: NonNullable<ConnectOptions['again']>; onClose: () => void }) {
   const c = useServerConnect(options);
+  useClosedByNotice(onClose);
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (event.key !== 'Escape') return;
     // The windows behind close on Escape too; this one takes it first.

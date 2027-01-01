@@ -3185,6 +3185,12 @@ export function Settings(props: SettingsProps) {
   useEffect(() => {
     box.current?.focus();
   }, []);
+  // Asked for at another section while it is open, as from a notification: it goes there.
+  useEffect(() => {
+    if (!props.initial) return;
+    setSection(props.initial);
+    setPage(props.initial);
+  }, [props.initial]);
 
   // Esc goes back from a section's page to the list on a phone, and otherwise closes. A field
   // that takes back what was typed in it has used the key already.

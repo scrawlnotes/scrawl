@@ -40,6 +40,7 @@ import { useChat } from './chatStore';
 import { type Mate, matesOf } from './calls/callList';
 import { authorOf, type Hit, hitLines, type HitState, useMessageSearch, whenOf } from './messageSearch';
 import type { FileRow, SpaceView } from './session';
+import { useClosedByNotice } from './sheets';
 import { Locked } from './Sidebar';
 import { dueLabel } from './Tasks';
 
@@ -525,6 +526,7 @@ export function SearchWindow({ things, actions, onPick, onPickMessage, person: o
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  useClosedByNotice(onClose);
   const all = useSearch(things, query);
   const found = all.filter(inTab(tab));
   const shown = found.slice(0, SHOWN);

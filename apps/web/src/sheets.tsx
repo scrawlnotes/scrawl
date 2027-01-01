@@ -115,10 +115,10 @@ export function useOneDim(dim: RefObject<HTMLElement | null>) {
   }, [dim]);
 }
 
-/** What closes each thing open over a phone's pages, the lowest first. */
-const over = new Set<() => void>();
-/** What is open over a phone's pages goes as a notification is tapped: what it opens comes on screen, not under it. */
-export function useClosedByNotice(onClose: () => void) {
+/** What closes each window, sheet and menu open over the page, the lowest first. */
+const over = new Set<() => unknown>();
+/** What is open over the page goes as a notification is clicked: what it opens comes on screen, not under it. */
+export function useClosedByNotice(onClose: () => unknown) {
   const latest = useRef(onClose);
   latest.current = onClose;
   useEffect(() => {
@@ -127,8 +127,11 @@ export function useClosedByNotice(onClose: () => void) {
     return () => void over.delete(close);
   }, []);
 }
-/** A notification tapped: each closes as its own × does, the top one first. */
-export const closeForNotice = () => [...over].reverse().forEach((close) => close());
+/** A notification clicked: each closes as its own × does, the top one first. False when one says it stays: it could not save. */
+export async function closeForNotice(): Promise<boolean> {
+  for (const close of [...over].reverse()) if ((await close()) === false) return false;
+  return true;
+}
 
 /** How long a quick add sheet says what it added last. */
 const ADDED_MS = 4000;

@@ -76,6 +76,7 @@ import { boardLabel, collectionLabel } from './items';
 import { useNarrow } from './narrow';
 import { GRIP } from './Tasks';
 import type { StopNote } from './session';
+import { useClosedByNotice } from './sheets';
 import { clockTime, quote } from './text';
 
 // A collection's Fields window, after the Fields views of design/mockups.html: one window for the
@@ -1697,6 +1698,7 @@ export function FieldsDialog({ collection, actions, onClose }: { collection: Col
     actions.ask(t('collection.discardTitle'), t('fields.discardText', { name: quote(collectionName(dir)) }), onClose, t('collection.discard'));
   };
   useEscape(backdrop, () => (open ? close() : leave()));
+  useClosedByNotice(leave);
 
   const element = (item: DraftItem): ReactNode => {
     const isOpen = item.id === open;
@@ -2047,6 +2049,7 @@ export function BoardFieldsDialog({ board, path, collections, actions, onClose }
     actions.ask(t('collection.discardTitle'), t('fields.discardText', { name: quote(name) }), onClose, t('collection.discard'));
   };
   useEscape(backdrop, () => (open ? close() : leave()));
+  useClosedByNotice(leave);
 
   const item = (field: DraftField) => {
     if (field.id === open) {

@@ -53,7 +53,7 @@ import { Icon, type IconName } from './Icon';
 import type { ExportFormat } from './exporting';
 import { collectionLabel, placeWords, shownPath, spaceLabel } from './items';
 import type { ButtonRun } from './session';
-import { ActionSheet, AskSheet, Sheet, SheetClose } from './sheets';
+import { ActionSheet, AskSheet, Sheet, SheetClose, useClosedByNotice } from './sheets';
 import { closeUpdate, downloadUpdate, releasePage, useAppVersion, useUpdateView } from './desktopUpdate';
 import { openUrlOnDesktop } from './storage';
 
@@ -85,6 +85,7 @@ export function Dialog(props: DialogProps) {
 
 function WindowDialog({ label, className, onClose, onEscape = onClose, onKeyDown, children }: DialogProps) {
   const panel = useRef<HTMLDivElement>(null);
+  useClosedByNotice(onClose);
   useEffect(() => {
     // Take the keyboard away from the editor, unless a field inside asked for it itself.
     if (!panel.current?.contains(document.activeElement)) panel.current?.focus();
@@ -2077,6 +2078,7 @@ function keepClickFrom(button: Element) {
 
 function PointerMenu({ at, items, onClose }: MenuProps) {
   const menu = useRef<HTMLDivElement>(null);
+  useClosedByNotice(onClose);
   // The button it was opened with: pressed again, it closes the menu, as the other pickers do.
   const [anchor] = useState(openedBy);
   // Closed, the menu gives the focus back to where it was, as a task's description, which so stays open.
