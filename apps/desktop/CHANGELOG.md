@@ -2,6 +2,12 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.59
+
+A new device no longer takes events out of your calendar while its spaces are still coming.
+
+- With tasks going to Google Calendar or Outlook, a device whose spaces had not all come yet took the events of the missing work out of the calendar, and another device could then move that work to the Trash. Events now stay until their space is all there.
+
 ## 0.1.58
 
 Scrawl is at scrawlwork.com now.

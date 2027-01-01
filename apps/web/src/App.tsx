@@ -2502,6 +2502,11 @@ export function App() {
       live = false;
     };
   }, [session, appFolders]);
+  // The spaces all read and brought here once: work missing from one still coming is not gone, and its
+  // event, taken out of the calendar, would take the work to the Trash on the other devices.
+  const wholeSpaces = JSON.stringify(
+    [null, ...spaces.map((each) => each.id)].filter((id) => !reading.has(id ?? '') && !sync.all.some((one) => one.space === id && one.syncedAt === null)),
+  );
   // The person's dated work to the outside calendar (design/outlook-calendar.md 12): from yesterday,
   // as far as Upcoming looks, once the spaces are read; the sync takes it a few seconds after a change.
   useEffect(() => {
@@ -2520,8 +2525,8 @@ export function App() {
     };
     const wanted = calendarWork({ tasks: myTasks, boards: myBoards, records, recordSubtasks, apps: appFolders, placeOf }, calendarChoice, today);
     const outside = calendarCollections.shown.some((c) => !appFolders.some((app) => c.dir === app || c.dir.startsWith(`${app}/`)));
-    setCalendarWork(wanted, { apps: appFolders.map((path) => ({ path, name: appFiles[path]?.name ?? path.split('/').pop()! })), collections: outside });
-  }, [ready, collections, calendarCollections, today, me, myTasks, myBoards, appFolders, appFiles, spaces, calendarChoice, session]);
+    setCalendarWork(wanted, new Set(JSON.parse(wholeSpaces) as (string | null)[]), { apps: appFolders.map((path) => ({ path, name: appFiles[path]?.name ?? path.split('/').pop()! })), collections: outside });
+  }, [ready, collections, calendarCollections, today, me, myTasks, myBoards, appFolders, appFiles, spaces, wholeSpaces, calendarChoice, session]);
   // What the calendar changed comes back (design/outlook-calendar.md 2.3): written as the person, said
   // once with Undo; undone, Scrawl's goes over the calendar's at the next turn.
   const backNow = useRef({ tasks, boards, collections, calendarChoice });

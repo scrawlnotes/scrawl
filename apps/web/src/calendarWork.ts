@@ -10,6 +10,7 @@ import {
   keyOf,
   recordLabel,
   rowGoes,
+  spaceOf,
   syncRange,
   type Task,
   type WantedEvent,
@@ -91,6 +92,9 @@ export function calendarWork(input: CalendarWorkInput, choice: Pick<CalendarChoi
   }
   return out;
 }
+
+/** The space of the work an event is for, by its id; null for the personal one. */
+export const spaceOfWork = (id: string) => spaceOf(id.slice(id.indexOf(':') + 1));
 
 /** The first day the records are looked for from: yesterday, so that its events stay. */
 export const recordsFrom = (today: string) => addDays(today, -1);

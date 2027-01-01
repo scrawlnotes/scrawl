@@ -59,6 +59,12 @@ describe('Scrawl in a calendar', () => {
     expect(plan.remove.map((e) => e.eventId)).toEqual(['again']);
   });
 
+  it('leaves the event of work whose space is not all here', () => {
+    const [here, coming] = [task('here'), task('coming')];
+    const plan = planCalendar([], [event(here), event(coming)], none, TODAY, (id) => id !== 'coming');
+    expect(plan.remove.map((e) => e.eventId)).toEqual(['e-here']);
+  });
+
   it('marks a finished one with ✓ and reads it without it, and remembers what it saw', () => {
     expect(eventTitle({ title: 'Call the dentist', done: true })).toBe('✓ Call the dentist');
     const done = task('a', { done: true });

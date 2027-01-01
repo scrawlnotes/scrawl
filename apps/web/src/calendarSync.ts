@@ -16,6 +16,7 @@ import {
 import { t } from '@scrawlnotes/i18n';
 import { useSyncExternalStore } from 'react';
 import { accountLine, type AccountLine } from './calendarLine';
+import { spaceOfWork } from './calendarWork';
 import { google } from './google';
 import { isDesktop } from './storage';
 import { outlook } from './outlook';
@@ -57,6 +58,8 @@ const set = (next: Partial<SyncState>) => {
 let wanted: WantedEvent[] = [];
 /** The work is known: no turn runs before, or it would take everything out. */
 let known = false;
+/** Whether all of a work's space is on this device: what is not there is gone, rather than still to come. */
+let knows: (id: string) => boolean = () => false;
 let choice: CalendarChoice = NO_CHOICE;
 let save: (choice: CalendarChoice) => void = () => undefined;
 
@@ -142,7 +145,7 @@ async function turn(): Promise<void> {
     const { from, to: until } = syncRange(today);
     const events = await writer.synced(calendar, from, until);
     const seen = readSeen(to, calendar);
-    const plan = planCalendar(wanted, events, seen, today);
+    const plan = planCalendar(wanted, events, seen, today, knows);
     const eventOf = new Map(events.filter((event) => event.base).map((event) => [event.base!.id, event.eventId]));
     const wantedOf = new Map(wanted.map((each) => [each.id, each]));
     // Seen work not in the range: moved out of it in the calendar, or removed there.
@@ -222,8 +225,9 @@ if (typeof window !== 'undefined') {
   }
 }
 
-/** The person's dated work as it is now, and the rows What goes lists; a turn follows a few seconds after. */
-export function setCalendarWork(next: WantedEvent[], rows: SyncRows) {
+/** The person's dated work as it is now, the spaces all on this device (null for the personal one), and the rows What goes lists; a turn follows a few seconds after. */
+export function setCalendarWork(next: WantedEvent[], whole: ReadonlySet<string | null>, rows: SyncRows) {
+  knows = (id) => whole.has(spaceOfWork(id));
   if (rows.apps.map((app) => app.path).join('|') !== state.rows.apps.map((app) => app.path).join('|') || rows.collections !== state.rows.collections) set({ rows });
   const same = known && next.length === wanted.length && JSON.stringify(next) === JSON.stringify(wanted);
   wanted = next;

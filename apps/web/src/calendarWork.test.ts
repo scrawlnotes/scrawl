@@ -1,6 +1,6 @@
 import { type Board, type DueRecord, NO_CHOICE, type Task } from '@scrawlnotes/core';
 import { describe, expect, it } from 'vitest';
-import { calendarWork } from './calendarWork';
+import { spaceOfWork, calendarWork } from './calendarWork';
 
 // What goes to the outside calendar (design/outlook-calendar.md 2.1, 2.2): the person's dated
 // work from yesterday on, under its row; an app's own under the app's.
@@ -32,6 +32,10 @@ const input = {
 };
 
 describe('What goes to the calendar', () => {
+  it('names the space of an event’s work', () => {
+    expect(['task:Work/Tasks.tasks.json#a', 'card:@sp-abcd1234/Roadmap.board.json#c1/s1', 'record:@sp-abcd1234/Gym/Workouts#r1@2026-11-09'].map(spaceOfWork)).toEqual([null, 'sp-abcd1234', 'sp-abcd1234']);
+  });
+
   it('sends a task with a time as an event of its length, half an hour with none (design/day-planning.md 2.7)', () => {
     const timed = { ...input, tasks: { 'Tasks.tasks.json': [{ ...task('a', TODAY), time: '10:00', duration: 90 }, { ...task('b', TODAY), time: '23:45' }] } };
     expect(calendarWork(timed, NO_CHOICE, TODAY).filter((w) => w.id.startsWith('task:')).map((w) => [w.start, w.end])).toEqual([

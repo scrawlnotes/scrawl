@@ -109,9 +109,10 @@ export function changeOf(base: EventBase, event: Omit<SyncedEvent, 'eventId' | '
  * device saw there before (`seen`, the work's id to its event's). Scrawl's change goes over the
  * calendar's; one made only in the calendar comes back (`back`), but for a repeating record's
  * day, whose event is written over again. Seen work whose event is not in the range is asked
- * after (`missing`). Events Scrawl did not write, and those before the range, are left.
+ * after (`missing`). Events Scrawl did not write, those before the range, and those of work this
+ * device cannot tell is gone (`knows`), as its space has not all come yet, are left.
  */
-export function planCalendar(wanted: readonly WantedEvent[], events: readonly SyncedEvent[], seen: ReadonlyMap<string, string>, today: string): CalendarPlan {
+export function planCalendar(wanted: readonly WantedEvent[], events: readonly SyncedEvent[], seen: ReadonlyMap<string, string>, today: string, knows: (id: string) => boolean = () => true): CalendarPlan {
   const { from } = syncRange(today);
   const byWork = new Map<string, SyncedEvent>();
   const plan: CalendarPlan = { create: [], update: [], remove: [], back: [], missing: [] };
@@ -135,7 +136,7 @@ export function planCalendar(wanted: readonly WantedEvent[], events: readonly Sy
       else if (change) plan.back.push(change);
     }
   }
-  for (const [id, event] of byWork) if (!want.has(id) && event.day >= from) plan.remove.push(event);
+  for (const [id, event] of byWork) if (!want.has(id) && event.day >= from && knows(id)) plan.remove.push(event);
   return plan;
 }
 

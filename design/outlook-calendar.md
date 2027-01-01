@@ -110,6 +110,7 @@ Settings'te Notifications'tan sonra yeni bir bölüm. Telefonda Settings'te bir 
   - İkisi birden değişmişse Scrawl kazanır.
   - Seçili bir işin etkinliği yoksa ve bu cihaz onu daha önce görmemişse `POST` gider.
   - İş artık istenmiyorsa (2.2) `DELETE` gider.
+- **İnmemiş space:** bir cihaz, space'in tamamı bir kez inmeden o space'in işlerinin etkinliklerini takvimden silmez; cihazda hiç olmayan bir space'inkine de dokunmaz. Yoksa etkinlik silinir, öteki cihazlar da onu kişi sildi sanıp işi çöpe atardı.
 - **Silineni tanımak:** her cihaz, gördüğü iş ile etkinlik eşlerini kendinde tutar (IndexedDB). Daha önce görülmüş bir etkinlik Outlook'ta yoksa silinmiştir ve iş çöpe gider. Hiç görülmemişse yeniden açılır. Bir kenar durumu var: yeni bağlanan bir cihazın ilk turunda Outlook'ta silinen bir etkinlik bir kez yeniden açılabilir. Silmeyi gören cihaz işi çöpe atınca o etkinlik de silinir.
 - **Kurallar çekirdekte, saf fonksiyonlar olarak:** `wantedEvents(spaces, choice, me, today)` istenen etkinlikleri çıkarır. Today'in beslendiği yerlerden okur: görevler, `dueCards` ve `dueCardSubtasks`, `dueRecords`, `repeatDays` ve `dueRecordSubtasks`. Her birini yoluna göre bir satıra bağlar: app'in klasöründeyse o app'e, değilse Tasks'e, Boards'a ya da Collections'a. `planCalendar(wanted, events, seen)` ise `{ create, update, remove, back }` döner. `back` Scrawl'a yazılacakları taşır ve düğmeler gibi tek seferde, Undo'lu yazılır.
 
