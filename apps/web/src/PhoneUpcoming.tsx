@@ -9,7 +9,7 @@ import { dateWords } from './TaskComposer';
 import { CardRow, type Dated, type DueSubtask, placeOf, RecordRow, recordKey, recordsByDay, splitDueCards, splitDueSubtasks, SubtaskRow, subtaskRefOf, type TaskActions, TaskItem, TaskPage, WhoseContext } from './Tasks';
 import type { SpacePeople } from './People';
 import { aheadBox, CompletedToday, countOf, datedByDay, RepeatAheadRow, RepeatChip, repeatsAhead, dayHeading, type Entry, entryKey, EntryRow, freeWords, LoadLine, monthWords, NoDate, NoMatch, PeopleRows, useDayLoads, useNoDate, WaitingOnYou } from './Upcoming';
-import { calendarColor, eventsShown, openCalendarEvent, useCalendarEvents } from './calendars';
+import { calendarColor, eventsShown, openCalendarEvent, useCalendarEvents, useCalendarReading } from './calendars';
 import { EventBox, eventBoxes, openEventBox } from './OutlookEvents';
 import { clockText } from './text';
 
@@ -172,6 +172,7 @@ function PhoneDay({ lists, boards, today, actions, day, onDay, plain, hidden, st
       </button>
     );
   };
+  const reading = useCalendarReading(day, day) && plain;
   const nothing = entries.length + aheadChips.length + allDay.length + boxes.length === 0;
   return (
     <TaskPage title={t('calendar.calendar')} bare footer={<StillOpening text={still} />}>
@@ -206,7 +207,7 @@ function PhoneDay({ lists, boards, today, actions, day, onDay, plain, hidden, st
           ))}
         </div>
       )}
-      <PhoneHours day={day} today={today} boxes={boxes} onOpen={openBox} onSwipe={(by) => onDay(addDays(day, by))} onMove={move} onTarget={setTarget} empty={nothing && <NothingOn day={day} today={today} actions={actions} />} />
+      <PhoneHours day={day} today={today} boxes={boxes} onOpen={openBox} onSwipe={(by) => onDay(addDays(day, by))} onMove={move} onTarget={setTarget} empty={nothing && <NothingOn day={day} today={today} reading={reading} actions={actions} />} />
       {day !== today && <TodayButton onClick={() => onDay(today)} />}
     </TaskPage>
   );
@@ -225,6 +226,7 @@ function PhoneDays({ lists, boards, today, actions, plain, look, onLook, undated
   // Outlook's events, as far ahead as the records go: a day with only events is not a free one.
   const fetched = useCalendarEvents(today, addDays(today, 62));
   const events = plain ? fetched : [];
+  const reading = useCalendarReading(today, addDays(today, 62));
   const loadOn = useDayLoads(lists, events, plain);
   const eventDays = events.flatMap((event) => (event.lastDay < today ? [] : [event.day < today ? today : event.day]));
   const busy = [...[...tasksOn, ...cards.later, ...subtasks.later, ...recordsOn].filter(([, on]) => on.length > 0).map(([day]) => day), ...eventDays];
@@ -297,16 +299,16 @@ function PhoneDays({ lists, boards, today, actions, plain, look, onLook, undated
         ),
       )}
       {noDate > 0 && <NoDate undated={undated} lists={lists} boards={boards} today={today} actions={actions} unfolded={unfolded} onFold={fold} />}
-      {nothing && (plain ? <Empty icon="week" title={t('phone.emptyUpcoming')} text={t('phone.emptyUpcomingText')} /> : <NoMatch />)}
+      {nothing && (plain && reading ? <p className="task-empty">{t('outlook.reading')}</p> : plain ? <Empty icon="week" title={t('phone.emptyUpcoming')} text={t('phone.emptyUpcomingText')} /> : <NoMatch />)}
     </TaskPage>
   );
 }
 
-/** What a day with nothing on it says, and the row that adds a task to it. */
-function NothingOn({ day, today, actions }: { day: string; today: string; actions: TaskActions }) {
+/** What a day with nothing on it says, or that the calendars are still being read, and the row that adds a task to it. */
+function NothingOn({ day, today, reading, actions }: { day: string; today: string; reading: boolean; actions: TaskActions }) {
   return (
     <>
-      <p className="task-empty">{t('tasks.nothingOnDay')}</p>
+      <p className="task-empty">{t(reading ? 'outlook.reading' : 'tasks.nothingOnDay')}</p>
       <button type="button" className="qa mb-addday" onClick={() => actions.quickAdd?.(day)}>
         <Icon name="plus" />
         {t('tasks.addOn', { day: dateWords(day, today) })}
@@ -325,6 +327,7 @@ function PhoneMonth({ lists, boards, today, actions, day, onDay, plain, hidden, 
   const fetched = useCalendarEvents(shown[0]! < day ? shown[0]! : day, shown.at(-1)! > day ? shown.at(-1)! : day);
   const events = plain ? eventsShown(fetched, hidden) : [];
   const dayEvents = eventsOn(events, day);
+  const reading = useCalendarReading(day, day) && plain;
   const shift = (by: number) => {
     const [y, m] = month.split('-').map(Number) as [number, number];
     const first = new Date(y, m - 1 + by, 1);
@@ -373,7 +376,7 @@ function PhoneMonth({ lists, boards, today, actions, day, onDay, plain, hidden, 
       {ahead.map((each) => (
         <RepeatAheadRow key={each.task.id} ahead={each} lists={lists} today={today} actions={actions} />
       ))}
-      {entries.length === 0 && ahead.length === 0 && dayEvents.length === 0 && <NothingOn day={day} today={today} actions={actions} />}
+      {entries.length === 0 && ahead.length === 0 && dayEvents.length === 0 && <NothingOn day={day} today={today} reading={reading} actions={actions} />}
       {(day !== today || month !== today.slice(0, 7)) && (
         <TodayButton
           onClick={() => {

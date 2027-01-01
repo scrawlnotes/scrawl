@@ -27,6 +27,13 @@ export function useCalendarEvents(from: string, to: string): CalendarEvent[] {
   return meetings.length === 0 ? accounts : [...accounts, ...meetings];
 }
 
+/** Whether either account's events from `from` to `to` are still to come for the first time. */
+export function useCalendarReading(from: string, to: string): boolean {
+  const fromGoogle = google.useReading(from, to);
+  const fromOutlook = outlook.useReading(from, to);
+  return fromGoogle || fromOutlook;
+}
+
 /** Those of them Calendar shows: its Filter can turn the events or the meetings off. */
 export const eventsShown = (events: CalendarEvent[], hidden: readonly CalendarPart[]): CalendarEvent[] =>
   hidden.length === 0 ? events : events.filter((event) => !hidden.includes(isMeetingEvent(event) ? 'meetings' : 'events'));

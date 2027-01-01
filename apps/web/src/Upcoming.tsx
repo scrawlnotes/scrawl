@@ -65,7 +65,7 @@ import { StillOpening } from './Loading';
 import { Icon } from './Icon';
 import { type RightClick, useGround, useRightClick, viewItem } from './rightClick';
 import { clockNow, dateWords, DatePop, TaskComposer, useKept } from './TaskComposer';
-import { eventsShown, openCalendarEvent, useCalendarAccounts, useCalendarEvents, useWorkday } from './calendars';
+import { eventsShown, openCalendarEvent, useCalendarAccounts, useCalendarEvents, useCalendarReading, useWorkday } from './calendars';
 import { mentionWho, type ShownMention } from './MentionsView';
 import { joined, type SpacePeople, WhoOf } from './People';
 import { AllDayEvents, EventBox, eventBoxes, eventBoxMenu, EventChip, openEventBox } from './OutlookEvents';
@@ -424,6 +424,7 @@ export function TodayBrief({ lists, boards: all, today, actions, mentions, onGo,
   const boards = withoutWaiting(all, waiting);
   const tomorrow = addDays(today, 1);
   const events = useCalendarEvents(today, tomorrow);
+  const reading = useCalendarReading(today, today);
   const timed = events.filter((event) => !!event.start);
   const load = useDayLoads(lists, timed, true)(today);
   const now = useClock();
@@ -516,7 +517,7 @@ export function TodayBrief({ lists, boards: all, today, actions, mentions, onGo,
       const words = part.open === 0 ? 'brief.lead' : part.named ? (part.done > 0 ? 'brief.namesLeft' : 'brief.names') : part.where.places.length === 1 && part.where.more === 0 ? (part.done > 0 ? 'brief.restAllIn' : 'brief.allIn') : part.done > 0 ? 'brief.restIn' : 'brief.in';
       said.push(filled(t(words, { count: part.open }), { lead: <b>{lead}</b>, places: where(part.where), names: part.named && names(part.named) }));
     } else if (part.kind === 'allDone') said.push(<b>{t('brief.allDone', { count: part.count })}</b>);
-    else if (part.kind === 'nothing') said.push(<b>{t('brief.nothing')}</b>);
+    else if (part.kind === 'nothing') said.push(<b>{t(reading ? 'outlook.reading' : 'brief.nothing')}</b>);
     else if (part.kind === 'noMore') said.push(said.length === 0 ? <b>{t('brief.noMore')}</b> : t('brief.noMore'));
     else if (part.kind === 'over') {
       const { minutes, limit } = part.load;
@@ -1174,6 +1175,7 @@ function UpcomingCalendar({ lists, boards, today, actions, places, onAdd, onStat
   // Outlook's events of the days shown, after each day's own (design/outlook-calendar.md 2.4).
   const fetched = useCalendarEvents(days[0]!, days[days.length - 1]!);
   const events = plain ? eventsShown(fetched, hidden) : [];
+  const reading = useCalendarReading(days[0]!, days[days.length - 1]!);
   const connected = useCalendarAccounts().some((account) => account.status !== 'off');
 
   // As many lines as a day has room for, however tall the window is.
@@ -1348,7 +1350,7 @@ function UpcomingCalendar({ lists, boards, today, actions, places, onAdd, onStat
     </div>
     {nothing && (
       <p className="up-foot">
-        {t('calendar.nothing', { month: toDate(`${month}-01`).toLocaleDateString(locale(), { month: 'long' }) })}{' '}
+        {reading ? t('outlook.reading') : t('calendar.nothing', { month: toDate(`${month}-01`).toLocaleDateString(locale(), { month: 'long' }) })}{' '}
         {!connected && (
           <button type="button" onClick={onCalendars}>
             {t('calendar.connect')}

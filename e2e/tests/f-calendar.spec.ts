@@ -30,6 +30,25 @@ test("Outlook's meetings of today show in Tasks once it is connected", async ({ 
   await expect(app.getByText('Acme demo').first()).toBeVisible({ timeout: 15_000 });
 });
 
+test('a day is not said to be empty while its events are still being read', async ({ app, phone }) => {
+  test.skip(!phone, 'On a computer a day has no such words.');
+  await app.addInitScript(() => {
+    localStorage.setItem('scrawl.googleAccount', JSON.stringify({ name: 'test@gmail.com', email: 'test@gmail.com' }));
+    // Dev's Google answers after 300 ms: here, as slowly as a phone's first reading.
+    const wait = window.setTimeout.bind(window);
+    window.setTimeout = ((run: () => void, ms?: number) => wait(run, ms === 300 ? 4000 : ms)) as typeof window.setTimeout;
+    new MutationObserver(() => {
+      if (document.body?.innerText.includes('Nothing on this day')) (window as { saidEmpty?: boolean }).saidEmpty = true;
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  });
+  await app.reload();
+  await openCalendar(app, phone);
+  await expect(app.getByText('Reading your calendars…')).toBeVisible();
+  await expect(app.getByText('Pilates').first()).toBeVisible({ timeout: 15_000 });
+  await expect(app.getByText('Reading your calendars…')).toHaveCount(0);
+  expect(await app.evaluate(() => (window as { saidEmpty?: boolean }).saidEmpty ?? false)).toBe(false);
+});
+
 test('a task for today is on today in the calendar', async ({ app, phone }) => {
   await openTasks(app, phone);
   if (phone) await app.getByRole('button', { name: 'Create', exact: true }).last().click();

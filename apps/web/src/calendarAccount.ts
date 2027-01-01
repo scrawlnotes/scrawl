@@ -292,16 +292,20 @@ export function calendarAccount(p: CalendarProvider) {
   }
 
   let readingCalendars: Promise<void> | null = null;
+  /** What could not be read the last time: the calendars themselves (`''`), or one's month. Nobody waits for it. */
+  const missed = new Set<string>();
   /** Reads the account's calendars, once at a time. */
   function loadCalendars(): Promise<void> {
     if (state.status !== 'on' || !state.account) return Promise.resolve();
     const account = state.account;
     readingCalendars ??= (async () => {
       try {
-        state = { ...state, calendars: await source().calendars(account) };
+        state = { ...state, calendars: await source().calendars(account), error: null };
+        missed.delete('');
         changed();
         for (const month of wanted.keys()) void loadMonth(month);
       } catch (error) {
+        missed.add('');
         fail(error);
       } finally {
         readingCalendars = null;
@@ -337,11 +341,14 @@ export function calendarAccount(p: CalendarProvider) {
         reading.add(key);
         try {
           cache.set(key, { at: Date.now(), events: await source().events(calendar.id, monthStart(month), monthEnd(month)) });
+          missed.delete(key);
           changed();
         } catch (error) {
           if (isGone(error)) cache.set(key, { at: Date.now(), events: [] });
-          else if (error instanceof RemoteSignedOut) fail(error);
+          else missed.add(key);
           // Offline or busy: what was read stays shown, and is asked again later.
+          if (error instanceof RemoteSignedOut) fail(error);
+          else changed();
         } finally {
           reading.delete(key);
         }
@@ -352,6 +359,8 @@ export function calendarAccount(p: CalendarProvider) {
   /** Reads again what is drawn now: every five minutes while the window is seen, and when it comes back. */
   function refresh() {
     if (state.status !== 'on' || document.visibilityState !== 'visible') return;
+    // The calendars could not be read before, as with no network: once they are, their events follow.
+    if (state.calendars === null && wanted.size > 0) return void loadCalendars();
     for (const month of wanted.keys()) void loadMonth(month);
   }
   if (typeof window !== 'undefined') {
@@ -419,6 +428,14 @@ export function calendarAccount(p: CalendarProvider) {
         }
       }
       return out;
+    },
+
+    /** Whether events from `from` to `to` are still to come for the first time: a day is not said to be empty before. */
+    useReading(from: string, to: string): boolean {
+      const now = useSyncExternalStore(subscribe, () => state);
+      if (now.status !== 'on' || !now.choice.events) return false;
+      if (now.calendars === null) return !missed.has('');
+      return shownCalendars().some((calendar) => monthsOf(from, to).some((month) => !cache.has(`${calendar.id}|${month}`) && !missed.has(`${calendar.id}|${month}`)));
     },
 
     /** The color of one of its calendars; undefined for a calendar not its own. */

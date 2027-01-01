@@ -2,6 +2,13 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.60
+
+Calendar says it is reading your calendars, rather than that a day is empty.
+
+- While events from Google Calendar or Outlook are still coming, a day or a month no longer says there is nothing on it.
+- Calendars that could not be read at first, as with no network, are read again by themselves.
+
 ## 0.1.59
 
 A new device no longer takes events out of your calendar while its spaces are still coming.
