@@ -110,6 +110,7 @@ export async function chooseFolder(title: string): Promise<string | null> {
 const SPACES_KEY = 'scrawl.spaces';
 const REMOVED_KEY = 'scrawl.spacesRemoved';
 const CARRIED_SEEN_KEY = 'scrawl.carriedSeen';
+const LEFT_KEY = 'scrawl.spacesLeft';
 
 /** The spaces removed from this device, by id: what the personal space carries does not bring them back here. */
 export function removedSpaces(): Set<string> {
@@ -130,6 +131,37 @@ export function markSpaceRemoved(id: string, removed: boolean) {
     localStorage.setItem(REMOVED_KEY, JSON.stringify([...ids]));
   } catch {
     // Not kept: the space may come back here with what the personal space carries.
+  }
+}
+
+/** The spaces that left this device with the sign-out of their server, and the order all of them had: signing in to it again brings them back. */
+export interface LeftSpaces {
+  spaces: SpaceEntry[];
+  order: string[];
+}
+
+function allLeft(): Record<string, LeftSpaces> {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(LEFT_KEY) ?? '{}');
+    return kept && typeof kept === 'object' ? (kept as Record<string, LeftSpaces>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Those that left with the server at `url`; null when none did. */
+export function leftSpaces(url: string): LeftSpaces | null {
+  const left = allLeft()[url];
+  return left ? { spaces: readSpaceEntries(left.spaces), order: Array.isArray(left.order) ? left.order : [] } : null;
+}
+
+/** Keeps those that leave with the server at `url`, or with null forgets them, once they are back. */
+export function keepLeftSpaces(url: string, left: LeftSpaces | null) {
+  const { [url]: _, ...others } = allLeft();
+  try {
+    localStorage.setItem(LEFT_KEY, JSON.stringify(left ? { ...others, [url]: left } : others));
+  } catch {
+    // Not kept: they are added again by hand, in Add space.
   }
 }
 
@@ -194,9 +226,15 @@ export async function addSpaceEntry(entry: SpaceEntry): Promise<void> {
   await saveSpaceEntries([...entries, entry]);
 }
 
+const parentOf = (path: string) => path.replace(/[\\/]+[^\\/]*[\\/]*$/, '');
+
+/** Desktop: whether a space's copy is in a folder the person chose, not one Scrawl made for it beside the default notes folder. */
+export const inChosenFolder = (at: string | null | undefined): boolean => !!at && !!defaultFolder && parentOf(at) !== parentOf(defaultFolder);
+
 /**
  * Forgets a space on this device; with `deleteFiles`, its copy here goes too. The shell deletes
- * only a copy it made in the app's data folder: any other folder stays where it is.
+ * only a copy the app made in its data folder, or moved into a folder chosen for it: any other
+ * folder stays where it is.
  */
 export async function removeSpaceEntry(id: string, deleteFiles: boolean): Promise<void> {
   const entry = spaceEntries().find((each) => each.id === id);

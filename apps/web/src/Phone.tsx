@@ -27,7 +27,7 @@ import { PhoneSyncList, PhoneSyncPage, PhoneSyncStrip } from './PhoneSync';
 import { askHome, closeStrip, useHome } from './homeScreen';
 import type { SpaceSyncView } from './sync';
 import { percent, placeName, signInAsk, signInFresh, stripOf } from './SyncViews';
-import { leaveServerSpace, PhoneServerPage, YouAre } from './ServerPeople';
+import { leaveServerSpace, PhoneServerPage, SignOutSheet, spacesOn, YouAre } from './ServerPeople';
 import { hostOf, knownServers, onJoin, pendingJoin } from './servers';
 import { type PersonActions, PhoneSearch, type SearchAction, type Thing } from './Search';
 import { PhoneChatSearch } from './ChatSearch';
@@ -774,6 +774,8 @@ export function Phone(props: PhoneProps) {
   // The app opens on Browse, with nothing over it but the onboarding note when it comes up; gone
   // over to a new version, it comes back to where it was (`left`, below).
   const [place, setPlace] = useState<Place>('browse');
+  // The server's page asks about its spaces here as it is signed out of.
+  const [signingOut, setSigningOut] = useState(false);
   // Where each page was scrolled to, by the page's key: a place's pages are drawn only while it is on screen, and come back there.
   const scrolls = useRef(new Map<number, Map<string, { top: number; left: number }>>());
   const [stacks, setStacks] = useState<Record<Place, Page[]>>(() => ({ search: [root()], browse: [root()], today: [root()], calendar: [root()], chat: [root()], calls: [root()] }));
@@ -2232,7 +2234,13 @@ export function Phone(props: PhoneProps) {
     if (page.kind === 'server') {
       const server = knownServers().find((each) => each.url === page.url);
       if (!server) return <PageFrame title={titleOf(page, of)} nav={nav}>{null}</PageFrame>;
-      const { syncService } = props.settings.values;
+      const { sync, syncService } = props.settings.values;
+      const here = spacesOn(props.spaces, server.url);
+      const signOut = (removing: boolean) => {
+        setSigningOut(false);
+        pop();
+        void syncService.signOutOfServer(server.url, removing);
+      };
       return (
         <PageFrame title={titleOf(page, of)} sub={<YouAre url={server.url} />} nav={nav}>
           <PhoneServerPage
@@ -2241,16 +2249,14 @@ export function Phone(props: PhoneProps) {
             onDevice={props.spaces.map((space) => space.id)}
             onAgents={() => push({ kind: 'section', section: 'agents' })}
             onHelp={() => push({ kind: 'helpNote', id: 'server-running' })}
-            onSignOut={() => {
-              pop();
-              void syncService.signOutOfServer(server.url);
-            }}
+            onSignOut={() => (here.length > 0 ? setSigningOut(true) : signOut(false))}
             onDeleted={() => {
               pop();
-              for (const space of props.spaces) if (space.source?.provider === 'server' && space.source.place.url === server.url) props.settings.values.onRemoveSpace(space.id, true);
+              for (const space of here) props.settings.values.onRemoveSpace(space.id, true);
               void syncService.signOutOfServer(server.url);
             }}
           />
+          {signingOut && <SignOutSheet url={server.url} spaces={here} sync={sync} service={syncService} onSignOut={signOut} onClose={() => setSigningOut(false)} />}
         </PageFrame>
       );
     }

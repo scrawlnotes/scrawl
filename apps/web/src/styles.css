@@ -13449,6 +13449,48 @@ button.st-li:hover,
   font-weight: 600;
 }
 
+/* Signing out of a server: its spaces here leave with it, ticked from the start, and what has not been sent. */
+.dialog.space-remove.sign-out {
+  width: min(440px, calc(100vw - 32px));
+  padding: 20px;
+  border-radius: 12px;
+}
+
+.dialog.sign-out h2 {
+  margin: 0 2px;
+  color: var(--sl-fg);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.dialog.sign-out p.confirm {
+  color: var(--sl-dim);
+}
+
+.dialog.space-remove.sign-out .check input {
+  accent-color: var(--sl-accent);
+}
+
+.dialog.sign-out .say {
+  margin: 0 2px 4px 25px;
+  font-size: 12.5px;
+}
+
+.dialog.space-remove.sign-out .gone {
+  margin: 4px 2px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sl-danger, #e5484d) 12%, transparent);
+  color: var(--sl-fg);
+  font-size: 13px;
+}
+
+.dialog.sign-out .gone .icon {
+  color: var(--sl-danger, #e5484d);
+}
+
 /* Asked with a box to tick first, for what cannot be undone: a room deleted for everyone (design/chat.md 31). */
 .dialog.confirm-check {
   width: min(440px, calc(100vw - 32px));

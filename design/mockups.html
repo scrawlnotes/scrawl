@@ -3466,6 +3466,13 @@ p { margin: 0; max-width: 68ch; }
 .sd-ask .field.empty { color: var(--m-faint); }
 .sd-ask .field.empty .caret { margin-left: 0; }
 .sd-ask .ft .st-btn.del.off { opacity: .45; }
+/* Signing out of a server: whether its spaces leave too, and what has not been sent. */
+.so-ask .ck .bx.no { border: 1.5px solid var(--m-faint); background: none; }
+.so-ask .so-say { margin: 8px 0 0 25px; color: var(--m-dim); font-size: 12.5px; }
+.so-ask .so-lost { display: flex; gap: 9px; margin: 14px 0 0; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--m-p1) 12%, transparent); color: var(--m-fg); }
+.mock .so-ask .so-lost svg { flex: none; width: 16px; height: 16px; margin-top: 1px; color: var(--m-p1); }
+.mb-acts .so-say { padding: 10px 16px 12px; border-top: 1px solid var(--m-line); color: var(--m-dim); font-size: 13px; line-height: 1.4; text-align: center; }
+.mb-acts .so-say + .a::before { left: 0; }
 /* Voice and video calls and meetings (Dec 3, a draft; design/calls.md). The call itself is dark in
    both themes, as in Meet, Zoom and Teams: pictures read best on it. */
 .vc-stage, .vc-mini, .vc-knock, .vc-pcall { --s-fg: #eceef2; --s-dim: #a2a9b4; --s-btn: rgb(255 255 255 / .09); }
@@ -7304,6 +7311,26 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-sdview="sdtyped">Delete: ad yazılınca</button>
         <button type="button" data-sdview="sdonedrive">OneDrive'da</button>
         <button type="button" data-sdview="sdphone">Telefon</button>
+      </span>
+    </div>
+    <div class="scroller"><div class="mock dir-a"></div></div>
+  </section>
+
+  <section class="dir" data-dir="signout">
+    <div class="brief">
+      <div>
+        <span class="letter">SUNUCUDAN ÇIKIŞ · TASLAK</span>
+        <h2>Sunucudan çıkınca space'leri de gitsin</h2>
+        <p>Bugün Sign out sunucuyu listeden kaldırıyor, space'leri cihazda kalıyor ve tek tek kaldırılıyor. Yeni hâlinde Sign out sorar: <b>Remove its 4 spaces too</b> açık gelir; space'ler ve bu cihazdaki kopyaları birlikte gider, sunucuda ve öteki cihazlarda kalır. Kapatılırsa bugünkü gibi olur: space'ler kalır, girişi bekler. Sunucuya gitmemiş değişiklik varsa pencere sayısını ve hangi space'te olduğunu söyler, çünkü kopyayla birlikte silinir. Yeniden girince çıkışta kaldırılan space'ler kendiliğinden geri gelir; tek tek kaldırılmış olan gelmez. Bilgisayarda kişinin kendi seçtiği klasördeki dosyalar diskte kalır ve pencere bunu söyler. Sunucunun bu cihazda hiç space'i yoksa soru çıkmaz, hemen çıkılır. Personal o sunucudaysa cihazdan gitmez, yalnız sync'i durur.</p>
+        <ul class="traits"><li>tek soru</li><li>space'ler birlikte gider</li><li>anahtar açık gelir</li><li>gitmemiş değişiklik uyarısı</li><li>girince geri gelir</li><li>seçilen klasör diskte kalır</li><li>Personal kalır</li></ul>
+      </div>
+      <span class="pick" role="group" aria-label="Sunucudan çıkış görünümü">
+        <button type="button" data-soview="sophone">Telefon: soru</button>
+        <button type="button" data-soview="sophone2">Telefon: sonrası</button>
+        <button type="button" data-soview="soask">Bilgisayar: soru</button>
+        <button type="button" data-soview="solost">Gitmemiş değişiklik</button>
+        <button type="button" data-soview="sokeep">Space'ler kalsın</button>
+        <button type="button" data-soview="soone">Tek space, seçilen klasör</button>
       </span>
     </div>
     <div class="scroller"><div class="mock dir-a"></div></div>
@@ -22891,6 +22918,87 @@ p { margin: 0; max-width: 68ch; }
     if (b) renderSd(sectionSd, b.dataset.sdview);
   });
   renderSd(sectionSd, 'sdpage');
+
+  // Signing out of a server asks whether its spaces leave this device too (Jan 1, a draft). They do
+  // unless it is turned off, and come back with the next sign-in; what has not reached the server is
+  // told first, being deleted with the copy here.
+  var SO_SPACES = ['Acme', 'Website', 'Hiring', 'Support'];
+  var SO_TITLE = 'Sign out of ' + SRV_HOST + '?';
+  var SO_STAY = 'Its spaces stay on the server and on your other devices.';
+  var SO_BACK = ' leave this device with their files here. Sign in again and they come back.';
+  var SO_LOST = '3 changes in Hiring have not reached the server and will be lost.';
+  function soServerPage(one) {
+    return '<span class="st-back">' + ICON.chevl + 'Spaces</span>' +
+      '<div class="st-space tight srv"><div class="top">' + ICON.server + '<b>' + SRV_HOST + '</b><small>You are a member</small></div>' +
+      '<div class="st-row"><span class="fl">Account</span><span class="path plain">kaan@outlook.com</span><span class="btn">Sign out on this device…</span></div>' +
+      '<div class="st-row"><span class="fl">Password</span><span class="path plain">••••••••</span><span class="btn">Change…</span></div>' +
+      '</div>' +
+      '<span class="st-label">Spaces</span>' +
+      '<div class="st-list">' + (one ? ['Acme'] : SO_SPACES).map(function (n) { return spLi({ icon: 'space', name: n, sub: 'On this device' }); }).join('') + '</div>';
+  }
+  /** The question on a computer. `o.keep`: its spaces stay; `o.lost`: changes not sent; `o.one`: a single space, in a folder the person chose. */
+  function soAsk(o) {
+    var say = o.keep ? 'They stay on this device and sync again once you sign in.'
+      : o.one ? 'Acme leaves the sidebar. Its files stay in Documents › Acme, the folder you chose. Sign in again and it comes back.'
+      : 'Acme, Website, Hiring and Support' + SO_BACK;
+    return '<div class="ovl center"><div class="mdlg ci-ask so-ask"><h2>' + SO_TITLE + '</h2>' +
+      '<p>' + (o.one ? 'Acme stays on the server and on your other devices.' : SO_STAY) + '</p>' +
+      '<div class="ck"><span class="bx' + (o.keep ? ' no' : '') + '">' + (o.keep ? '' : ICON.check) + '</span>' + (o.one ? 'Remove Acme from this device too' : 'Remove its 4 spaces from this device too') + '</div>' +
+      '<p class="so-say">' + say + '</p>' +
+      (o.lost ? '<p class="so-lost">' + ICON.warn + '<span>' + SO_LOST + '</span></p>' : '') +
+      '<div class="ft"><span class="st-btn">Cancel</span><span class="st-btn ' + (o.lost ? 'del' : 'go') + '">Sign out</span></div></div></div>';
+  }
+  function soDesk(o) { return function () { return spNoteView('spaceslist') + srvSettings(soServerPage(o.one), soAsk(o)); }; }
+  var SO_VIEWS = { soask: soDesk({}), solost: soDesk({ lost: true }), sokeep: soDesk({ keep: true }), soone: soDesk({ one: true }) };
+  var SO_PHONE_PAGE = mbPage(mbNav('Spaces') + mbHead(SRV_HOST, 'You are a member'),
+    '<div class="mb-form"><div class="mb-group"><div class="mb-fr"><span class="fl">Account</span><span class="in">kaan@outlook.com</span></div>' +
+    '<div class="mb-fr"><span class="fl">Password</span><span class="in">Change…</span>' + MB_CHEV + '</div></div></div>' +
+    '<div class="mb-sec">Spaces</div>' + SO_SPACES.map(function (n) { return mbRow({ icon: 'space', label: n, sub: 'On this phone', chev: false }); }).join('') +
+    '<div class="mb-form"><div class="mb-group"><div class="mb-fr red">Sign out on this phone</div></div></div>');
+  function soPhoneAsk(o) {
+    return MB_DIM + '<div class="mb-acts"><div class="mb-card"><div class="ask"><b>' + SO_TITLE + '</b><small>' + SO_STAY + '</small></div>' +
+      '<div class="a tog">Remove its 4 spaces too<span class="mb-sw' + (o.keep ? '' : ' on') + '"></span></div>' +
+      '<div class="so-say">' + (o.keep ? 'They stay on this phone and sync again once you sign in.' : 'They leave this phone with their files here. Sign in again and they come back.') + '</div>' +
+      (o.lost ? '<div class="gone">' + SO_LOST + '</div>' : '') +
+      '<div class="a red center">Sign out</div></div><div class="mb-card"><div class="a cancel">Cancel</div></div></div>';
+  }
+  /** Settings › Spaces on a phone: `spaces` of the server with what each says, the server listed or not. */
+  function soPhoneList(spaces, listed) {
+    return mbPage(mbNav('Settings', ['Reorder']) + mbHead('Spaces'),
+      '<div class="mb-sec">Personal</div>' + mbRow({ icon: 'space', label: 'Personal', sub: 'OneDrive · My files › Scrawl' }) +
+      '<div class="mb-sec">Shared</div>' + spaces.map(function (s) { return mbRow({ icon: 'space', label: s[0], sub: s[1] }); }).join('') +
+      mbRow({ icon: 'space', label: 'Side projects', sub: 'OneDrive · just you' }) +
+      mbRow({ icon: 'plus', label: 'Add space', chev: false }) +
+      (listed ? '<div class="mb-sec">Servers</div>' + mbRow({ icon: 'server', label: SRV_HOST, sub: 'kaan@outlook.com · Member' }) : ''));
+  }
+  function soPhones(after) {
+    var all = function (sub) { return SO_SPACES.map(function (n, i) { return [n, typeof sub === 'string' ? sub : sub[i]]; }); };
+    return (after ? [
+      mbPhone('Önce: sunucunun dört space’i', soPhoneList(all(SRV_HOST), true), mbTabsSx('browse')),
+      mbPhone('Çıkınca: sunucu da space’leri de gider', soPhoneList([], false), mbTabsSx('browse')),
+      mbPhone('Space’ler kalsın denirse: girişi beklerler', soPhoneList(all('Sign in to sync'), false), mbTabsSx('browse')),
+      mbPhone('Yeniden girince: kendiliğinden gelirler', soPhoneList(all(['Synced just now', 'Syncing 64%', 'Waiting', 'Waiting']), true), mbTabsSx('browse'))
+    ] : [
+      mbPhone('Sunucunun sayfası', SO_PHONE_PAGE, mbTabsSx('browse')),
+      mbPhone('Sign out sorar: anahtar açık gelir', SO_PHONE_PAGE, mbTabsSx('browse') + soPhoneAsk({})),
+      mbPhone('Gitmemiş değişiklik varsa söyler', SO_PHONE_PAGE, mbTabsSx('browse') + soPhoneAsk({ lost: true })),
+      mbPhone('Kapatılırsa: bugünkü gibi kalırlar', SO_PHONE_PAGE, mbTabsSx('browse') + soPhoneAsk({ keep: true }))
+    ]).join('');
+  }
+  function renderSo(section, view) {
+    var mock = section.querySelector('.mock');
+    var phone = view === 'sophone' || view === 'sophone2';
+    mock.dataset.mode = document.documentElement.dataset.theme || 'dark';
+    mock.className = phone ? 'mock dir-a phones four mbs' : 'mock dir-a';
+    mock.innerHTML = phone ? soPhones(view === 'sophone2') : SO_VIEWS[view]();
+    section.querySelectorAll('.brief [data-soview]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.soview === view)); });
+  }
+  var sectionSo = document.querySelector('.dir[data-dir="signout"]');
+  sectionSo.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-soview]');
+    if (b) renderSo(sectionSo, b.dataset.soview);
+  });
+  renderSo(sectionSo, 'sophone');
 
   // Voice and video calls and meetings (Dec 3, a draft; design/calls.md). A call starts from a
   // conversation: a direct message rings, a room does not. A meeting lives in Meetings and has a link

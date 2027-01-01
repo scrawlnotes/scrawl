@@ -55,7 +55,7 @@ export async function phoneSettings(page: Page) {
 }
 
 /** With a server signed in to already, they are listed first; with none, connecting to one is asked at once. */
-async function connectAnother(page: Page) {
+export async function connectAnother(page: Page) {
   const another = page.getByRole('button', { name: 'Connect a server…' });
   const field = page.getByRole('textbox', { name: 'Server address or invite link' });
   await expect(another.or(field).first()).toBeVisible();

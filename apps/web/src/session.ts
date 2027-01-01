@@ -459,6 +459,9 @@ import {
   vaultFolder,
   removedSpaces,
   markSpaceRemoved,
+  inChosenFolder,
+  keepLeftSpaces,
+  leftSpaces,
   carriedSeen,
   setCarriedSeen,
 } from './storage';
@@ -1291,6 +1294,8 @@ export class Session {
     void this.readCreatedTimes();
     // What another device carried through the personal space while this one was closed; then what this one carries.
     void this.takeCarried().then(() => this.carry());
+    // Closed while they were coming back after a sign-in, the rest come now.
+    for (const server of knownServers()) void this.bringBackSpaces(server.url);
     if (!this.serversHeard) {
       this.serversHeard = true;
       onServersChanged(() => void this.carry());
@@ -1925,6 +1930,43 @@ export class Session {
     markSpaceRemoved(id, true);
     await removeSpaceEntry(id, deleteFiles);
     await this.reloadSpaces();
+  }
+
+  /**
+   * The spaces of a server leave this device with its sign-out, their copies too but for one in a
+   * folder the person chose. They are kept in mind for the next sign-in there.
+   */
+  async removeServerSpaces(url: string) {
+    const entries = spaceEntries();
+    const spaces = entries.filter((entry) => entry.source?.provider === 'server' && entry.source.place.url === url);
+    if (spaces.length === 0) return;
+    keepLeftSpaces(url, { spaces, order: entries.map((entry) => entry.id) });
+    for (const space of spaces) await this.removeSpace(space.id, !inChosenFolder(space.folder));
+  }
+
+  /**
+   * Signed in to a server again: the spaces that left with its sign-out come back where they were
+   * in the order, but for one this account is no longer in, and `joined`, which is being added.
+   */
+  async bringBackSpaces(url: string, joined?: string) {
+    const left = leftSpaces(url);
+    if (!left) return;
+    const there = await serverAccount(url)
+      .spaces()
+      .catch(() => null);
+    for (const { id, name, source } of left.spaces) {
+      if (id === joined || !source || spaceEntries().some((entry) => entry.id === id)) continue;
+      const now = there?.find((space) => space.id === source.place.space);
+      if (there && !now) continue;
+      await this.addSpace(now?.name || name || t('settings.space'), source, id, true).catch(() => undefined);
+    }
+    keepLeftSpaces(url, null);
+    const ids = spaceEntries().map((entry) => entry.id);
+    const ordered = inOrderOf(
+      ids,
+      left.order.filter((id) => ids.includes(id)),
+    );
+    if (ordered.join(' ') !== ids.join(' ')) await this.orderSpaces(ordered);
   }
 
   /**

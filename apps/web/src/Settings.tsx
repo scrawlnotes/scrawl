@@ -12,7 +12,7 @@ import { dueLabel, lengthWords } from './Tasks';
 import { ago, bytesOf, CloudIcon, FolderPicker, OwnApp, personalPlace, placeWords, providerName, ServerIcon, sourcePlace, SpaceSyncRow, SyncRow, ThisDevice, useTicking } from './SyncViews';
 import { paletteOf, type Shade, THEMES, type Theme, themeById } from './themes';
 import { ConnectStep, serverFailure, signInWords } from './ServerConnect';
-import { ROLE_WORD, ServerMembers, ServerOut, ServerPage, useSpaceManage } from './ServerPeople';
+import { ROLE_WORD, ServerMembers, ServerOut, ServerPage, SignOutDialog, spacesOn, useSpaceManage } from './ServerPeople';
 import { ServerSignIns } from './ServerSignIn';
 import { hostOf, knownServers, type KnownServer, noteRole, pendingJoin, serverAccount, type SignInWhy, signInWhy, tookJoin, useKnownServers } from './servers';
 import { LazyBoundary } from './LazyBoundary';
@@ -1273,6 +1273,8 @@ function Spaces(values: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'spaceName
   const [adding, setAdding] = useState(() => !!addingAs || !!pendingJoin() || !!values.initialAdding);
   // A server's page, by its address.
   const [serverPage, setServerPage] = useState<string | null>(null);
+  // Signing out of it asks about its spaces here.
+  const [signingOut, setSigningOut] = useState(false);
   // A space the server's page opens at, its people shown: one just opened there for others.
   const [serverSpace, setServerSpace] = useState<string | null>(null);
   // A server's space being added from its page, chosen in the window already.
@@ -1325,6 +1327,12 @@ function Spaces(values: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'spaceName
   }
   const onServer = serverPage ? servers.find((each) => each.url === serverPage) : undefined;
   if (onServer) {
+    const here = spacesOn(spaces, onServer.url);
+    const signOut = (removing: boolean) => {
+      setSigningOut(false);
+      setServerPage(null);
+      void syncService.signOutOfServer(onServer.url, removing);
+    };
     return (
       <>
         <ServerPage
@@ -1343,16 +1351,14 @@ function Spaces(values: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'spaceName
           }}
           {...(values.onSection && { onAgents: () => values.onSection!('agents') })}
           {...(values.onHelp && { onHelp: () => values.onHelp!('server-running', 'Updating', 'spaces') })}
-          onSignOut={() => {
-            setServerPage(null);
-            void syncService.signOutOfServer(onServer.url);
-          }}
+          onSignOut={() => (here.length > 0 ? setSigningOut(true) : signOut(false))}
           onDeleted={() => {
             setServerPage(null);
-            for (const space of spaces) if (space.source?.provider === 'server' && space.source.place.url === onServer.url) onRemoveSpace(space.id, true);
+            for (const space of here) onRemoveSpace(space.id, true);
             void syncService.signOutOfServer(onServer.url);
           }}
         />
+        {signingOut && <SignOutDialog url={onServer.url} spaces={here} sync={sync} service={syncService} onSignOut={signOut} onClose={() => setSigningOut(false)} />}
         {add}
       </>
     );
@@ -1876,7 +1882,7 @@ export function useAddSpace({ service, account: given, me, onSaveProfile, onAdd,
    * password set with a link: there is nothing to add, and Add space closes.
    */
   const connected = (signedIn: KnownServer, after?: { joined: ServerSpace } | { reset: true }) => {
-    service.signedInToServer(signedIn);
+    service.signedInToServer(signedIn, after && 'joined' in after ? after.joined.id : undefined);
     setServers(knownServers());
     setConnecting(false);
     setWhere(signedIn.url);

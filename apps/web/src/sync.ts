@@ -57,6 +57,8 @@ const EVERY_MS = 60_000;
 const SERVER_AFTER_SAVE_MS = 1000;
 /** How often a turn's progress is shown at most; the engine tells it far more often. */
 const PROGRESS_MS = 150;
+/** How long signing out of a server waits for its spaces to be counted. */
+const RECOUNT_MS = 3000;
 const CONNECTION = 'scrawl.sync';
 /** The place the personal space left, its copy there to be deleted once the new place has had a turn. */
 const CLEAR = 'scrawl.syncClear';
@@ -994,11 +996,13 @@ export class SyncService {
 
   /**
    * Signed in to a server, or set it up: this device takes the account's id, the person being one
-   * on every device, and its name and email where Profile has none; its spaces here sync again.
+   * on every device, and its name and email where Profile has none; its spaces here sync again,
+   * and those that left with its sign-out come back. `joined` is a space the sign-in adds itself.
    */
-  signedInToServer(server: KnownServer) {
+  signedInToServer(server: KnownServer, joined?: string) {
     this.session.takeAccount(server);
     this.signedInTo(server.url);
+    void this.session.bringBackSpaces(server.url, joined);
   }
 
   /** Signed in to a server again: its live channel opens with the new key, and its spaces here sync. */
@@ -1056,8 +1060,34 @@ export class SyncService {
     return notYet && url ? 'notYet' : null;
   }
 
-  /** Signs out of a server on this device, as the person asked: its channel closes, and its spaces say so until it is signed in to again. */
-  async signOutOfServer(url: string) {
+  /**
+   * Before a server's spaces may leave this device: counts again what in them has not gone there,
+   * and sends what can go, which clears the count. A turn that runs long is not waited for.
+   */
+  async recountServer(url: string) {
+    const units = [...this.units.values()].filter((unit) => unit.space !== null && unit.connection?.server === url);
+    await this.session.beforeSync();
+    await Promise.race([Promise.all(units.map((unit) => this.countNotSent(unit))), new Promise((done) => window.setTimeout(done, RECOUNT_MS))]);
+    for (const unit of units) if (unit.notSent > 0) this.syncNow(unit.space, false);
+  }
+
+  /**
+   * Signs out of a server on this device, as the person asked: its channel closes, and its spaces
+   * say so until it is signed in to again. With `removing` they leave this device first, each
+   * once its turn ended.
+   */
+  async signOutOfServer(url: string, removing = false) {
+    try {
+      if (removing) {
+        await Promise.all([...this.units.values()].flatMap((unit) => (unit.space !== null && unit.connection?.server === url ? [this.forgetSpace(unit.space)] : [])));
+        await this.session.removeServerSpaces(url);
+      }
+    } finally {
+      await this.leaveServer(url);
+    }
+  }
+
+  private async leaveServer(url: string) {
     this.lives.get(url)?.stop();
     this.lives.delete(url);
     this.liveOn.delete(url);

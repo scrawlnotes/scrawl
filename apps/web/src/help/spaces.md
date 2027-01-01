@@ -10,6 +10,8 @@ With more than one space, each is a heading in the sidebar that folds. Drag a he
 
 **Settings › Spaces** lists them all. **Add space…** adds one: a OneDrive folder someone shared with you, or a space on a server. Removing a space takes it off this device only; it stays where it syncs and on your other devices. **Leave space…**, for a space on a server, takes you out of it: you no longer open it, in Chat or with your agents, and what you did there stays. Its last manager cannot leave until someone else is one; the server's owner and admins can, as they manage it from the server's page.
 
+**Sign out on this device**, on a server's page, asks whether its spaces leave this device too. They come back once you sign in again.
+
 On a server you own or are an admin of, you can open a space for others: untick **Add me to this space** in Add space…. It is not on your devices, in Chat or for your agents. The server's page in **Settings › Spaces** lists it; its **People** there invite and make managers, and **Join** brings you into it when you want.
 
 **Delete space…**, at the foot of a shared space's page, deletes it for everyone in it. On a server its managers can delete it, and everything in it goes for good, its rooms too; direct messages stay. In OneDrive only the folder's owner can, and the folder goes to the OneDrive recycle bin. Type the space's name to delete it. The others keep their copy until they remove it; your personal space is never deleted.

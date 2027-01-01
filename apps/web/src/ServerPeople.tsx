@@ -12,7 +12,9 @@ import { serverFailure } from './ServerConnect';
 import { ChangePassword, SignInEmail, signInNote, useSignIn } from './ServerSignIn';
 import { hostOf, type KnownServer, knownServers, noteRole, serverAccount, useKnownServers, useServerUpdates } from './servers';
 import type { SpaceView } from './session';
-import { ActionSheet, Sheet } from './sheets';
+import { ActionSheet, overAll, Sheet, useActsPlace, useLeaving, useOneDim } from './sheets';
+import { inChosenFolder } from './storage';
+import type { SyncService, SyncSnapshot } from './sync';
 import { ServerIcon } from './SyncViews';
 import { dueLabel } from './Tasks';
 
@@ -572,6 +574,137 @@ function DeleteAccountSheet({ server, onDeleted, onClose }: { server: KnownServe
   );
 }
 
+/** The spaces on this device that live on a server. */
+export const spacesOn = (spaces: SpaceView[], url: string) => spaces.filter((space) => space.source?.provider === 'server' && space.source.place.url === url);
+
+const listed = (spaces: { name: string }[]) => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(spaces.map((space) => space.name));
+
+interface SignOutProps {
+  url: string;
+  /** Its spaces on this device, at least one. */
+  spaces: SpaceView[];
+  sync: SyncSnapshot;
+  service: SyncService;
+  /** Signs out; `removing` when its spaces leave this device too. */
+  onSignOut: (removing: boolean) => void;
+  onClose: () => void;
+}
+
+/**
+ * Signing out of a server asks whether its spaces here leave too, which they do unless it is
+ * turned off: what becomes of them either way, and what in them has not reached the server and
+ * goes with them. Signing out waits for that to be counted.
+ */
+function useSignOut({ url, spaces, sync, service }: SignOutProps, phone: boolean) {
+  const [removing, setRemoving] = useState(true);
+  const [counted, setCounted] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void service
+      .recountServer(url)
+      .catch(() => undefined)
+      .then(() => live && setCounted(true));
+    return () => {
+      live = false;
+    };
+  }, [service, url]);
+  const count = spaces.length;
+  const names = listed(spaces);
+  const chosen = spaces.filter((space) => inChosenFolder(space.folder));
+  const goes = () => {
+    if (chosen.length === count) return t('server.signOutGoesChosen', { count, names, folder: chosen[0]!.folder! });
+    const text = t(phone ? 'server.signOutGoesPhone' : 'server.signOutGoes', { count, names });
+    return chosen.length > 0 ? `${text} ${t('server.signOutChosen', { count: chosen.length, names: listed(chosen) })}` : text;
+  };
+  // What is in a folder that stays is not lost.
+  const unsent = sync.all.filter((unit) => unit.notSent > 0 && spaces.some((space) => space.id === unit.space && !chosen.includes(space)));
+  return {
+    removing,
+    setRemoving,
+    counted,
+    title: t('server.signOutTitle', { host: hostOf(url) }),
+    stay: t('server.signOutStay', { count, names }),
+    remove: t(phone ? 'server.signOutRemovePhone' : 'server.signOutRemove', { count, names }),
+    say: removing ? goes() : t('server.signOutKeeps', { count }),
+    lost: removing && unsent.length > 0 ? t('server.signOutLost', { count: unsent.reduce((sum, unit) => sum + unit.notSent, 0), names: listed(unsent) }) : null,
+  };
+}
+
+export function SignOutDialog(props: SignOutProps) {
+  const s = useSignOut(props, false);
+  return (
+    <Dialog label={s.title} className="space-remove sign-out" onClose={props.onClose}>
+      <h2>{s.title}</h2>
+      <p className="confirm">{s.stay}</p>
+      <label className="check">
+        <input type="checkbox" checked={s.removing} onChange={(event) => s.setRemoving(event.target.checked)} />
+        <span>{s.remove}</span>
+      </label>
+      <p className="say">{s.say}</p>
+      {s.lost && (
+        <p className="gone" role="alert">
+          <Icon name="warn" />
+          <span>{s.lost}</span>
+        </p>
+      )}
+      <div className="dialog-actions">
+        <button type="button" onClick={props.onClose}>
+          {t('dialog.cancel')}
+        </button>
+        <button type="button" className={s.lost ? 'danger' : 'primary'} disabled={!s.counted} onClick={() => props.onSignOut(s.removing)}>
+          {t('server.signOutAction')}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+export function SignOutSheet(props: SignOutProps) {
+  const { onClose, onSignOut } = props;
+  const s = useSignOut(props, true);
+  const place = useActsPlace();
+  const back = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useLeaving(back, panel);
+  useOneDim(back);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return overAll(
+    <>
+      <div ref={back} className="mb-acts-back" onClick={onClose} />
+      <div ref={panel} className="mb-acts" role="alertdialog" aria-label={s.title} style={place}>
+        <div className="mb-card">
+          <div className="ask">
+            <b>{s.title}</b>
+            <small>{s.stay}</small>
+          </div>
+          <button type="button" className="a tog" role="switch" aria-checked={s.removing} onClick={() => s.setRemoving(!s.removing)}>
+            <span className="lb">{s.remove}</span>
+            <span className={s.removing ? 'mb-sw on' : 'mb-sw'} />
+          </button>
+          <div className="say">{s.say}</div>
+          {s.lost && (
+            <div className="gone" role="alert">
+              {s.lost}
+            </div>
+          )}
+          <button type="button" className="a red center" disabled={!s.counted} onClick={() => onSignOut(s.removing)}>
+            {t('server.signOutAction')}
+          </button>
+        </div>
+        <div className="mb-card">
+          <button type="button" className="a cancel" onClick={onClose}>
+            {t('dialog.cancel')}
+          </button>
+        </div>
+      </div>
+    </>,
+  );
+}
+
 /**
  * What a manager does to someone in the space: make them a manager or a member again, take them
  * out. The server's owner and admins are taken out only by the owner or an admin.
@@ -1060,6 +1193,7 @@ export function ServerPage({ server, mine, openAt, onDevice, onAdd, onBack, onSi
           </span>
           <button type="button" onClick={onSignOut}>
             {t('server.signOut')}
+            {onDevice.length > 0 && '…'}
           </button>
         </div>
         <div className="st-row">
@@ -1098,7 +1232,6 @@ export function ServerPage({ server, mine, openAt, onDevice, onAdd, onBack, onSi
             )}
           </div>
         )}
-        <p className="st-note">{t('server.signOutText')}</p>
         {p.role === 'owner' ? (
           <p className="st-note">{t('server.deleteAccountOwner')}</p>
         ) : (
@@ -1363,7 +1496,6 @@ export function PhoneServerPage({ server, mine, onDevice, onSignOut, onDeleted, 
           </button>
         </div>
       </div>
-      <p className="mb-p">{t('server.signOutText')}</p>
       {p.role === 'owner' ? (
         <p className="mb-p">{t('server.deleteAccountOwner')}</p>
       ) : (

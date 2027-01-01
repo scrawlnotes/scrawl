@@ -59,7 +59,7 @@ export function stillOf(each: HTMLElement, scrollers: string): { copy: HTMLEleme
  * choice or the caller, it goes so, without the callers knowing. In React's StrictMode an effect is
  * undone and done again at once: the copy is put in a moment later, only if it was not.
  */
-function useLeaving(back: RefObject<HTMLElement | null>, panel: RefObject<HTMLElement | null>) {
+export function useLeaving(back: RefObject<HTMLElement | null>, panel: RefObject<HTMLElement | null>) {
   const alive = useRef(false);
   useLayoutEffect(() => {
     alive.current = true;
@@ -100,7 +100,7 @@ function useLeaving(back: RefObject<HTMLElement | null>, panel: RefObject<HTMLEl
 
 /** The dims on screen, the lowest first: only the top one is seen, so a sheet over another does not darken the page twice. */
 const dims: HTMLElement[] = [];
-function useOneDim(dim: RefObject<HTMLElement | null>) {
+export function useOneDim(dim: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const mine = dim.current!;
     dims.at(-1)?.classList.add('mb-under');
