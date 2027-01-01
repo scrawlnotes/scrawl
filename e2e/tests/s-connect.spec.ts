@@ -180,6 +180,9 @@ test('a code brings the spaces removed from the device before, signed in to it o
   await browse(second, phone);
   await expect(row(second, other.name)).toBeVisible({ timeout: 20_000 });
 
+  // The window that brings them closes once they are all in.
+  await expect(second.getByRole('dialog')).toHaveCount(0, { timeout: 20_000 });
+
   // With all of them here there is nothing left to do.
   await second.goto(link);
   await expect(ask.getByText('This device is signed in as Mert already.')).toBeVisible();
