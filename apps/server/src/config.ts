@@ -20,7 +20,7 @@ export interface Config {
   callsIp: string | null;
 }
 
-export const VERSION = '0.2.89';
+export const VERSION = '0.2.90';
 
 /**
  * The lowest sync level a device must tell in its Scrawl-Sync header to sync a space here
