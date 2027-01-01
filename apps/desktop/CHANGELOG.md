@@ -2,6 +2,21 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.57
+
+Scrawl updates itself, joining a team takes one sign-in, and Calls has a screen of its own.
+
+- A new version comes by itself while the window is closed. While it is open, Scrawl asks once for each version, and Update to in the sidebar stays until you update.
+- Updated with its window open, Scrawl opens with its window again, not in the tray.
+- An invite opens in the app, and Add a device in Settings › Profile signs in your phone or another computer with a code. Your spaces come with it.
+- Calls is under Chat: the people to call, what is going on, what is coming and what is over, in one list. A call opens its own window.
+- Another app can write in a room: add a webhook in the room's Info.
+- People are added to a public room, and taken out of it, as in a private one.
+- Signing out of a server takes its spaces along, and signing in brings them back.
+- Setting up sync asks one thing at a time.
+- A card, a task or a setting changed just as Scrawl closes is no longer lost.
+- A conversation first opened on a new device shows its earlier messages too.
+
 ## 0.1.56
 
 Cards under a card, more than one person on a card, a right click on every screen, and Calendar on its own.
