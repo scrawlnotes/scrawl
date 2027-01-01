@@ -227,18 +227,18 @@
 			path = bindings;
 			sourceTree = "<group>";
 		};
-		"TEMP_36E4C1A2-65BB-478E-B678-3B6C0BEB7668" /* arm64 */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			path = arm64;
-			sourceTree = "<group>";
-		};
-		"TEMP_ED11D4F4-389B-4A2C-86A0-983095C7E4C6" /* x86_64 */ = {
+		"TEMP_46984666-2116-4F56-B5DF-558A3888F6F2" /* x86_64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
 			path = x86_64;
+			sourceTree = "<group>";
+		};
+		"TEMP_7490F029-7A49-45EA-A66C-D53E408233BA" /* arm64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = arm64;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -293,6 +293,9 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					AACF6C098250273EED544D3E = {
+						DevelopmentTeam = ZDTWBUUYUS;
+					};
 				};
 			};
 			buildConfigurationList = A0B17F6376EC61FEA17821C1 /* Build configuration list for PBXProject "scrawl" */;
@@ -471,6 +474,7 @@
 					arm64,
 				);
 				CODE_SIGN_ENTITLEMENTS = Notify/scrawl_notify.entitlements;
+				DEVELOPMENT_TEAM = ZDTWBUUYUS;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = Notify/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -611,6 +615,7 @@
 					arm64,
 				);
 				CODE_SIGN_ENTITLEMENTS = Notify/scrawl_notify.entitlements;
+				DEVELOPMENT_TEAM = ZDTWBUUYUS;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				INFOPLIST_FILE = Notify/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

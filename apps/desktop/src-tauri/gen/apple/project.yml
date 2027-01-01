@@ -133,6 +133,8 @@ targets:
       base:
         PRODUCT_NAME: ScrawlNotify
         PRODUCT_BUNDLE_IDENTIFIER: app.scrawlnotes.notify
+        # Tauri gives APPLE_DEVELOPMENT_TEAM to the app's target alone.
+        DEVELOPMENT_TEAM: ZDTWBUUYUS
         ARCHS: [arm64]
         ENABLE_USER_SCRIPT_SANDBOXING: false
     postBuildScripts:
