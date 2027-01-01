@@ -913,3 +913,33 @@ Public room'lara da kişi eklemek istendi. 8 Kasım'da public'in üyesi yok deni
 - **Aynı kalan:** herkes bulur, katılmadan okur, Join ile katılır. `general`'da herkes zaten vardır: People, ekleme ve çıkarma yoktur.
 
 **Teknik:** `chat.ts` `add` ve `leave` public'i de alır, `startRead` Join ile ortaktır; veritabanı değişmez. Eski sunucuda public'e sonradan ekleme ve çıkarma "It could not be changed" der. Testler: `chat.test.ts`, `chatStore.test.ts`, `i-chat.spec.ts`.
+
+## 35. Webhook: başka uygulama odaya yazar (1 Ocak 2027)
+
+Slack'teki gibi dışarıdan mesaj almak istendi: test uygulaması bitince "Tests passed" yazsın. Her webhook bir room'a aittir ve kendi adresi vardır. Taslak: `design/mockups.html`, Mesajlaşma, **whroom** ile başlayan on bir ekran (telefon **chphone14** ve **chphone15**).
+
+### Kararlar
+
+- **Kim ekler:** room'u açan ve space'in Manager'ları; `general`'da yalnız Manager'lar. Ötekiler webhook'ları görmez, yalnız mesajları görür. DM'de ve toplantıda webhook yoktur.
+- **Nerede:** bilgisayarda Info › Settings'in üstünde Webhooks kartı, telefonda room'un sayfasında Webhooks satırı ve sayfası. `general`'ın Settings'i yalnız Manager'a görünür, içinde yalnız Webhooks vardır.
+- **Ekleme:** yalnız ad sorulur (en çok 40 karakter), sonra adres bir kez gösterilir. Kaybolursa silinip yenisi eklenir. Ad sonradan değişmez.
+- **Silme:** sorulur; adres hemen kapanır, yazdıkları room'da kendi adıyla kalır.
+- **Mesaj:** "Test app · Webhook", gri kare yüz. Kimse düzenleyemez; silmek, tepki, cevap, iletme, To task ve To card her mesajdaki gibidir.
+- **Mention ve haber:** metindeki `@room` ve `@Ad` mention olur. Mesaj room'un bildirim seçimine uyar: varsayılan All'da herkese haber verir, ekleyene de. Ajan uyandırmaz.
+- **Kapsam dışı:** Slack'in `blocks` ve `attachments` alanları, dosya, düğme, webhook'tan kart ya da görev açma, iki yönlü bot.
+
+### Adres ve istek
+
+```bash
+curl https://<sunucu>/hook/<anahtar> -H 'Content-Type: application/json' -d '{"text": "Tests passed"}'
+```
+
+Cevap Slack'inki gibi düz `ok`'tur. Ötekiler: adres yok ya da silinmiş 404, room arşivde 410, `text` boş 400, mesaj çok uzun 422, istek 256 KB'tan büyük 413, çok sık 429.
+
+### Teknik
+
+- **Anahtar:** 32 rastgele bayt; veritabanında yalnız özeti durur (`webhooks.key_hash`). Silinince satır kalır, özeti boşalır: eski mesajların adı buradan gelir.
+- **Mesaj:** `messages.webhook_id`; `author_id` webhook'u ekleyendir, misafirde olduğu gibi. Bu yüzden "benim mesajım" diye bakan her yer `webhook` taşıyanı ayırır: düzenleme, okunmamış sayısı, tepki bildirimi, aramada From, hesap silme.
+- **Yollar:** `GET`/`POST /api/v1/chat/:id/webhooks`, `DELETE …/:webhook`, dışarıya `POST /hook/:key`.
+- **Eski istemci ve sunucu:** eski masaüstü mesajı ekleyenin adıyla gösterir. Eski sunucuda liste gelmez, kart ve satır görünmez.
+- **Testler:** `chat.test.ts` (sunucu ve core), `i-chat.spec.ts`.

@@ -788,6 +788,19 @@ class OneServer {
     return this.client.shared(chat);
   }
 
+  /** A room's webhooks (design/chat.md 35). */
+  webhooks(chat: string) {
+    return this.client.webhooks(chat);
+  }
+
+  addWebhook(chat: string, name: string) {
+    return this.client.addWebhook(chat, name);
+  }
+
+  removeWebhook(chat: string, webhook: string) {
+    return this.client.removeWebhook(chat, webhook);
+  }
+
   /** A conversation's export, its days and times as this device has them. */
   exportZip(chat: string) {
     return this.client.export(chat, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');

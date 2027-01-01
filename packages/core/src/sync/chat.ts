@@ -44,7 +44,7 @@ export interface ChatMessage {
   body: string;
   mentions: string[];
   mentionsRoom: boolean;
-  replyTo: { id: string; author: string; text: string; file: string | null; deleted: boolean } | null;
+  replyTo: { id: string; author: string; webhook?: string; text: string; file: string | null; deleted: boolean } | null;
   forwarded: { chat: string; kind: ChatKind; name: string; author: string; authorName: string } | null;
   files: ChatFile[];
   reactions: { emoji: string; people: string[] }[];
@@ -52,6 +52,8 @@ export interface ChatMessage {
   preview?: LinkPreview;
   /** A meeting's guest wrote it (design/calls.md 12.5): their name; author is whoever let them in. */
   guest?: { id: string; name: string };
+  /** Another app wrote it through a room's webhook (design/chat.md 35): the webhook's name; author is whoever added it. */
+  webhook?: { id: string; name: string };
   /** A call's one message (design/calls.md 2.6): the call as it now is; its body is empty. */
   call?: CallState;
   at: number;
@@ -120,8 +122,8 @@ export interface LinkPreview {
   image?: { hash: string; type: string };
 }
 
-/** Whether a message is new to a person: not their own, unless their agent wrote it and mentions them (design/agent-wake.md 2). */
-export const tellsMe = (message: ChatMessage, me: string, chat?: Pick<ChatInfo, 'agent'>) => message.author !== me || (message.agent !== null && (!!chat?.agent || message.mentions.includes(me)));
+/** Whether a message is new to a person: not their own, unless their agent wrote it and mentions them (design/agent-wake.md 2); a webhook's is no one's own. */
+export const tellsMe = (message: ChatMessage, me: string, chat?: Pick<ChatInfo, 'agent'>) => message.author !== me || !!message.webhook || (message.agent !== null && (!!chat?.agent || message.mentions.includes(me)));
 
 export interface ChatInfo {
   id: string;
@@ -194,7 +196,17 @@ export interface MeetingInput {
 /** A conversation's files and links, the latest first, for its Info window (design/chat.md, 8.1). */
 export interface ChatShared {
   files: { message: string; author: string; at: number; file: ChatFile }[];
-  links: { message: string; author: string; at: number; url: string; text: string }[];
+  links: { message: string; author: string; webhook?: string; at: number; url: string; text: string }[];
+}
+
+/** A room's webhook (design/chat.md 35), as whoever changes the room sees it: never its address, which is told once, as it is added. */
+export interface ChatWebhook {
+  id: string;
+  name: string;
+  addedBy: string;
+  addedAt: number;
+  /** When its last message came. */
+  usedAt: number | null;
 }
 
 /** What changed after a cursor: every conversation someone is in as it now is, and the messages new or changed. */
@@ -369,6 +381,21 @@ export class ChatClient {
   /** Deletes a room for everyone, with its messages and files (design/chat.md 31). */
   async deleteRoom(chat: string): Promise<void> {
     const response = await this.client.request(`/chat/${encodeURIComponent(chat)}`, { method: 'DELETE' });
+    if (!response.ok) throw await errorOf(response);
+  }
+
+  /** A room's webhooks; refused to whoever cannot change the room. */
+  webhooks(chat: string): Promise<ChatWebhook[]> {
+    return this.client.json(`/chat/${encodeURIComponent(chat)}/webhooks`);
+  }
+
+  /** Adds a webhook: its address comes back this once. */
+  addWebhook(chat: string, name: string): Promise<{ webhook: ChatWebhook; url: string }> {
+    return this.client.json(`/chat/${encodeURIComponent(chat)}/webhooks`, json('POST', { name }));
+  }
+
+  async removeWebhook(chat: string, webhook: string): Promise<void> {
+    const response = await this.client.request(`/chat/${encodeURIComponent(chat)}/webhooks/${encodeURIComponent(webhook)}`, { method: 'DELETE' });
     if (!response.ok) throw await errorOf(response);
   }
 
@@ -685,7 +712,7 @@ const RUN_MS = 5 * 60 * 1000;
 
 /** Whether a message runs on under the face of the one before it: the same writer, within five minutes, the same day. */
 export function continues(before: ChatMessage | undefined, message: ChatMessage): boolean {
-  if (!before || before.author !== message.author || before.agent !== message.agent || before.guest?.id !== message.guest?.id) return false;
+  if (!before || before.author !== message.author || before.agent !== message.agent || before.guest?.id !== message.guest?.id || before.webhook?.id !== message.webhook?.id) return false;
   if (message.forwarded || message.at - before.at > RUN_MS) return false;
   return new Date(before.at).toDateString() === new Date(message.at).toDateString();
 }

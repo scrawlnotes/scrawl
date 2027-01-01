@@ -32,7 +32,7 @@ import { MentionList, useMentions } from './Mentions';
 import { useWakeable, wakeableKnown } from './wakeable';
 import { Icon, type IconName } from './Icon';
 import { isGround, useGround, useRightClick } from './rightClick';
-import { Face, leadOf, messageTo, namesOf, others, shortDay, timeOf, titleOf, untilOf } from './ChatFaces';
+import { Face, leadOf, messageTo, namesOf, others, shortDay, timeOf, titleOf, untilOf, writerOf } from './ChatFaces';
 import { BrowseRoomsDialog, ChatInfoDialog, conversationMenu, type InfoTab, NewMessageDialog, NewRoomDialog, spacesOf } from './ChatRooms';
 import { ChatResults } from './ChatSearch';
 import { alertsElsewhere, type Chip, chosen, fits, loadChip, loadFolded, loadSpace, saveChip, saveFolded, saveSpace, spaceChoices, type Where, within } from './chatFilter';
@@ -1022,14 +1022,14 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
     window.setTimeout(() => setFlash(null), 1600);
   };
 
-  const mine = (message: ChatMessage) => message.author === server.me && !message.agent && !message.guest;
+  const mine = (message: ChatMessage) => message.author === server.me && !message.agent && !message.guest && !message.webhook;
   /** Where a message is, as its link back and Forward name it: #dev, or a direct message. */
   const where = chat.kind === 'direct' ? t('chat.aDirect') : `#${chat.name}`;
   /** A task or a card from a message: its first line, and its words with a link back to it under them. */
   const made = (message: ChatMessage) => {
     const first = plainText(message.body.split('\n').find((line) => line.trim()) ?? '') || message.files[0]?.name || '';
-    const back = `[${t('chat.fromLink', { where, name: nameOf(message.author), day: shortDay(message.at) })}](${chatLink(server.url, chat.id, message.id)})`;
-    return { title: first.slice(0, 200), description: message.body.trim() ? `${message.body.trim()}\n\n${back}` : back, from: `${where} · ${nameOf(message.author)}` };
+    const back = `[${t('chat.fromLink', { where, name: writerOf(message, nameOf), day: shortDay(message.at) })}](${chatLink(server.url, chat.id, message.id)})`;
+    return { title: first.slice(0, 200), description: message.body.trim() ? `${message.body.trim()}\n\n${back}` : back, from: `${where} · ${writerOf(message, nameOf)}` };
   };
   const messageMenu = (event: MouseEvent, message: ChatMessage) => {
     const image = imageAt(message, event.target);
@@ -1065,7 +1065,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
       items.push({ label: t('chat.copyMessage'), icon: 'copy', apart: !!selected && items.length === 1, run: () => void copy(readableText(message.body), message.body).catch(() => undefined) });
       items.push({ label: t('chat.copyMarkdown'), icon: 'copy', run: () => void copy(message.body).catch(() => undefined) });
     }
-    if (message.author === server.me && message.preview) items.push({ label: t('chat.removePreview'), icon: 'close', run: () => void one?.removePreview(message.id).catch(() => undefined) });
+    if (message.author === server.me && !message.webhook && message.preview) items.push({ label: t('chat.removePreview'), icon: 'close', run: () => void one?.removePreview(message.id).catch(() => undefined) });
     const task = made(message);
     items.push({ label: t('chat.toTask'), icon: 'tasks', apart: true, run: () => links.toTask(task.title, task.description, task.from) });
     items.push({ label: t('chat.toCard'), icon: 'board', run: () => links.toCard(task.title, task.description, task.from) });
@@ -1392,10 +1392,10 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
         <ForwardDialog
           server={server}
           message={forwarding}
-          face={<Face id={forwarding.author} name={nameOf(forwarding.author)} size="sm" />}
+          face={<Face id={forwarding.author} name={writerOf(forwarding, nameOf)} size="sm" webhook={!!forwarding.webhook} />}
           from={
             <>
-              <b>{nameOf(forwarding.author)}</b> · {where} · {timeOf(forwarding.at)}
+              <b>{writerOf(forwarding, nameOf)}</b> · {where} · {timeOf(forwarding.at)}
             </>
           }
           titleOf={(each) => titleOf(each, server.me)}
@@ -1478,7 +1478,7 @@ const MessageRow = memo(function MessageRow(props: {
   const { message, cont, nameOf, me } = props;  const press = usePress(props.onHold, props.onSwipe);
   const quote = message.replyTo && props.quoted ? { ...message.replyTo, text: props.quoted.body, file: props.quoted.files[0]?.type ?? null, deleted: props.quoted.deleted !== null } : message.replyTo;
   // A meeting's guest wrote it (design/calls.md 3.6): their name, though whoever let them in is its author.
-  const name = message.guest ? t('call.guestName', { name: message.guest.name }) : nameOf(message.author);
+  const name = message.guest ? t('call.guestName', { name: message.guest.name }) : writerOf(message, nameOf);
   // An agent's message is the agent's, with its person after it: "Claude Code (Laptop) · Kaan".
   const agent = message.agent ? message.agentName || t('chat.agent') : null;
   const html = useMemo(() => {
@@ -1509,13 +1509,14 @@ const MessageRow = memo(function MessageRow(props: {
           <Icon name="reply" />
         </span>
       )}
-      {cont ? <span className="tm" title={fullTime(message.at)}>{timeOf(message.at)}</span> : <Face id={message.agent ?? message.guest?.id ?? message.author} name={agent ?? message.guest?.name ?? name} agent={!!agent} />}
+      {cont ? <span className="tm" title={fullTime(message.at)}>{timeOf(message.at)}</span> : <Face id={message.agent ?? message.guest?.id ?? message.author} name={agent ?? message.guest?.name ?? name} agent={!!agent} webhook={!!message.webhook} />}
       <div className="bx">
         {!cont && (
           <div className="hd">
             <b>
               {agent ?? name}
               {agent && <span className="of"> · {name}</span>}
+              {message.webhook && <span className="of"> · {t('chat.webhook')}</span>}
             </b>
             <span className="t" title={fullTime(message.at)}>{timeOf(message.at)}</span>
           </div>
@@ -1528,7 +1529,7 @@ const MessageRow = memo(function MessageRow(props: {
         )}
         {quote && (
           <button type="button" className="ch-q" onClick={() => props.onJump(quote.id)}>
-            <b>{quote.deleted ? '' : nameOf(quote.author)}</b>
+            <b>{quote.deleted ? '' : (quote.webhook ?? nameOf(quote.author))}</b>
             <span>{quote.deleted ? t('chat.quoteDeleted') : quoteText(quote.text, quote.file)}</span>
           </button>
         )}
@@ -1549,7 +1550,7 @@ const MessageRow = memo(function MessageRow(props: {
         {!message.deleted && message.files.length > 0 && <Attachments url={props.url} files={message.files} />}
         {!message.deleted && !props.editing && message.preview && (
           <div onClick={(event) => onBodyClick(event, props.onLink)}>
-            <LinkCard url={props.url} preview={message.preview} {...(message.author === me && !props.onHold && { onRemove: props.onRemovePreview })} />
+            <LinkCard url={props.url} preview={message.preview} {...(message.author === me && !message.webhook && !props.onHold && { onRemove: props.onRemovePreview })} />
           </div>
         )}
         {/* shortcut: a message of files alone has no text to end, so its eye takes a line under them; rare, give it a place on the files if it bothers */}
@@ -1872,7 +1873,7 @@ function onBodyClick(event: MouseEvent, onLink: (href: string) => void) {
 /** A message written here that has not gone yet: soft while it goes; one not taken says so, with Retry and Delete. */
 function PendingRow({ url, pending, me, nameOf, after, replied, phone }: { url: string; pending: Pending; me: string; nameOf: (id: string) => string; after: ChatMessage | undefined; replied: ChatMessage | undefined; phone: boolean }) {
   const one = store.server(url);
-  const cont = !!after && after.author === me && !after.agent && !after.guest && pending.at - after.at < 5 * 60_000;
+  const cont = !!after && after.author === me && !after.agent && !after.guest && !after.webhook && pending.at - after.at < 5 * 60_000;
   const html = useMemo(() => messageHtml(pending.body), [pending.body]);
   const body = useRef<HTMLDivElement>(null);
   const fold = useFold(body, html, phone);
@@ -1895,7 +1896,7 @@ function PendingRow({ url, pending, me, nameOf, after, replied, phone }: { url: 
         )}
         {replied && (
           <div className="ch-q">
-            <b>{nameOf(replied.author)}</b>
+            <b>{writerOf(replied, nameOf)}</b>
             <span>{quoteText(replied.body, replied.files[0]?.type ?? null)}</span>
           </div>
         )}
@@ -2549,9 +2550,9 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
         />
       )}
       {replyTo && (
-        <div className="rp" role="group" aria-label={t('chat.replying', { name: nameOf(replyTo.author) })}>
+        <div className="rp" role="group" aria-label={t('chat.replying', { name: writerOf(replyTo, nameOf) })}>
           <div className="ch-q">
-            <b>{nameOf(replyTo.author)}</b>
+            <b>{writerOf(replyTo, nameOf)}</b>
             <span>{quoteText(replyTo.body, replyTo.files[0]?.type ?? null)}</span>
           </div>
           <button type="button" className="x" aria-label={t('dialog.cancel')} onClick={onCancelReply}>

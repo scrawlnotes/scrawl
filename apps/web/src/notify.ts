@@ -249,7 +249,7 @@ const nameIn = (chat: ChatInfo, id: string) => chat.members.find((person) => per
 /** Who wrote it, and where unless it is a direct message of two (design/chat.md, 6.4): as the server's pushes say it. */
 function titleOf(server: ChatServer, chat: ChatInfo, message: ChatMessage): string {
   // An agent's message under its name, as its notification from the server has it.
-  const author = (message.agent && message.agentName) || nameIn(chat, message.author);
+  const author = message.webhook?.name ?? ((message.agent && message.agentName) || nameIn(chat, message.author));
   // It says first that it is Chat (design/mentions.html): a room by its name and its space's, then who wrote.
   if (chat.kind !== 'direct') return `💬 ${[`#${chat.name}`, chat.spaceName, author].filter(Boolean).join(' · ')}`;
   const others = chat.members.filter((person) => person.id !== server.me);
@@ -321,7 +321,7 @@ function heardReaction(url: string, message: ChatMessage, reacted: { by: string;
   const tells = () => {
     const server = store.read().servers.find((each) => each.url === url);
     const chat = server?.chats.find((each) => each.id === message.chat);
-    if (!server || !chat || message.author !== server.me || message.agent || message.deleted || reacted.by === server.me) return null;
+    if (!server || !chat || message.author !== server.me || message.agent || message.webhook || message.deleted || reacted.by === server.me) return null;
     if (!chat.joined || chat.archived !== null || chat.notify === 'off' || store.onScreen(url, chat.id)) return null;
     // Taken off in the minute: what the conversation now has is what was heard last.
     const now = server.messages[chat.id]?.find((each) => each.id === message.id) ?? message;

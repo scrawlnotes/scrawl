@@ -84,6 +84,8 @@ describe('what tells the person', () => {
     expect(tellsMe(message({ agent: 'kaan:c1', mentions: ['kaan'] }), 'kaan')).toBe(true);
     expect(tellsMe(message({ agent: 'kaan:c1' }), 'kaan', { agent: { id: 'kaan:c1', name: 'Claude' } })).toBe(true);
     expect(tellsMe(message({}), 'kaan', { agent: { id: 'kaan:c1', name: 'Claude' } })).toBe(false);
+    // Whoever added a webhook is its messages' author, and is told of them as everyone is.
+    expect(tellsMe(message({ webhook: { id: 'w-1', name: 'Tests' } }), 'kaan')).toBe(true);
   });
 });
 
@@ -94,6 +96,7 @@ describe('runs under one face', () => {
     expect(continues(first, message({ id: 'm-2', at: first.at + 6 * 60_000 }))).toBe(false);
     expect(continues(first, message({ id: 'm-2', author: 'mert' }))).toBe(false);
     expect(continues(first, message({ id: 'm-2', agent: 'claude' }))).toBe(false);
+    expect(continues(first, message({ id: 'm-2', webhook: { id: 'w-1', name: 'Tests' } }))).toBe(false);
     expect(continues(first, message({ id: 'm-2', forwarded: { chat: 'x', kind: 'direct', name: '', author: 'elif', authorName: 'Elif' } }))).toBe(false);
     expect(continues(message({ at: Date.UTC(2026, 9, 24, 23, 58) }), message({ id: 'm-2', at: Date.UTC(2026, 9, 25, 0, 1) }))).toBe(new Date(Date.UTC(2026, 9, 24, 23, 58)).toDateString() === new Date(Date.UTC(2026, 9, 25, 0, 1)).toDateString());
   });

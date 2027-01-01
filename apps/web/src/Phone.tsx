@@ -801,6 +801,8 @@ export function Phone(props: PhoneProps) {
   const [making, setMaking] = useState<{ kind: 'newRoom' | 'browse' | 'newMessage'; url: string } | null>(null);
   // Info › People's Add: the private room people are added to.
   const [addingTo, setAddingTo] = useState<{ url: string; chat: string } | null>(null);
+  /** A room's Webhooks page has Add webhook open. */
+  const [addingHook, setAddingHook] = useState(false);
   // What was typed in Search, kept while another tab is on screen.
   const [query, setQuery] = useState('');
   /** A page sliding in, by its key: it starts at the right edge. */
@@ -1865,10 +1867,10 @@ export function Phone(props: PhoneProps) {
       // People has Add in its bar, as Slack's Members: the people of the room's space.
       const server = chat.servers.find((each) => each.url === page.url);
       const room = server?.chats.find((each) => each.id === page.chat);
-      const add = page.tab === 'people' && server && room && canAddPeople(server, room) ? { label: t('chat.add'), run: () => setAddingTo({ url: page.url, chat: page.chat }) } : null;
+      const add = page.tab === 'people' && server && room && canAddPeople(server, room) ? { label: t('chat.add'), run: () => setAddingTo({ url: page.url, chat: page.chat }) } : page.tab === 'webhooks' && room?.archived === null ? { label: t('chat.addWebhook'), icon: 'plus' as const, run: () => setAddingHook(true) } : null;
       return (
         <PageFrame title={titleOf(page, of)} nav={add ? { ...nav, action: add } : nav}>
-          <PhoneChatPart url={page.url} chat={page.chat} tab={page.tab} say={props.chat.links.say} onJump={(message) => jumpChat(page.url, page.chat, message)} />
+          <PhoneChatPart url={page.url} chat={page.chat} tab={page.tab} say={props.chat.links.say} onJump={(message) => jumpChat(page.url, page.chat, message)} addingHook={addingHook} onAddingHook={setAddingHook} />
         </PageFrame>
       );
     }

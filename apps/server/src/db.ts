@@ -486,6 +486,22 @@ const MIGRATIONS: string[] = [
     used_by TEXT
   );
   `,
+  // Webhooks (design/chat.md 35): an address of a room's own that another app writes in it by, its
+  // key kept as a digest; one removed keeps its row without the key, for the name on what it wrote.
+  // Its messages are written in the name of whoever added it, as a guest's are of whoever let them in.
+  `
+  CREATE TABLE webhooks (
+    id TEXT PRIMARY KEY,
+    chat_id TEXT NOT NULL REFERENCES chats (id),
+    name TEXT NOT NULL,
+    key_hash TEXT UNIQUE,
+    added_by TEXT NOT NULL REFERENCES accounts (id),
+    added_at INTEGER NOT NULL,
+    used_at INTEGER
+  );
+  CREATE INDEX webhooks_chat ON webhooks (chat_id);
+  ALTER TABLE messages ADD COLUMN webhook_id TEXT;
+  `,
 ];
 
 export function openDb(file: string): Db {

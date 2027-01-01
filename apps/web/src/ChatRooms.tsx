@@ -12,6 +12,7 @@ import { observeVisible } from './Files';
 import { Icon } from './Icon';
 import { ActionSheet } from './sheets';
 import { saveFile } from './storage';
+import { useWebhooks, WebhooksCard } from './Webhooks';
 
 // Rooms (design/chat.md, 2 and 8.1; design/mockups.html, Messaging): New room, Browse rooms and
 // New message, each a window in the middle; and a conversation's Info window: About, People, the
@@ -377,7 +378,7 @@ export function NewMessageDialog({ server, onDone, onClose }: { server: ChatServ
   );
 }
 
-export type InfoTab = 'about' | 'people' | 'media' | 'files' | 'voice' | 'links' | 'settings';
+export type InfoTab = 'about' | 'people' | 'media' | 'files' | 'voice' | 'links' | 'webhooks' | 'settings';
 
 const NOTIFY: ChatNotify[] = ['all', 'mentions', 'off'];
 
@@ -456,6 +457,7 @@ export function useChatInfo({ server, chat, say, onLeft, onClose }: { server: Ch
   const [shared, setShared] = useState<ChatShared | null>(null);
   const [asking, setAsking] = useState<'leave' | 'archive' | 'delete' | null>(null);
   const [exporting, setExporting] = useState(false);
+  const hooks = useWebhooks(server, chat);
   useEffect(() => {
     let live = true;
     one.shared(chat.id).then(
@@ -522,6 +524,7 @@ export function useChatInfo({ server, chat, say, onLeft, onClose }: { server: Ch
     }));
   return {
     shared,
+    hooks,
     media: shared?.files.filter((each) => isImage(each.file) || isVideo(each.file)) ?? [],
     files: shared?.files.filter((each) => !isImage(each.file) && !isVideo(each.file) && !isAudio(each.file)) ?? [],
     voice: shared?.files.filter((each) => isAudio(each.file)) ?? [],
@@ -580,9 +583,9 @@ export function InfoBody({ server, chat, tab, info, nameOf, say, onJump, phone =
 }) {
   const { shared, media, files, voice, links } = info;
   /** Who shared it and when: it goes to the message. */
-  const from = (item: { message: string; author: string; at: number }) => (
+  const from = (item: { message: string; author: string; webhook?: string; at: number }) => (
     <button type="button" className="from" title={t('chat.showInChat')} onClick={() => onJump(item.message)}>
-      {nameOf(item.author)} · {shortDay(item.at)}
+      {item.webhook ?? nameOf(item.author)} · {shortDay(item.at)}
     </button>
   );
   const loading = <p className="ch-none">{t('chat.loading')}</p>;
@@ -628,8 +631,8 @@ export function InfoBody({ server, chat, tab, info, nameOf, say, onJump, phone =
  * name large, what it tells this person as a button under them, then tabs. About holds cards: its name
  * and topic, each with Edit for whoever may change them, who opened it, Leave room, Export; a direct
  * message's About has Export and Hide conversation. People, what was shared in it, each going to its
- * message; and Settings, for whoever opened the room and its space's managers: public or private,
- * Archive room for everyone and Delete this room.
+ * message; and Settings, for whoever opened the room and its space's managers: its webhooks, public or
+ * private, Archive room for everyone and Delete this room. The general room's has only its webhooks.
  */
 export function ChatInfoDialog({ server, chat, tab: first, nameOf, menu, onJump, onLeft, say, onClose }: {
   server: ChatServer;
@@ -657,7 +660,7 @@ export function ChatInfoDialog({ server, chat, tab: first, nameOf, menu, onJump,
     { id: 'files', label: t('chat.files'), n: count(info.files.length) },
     { id: 'voice', label: t('chat.voiceTab'), n: count(info.voice.length) },
     { id: 'links', label: t('chat.links'), n: count(info.links.length) },
-    ...(info.canArchive ? [{ id: 'settings' as const, label: t('chat.settings') }] : []),
+    ...(info.canArchive || info.hooks.list ? [{ id: 'settings' as const, label: t('chat.settings') }] : []),
   ];
   // A tab that went, Settings no longer this person's, leaves About in its place.
   const shown = tabs.some((each) => each.id === tab) ? tab : 'about';
@@ -695,7 +698,7 @@ export function ChatInfoDialog({ server, chat, tab: first, nameOf, menu, onJump,
           {shown === 'about' ? (
             <InfoAbout chat={chat} info={info} nameOf={nameOf} onEdit={setEditing} />
           ) : shown === 'settings' ? (
-            <InfoSettings server={server} chat={chat} info={info} say={say} />
+            <InfoSettings server={server} chat={chat} info={info} nameOf={nameOf} say={say} />
           ) : (
             <InfoBody server={server} chat={chat} tab={shown} info={info} nameOf={nameOf} say={say} onJump={onJump} />
           )}
@@ -818,10 +821,10 @@ function InfoAbout({ chat, info, nameOf, onEdit }: { chat: ChatInfo; info: ChatI
 }
 
 /**
- * Info's Settings, for whoever opened the room and its space's managers: public or private, asked
+ * Info's Settings, for whoever opened the room and its space's managers: its webhooks; public or private, asked
  * first; Archive room for everyone, or Unarchive room; Delete this room, asked first with a box to tick.
  */
-function InfoSettings({ server, chat, info, say }: { server: ChatServer; chat: ChatInfo; info: ChatInfoState; say: (text: string) => void }) {
+function InfoSettings({ server, chat, info, nameOf, say }: { server: ChatServer; chat: ChatInfo; info: ChatInfoState; nameOf: (id: string) => string; say: (text: string) => void }) {
   const [asking, setAsking] = useState<'public' | 'private' | null>(null);
   const to = chat.kind === 'private' ? 'public' : 'private';
   const change = (kind: 'public' | 'private') => {
@@ -834,21 +837,24 @@ function InfoSettings({ server, chat, info, say }: { server: ChatServer; chat: C
   return (
     <>
       {chat.archived !== null && <ArchivedNote at={chat.archived} />}
-      <div className="ci-card">
-        {chat.archived === null ? (
-          <>
-            <ActRow
-              icon={to === 'public' ? <span className="hs">#</span> : <Icon name="lock" />}
-              label={to === 'public' ? t('chat.toPublic') : t('chat.toPrivate')}
-              onClick={() => setAsking(to)}
-            />
-            <ActRow icon={<Icon name="archive" />} label={t('chat.archiveForEveryone')} red onClick={info.askArchive} />
-          </>
-        ) : (
-          <ActRow icon={<Icon name="unarchive" />} label={t('chat.unarchiveRoom')} onClick={info.askArchive} />
-        )}
-        <ActRow icon={<Icon name="trash" />} label={t('chat.deleteThisRoom')} red onClick={info.askDelete} />
-      </div>
+      {info.hooks.list && <WebhooksCard server={server} chat={chat} hooks={info.hooks} nameOf={nameOf} say={say} />}
+      {info.canArchive && (
+        <div className="ci-card">
+          {chat.archived === null ? (
+            <>
+              <ActRow
+                icon={to === 'public' ? <span className="hs">#</span> : <Icon name="lock" />}
+                label={to === 'public' ? t('chat.toPublic') : t('chat.toPrivate')}
+                onClick={() => setAsking(to)}
+              />
+              <ActRow icon={<Icon name="archive" />} label={t('chat.archiveForEveryone')} red onClick={info.askArchive} />
+            </>
+          ) : (
+            <ActRow icon={<Icon name="unarchive" />} label={t('chat.unarchiveRoom')} onClick={info.askArchive} />
+          )}
+          <ActRow icon={<Icon name="trash" />} label={t('chat.deleteThisRoom')} red onClick={info.askDelete} />
+        </div>
+      )}
       {asking && <KindAsk chat={chat} to={asking} onConfirm={() => change(asking)} onClose={() => setAsking(null)} />}
     </>
   );

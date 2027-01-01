@@ -6,6 +6,7 @@ import { Face, namesOf, others, shortDay, timeOf, titleOf } from './ChatFaces';
 import { clock } from './chatMedia';
 import { isAudio, isImage, isVideo, NotifyBanner } from './ChatParts';
 import { InfoBody, type InfoTab, MediaThumb, useChatInfo } from './ChatRooms';
+import { PhoneWebhooks } from './Webhooks';
 import { alertsElsewhere, CHIPS, chosen, fits, listed, loadChip, loadSpace, saveChip, saveSpace, type SpaceChoice, spaceChoices, spaceHues, spaceLetters, type Where, within } from './chatFilter';
 import { isNewRoom } from './chatOpened';
 import { notWrittenTo, teammatesOf } from './ChatStart';
@@ -185,11 +186,11 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
         ? `${t('chat.openedByName', { name: nameOf(chat.createdBy) })} · ${t('count.people', { count: chat.members.length })}`
       : !last
         ? chat.topic || null
-        : last.author === server.me && !last.agent
+        : last.author === server.me && !last.agent && !last.webhook
           ? t('chat.youLine', { text: whatOf(last) })
           : solo
             ? whatOf(last)
-            : `${nameOf(last.author).split(/\s+/)[0]}: ${whatOf(last)}`;
+            : `${last.webhook?.name ?? nameOf(last.author).split(/\s+/)[0]}: ${whatOf(last)}`;
     const title = titleOf(chat, server.me);
     const where = chat.kind === 'direct' ? ((serversOf.get(title.toLowerCase())?.size ?? 0) > 1 ? hostOf(server.url) : null) : spaced ? chat.spaceName || chat.space : null;
     return (
@@ -444,6 +445,7 @@ function InfoPage({ server, chat, menu, say, onPart, onLeft, onClose }: {
           {row('audio', t('chat.voiceTab'), count(info.voice.length), () => onPart('voice'))}
           {row('link', t('chat.links'), count(info.links.length), () => onPart('links'))}
         </div>
+        {info.hooks.list && <div className="mb-group">{row('webhook', t('chat.webhooks'), String(info.hooks.list.length), () => onPart('webhooks'))}</div>}
         <div className="mb-group">
           <button type="button" className="mb-fr" disabled={info.exporting} onClick={() => void info.exportIt()}>
             <Icon name="download" />
@@ -482,17 +484,35 @@ function InfoPage({ server, chat, menu, say, onPart, onLeft, onClose }: {
   );
 }
 
-/** A part of a conversation's Info as a page: its people, its photos and videos, files, recordings, links, or About. */
-export function PhoneChatPart({ url, chat: id, tab, say, onJump }: { url: string; chat: string; tab: InfoTab; say: (text: string) => void; onJump: (message: string) => void }) {
+/** A part of a conversation's Info as a page: its people, its photos and videos, files, recordings, links, its webhooks, or About. */
+export function PhoneChatPart({ url, chat: id, tab, say, onJump, addingHook, onAddingHook }: {
+  url: string;
+  chat: string;
+  tab: InfoTab;
+  say: (text: string) => void;
+  onJump: (message: string) => void;
+  /** Webhooks: Add webhook is open, from + in the page's bar. */
+  addingHook: boolean;
+  onAddingHook: (on: boolean) => void;
+}) {
   const snapshot = useChat();
   const server = snapshot.servers.find((each) => each.url === url);
   const chat = chatOf(server, id);
   if (!server || !chat) return <p className="chp-none">{t('chat.linkGone')}</p>;
-  return <PartPage server={server} chat={chat} tab={tab} say={say} onJump={onJump} />;
+  return <PartPage server={server} chat={chat} tab={tab} say={say} onJump={onJump} addingHook={addingHook} onAddingHook={onAddingHook} />;
 }
 
-function PartPage({ server, chat, tab, say, onJump }: { server: ChatServer; chat: ChatInfo; tab: InfoTab; say: (text: string) => void; onJump: (message: string) => void }) {
+function PartPage({ server, chat, tab, say, onJump, addingHook, onAddingHook }: {
+  server: ChatServer;
+  chat: ChatInfo;
+  tab: InfoTab;
+  say: (text: string) => void;
+  onJump: (message: string) => void;
+  addingHook: boolean;
+  onAddingHook: (on: boolean) => void;
+}) {
   const info = useChatInfo({ server, chat, say, onLeft: () => undefined, onClose: () => undefined });
+  if (tab === 'webhooks') return <PhoneWebhooks server={server} chat={chat} hooks={info.hooks} nameOf={namesOf(server)} say={say} adding={addingHook} onAdding={onAddingHook} />;
   return (
     <div className="chp-part">
       <InfoBody server={server} chat={chat} tab={tab} info={info} nameOf={namesOf(server)} say={say} onJump={onJump} phone />
@@ -502,4 +522,4 @@ function PartPage({ server, chat, tab, say, onJump }: { server: ChatServer; chat
 
 /** What a part of Info is called, as its page's title. */
 export const partName = (tab: InfoTab) =>
-  ({ about: t('chat.settings'), people: t('chat.people'), media: t('chat.media'), files: t('chat.files'), voice: t('chat.voiceTab'), links: t('chat.links'), settings: t('chat.settings') })[tab];
+  ({ about: t('chat.settings'), people: t('chat.people'), media: t('chat.media'), files: t('chat.files'), voice: t('chat.voiceTab'), links: t('chat.links'), webhooks: t('chat.webhooks'), settings: t('chat.settings') })[tab];

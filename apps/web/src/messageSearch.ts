@@ -125,7 +125,7 @@ export function useMessageSearch(query: string, filters: HitFilters, on = true):
 // ---------- what a hit shows ----------
 
 /** Who wrote a message found, as its conversation names them. */
-export const authorOf = (hit: Hit) => hit.chat.members.find((person) => person.id === hit.message.author)?.name ?? t('card.someone');
+export const authorOf = (hit: Hit) => hit.message.webhook?.name ?? hit.chat.members.find((person) => person.id === hit.message.author)?.name ?? t('card.someone');
 
 /** When a message found was written: Today 11:40, a weekday this week, else its day. */
 export function whenOf(at: number): string {

@@ -31,6 +31,18 @@ Every message notifies you, in a direct message and in the rooms you are in. Eac
 
 Chat's search box looks through every conversation, narrowed by **From**, **In**, **Has** and **Date**. **Search** finds messages too, under **Messages**.
 
+## Webhooks
+
+A webhook lets another app write in a room: your tests when they finish, a deploy, a monitor. Open the room's **Info**, then **Settings** and **Add webhook…**, give it a name, and copy its address. The address is shown once; whoever has it can write in the room, so keep it like a password.
+
+The app sends JSON to that address:
+
+```bash
+curl <address> -H 'Content-Type: application/json' -d '{"text": "Tests passed"}'
+```
+
+The text is Markdown, and `@room` or `@` and a name in it mentions people. Whoever opened the room and its space's managers add and remove webhooks; in **general**, only the managers.
+
 ## Export
 
 **Export…**, in a conversation's **Info**, saves it as Markdown, one file a month, with its files, in a zip.

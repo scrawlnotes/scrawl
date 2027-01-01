@@ -817,6 +817,109 @@ describe('a conversation’s Info and export', () => {
   });
 });
 
+describe('webhooks', () => {
+  /** #dev, opened by Mert with Kaan in it, and a webhook of his there. */
+  async function withHook() {
+    const s = await start();
+    const room = await s.room(s.mert, 'dev', 'public', [KAAN]);
+    const added = await s.call(s.mert, 'POST', `/chat/${room.id}/webhooks`, { name: '  Test  app ' });
+    expect(added.status).toBe(200);
+    const post = async (body: unknown, url: string = added.body.url) => {
+      const response = await s.server.app.request(url, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) });
+      return { status: response.status, text: await response.text() };
+    };
+    const last = async (token = s.kaan) => (await s.call(token, 'GET', `/chat/${room.id}/messages`)).body.messages.at(-1);
+    const info = async (token: string) => (await s.list(token)).find((chat) => chat.id === room.id)!;
+    return { ...s, room, hook: added.body.webhook as { id: string }, url: added.body.url as string, post, last, info };
+  }
+
+  it('lets another app write in its room under its own name, and tells whoever added it too', async () => {
+    const s = await withHook();
+    expect(s.url).toMatch(/^https:\/\/kaan\.scrawlnotes\.com\/hook\/[\w-]{43}$/);
+    expect(await s.post({ text: '**Tests passed**, @Mert' })).toEqual({ status: 200, text: 'ok' });
+    const message = await s.last();
+    expect(message).toMatchObject({ webhook: { id: s.hook.id, name: 'Test app' }, agent: null, body: `**Tests passed**, [@Mert](scrawl:person/${MERT})`, mentions: [MERT], mentionsRoom: false });
+    expect(await s.info(s.mert)).toMatchObject({ unread: 1, alerts: 1 });
+    expect(await s.info(s.kaan)).toMatchObject({ unread: 1, alerts: 1 });
+    expect(s.server.chats.alertsFor(message.id)).toEqual(expect.arrayContaining([{ account: MERT, mention: true }, { account: KAAN, mention: false }]));
+    expect(s.server.chats.pushContent(message.id, MERT)).toMatchObject({ title: '💬 #dev · Acme · Test app', body: 'Tests passed, @Mert' });
+
+    // Someone who asked for mentions alone hears @room.
+    await s.call(s.kaan, 'PATCH', `/chat/${s.room.id}/me`, { notify: 'mentions' });
+    await s.post({ text: '@room the build is broken' });
+    expect(await s.last()).toMatchObject({ mentionsRoom: true });
+    expect(await s.info(s.kaan)).toMatchObject({ unread: 2, alerts: 1 });
+  });
+
+  it('gives its address once, and keeps its key as a digest', async () => {
+    const s = await withHook();
+    const key = s.url.split('/').pop()!;
+    const listed = (await s.call(s.mert, 'GET', `/chat/${s.room.id}/webhooks`)).body;
+    expect(listed).toEqual([{ id: s.hook.id, name: 'Test app', addedBy: MERT, addedAt: expect.any(Number), usedAt: null }]);
+    expect(JSON.stringify(s.server.db.prepare('SELECT * FROM webhooks').all())).not.toContain(key);
+    await s.post({ text: 'hi' });
+    expect((await s.call(s.mert, 'GET', `/chat/${s.room.id}/webhooks`)).body[0].usedAt).toEqual(expect.any(Number));
+  });
+
+  it('is seen and changed by whoever opened the room and the space’s managers; in general by the managers alone', async () => {
+    const s = await withHook();
+    const general = await s.general(s.mert);
+    for (const [method, path, body] of [['GET', ''], ['POST', '', { name: 'Mine' }], ['DELETE', `/${s.hook.id}`]] as [string, string, unknown?][]) {
+      expect((await s.call(s.elif, method, `/chat/${s.room.id}/webhooks${path}`, body)).body.error.code).toBe('not-allowed');
+      expect((await s.call(s.deniz, method, `/chat/${s.room.id}/webhooks${path}`, body)).status).toBe(404);
+    }
+    expect((await s.call(s.mert, 'POST', `/chat/${general.id}/webhooks`, { name: 'Mine' })).body.error.code).toBe('not-allowed');
+    expect((await s.call(s.kaan, 'POST', `/chat/${general.id}/webhooks`, { name: 'Uptime' })).status).toBe(200);
+    const direct = (await s.call(s.mert, 'POST', '/chat/direct', { people: [KAAN] })).body;
+    expect((await s.call(s.mert, 'POST', `/chat/${direct.id}/webhooks`, { name: 'Mine' })).body.error.code).toBe('direct');
+    expect((await s.call(s.mert, 'POST', `/chat/${s.room.id}/webhooks`, { name: ' ' })).body.error.code).toBe('bad-name');
+    // One room's webhook is not removed through another.
+    expect((await s.call(s.kaan, 'DELETE', `/chat/${general.id}/webhooks/${s.hook.id}`)).status).toBe(204);
+    expect((await s.post({ text: 'still here' })).status).toBe(200);
+  });
+
+  it('stops at once when removed, and what it wrote stays under its name', async () => {
+    const s = await withHook();
+    await s.post({ text: 'Tests passed' });
+    expect((await s.call(s.kaan, 'DELETE', `/chat/${s.room.id}/webhooks/${s.hook.id}`)).status).toBe(204);
+    expect((await s.post({ text: 'again' })).status).toBe(404);
+    expect((await s.call(s.mert, 'GET', `/chat/${s.room.id}/webhooks`)).body).toEqual([]);
+    expect(await s.last()).toMatchObject({ body: 'Tests passed', webhook: { name: 'Test app' } });
+  });
+
+  it('refuses what is not a message, one too large, too many at once, and an archived or deleted room', async () => {
+    const s = await withHook();
+    for (const body of ['not JSON', {}, { text: '  ' }, { text: 5 }, { blocks: [] }]) expect((await s.post(body)).status).toBe(400);
+    expect((await s.post({ text: 'x'.repeat(40_001) })).status).toBe(422);
+    expect((await s.post({ text: 'x'.repeat(300_000) })).status).toBe(413);
+    expect((await s.post({ text: 'hi' }, `${URL}/hook/nothing`)).status).toBe(404);
+    for (let n = 0; n < 30; n++) expect((await s.post({ text: `${n}` })).status).toBe(200);
+    expect((await s.post({ text: 'one more' })).status).toBe(429);
+    s.later(11_000);
+    await s.call(s.mert, 'PATCH', `/chat/${s.room.id}`, { archived: true });
+    expect((await s.post({ text: 'hi' })).status).toBe(410);
+    expect((await s.call(s.mert, 'DELETE', `/chat/${s.room.id}`)).status).toBe(204);
+    expect((await s.post({ text: 'hi' })).status).toBe(404);
+  });
+
+  it('is no one’s own message: not edited, its name in a quote, a forward and the export, apart from its adder’s in search, kept when they go', async () => {
+    const s = await withHook();
+    await s.post({ text: 'Tests passed https://ci.example.com/7' });
+    const message = await s.last();
+    expect((await s.call(s.mert, 'PATCH', `/chat/messages/${message.id}`, { body: 'changed' })).body.error.code).toBe('not-yours');
+    expect((await s.say(s.kaan, s.room.id, 'nice', { replyTo: message.id })).replyTo).toMatchObject({ webhook: 'Test app', text: 'Tests passed https://ci.example.com/7' });
+    const general = await s.general(s.kaan);
+    expect((await s.say(s.kaan, general.id, '', { forwardOf: message.id })).forwarded).toMatchObject({ authorName: 'Test app' });
+    expect((await s.call(s.kaan, 'GET', `/chat/search?q=passed&from=${MERT}`)).body.messages).toEqual([]);
+    expect((await s.call(s.kaan, 'GET', `/chat/${s.room.id}/shared`)).body.links[0]).toMatchObject({ webhook: 'Test app' });
+    const { entries } = s.server.chats.exportOf(KAAN, s.room.id, 'UTC');
+    expect(entries[0]!.text).toContain('**Test app** 10:00\nTests passed');
+    expect(entries[0]!.text).toContain('> **Test app** Tests passed');
+    expect((await s.call(s.mert, 'DELETE', '/me', { password: PASSWORD })).status).toBeLessThan(300);
+    expect((await s.call(s.kaan, 'GET', `/chat/${s.room.id}/messages`)).body.messages[0]).toMatchObject({ body: 'Tests passed https://ci.example.com/7', deleted: null });
+  });
+});
+
 describe('what changed', () => {
   it('gives the conversations without a cursor, then what changed after it, edits and reactions too', async () => {
     const s = await start();

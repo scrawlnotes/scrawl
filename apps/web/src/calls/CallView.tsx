@@ -119,7 +119,7 @@ export function Ringing({ url, rung, title }: { url: string; rung: string; title
 
 /** What came in the call's conversation while its chat was closed: the count on Chat. */
 export const unreadIn = (server: ChatServer | undefined, current: InCall) =>
-  !current.chatOpen && server ? (server.messages[current.chat] ?? []).filter((message) => message.seq > current.seenSeq && (message.author !== server.me || message.guest) && !message.call).length : 0;
+  !current.chatOpen && server ? (server.messages[current.chat] ?? []).filter((message) => message.seq > current.seenSeq && (message.author !== server.me || message.guest || message.webhook) && !message.call).length : 0;
 
 /** Calling someone, no one else in it yet: whom, as the call's middle shows it. */
 export function ringingOf(current: InCall, me: string | undefined) {

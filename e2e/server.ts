@@ -42,6 +42,13 @@ export async function spaceWithInvite(name: string): Promise<{ id: string; name:
   return { id, name: named, link: await invite(id) };
 }
 
+/** Makes someone of a space one of its managers, by name. */
+export async function makeManager(space: string, name: string): Promise<void> {
+  const people = await call<{ id: string; name: string }[]>(`/api/v1/spaces/${space}/members`, { token: ownerToken() });
+  const id = people.find((each) => each.name === name)!.id;
+  await call(`/api/v1/spaces/${space}/members/${id}`, { method: 'PATCH', body: { role: 'manager' }, token: ownerToken() });
+}
+
 const form = (fields: Record<string, string>) => ({ method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString(), redirect: 'manual' as const });
 
 /**

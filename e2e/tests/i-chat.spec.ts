@@ -1,6 +1,6 @@
 import { type Page } from '@playwright/test';
 import { expect, joinSpace, test, typeInto } from '../fixtures';
-import { directMessage, inGeneral, invite, joinByLink, person, SERVER, spaceWithInvite } from '../server';
+import { directMessage, inGeneral, invite, joinByLink, makeManager, person, SERVER, spaceWithInvite } from '../server';
 
 // Two people who join and talk take longer than one device.
 test.describe.configure({ timeout: 90_000 });
@@ -412,6 +412,91 @@ test('a room’s Info is cards: Rename room and Edit topic in a window, Settings
   await expect(app.getByRole('dialog')).toHaveCount(0);
   await expect(app.getByText('#plans-2 was deleted.')).toBeVisible();
   await expect(app.locator('.chat-row', { hasText: 'plans-2' })).toHaveCount(0);
+});
+
+test('a webhook is added in a room’s Settings, its address writes in the room under its name, and stops as it is removed', async ({ app, second, phone }) => {
+  // Taken once a phone's sheet or page is in its place.
+  const shot = async (name: string) => {
+    if (phone) await app.waitForTimeout(600);
+    await app.screenshot({ path: `results/webhooks-${name}${phone ? '-phone' : ''}.png` });
+  };
+  const space = await spaceWithInvite('Chat');
+  await joinSpace(app, space.link, person('Ada'), phone);
+  await joinSpace(second, await invite(space.id), person('Ben'), phone);
+  await newRoom(app, phone, 'builds');
+  if (phone) {
+    await app.getByRole('button', { name: 'Info', exact: true }).click();
+    await app.getByRole('button', { name: /^Webhooks/ }).click();
+  } else {
+    await app.locator('.ch-head .ch-set').click();
+    await app.getByRole('dialog', { name: 'builds' }).getByRole('tab', { name: 'Settings' }).click();
+  }
+  await expect(app.getByText('Lets another app write in this room')).toBeVisible();
+  await shot('empty');
+  await app.getByRole('button', { name: 'Add webhook…' }).click();
+  const add = app.getByRole('dialog', { name: phone ? 'Add webhook' : 'Add a webhook to #builds' });
+  await expect(add.getByRole('button', { name: 'Add', exact: true })).toBeDisabled();
+  await add.getByRole('textbox', { name: 'Webhook name' }).fill('Test app');
+  await shot('add');
+  await add.getByRole('button', { name: 'Add', exact: true }).click();
+
+  // The address is shown this once, and is the only place its key is.
+  const address = app.getByRole('dialog', { name: 'Test app’s address' });
+  const url = phone ? (await address.locator('.wh-addr').first().textContent())! : await address.getByRole('textbox').inputValue();
+  expect(url).toMatch(new RegExp(`^${SERVER}/hook/[\\w-]{43}$`));
+  await shot('address');
+  await address.getByRole('button', { name: 'Done' }).click();
+  await expect(address).toHaveCount(0);
+  const row = app.locator('.wh-r', { hasText: 'Test app' });
+  await expect(row).toContainText('No messages yet');
+
+  const write = (text: string) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) });
+  const sent = await write('**Tests passed** · 214 passed, @Ada');
+  expect([sent.status, await sent.text()]).toEqual([200, 'ok']);
+  await expect(row).toContainText('Last message today at', { timeout: 20_000 });
+  if (!phone) await row.hover();
+  await shot('list');
+
+  if (phone) {
+    await row.click();
+    await app.getByRole('menuitem', { name: 'Remove webhook' }).click();
+  } else {
+    await row.getByRole('button', { name: 'Remove Test app' }).click();
+  }
+  await expect(app.getByText('Its address stops working at once. What it wrote stays in #builds.')).toBeVisible();
+  await shot('remove');
+  await app.getByRole('button', { name: 'Remove', exact: true }).last().click();
+  await expect(row).toHaveCount(0);
+  expect((await write('Too late')).status).toBe(404);
+
+  // What it wrote stays, under its name, and is not Ada's to edit though Ada added it.
+  if (phone) for (let i = 0; i < 2; i++) await app.locator('.mb-back').last().click();
+  else await app.getByRole('dialog', { name: 'builds' }).getByRole('button', { name: 'Close' }).click();
+  const message = app.locator('.ch-m[data-id]', { hasText: 'Tests passed' });
+  await expect(message.locator('.hd b')).toHaveText('Test app · Webhook');
+  await shot('room');
+  await message.locator('.bd').click({ button: 'right' });
+  await expect(app.getByText('Copy message', { exact: true })).toBeVisible();
+  await expect(app.getByText('Edit', { exact: true })).toHaveCount(0);
+  await app.keyboard.press('Escape');
+
+  // In #general the webhooks are its space's managers', whom Ada is not one of.
+  if (phone) return;
+  const general = app.getByRole('dialog', { name: 'general' });
+  const openGeneral = async () => {
+    await app.locator('.chat-row', { hasText: 'general' }).first().click();
+    await app.locator('.ch-head .ch-set').click();
+    await expect(general.getByRole('tab', { name: 'About' })).toBeVisible();
+  };
+  await openGeneral();
+  await expect(general.getByRole('tab', { name: 'Settings' })).toHaveCount(0);
+  await makeManager(space.id, 'Ada');
+  await app.reload();
+  await openGeneral();
+  await general.getByRole('tab', { name: 'Settings' }).click();
+  await expect(general.getByRole('button', { name: 'Add webhook…' })).toBeVisible();
+  await expect(general.getByRole('button', { name: 'Delete this room' })).toHaveCount(0);
+  await shot('general');
 });
 
 test('on a phone a room’s Info page has Delete room, asked in a sheet', async ({ app, phone }) => {

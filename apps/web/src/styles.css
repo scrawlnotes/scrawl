@@ -19706,6 +19706,14 @@ div.ol-cal {
   color: var(--sl-accent);
 }
 
+/* an app's that writes by a webhook: a square as an agent's, in gray */
+.ch-face.wh {
+  --fc: var(--sl-faint);
+  border-radius: 8px;
+  color: var(--sl-dim);
+}
+
+.ch-face:is(.sm, .xs).wh,
 .ch-face.sm.ag,
 .ch-face.xs.ag {
   border-radius: 4px;
@@ -23414,6 +23422,88 @@ button.ci-r:focus-visible {
   width: var(--icon-13);
   height: var(--icon-13);
   color: var(--sl-accent);
+}
+
+/* A room's webhooks in Settings: Add webhook… beside what they are, Remove on the row pointed at */
+.wh-r {
+  align-items: center;
+  padding-block: 8px;
+}
+
+.ci-r .tx > p:last-child {
+  margin-bottom: 0;
+}
+
+.wh-r .ch-face {
+  width: 32px;
+  height: 32px;
+}
+
+.wh-r .tx b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wh-r .tx small {
+  color: var(--sl-faint);
+  font-size: 12px;
+}
+
+.ci-r.wh-r:hover {
+  background: color-mix(in srgb, var(--sl-sel) 55%, transparent);
+}
+
+.ci-r.wh-r:hover .tx small {
+  color: var(--sl-dim);
+}
+
+.wh-r .ch-rm {
+  flex: none;
+  color: var(--sl-fg);
+  opacity: 0;
+}
+
+.wh-r:hover .ch-rm,
+.wh-r .ch-rm:focus-visible {
+  opacity: 1;
+}
+
+.wh-r .ch-rm:hover {
+  border-color: var(--sl-p1);
+  color: var(--sl-p1);
+}
+
+@media (hover: none) {
+  .wh-r .ch-rm {
+    opacity: 1;
+  }
+}
+
+/* A webhook's address, shown once, with a command that writes by it */
+.backdrop > .dialog.wh-new {
+  width: min(540px, calc(100vw - 32px));
+}
+
+.wh-code {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--sl-line);
+  border-radius: 8px;
+  background: var(--sl-bg);
+}
+
+.wh-code pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-x: auto;
+  color: var(--sl-fg);
+  font: 11.5px/1.6 var(--sl-font-mono);
+  user-select: text;
 }
 
 /* Rename room and Edit topic */

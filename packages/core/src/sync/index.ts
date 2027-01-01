@@ -34,6 +34,7 @@ export {
   type ChatQuery,
   type ChatSend,
   type ChatShared,
+  type ChatWebhook,
   chatLink,
   tellsMe,
   continues,

@@ -1,4 +1,4 @@
-import type { ChatInfo } from '@scrawlnotes/core';
+import type { ChatInfo, ChatMessage } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
 import type { ReactNode } from 'react';
 import type { ChatServer } from './chatStore';
@@ -24,6 +24,9 @@ export function namesOf(server: ChatServer): (id: string) => string {
   return (id) => names.get(id) || t('card.someone');
 }
 
+/** Who a message is from, by name: the app a webhook writes for, else its author (design/chat.md 35). */
+export const writerOf = (message: Pick<ChatMessage, 'author' | 'webhook'>, nameOf: (id: string) => string) => message.webhook?.name ?? nameOf(message.author);
+
 /** What a conversation is called in the list and over it: a room's name, or the others in a direct message. */
 export function titleOf(chat: ChatInfo, me: string): string {
   if (chat.kind !== 'direct') return chat.name;
@@ -44,10 +47,10 @@ export const others = (chat: ChatInfo, me: string) => chat.members.filter((perso
 export { hueOf };
 
 /** A person's round face with their initial; an agent's is a square (design/chat.md, 9). */
-export function Face({ id, name, size = 'md', online = false, agent = false }: { id: string; name: string; size?: 'sm' | 'xs' | 'md' | 'lg' | 'xl'; online?: boolean; agent?: boolean }) {
+export function Face({ id, name, size = 'md', online = false, agent = false, webhook = false }: { id: string; name: string; size?: 'sm' | 'xs' | 'md' | 'lg' | 'xl'; online?: boolean; agent?: boolean; webhook?: boolean }) {
   return (
-    <span className={`ch-face ${size} ${agent ? 'ag' : `h${hueOf(id)}`}`} aria-hidden="true">
-      <PictureOr id={agent ? undefined : id}>{faceText(name)}</PictureOr>
+    <span className={`ch-face ${size} ${agent ? 'ag' : webhook ? 'wh' : `h${hueOf(id)}`}`} aria-hidden="true">
+      <PictureOr id={agent || webhook ? undefined : id}>{faceText(name)}</PictureOr>
       {online && <i />}
     </span>
   );

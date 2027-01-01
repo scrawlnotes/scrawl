@@ -11500,6 +11500,91 @@ body > .mb-lifted {
   gap: 4px;
 }
 
+/* a room's webhooks as a page, and the sheet with a new one's address */
+.wh-list {
+  padding: 8px 16px 0;
+}
+
+.wh-list > p {
+  margin: 0 2px 14px;
+  color: var(--sl-dim);
+  font-size: 14.5px;
+  line-height: 1.45;
+}
+
+.wh-list .mb-group {
+  background: var(--sl-side);
+}
+
+.wh-list .mb-fr.wh-r {
+  gap: 12px;
+  min-height: 60px;
+  text-align: left;
+}
+
+.wh-list .mb-fr.wh-r + .mb-fr.wh-r::before {
+  left: 62px;
+}
+
+.wh-list .wh-r .ch-face {
+  width: 36px;
+  height: 36px;
+  font-size: 14px;
+}
+
+.wh-list .wh-r .tx {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.wh-list .wh-r .tx small {
+  font-size: 13px;
+}
+
+.wh-list .wh-r > .icon:last-child {
+  width: 16px;
+  height: 16px;
+  color: var(--sl-faint);
+}
+
+.wh-list .mb-fr.add,
+.mb-sheet .mb-fr.wh-copy {
+  color: var(--sl-accent);
+}
+
+.mb-acts .hd .ch-face.wh {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  font-size: 14px;
+}
+
+.wh-new .wh-addr {
+  padding: 13px 14px;
+  color: var(--sl-fg);
+  font: 13.5px/1.5 var(--sl-font-mono);
+  word-break: break-all;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.wh-new .wh-copy {
+  justify-content: center;
+  gap: 8px;
+  border-top: 1px solid var(--sl-line);
+  font-weight: 600;
+}
+
+.mb-sheet.dialog.wh-new .wh-p {
+  margin: 0 14px 8px;
+  color: var(--sl-faint);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
 /* a part of Info as a page */
 .chp-part {
   display: flex;

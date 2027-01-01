@@ -3,6 +3,7 @@ import { rmSync } from 'node:fs';
 import { upgradeWebSocket } from '@hono/node-server';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { WebSocket as Socket } from 'ws';
+import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import type { Access } from './access';
 import { type Account, type Accounts, Refused } from './auth';
@@ -126,6 +127,26 @@ export function createApp(parts: Parts) {
     }
     return c.html(joinPage({ host, version: VERSION, link: `${config.url}/join/${code}`, appUrl: config.appUrl, found, visitor: visitorOf(c.req.header('user-agent')) }));
   });
+
+  // Another app writes in a room by its webhook's address (design/chat.md 35). The key is looked at
+  // before the body is read; the answer is the plain "ok" that what writes to Slack's expects.
+  app.post(
+    '/hook/:key',
+    async (c, next) => {
+      chats.webhookOf(c.req.param('key'));
+      await next();
+    },
+    bodyLimit({
+      maxSize: 256 * 1024,
+      onError: () => {
+        throw new Refused(413, 'too-long', 'This message is too large');
+      },
+    }),
+    async (c) => {
+      chats.webhookMessage(c.req.param('key'), (await json(c)).text);
+      return c.text('ok');
+    },
+  );
 
   // ---------- without a key: how the server stands, setting it up, signing in ----------
 
@@ -710,6 +731,16 @@ export function createApp(parts: Parts) {
   });
   app.post('/api/v1/guests/:id/deny', (c) => {
     guests.deny(me(c), c.req.param('id'));
+    return c.body(null, 204);
+  });
+  // A room's webhooks (design/chat.md 35); the address is in the answer to adding one, and nowhere after.
+  app.get('/api/v1/chat/:id/webhooks', (c) => c.json(chats.webhooks(me(c), c.req.param('id'))));
+  app.post('/api/v1/chat/:id/webhooks', async (c) => {
+    const { webhook, key } = chats.addWebhook(me(c), c.req.param('id'), await json(c));
+    return c.json({ webhook, url: `${config.url}/hook/${key}` });
+  });
+  app.delete('/api/v1/chat/:id/webhooks/:webhook', (c) => {
+    chats.removeWebhook(me(c), c.req.param('id'), c.req.param('webhook'));
     return c.body(null, 204);
   });
   app.post('/api/v1/chat/:id/join', (c) => c.json(chats.join(me(c), c.req.param('id'))));

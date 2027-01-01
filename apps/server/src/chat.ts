@@ -1,6 +1,6 @@
-import { randomBytes } from 'node:crypto';
-import { fold, isAgentId, ownerOf, plainText, queryWords } from '@scrawlnotes/core';
-import { type Account, Refused } from './auth';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { fold, isAgentId, ownerOf, plainText, queryWords, withMentions } from '@scrawlnotes/core';
+import { type Account, digestOf, Refused } from './auth';
 import type { Blobs, Taken } from './blobs';
 import { type CallState, callStates } from './calls';
 import { type Db, transaction } from './db';
@@ -60,7 +60,7 @@ export interface Message {
   mentions: string[];
   mentionsRoom: boolean;
   /** The message it answers, as much of it as its quote shows. */
-  replyTo: { id: string; author: string; text: string; file: string | null; deleted: boolean } | null;
+  replyTo: { id: string; author: string; text: string; file: string | null; deleted: boolean; webhook?: string } | null;
   /** Where a forwarded message came from, as it was then. */
   forwarded: { chat: string; kind: ChatKind; name: string; author: string; authorName: string } | null;
   files: ChatFile[];
@@ -71,6 +71,8 @@ export interface Message {
   call?: CallState;
   /** A guest's message in a meeting's chat, under their name (design/calls.md 3.6); its author let them in. */
   guest?: { id: string; name: string };
+  /** Another app wrote it by a webhook of the room (design/chat.md 35), under its name; its author added the webhook. */
+  webhook?: { id: string; name: string };
   at: number;
   edited: number | null;
   deleted: number | null;
@@ -114,7 +116,7 @@ export interface ChatInfo {
 /** A conversation's files and links, the latest first, for its Info window (design/chat.md, 8.1). */
 export interface Shared {
   files: { message: string; author: string; at: number; file: ChatFile }[];
-  links: { message: string; author: string; at: number; url: string; text: string }[];
+  links: { message: string; author: string; webhook?: string; at: number; url: string; text: string }[];
 }
 
 /** A file of a conversation's export: Markdown written here, or a file's content by its digest. */
@@ -174,6 +176,7 @@ interface MessageRow {
   preview_state: 'looking' | 'done' | 'none' | 'removed' | null;
   call_id: string | null;
   guest_id: string | null;
+  webhook_id: string | null;
 }
 
 interface FileRow {
@@ -192,6 +195,16 @@ interface FileRow {
 }
 
 /** What a device hears on the live channel: a message as it now is, or that something else changed. */
+/** A room's webhook as Info lists it (design/chat.md 35): its key is given once, as it is added. */
+export interface Webhook {
+  id: string;
+  name: string;
+  addedBy: string;
+  addedAt: number;
+  /** When it last wrote; null before it has. */
+  usedAt: number | null;
+}
+
 /** What a message wakes, and what its agents are told of it (design/agent-wake.md 6.3). */
 export interface ChatWake {
   agents: { id: string; kind: 'mention' | 'reply' | 'message' }[];
@@ -510,7 +523,7 @@ export class Chats {
         .all(by.id) as { account_id: string }[]
     ).map((row) => row.account_id);
     const unused = transaction(this.db, () => {
-      const mine = 'SELECT id FROM messages WHERE author_id = ?1 AND guest_id IS NULL AND call_id IS NULL AND deleted_at IS NULL';
+      const mine = 'SELECT id FROM messages WHERE author_id = ?1 AND guest_id IS NULL AND webhook_id IS NULL AND call_id IS NULL AND deleted_at IS NULL';
       const hashes = (
         this.db
           .prepare(
@@ -557,6 +570,7 @@ export class Chats {
     for (const table of ['message_files', 'mentions', 'reactions']) this.db.prepare(`DELETE FROM ${table} WHERE message_id IN (${inRoom})`).run(id);
     this.db.prepare('DELETE FROM messages WHERE chat_id = ?').run(id);
     this.db.prepare('DELETE FROM chat_members WHERE chat_id = ?').run(id);
+    this.db.prepare('DELETE FROM webhooks WHERE chat_id = ?').run(id);
     this.db.prepare('DELETE FROM chats WHERE id = ?').run(id);
     this.nextRev();
     // What each sender uploaded to send here is no longer theirs to fetch; a file they sent elsewhere they still reach through that message.
@@ -774,7 +788,7 @@ export class Chats {
       files = this.filesOf([source.id]).get(source.id) ?? [];
       forward = {
         of: source.id,
-        from: JSON.stringify({ chat: from.id, kind: from.kind, name: from.kind === 'direct' ? '' : from.name, author: source.author_id, authorName: this.nameOf(source.author_id) }),
+        from: JSON.stringify({ chat: from.id, kind: from.kind, name: from.kind === 'direct' ? '' : from.name, author: source.author_id, authorName: this.webhookName(source.webhook_id) ?? this.nameOf(source.author_id) }),
       };
     }
     if (body.length > MAX_BODY) throw new Refused(422, 'too-long', `A message has ${MAX_BODY} characters at most`);
@@ -832,12 +846,92 @@ export class Chats {
     return this.told(chat, row);
   }
 
+  // ---------- webhooks (design/chat.md 35) ----------
+
+  /** A room whose webhooks someone sees and changes: whoever opened it and its space's managers; in the general room, the managers. */
+  private webhookRoom(by: Account, id: string): ChatRow {
+    const chat = this.see(id, by.id);
+    if (chat.kind === 'direct') throw new Refused(400, 'direct', 'Only a room has webhooks');
+    notMeeting(chat);
+    if ((chat.general || chat.created_by !== by.id) && !this.spaces.manages(chat.space_id!, by)) throw new Refused(403, 'not-allowed', 'Only whoever opened the room and the managers of its space see its webhooks');
+    return chat;
+  }
+
+  webhooks(by: Account, id: string): Webhook[] {
+    const chat = this.webhookRoom(by, id);
+    return this.db
+      .prepare('SELECT id, name, added_by AS addedBy, added_at AS addedAt, used_at AS usedAt FROM webhooks WHERE chat_id = ? AND key_hash IS NOT NULL ORDER BY added_at, rowid')
+      .all(chat.id) as unknown as Webhook[];
+  }
+
+  /** Adds a webhook; its key is given here and never again. */
+  addWebhook(by: Account, id: string, input: { name?: unknown }): { webhook: Webhook; key: string } {
+    const chat = this.webhookRoom(by, id);
+    if (chat.archived_at !== null) throw new Refused(410, 'archived', 'This room is archived');
+    const name = typeof input.name === 'string' ? input.name.trim().replace(/\s+/g, ' ') : '';
+    if (!name || name.length > MAX_NAME) throw new Refused(400, 'bad-name', `A webhook has a name of ${MAX_NAME} characters at most`);
+    const key = randomBytes(32).toString('base64url');
+    const webhook: Webhook = { id: `wh-${randomBytes(8).toString('hex')}`, name, addedBy: by.id, addedAt: this.now(), usedAt: null };
+    this.db.prepare('INSERT INTO webhooks (id, chat_id, name, key_hash, added_by, added_at) VALUES (?, ?, ?, ?, ?, ?)').run(webhook.id, chat.id, name, digestOf(key), by.id, webhook.addedAt);
+    return { webhook, key };
+  }
+
+  /** Ends a webhook's key; what it wrote stays, under its name. */
+  removeWebhook(by: Account, id: string, webhook: string) {
+    const chat = this.webhookRoom(by, id);
+    this.db.prepare('UPDATE webhooks SET key_hash = NULL WHERE id = ? AND chat_id = ?').run(webhook, chat.id);
+  }
+
+  /** The webhook a key belongs to. */
+  webhookOf(key: string): { id: string; chat_id: string; added_by: string } {
+    const found = this.db.prepare('SELECT id, chat_id, added_by FROM webhooks WHERE key_hash = ?').get(digestOf(key)) as { id: string; chat_id: string; added_by: string } | undefined;
+    if (!found) throw new Refused(404, 'no-webhook', 'No webhook has this address; it may have been removed');
+    return found;
+  }
+
+  /**
+   * What another app says in a room by its webhook: words only, `@Name` and `@room` in them made
+   * mentions as an agent's are. It tells everyone in the room, whoever added it too, and wakes no agent.
+   */
+  webhookMessage(key: string, words: unknown): Message {
+    const hook = this.webhookOf(key);
+    const chat = this.row(hook.chat_id);
+    if (chat.archived_at !== null) throw new Refused(410, 'archived', 'This room is archived');
+    if (typeof words !== 'string' || !words.trim()) throw new Refused(400, 'empty', 'Send JSON with the message in "text"');
+    const body = withMentions(words, this.listeners(chat).map((id) => ({ id, name: this.nameOf(id) })), true);
+    if (body.length > MAX_BODY) throw new Refused(422, 'too-long', `A message has ${MAX_BODY} characters at most`);
+    this.takeTurn(hook.id);
+    const mentions = this.mentionsIn(body, chat, null);
+    const link = this.links ? previewLink(linksIn(body)) : null;
+    const row = transaction(this.db, () => {
+      const rev = this.nextRev();
+      const { last_seq: seq } = this.db.prepare('UPDATE chats SET last_seq = last_seq + 1 WHERE id = ? RETURNING last_seq').get(chat.id) as { last_seq: number };
+      const messageId = `m-${randomUUID()}`;
+      this.db
+        .prepare('INSERT INTO messages (id, chat_id, seq, author_id, webhook_id, body, mentions_room, created_at, rev, preview_url, preview_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(messageId, chat.id, seq, hook.added_by, hook.id, body, ROOM_LINK.test(body) ? 1 : 0, this.now(), rev, link, link ? 'looking' : null);
+      this.writeMentions(messageId, mentions);
+      this.index(messageId);
+      this.db.prepare('UPDATE webhooks SET used_at = ? WHERE id = ?').run(this.now(), hook.id);
+      return this.messageRow(messageId)!;
+    });
+    const told = this.told(chat, row);
+    this.onSent?.(chat.id, row.id);
+    if (link) void this.links?.kick();
+    return told;
+  }
+
+  /** The name a webhook's message is under; null for a message no webhook wrote. */
+  private webhookName(id: string | null): string | null {
+    return id === null ? null : ((this.db.prepare('SELECT name FROM webhooks WHERE id = ?').get(id) as { name: string } | undefined)?.name ?? 'Webhook');
+  }
+
   /** Changes a message's text, by whoever wrote it. A forwarded message is someone else's words, and stays. */
   edit(by: Account, messageId: string, input: { body?: unknown }): Message {
     const message = this.found(messageId);
     const chat = this.see(message.chat_id, by.id);
     this.notCall(message);
-    if (message.author_id !== by.id || message.agent_id !== null || message.guest_id !== null) throw new Refused(403, 'not-yours', 'You change your own messages');
+    if (message.author_id !== by.id || message.agent_id !== null || message.guest_id !== null || message.webhook_id !== null) throw new Refused(403, 'not-yours', 'You change your own messages');
     if (message.deleted_at !== null) throw new Refused(410, 'deleted', 'This message was deleted');
     if (message.forward_of !== null) throw new Refused(409, 'forwarded', 'A forwarded message stays as it was');
     if (chat.archived_at !== null) throw new Refused(410, 'archived', 'This room is archived');
@@ -960,11 +1054,11 @@ export class Chats {
       .prepare('SELECT f.*, m.author_id, m.created_at FROM message_files f JOIN messages m ON m.id = f.message_id WHERE m.chat_id = ? AND m.deleted_at IS NULL ORDER BY m.seq DESC, f.n LIMIT ?')
       .all(chat.id, MAX_SHARED) as unknown as (FileRow & { author_id: string; created_at: number })[];
     const written = this.db
-      .prepare("SELECT id, author_id, created_at, body FROM messages WHERE chat_id = ? AND deleted_at IS NULL AND (body LIKE '%http://%' OR body LIKE '%https://%') ORDER BY seq DESC LIMIT ?")
-      .all(chat.id, MAX_SHARED) as { id: string; author_id: string; created_at: number; body: string }[];
+      .prepare("SELECT id, author_id, webhook_id, created_at, body FROM messages WHERE chat_id = ? AND deleted_at IS NULL AND (body LIKE '%http://%' OR body LIKE '%https://%') ORDER BY seq DESC LIMIT ?")
+      .all(chat.id, MAX_SHARED) as { id: string; author_id: string; webhook_id: string | null; created_at: number; body: string }[];
     const links: Shared['links'] = [];
     for (const row of written) {
-      for (const link of linksIn(row.body)) links.push({ message: row.id, author: row.author_id, at: row.created_at, ...link });
+      for (const link of linksIn(row.body)) links.push({ message: row.id, author: row.author_id, ...(row.webhook_id && { webhook: this.webhookName(row.webhook_id)! }), at: row.created_at, ...link });
       if (links.length >= MAX_SHARED) break;
     }
     return { files: files.map((row) => ({ message: row.message_id, author: row.author_id, at: row.created_at, file: fileOf(row) })), links };
@@ -1029,7 +1123,7 @@ export class Chats {
       args.push(account, account);
     }
     if (query.from) {
-      where.push('m.author_id = ?');
+      where.push('m.author_id = ? AND m.webhook_id IS NULL');
       args.push(query.from);
     }
     if (has) where.push(HAS[has]!);
@@ -1166,7 +1260,7 @@ export class Chats {
    */
   reactionAlertFor(messageId: string, by: string, emoji: string): string | null {
     const row = this.messageRow(messageId);
-    if (!row || row.deleted_at !== null || row.agent_id !== null || row.author_id === by) return null;
+    if (!row || row.deleted_at !== null || row.agent_id !== null || row.webhook_id !== null || row.author_id === by) return null;
     const chat = this.row(row.chat_id);
     if (chat.archived_at !== null || !this.listeners(chat).includes(row.author_id)) return null;
     if (!this.db.prepare('SELECT 1 FROM reactions WHERE message_id = ? AND account_id = ? AND emoji = ?').get(row.id, by, emoji)) return null;
@@ -1197,7 +1291,8 @@ export class Chats {
     const out: { account: string; mention: boolean }[] = [];
     for (const account of this.listeners(chat)) {
       // Their own message tells no one of it, but their agent's that mentions them does (design/agent-wake.md 2), and every one in their direct message with it (14).
-      if (account === row.author_id && !(row.agent_id !== null && (mentioned.has(account) || chat.agent_id !== null))) continue;
+      // A webhook's tells whoever added it as it tells anyone (design/chat.md 35).
+      if (account === row.author_id && row.webhook_id === null && !(row.agent_id !== null && (mentioned.has(account) || chat.agent_id !== null))) continue;
       const me = this.member(chat.id, account);
       if (chat.kind === 'public' && !chat.general && !this.isIn(chat, account)) continue;
       if ((me?.read_seq ?? 0) >= row.seq) continue;
@@ -1216,7 +1311,7 @@ export class Chats {
    */
   wakesOf(messageId: string): ChatWake | null {
     const row = this.messageRow(messageId);
-    if (!row || row.agent_id !== null || row.deleted_at !== null || row.forward_of !== null) return null;
+    if (!row || row.agent_id !== null || row.webhook_id !== null || row.deleted_at !== null || row.forward_of !== null) return null;
     const agents = new Map<string, 'mention' | 'reply' | 'message'>();
     for (const { account_id } of this.db.prepare('SELECT account_id FROM mentions WHERE message_id = ?').all(row.id) as { account_id: string }[]) {
       if (isAgentId(account_id) && ownerOf(account_id) === row.author_id) agents.set(account_id, 'mention');
@@ -1248,7 +1343,7 @@ export class Chats {
     const row = this.messageRow(messageId);
     if (!row || row.deleted_at !== null) return null;
     const chat = this.row(row.chat_id);
-    const title = this.titleFor(chat, row.author_id, account, row.agent_id);
+    const title = this.titleFor(chat, row.author_id, account, row.agent_id, this.webhookName(row.webhook_id));
     let body = plainOf(row.body);
     if (row.call_id) {
       const call = callStates(this.db, [row.call_id]).get(row.call_id);
@@ -1270,12 +1365,12 @@ export class Chats {
   }
 
   /** A notification's title for someone: who did it, and where unless it is a direct message of two. */
-  private titleFor(chat: ChatRow, who: string, account: string, agent: string | null = null): string {
+  private titleFor(chat: ChatRow, who: string, account: string, agent: string | null = null, webhook: string | null = null): string {
     const nameOf = (id: string) => {
       const found = this.db.prepare('SELECT name, email FROM accounts WHERE id = ?').get(id) as { name: string; email: string } | undefined;
       return found ? found.name || found.email : 'Someone';
     };
-    const name = (agent && (this.db.prepare('SELECT name FROM agent_identities WHERE id = ?').get(agent) as { name: string } | undefined)?.name) || nameOf(who);
+    const name = webhook ?? ((agent && (this.db.prepare('SELECT name FROM agent_identities WHERE id = ?').get(agent) as { name: string } | undefined)?.name) || nameOf(who));
     // It says first that it is Chat (design/mentions.html): a room by its name and its space's, then who wrote.
     if (chat.kind !== 'direct') return `💬 ${[`#${chat.name}`, this.spaceName(chat), name].filter(Boolean).join(' · ')}`;
     const others = this.listeners(chat).filter((each) => each !== account);
@@ -1607,7 +1702,7 @@ export class Chats {
 
   /** Those mentioned in a message who are in its conversation. */
   /** Those a message mentions: people in its conversation, and the author's own agents (design/agent-wake.md 6.1). */
-  private mentionsIn(body: string, chat: ChatRow, author: string): string[] {
+  private mentionsIn(body: string, chat: ChatRow, author: string | null): string[] {
     const named = new Set([...body.matchAll(PERSON_LINK)].map((match) => decodeURIComponent(match[1]!)));
     const agents = [...named].filter((id) => isAgentId(id) && ownerOf(id) === author && this.db.prepare('SELECT 1 FROM agent_identities WHERE id = ?').get(id));
     return [...this.listeners(chat).filter((account) => named.has(account)), ...agents];
@@ -1676,14 +1771,15 @@ export class Chats {
     const calls = callStates(this.db, rows.map((row) => row.call_id).filter((each): each is string => each !== null));
     const guestIds = [...new Set(rows.map((row) => row.guest_id).filter((each): each is string => each !== null))];
     const guestNames = new Map(guestIds.length ? (this.db.prepare(`SELECT id, name FROM guests WHERE id IN (${marks(guestIds.length)})`).all(...guestIds) as { id: string; name: string }[]).map((row) => [row.id, row.name]) : []);
+    const webhooks = new Map([...new Set(rows.map((row) => row.webhook_id))].flatMap((id) => (id === null ? [] : [[id, this.webhookName(id)!] as const])));
     const quoted = [...new Set(rows.map((row) => row.reply_to).filter((each): each is string => each !== null))];
     const quotes = new Map<string, Message['replyTo']>();
     if (quoted.length) {
       const sources = this.db
-        .prepare(`SELECT m.id, m.author_id, m.body, m.deleted_at, (SELECT f.type FROM message_files f WHERE f.message_id = m.id ORDER BY f.n LIMIT 1) AS type FROM messages m WHERE m.id IN (${marks(quoted.length)})`)
-        .all(...quoted) as { id: string; author_id: string; body: string; deleted_at: number | null; type: string | null }[];
+        .prepare(`SELECT m.id, m.author_id, m.webhook_id, m.body, m.deleted_at, (SELECT f.type FROM message_files f WHERE f.message_id = m.id ORDER BY f.n LIMIT 1) AS type FROM messages m WHERE m.id IN (${marks(quoted.length)})`)
+        .all(...quoted) as { id: string; author_id: string; webhook_id: string | null; body: string; deleted_at: number | null; type: string | null }[];
       for (const source of sources) {
-        quotes.set(source.id, { id: source.id, author: source.author_id, text: source.body.slice(0, 200), file: source.type, deleted: source.deleted_at !== null });
+        quotes.set(source.id, { id: source.id, author: source.author_id, text: source.body.slice(0, 200), file: source.type, deleted: source.deleted_at !== null, ...(source.webhook_id && { webhook: this.webhookName(source.webhook_id)! }) });
       }
     }
     return rows.map((row) => ({
@@ -1703,6 +1799,7 @@ export class Chats {
       ...(row.preview_state === 'done' && row.preview && { preview: JSON.parse(row.preview) as LinkPreview }),
       ...(row.call_id && calls.has(row.call_id) && { call: calls.get(row.call_id)! }),
       ...(row.guest_id && { guest: { id: row.guest_id, name: guestNames.get(row.guest_id) ?? 'Guest' } }),
+      ...(row.webhook_id && { webhook: { id: row.webhook_id, name: webhooks.get(row.webhook_id)! } }),
       at: row.created_at,
       edited: row.edited_at,
       deleted: row.deleted_at,
@@ -1729,7 +1826,7 @@ export class Chats {
         this.db
           .prepare(
             `SELECT COUNT(*) AS n FROM messages m WHERE m.chat_id = ? AND m.seq > ? AND m.deleted_at IS NULL AND m.call_id IS NULL
-               AND (m.author_id <> ? OR ${agentTells}) ${extra}`,
+               AND (m.author_id <> ? OR m.webhook_id IS NOT NULL OR ${agentTells}) ${extra}`,
           )
           .get(chat.id, readSeq, account, ...(chat.agent_id ? [] : [account]), ...args) as { n: number }
       ).n;
@@ -1815,6 +1912,9 @@ export function transcriptOf(db: Db, chat: { id: string; topic: string }, title:
     if (!agents.has(agent)) agents.set(agent, (db.prepare('SELECT name FROM agent_identities WHERE id = ?').get(agent) as { name: string } | undefined)?.name ?? 'Agent');
     return agents.get(agent)!;
   };
+  // A webhook's message is under its app's name.
+  const webhooks = new Map((db.prepare('SELECT id, name FROM webhooks WHERE chat_id = ?').all(chat.id) as { id: string; name: string }[]).map((row) => [row.id, row.name]));
+  const writerOf = (row: MessageRow) => (row.webhook_id && webhooks.get(row.webhook_id)) || nameOf(row.author_id);
   const month = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit' });
   const monthName = new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: 'long' });
   const day = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
@@ -1836,7 +1936,7 @@ export function transcriptOf(db: Db, chat: { id: string; topic: string }, title:
       part.day = today;
       part.lines.push(`## ${today}`, '');
     }
-    const by = row.agent_id ? `${agentOf(row.agent_id)} · ${nameOf(row.author_id)}` : nameOf(row.author_id);
+    const by = row.agent_id ? `${agentOf(row.agent_id)} · ${nameOf(row.author_id)}` : writerOf(row);
     part.lines.push(`**${by}** ${time.format(row.created_at)}${row.edited_at && !row.deleted_at ? ' (edited)' : ''}`);
     if (row.deleted_at) {
       part.lines.push('*This message was deleted.*', '');
@@ -1845,7 +1945,7 @@ export function transcriptOf(db: Db, chat: { id: string; topic: string }, title:
     if (row.reply_to) {
       const source = byId.get(row.reply_to);
       if (!source || source.deleted_at) part.lines.push('> Message deleted', '');
-      else part.lines.push(`> **${nameOf(source.author_id)}** ${plainOf(source.body).slice(0, 200) || 'A file'}`, '');
+      else part.lines.push(`> **${writerOf(source)}** ${plainOf(source.body).slice(0, 200) || 'A file'}`, '');
     }
     if (row.forward_from) {
       const from = JSON.parse(row.forward_from) as { kind: ChatKind; name: string; authorName: string };

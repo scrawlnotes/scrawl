@@ -169,11 +169,12 @@ export function agentRoutes(app: Hono<Env>, parts: Parts, addressOf: (c: Context
       id: row.id,
       chat: row.chat,
       at: row.at,
-      author: names.get(row.author) ?? 'Someone',
+      // Another app's words are said to be so: they are no person's.
+      author: row.webhook ? `${row.webhook.name} (webhook)` : (names.get(row.author) ?? 'Someone'),
       agent: row.agentName,
       // A call's message has no words of its own: it is said as a line (design/calls.md 9).
       text: row.call ? callLine(row.call, (id) => names.get(id) ?? 'Someone') : row.body,
-      replyTo: row.replyTo && { id: row.replyTo.id, author: names.get(row.replyTo.author) ?? 'Someone', text: row.replyTo.deleted ? '' : row.replyTo.text },
+      replyTo: row.replyTo && { id: row.replyTo.id, author: row.replyTo.webhook ? `${row.replyTo.webhook} (webhook)` : (names.get(row.replyTo.author) ?? 'Someone'), text: row.replyTo.deleted ? '' : row.replyTo.text },
       forwarded: row.forwarded && `${row.forwarded.kind === 'direct' ? 'a direct message' : `#${row.forwarded.name}`} · ${row.forwarded.authorName}`,
       files: row.files.map((file) => ({ name: file.name, type: file.type, size: file.size })),
       reactions: row.reactions.map((reaction) => ({ emoji: reaction.emoji, count: reaction.people.length })),

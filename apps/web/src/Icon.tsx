@@ -412,6 +412,13 @@ const shapes = {
     </>
   ),
   /** A box with its lid: a room archived; with an arrow out of it, unarchived. */
+  // A message with what comes into it: another app writing in a room.
+  webhook: (
+    <>
+      <path d="M4.5 5.5h15v11h-8l-4 3.5v-3.5h-3z" />
+      <path d="M12 8v5.5M9.5 11l2.5 2.5 2.5-2.5" />
+    </>
+  ),
   archive: (
     <>
       <rect x="4" y="5" width="16" height="4.5" rx="1" />
