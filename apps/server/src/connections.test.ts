@@ -103,7 +103,9 @@ describe('letting an app in', () => {
     const picking = await s.signIn(client, 'mert@example.com');
     expect(picking.html).toMatch(/value="sp-otherrrr" checked><b>Other<\/b><small>1 room · 2 people/);
     expect(picking.html).not.toContain('value="sp-acmeacme"');
-    expect(picking.html).toContain('You are in Acme too; its managers can add Weekly reports there.');
+    expect(picking.html).toMatch(/<p class="note">Only the shared spaces you manage on [\w.:-]+ are listed\. You are in Acme too; its managers can add Weekly reports there\.<\/p>/);
+    // Kaan manages all he is in: only why the list has these is said.
+    expect((await s.signIn(client, 'kaan@example.com')).html).toMatch(/<p class="note">Only the shared spaces you manage on [\w.:-]+ are listed\.<\/p>/);
     expect(picking.html).not.toContain(PASSWORD);
     // A space he does not manage is not taken from the form, and nothing chosen is asked again.
     const wrong = await s.page([...Object.entries(s.request(client)), ['ticket', s.ticketIn(picking.html)], ['space', ACME], ['decision', 'allow']]);

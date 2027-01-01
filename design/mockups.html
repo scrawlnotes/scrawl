@@ -6686,6 +6686,7 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-chview="chphone15">Telefon: webhook ekleme ve silme</button>
         <button type="button" data-chview="xapsign">Uygulama: giriş</button>
         <button type="button" data-chview="xapspaces">Uygulama: space seçimi</button>
+        <button type="button" data-chview="xapspacesall">Uygulama: space seçimi, hepsi senin</button>
         <button type="button" data-chview="xapnone">Uygulama: Manager değilsen</button>
         <button type="button" data-chview="xapdash">Uygulama: dashboard mesajı</button>
         <button type="button" data-chview="xaptable">Uygulama: tablo ve uyarı</button>
@@ -16695,18 +16696,21 @@ p { margin: 0; max-width: 68ch; }
   function xapPick(list, note) {
     return XAP_ICONS + '<h1>Which spaces can ' + XAP_NAME + ' post in?</h1><p>It can post in all their public rooms. A private room is open to it once it is added there, in the room’s Info.</p>' +
       '<div class="xap-sps">' + list.map(function (x) { return '<div class="s"><span class="bx' + (x[2] ? ' on' : '') + '">' + (x[2] ? ICON.check : '') + '</span><b>' + x[0] + '</b><small>' + x[1] + '</small></div>'; }).join('') + '</div>' +
-      (note ? '<p class="jn-small" style="margin-top:2px">' + note + '</p>' : '') + '<div class="jn-acts xap"><span class="jn-copy">Cancel</span><span class="jn-btn">Add ' + XAP_NAME + '</span></div>';
+      '<p class="jn-small" style="margin-top:2px">' + XAP_LISTED + (note ? ' ' + note : '') + '</p>' + '<div class="jn-acts xap"><span class="jn-copy">Cancel</span><span class="jn-btn">Add ' + XAP_NAME + '</span></div>';
   }
   var XAP_SPACES = [['Game Development', '3 rooms · 5 people'], ['OZBI', '6 rooms · 4 people'], ['Scrawl', '7 rooms · 9 people', true]];
+  // Why the list has these and no others: another server's spaces, a device's own and the personal one are not here.
+  var XAP_LISTED = 'Only the shared spaces you manage on ' + SRV_HOST + ' are listed.';
   var XAP_OTHERS = 'You are in Klinitra too; its managers can add ' + XAP_NAME + ' there.';
   var XAP_NONE = XAP_ICONS + '<h1>Only a manager can add ' + XAP_NAME + '</h1><p>You manage none of the spaces you are in. Ask a manager to add it: Mert Kaya in Scrawl, Selin Koç in Klinitra.</p><div class="jn-acts"><span class="jn-copy">Back to ' + XAP_NAME + '</span></div>';
   function xapWeb(body) {
     return '<div class="br"><div class="br-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">' + SRV_HOST + '/oauth/authorize?client_id=…</span></div>' +
       '<div class="br-page"><div class="jn"><span class="jn-mark">' + ICON.server + 'Scrawl server</span>' + body + '</div><div class="jn-foot">' + SRV_HOST + ' · Scrawl server 0.2</div></div></div>';
   }
-  var XAP_WEBS = ['xapsign', 'xapspaces', 'xapnone'];
+  var XAP_WEBS = ['xapsign', 'xapspaces', 'xapspacesall', 'xapnone'];
   CH_VIEWS.xapsign = function () { return xapWeb(XAP_SIGN); };
   CH_VIEWS.xapspaces = function () { return xapWeb(xapPick(XAP_SPACES, XAP_OTHERS)); };
+  CH_VIEWS.xapspacesall = function () { return xapWeb(xapPick(XAP_SPACES)); };
   CH_VIEWS.xapnone = function () { return xapWeb(XAP_NONE); };
   CH_VIEWS.xapdash = function () { return xapApp(xapDash()); };
   CH_VIEWS.xaptable = function () { return xapApp(xapTab()); };

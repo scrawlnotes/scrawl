@@ -950,7 +950,7 @@ Webhook (35) tek odaya yalnız metin yazar ve adresi elle kopyalanır. Zamanlanm
 
 ### Kararlar
 
-- **Kim ekler:** uygulamadaki "Add to Scrawl" sunucunun izin sayfasını açar. Kişi girer, Manager'ı olduğu space'lerden seçer. Yönettiği space yoksa sayfa kimden isteyeceğini söyler. Scrawl'da uygulama tanımlanmaz, anahtar kopyalanmaz.
+- **Kim ekler:** uygulamadaki "Add to Scrawl" sunucunun izin sayfasını açar. Kişi girer, Manager'ı olduğu space'lerden seçer; listenin altında, yalnızca bu sunucuda yönettiği paylaşılan space'lerin göründüğü yazar. Yönettiği space yoksa sayfa kimden isteyeceğini söyler. Scrawl'da uygulama tanımlanmaz, anahtar kopyalanmaz.
 - **Ne görür:** space'in public room'larının adı ve kişi sayısı. Mesajları okuyamaz, kişilerin listesini ve notları görmez.
 - **Private room:** uygulama o room'da eklenene kadar room'un adını da görmez. Info › Settings'te ekleyip çıkaran, room'u açan ve space'in Manager'larıdır.
 - **Nerede:** space'in sayfasında People'ın altında Connections (bir uygulama eklenince görünür), private room'un Info › Settings'inde Connections kartı, telefonda ikisinin sayfası. Ad "Apps" değildir: "New app" hazır uygulama şablonlarını açar.

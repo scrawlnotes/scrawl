@@ -164,7 +164,7 @@ export function spacesPage(view: SignInView & { spaces: { id: string; name: stri
       ${hiddenOf(view.fields)}
       <input type="hidden" name="ticket" value="${escape(view.ticket)}">
       <div class="spaces">${rows.join('')}</div>
-      ${view.others.length ? `<p class="note">You are in ${escape(listed(view.others))} too; ${view.others.length === 1 ? 'its' : 'their'} managers can add ${client} there.</p>` : ''}
+      <p class="note">Only the shared spaces you manage on ${escape(view.host)} are listed.${view.others.length ? ` You are in ${escape(listed(view.others))} too; ${view.others.length === 1 ? 'its' : 'their'} managers can add ${client} there.` : ''}</p>
       ${view.error ? `<p class="error">${escape(view.error)}</p>` : ''}
       <div class="buttons"><button type="submit" class="primary" name="decision" value="allow">Add ${client}</button><button type="submit" name="decision" value="deny">Cancel</button></div>
       </form>`;
