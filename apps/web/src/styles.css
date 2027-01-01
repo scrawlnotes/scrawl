@@ -314,6 +314,41 @@ input:focus {
   color: var(--sl-p1);
 }
 
+/* Chat and Calls, over the rest and apart from it: larger, with their icons */
+.side-talk {
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--sl-line);
+}
+
+.side-talk > .it {
+  color: var(--sl-fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.side-talk .it-main {
+  gap: 9px;
+  min-height: 34px;
+}
+
+.side-talk .it-main .icon {
+  width: 17px;
+  height: 17px;
+  color: var(--sl-dim);
+}
+
+.side-talk .it.on .it-main .icon {
+  color: var(--sl-fg);
+}
+
+.side-talk .it .ct.alert {
+  min-width: 20px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 20px;
+}
+
 /* a line between the day's views, Today and Upcoming, and the rest */
 .side-div {
   height: 1px;
@@ -19575,7 +19610,7 @@ div.ol-cal {
   display: flex;
   flex: none;
   flex-direction: column;
-  width: 232px;
+  width: 248px;
   padding: 4px 0 12px;
   overflow-y: auto;
   border-right: 1px solid var(--sl-line);

@@ -161,9 +161,39 @@ test('a message is found by a word in it', async ({ app, phone }) => {
   if (phone) {
     await app.getByText('Search messages').first().click();
     await app.keyboard.type('atlas');
-  } else await app.getByRole('textbox', { name: 'Search messages' }).fill('atlas');
+  } else await app.getByRole('textbox', { name: 'Find a person, room or message' }).fill('atlas');
   await app.keyboard.press('Enter');
   await expect(app.getByRole('mark', { name: /Atlas/i }).or(app.locator('mark', { hasText: /atlas/i })).first()).toBeVisible({ timeout: 15_000 });
+});
+
+test('Chat’s box finds someone never written to, and a room, by name', async ({ app, second, phone }) => {
+  test.skip(phone, 'A phone finds them in New message.');
+  const space = await spaceWithInvite('Chat');
+  await joinSpace(app, space.link, person('Ada'), phone);
+  const ben = person('Ben');
+  await joinSpace(second, await invite(space.id), ben, phone);
+  await openChat(app, phone);
+  const box = app.getByRole('textbox', { name: 'Find a person, room or message' });
+  // The list learns of who joined by itself.
+  await expect(async () => {
+    await box.fill('be');
+    await expect(app.getByRole('option', { name: /^B?\s*Ben/ })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  await box.press('Enter');
+  await expect(app.getByRole('textbox', { name: /^Message Ben/ })).toBeVisible();
+  // The list is back, and a room is opened the same way.
+  await expect(box).toHaveValue('');
+  await box.fill('gen');
+  await expect(app.getByRole('option', { name: /general/ })).toHaveAttribute('aria-selected', 'true');
+  // The row under them looks in the messages; Esc goes back, then empties the box.
+  await box.press('ArrowDown');
+  await expect(app.getByRole('option', { name: 'Search messages for “gen”' })).toHaveAttribute('aria-selected', 'true');
+  await box.press('Enter');
+  await expect(app.getByText('No messages found for “gen”.')).toBeVisible();
+  await box.press('Escape');
+  await box.press('ArrowUp');
+  await box.press('Enter');
+  await expect(app.getByRole('textbox', { name: 'Message #general' })).toBeVisible();
 });
 
 test('a message’s menu copies it as it reads or as Markdown, and Copy copies what is selected', async ({ app, phone }) => {

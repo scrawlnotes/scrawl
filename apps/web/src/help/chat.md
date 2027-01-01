@@ -6,7 +6,7 @@ Chat is there when you are in a shared space on a Scrawl server: see [What a ser
 
 ## Rooms and direct messages
 
-**Chat**, under Tasks in the sidebar, opens in one tab: each space's rooms and your direct messages on the left, the conversation on the right.
+**Chat**, at the top of the sidebar, opens in one tab: each space's rooms and your direct messages on the left, the conversation on the right.
 
 - A **room** belongs to a space. A public one is open to everyone in the space, to read and to **Join**; a private one only to its members. Those in a room add others from the space. Every space has a **general** room.
 - A public room you have not joined is faint in the list, with a dot while it is new, and **general** says who opened it. Open it to read; it counts and notifies nothing until you join.
@@ -29,7 +29,7 @@ Every message notifies you, in a direct message and in the rooms you are in. Eac
 
 ## Search
 
-Chat's search box looks through every conversation, narrowed by **From**, **In**, **Has** and **Date**. **Search** finds messages too, under **Messages**.
+The box over the conversations finds people and rooms by name: type a name and press Enter, also for someone you have never written to. **Search messages for…** under them looks through every conversation, narrowed by **From**, **In**, **Has** and **Date**. **Search** finds messages too, under **Messages**.
 
 ## Report and block
 

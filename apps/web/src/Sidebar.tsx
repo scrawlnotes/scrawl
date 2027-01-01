@@ -964,13 +964,33 @@ export function Sidebar({
           <Icon name="search" />
           <span>{t('side.search')}</span>
         </button>
+        {/* Chat and Calls stand over the rest, apart from it (design/chat.md 39); under Calls what goes on now, to come into from anywhere (design/calls.md 18). */}
+        {(chat || calls) && (
+          <div className="side-talk">
+            {chat &&
+              viewRow(
+                CHAT,
+                <>
+                  <Icon name="chat" />
+                  <span>{t('chat.title')}</span>
+                </>,
+                0,
+              )}
+            {calls &&
+              viewRow(
+                CALLS,
+                <>
+                  <Icon name="phone" />
+                  <span>{t('calls.title')}</span>
+                </>,
+                0,
+              )}
+            {calls && <LiveRows />}
+          </div>
+        )}
         {viewRow(UPCOMING, <span>{t('side.scheduled')}</span>, 0)}
         {viewRow(CALENDAR, <span>{t('calendar.calendar')}</span>, 0)}
-        <div className="side-div" role="separator" />
-        {chat && viewRow(CHAT, <span>{t('chat.title')}</span>, 0)}
-        {/* Calls, where a server has them, and under it what goes on now, to come into from anywhere (design/calls.md 18). */}
-        {calls && viewRow(CALLS, <span>{t('calls.title')}</span>, 0)}
-        {calls && <LiveRows />}
+        {!chat && !calls && <div className="side-div" role="separator" />}
         {/* Quick notes, with how many there are: they are in no folder (design/quick-notes.md 3.1). */}
         {viewRow(QUICK, <span>{t('quick.title')}</span>, 0)}
         {favorites.length > 0 && <div className="grp">{t('favorites.title')}</div>}

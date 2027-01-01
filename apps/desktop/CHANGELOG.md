@@ -2,6 +2,13 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.65
+
+Chat and Calls at the top of the sidebar.
+
+- Chat and Calls stand over the rest of the sidebar, apart from it and larger, with their icons and the number of unread messages.
+- The box over Chat's conversations finds people and rooms by name too: type a name and press Enter to write, also to someone you have never written to.
+
 ## 0.1.64
 
 Calls in the iPhone app.

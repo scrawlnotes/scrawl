@@ -1014,3 +1014,12 @@ Onaylı taslak: `design/mockups.html`, Messaging, Telefon resim. Örnek WhatsApp
 - Bir dokunuş yalnız düğmeleri gizler ya da geri getirir, iki dokunuş ve iki parmak büyütür. Yana kaydırınca sohbetin öteki resimleri gelir, aşağı çekince kapanır.
 - Resimler `GET /chat/:id/shared`'den, eskiden yeniye; liste gelene kadar ve son 500 dosyadan eskiyse yalnız o mesajın resimleri gezilir. Engellenen kişinin kapalı mesajlarındaki resimler gelmez.
 - Almadıklarımız: resmin altında cevap kutusu ve emoji, çizim, yıldız, silme.
+
+## 39. Chat ve Calls öne çıkar (2 Ocak 2027)
+
+Onaylı taslak: `design/mockups.html`, Messaging, Ayrı grup. Gelen geri bildirim: bilgisayarda Chat arkada kalıyor, göze hep panolar çarpıyor. Yalnız bilgisayarda; telefonda Chat ve Calls zaten kendi sekmeleri.
+
+- Chat ve Calls kenar çubuğunda Search'ün hemen altında ayrı bir gruptur: simgeli, büyük, altında çizgi. Okunmamış sayısı Chat'in yanında, süren arama ve toplantı Calls'un altında. Sunucusu olmayanda grup yoktur.
+- Chat'in kutusu yazılanı önce adlarda arar, sonuçlar listenin yerine gelir: People (son yazışılan önce, sonra hiç yazışılmamışlar), Rooms (katılınmamışlar da), en altta Search messages for…. Enter seçili satırı açar, oklar gezer, Esc siler.
+- Bir konuşmada arama açıkken ya da süzgeç seçiliyken kutu yalnız mesajlarda arar.
+- Almadıklarımız: kenar çubuğunu Work ve Chat diye ikiye bölmek (taslağı İki taraf; not ile sohbet ayrılıyor, yan yana açılamıyordu) ve son konuşmaları kenar çubuğuna koymak.

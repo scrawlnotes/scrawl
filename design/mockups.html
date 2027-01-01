@@ -3759,6 +3759,35 @@ p { margin: 0; max-width: 68ch; }
 .br-page.vc-full { height: 572px; min-height: 0; padding: 0; align-items: stretch; }
 .vc-full > .vc-stage { flex: 1; min-height: 0; }
 /* on a phone: the call is the whole screen */
+/* Jan 2, a draft: the sidebar's two halves, Work and Chat, each with the whole of it */
+.chm .side.two { width: 264px; }
+.tw { flex: none; display: grid; margin-bottom: 10px; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 9px; background: color-mix(in srgb, var(--m-fg) 8%, transparent); }
+.tw span { display: flex; align-items: center; justify-content: center; gap: 7px; height: 30px; border-radius: 7px; color: var(--m-dim); font-size: 13.5px; font-weight: 500; }
+.mock .tw svg { width: 15px; height: 15px; }
+.tw .on { background: color-mix(in srgb, var(--m-fg) 16%, var(--m-bg)); color: var(--m-fg); font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / .25); }
+.tw b { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--m-accent); color: var(--m-on-accent); font: 600 11px/18px var(--m-ui); text-align: center; }
+.chm .side.two .ch-list { flex: 1; width: auto; min-height: 0; margin: 0 -8px; border: 0; }
+.chm .side.two .ch-find { margin-top: 0; }
+.chm .side.two .ch-c { min-height: 30px; }
+.tw-calls { display: flex; align-items: center; gap: 9px; flex: none; min-height: 32px; margin: 6px 6px 0; padding: 0 8px; border-radius: 6px; color: var(--m-fg); }
+.tw-calls.on { background: var(--m-sel); }
+.mock .tw-calls svg { width: 15px; height: 15px; color: var(--m-dim); }
+.tw-calls .lv { margin-left: auto; color: #3fb950; font-size: 11.5px; font-weight: 600; }
+.chm .main.two > .ch, .chm .main.two > .tw-body { flex: 1; min-height: 0; }
+.tw-body { display: flex; flex-direction: column; overflow: hidden; }
+.side.two .ch-c .sb { margin-left: auto; color: var(--m-faint); font-size: 11.5px; font-weight: 400; }
+/* Jan 2, the smaller draft: Chat and Calls a group of their own, over the rest */
+.sg { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 10px; padding-bottom: 10px; border-bottom: 1px solid var(--m-line); }
+.sg .r { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 9px; border-radius: 7px; color: var(--m-fg); font-size: 14px; font-weight: 600; }
+.sg .r.on { background: var(--m-sel); }
+.mock .sg .r svg { flex: none; width: 17px; height: 17px; color: var(--m-dim); }
+.mock .sg .r.on svg { color: var(--m-fg); }
+.sg .r b { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--m-accent); color: var(--m-on-accent); font: 600 11.5px/20px var(--m-ui); text-align: center; }
+.sg .lv { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 9px 0 36px; color: var(--m-dim); font-size: 13px; }
+.sg .lv i { width: 7px; height: 7px; border-radius: 50%; background: #3fb950; }
+.sg .lv span { margin-left: auto; color: #3fb950; font-weight: 600; }
+.sgw .ch-list { width: 248px; }
+.sgw .ch-c .sb { margin-left: auto; color: var(--m-faint); font-size: 11.5px; font-weight: 400; }
 /* a photo opened on a phone: the whole screen's, its words and buttons over it */
 .pv { position: absolute; inset: 0; z-index: 0; background: #000; color: #fff; }
 .pv > .pic { position: absolute; inset: 0; display: flex; align-items: center; }
@@ -6800,6 +6829,17 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-chview="chphone8">Telefon link</button>
         <button type="button" data-chview="chphone9">Telefon space</button>
         <button type="button" data-chview="chphone18">Telefon resim</button>
+        <button type="button" data-chview="sgnote">Ayrı grup: notta</button>
+        <button type="button" data-chview="sgchat">Ayrı grup: Chat</button>
+        <button type="button" data-chview="sgfind">Ayrı grup: birini ararken</button>
+        <button type="button" data-chview="sgside">Ayrı grup: notla yan yana</button>
+        <button type="button" data-chview="sgempty">Ayrı grup: boş</button>
+        <button type="button" data-chview="twwork">İki taraf: Work</button>
+        <button type="button" data-chview="twchat">İki taraf: Chat</button>
+        <button type="button" data-chview="twfind">İki taraf: birini ararken</button>
+        <button type="button" data-chview="twcalls">İki taraf: Calls</button>
+        <button type="button" data-chview="twsparse">İki taraf: seyrek</button>
+        <button type="button" data-chview="twempty">İki taraf: boş</button>
         <button type="button" data-chview="chok">Kalabalık: onaylı</button>
         <button type="button" data-chview="chokspace">Kalabalık: onaylı, bir space</button>
         <button type="button" data-chview="chcrowd">Kalabalık: bugün</button>
@@ -16518,6 +16558,61 @@ p { margin: 0; max-width: 68ch; }
   // Agreed on Dec 2: folded spaces, the latest ten DMs, and one chip row, the space first, then All and Unread.
   CH_VIEWS.chok = function () { return chApp(10, chCrowdList('dev', { chip: 'All', spchip: true, chips: ['All', 'Unread'], recent: 10, fold: ['Game Development', 'Klinitra', 'OZBI'] }), chDevRight(), '#dev · 6 people'); };
   CH_VIEWS.chokspace = function () { return chApp(10, chCrowdList('saglik', { chip: 'All', spchip: true, space: 'OZBI', dot: true, chips: ['All', 'Unread'], recent: 10, fold: [] }), chConv(CHX_SAGLIK_HEAD, chSaglik(), { typing: '', ph: 'Message #saglik' }), '#saglik · 4 people'); };
+  // Jan 2, a draft: Chat and Calls apart from the rest. The sidebar is one half or the other, whole.
+  function twTop(on, n) {
+    return '<div class="tw"><span' + (on === 'work' ? ' class="on"' : '') + '>' + ICON.notes + 'Work</span><span' + (on === 'chat' ? ' class="on"' : '') + '>' + CI.chat + 'Chat' + (n ? '<b>' + n + '</b>' : '') + '</span></div>';
+  }
+  function twList(list, o) {
+    o = o || {};
+    var calls = '<div class="tw-calls' + (o.calls ? ' on' : '') + '">' + VC.video + '<span>Calls &amp; meetings</span>' + (o.live ? '<span class="lv">1 live</span>' : '') + '</div>';
+    return list.replace('<span>Search messages</span></div>', '<span>Find a person, room or message</span></div>' + calls);
+  }
+  function twChat(n, list, right, status) {
+    return '<aside class="side two">' + twTop('chat', n) + list + '</aside><section class="main two">' + right + '<div class="status"><span>' + status + '</span>' + syncStatus(false, null) + '</div></section>';
+  }
+  function twCrowd(on, o) { return twList(chCrowdList(on, { chip: 'All', spchip: true, chips: ['All', 'Unread'], recent: 10, fold: ['Game Development', 'Klinitra', 'OZBI'] }), o); }
+// The smaller one: the sidebar as it is, Chat and Calls over the rest; Chat's box finds people and rooms too.
+  function sgSide(on, n, live) {
+    return '<aside class="side"><div class="tree fxt"><div class="ch-find" style="margin:0">' + ICON.find + '<span>Search</span></div>' +
+      '<div class="sg"><div class="r' + (on === 'chat' ? ' on' : '') + '">' + CI.chat + 'Chat' + (n ? '<b>' + n + '</b>' : '') + '</div><div class="r">' + VC.phone + 'Calls</div>' + (live ? '<div class="lv"><i></i>Design review<span>Join</span></div>' : '') + '</div>' +
+      row({ label: 'Scheduled', ct: n ? '3 · 20' : '' }) + row({ label: 'Calendar' }) + row({ label: 'Quick notes', ct: n ? 4 : '' }) + '<div class="fx-gap"></div>' + spRowT({ sp: true, label: 'Personal' }) +
+      (n ? spRowT({ sp: true, open: true, label: 'Scrawl' }) + spRowT({ d: 1, icon: 'board', label: 'Roadmap', ct: 14 }) + spRowT({ d: 1, icon: 'tasks', label: 'Tasks', ct: 5 }) + spRowT({ d: 1, icon: 'notes', label: 'Release checklist' }) + spRowT({ d: 1, folder: true, label: 'design', ct: 12 }) + spRowT({ sp: true, label: 'Side projects' }) : spRowT({ sp: true, label: 'Klinitra' })) + '</div>' + spFoot(null) + '</aside>';
+  }
+  function sgApp(side, panes, status) { return side + '<section class="main sgw"><div class="panes">' + panes + '</div><div class="status"><span>' + status + '</span>' + syncStatus(false, null) + '</div></section>'; }
+  var SG_PLUS = '<div class="tab plus">+</div>';
+  function sgTabs(chat) { return tab('notes', 'Sync engine: open questions', 'x', !chat) + tab('chchat', 'Chat', 'x', chat) + SG_PLUS; }
+  function sgBox(list) { return list.replace('<span>Search messages</span>', '<span>Find a person, room or message</span>'); }
+  function sgCrowd() { return sgBox(chCrowdList('dev', { chip: 'All', spchip: true, chips: ['All', 'Unread'], recent: 10, fold: ['Game Development', 'Klinitra', 'OZBI'] })); }
+  CH_VIEWS.sgnote = function () { return sgApp(sgSide('', 10, true), pane(sgTabs(false), edFull), '212 words'); };
+  CH_VIEWS.sgchat = function () { return sgApp(sgSide('chat', 10, true), pane(sgTabs(true), '<div class="ch">' + sgCrowd() + chDevRight() + '</div>'), '#dev · 6 people'); };
+  CH_VIEWS.sgfind = function () { return sgApp(sgSide('chat', 10, true), pane(sgTabs(true), '<div class="ch">' + twFound() + chDevRight() + '</div>'), '#dev · 6 people'); };
+  CH_VIEWS.sgside = function () { return sgApp(sgSide('chat', 10, true), pane(tab('notes', 'Sync engine: open questions', 'x', true) + SG_PLUS, edFull) + pane(tab('chchat', 'Chat', 'x', true) + SG_PLUS, '<div class="ch">' + chDevRight() + '</div>'), '#dev · 6 people'); };
+  CH_VIEWS.sgempty = function () { return sgApp(sgSide('chat', 0), pane(tab('chchat', 'Chat', 'x', true) + SG_PLUS, '<div class="ch">' + sgBox(chListSparse('g-Klinitra', false)) + chConv(chHead({ lead: CH_HASH, name: 'general', sub: 'Everyone in Klinitra', ppl: 1 }), CH_GEN_INTRO, { typing: '', ph: 'Message #general' }) + '</div>'), '#general · 1 person'); };
+  CH_VIEWS.twwork = function () {
+    var tree = '<div class="tree fxt"><div class="ch-find" style="margin:0 0 6px">' + ICON.find + '<span>Search</span></div>' + row({ label: 'Scheduled', ct: '3 · 20' }) + row({ label: 'Calendar' }) + row({ label: 'Quick notes', ct: 4 }) +
+      '<div class="fx-gap"></div>' + spRowT({ sp: true, label: 'Personal' }) + spRowT({ sp: true, open: true, label: 'Scrawl' }) +
+      spRowT({ d: 1, icon: 'board', label: 'Roadmap', ct: 14 }) + spRowT({ d: 1, icon: 'tasks', label: 'Tasks', ct: 5 }) + spRowT({ d: 1, icon: 'notes', label: 'Release checklist' }) + spRowT({ d: 1, folder: true, label: 'design', ct: 12 }) + spRowT({ sp: true, label: 'Side projects' }) + '</div>';
+    return '<aside class="side two">' + twTop('work', 10) + tree + '</aside><section class="main"><div class="panes">' + pane(tab('notes', 'Sync engine: open questions', 'x', true) + tab('board', 'Roadmap', 'x', false) + '<div class="tab plus">+</div>', edFull) + '</div><div class="status"><span>212 words</span>' + syncStatus(false, null) + '</div></section>';
+  };
+  CH_VIEWS.twchat = function () { return twChat(10, twCrowd('dev', { live: true }), '<div class="ch">' + chDevRight() + '</div>', '#dev · 6 people'); };
+  CH_VIEWS.twcalls = function () { return twChat(10, twCrowd('', { live: true, calls: true }), '<div class="tw-body">' + vcMeetings({ hot: true }).replace('>Meetings<', '>Calls &amp; meetings<') + '</div>', 'Calls &amp; meetings'); };
+  function twFound() {
+    function who(ini, sub, on, hot) { return '<div class="ch-c' + (hot ? ' on' : '') + '">' + chF(ini, { sz: 'sm', on: on }) + '<span class="nm">' + CH_P[ini].name + '</span><span class="sb">' + sub + '</span></div>'; }
+    return '<div class="ch-list"><div class="ch-find on">' + ICON.find + '<span class="q">de<span class="caret"></span></span></div>' +
+      '<div class="ch-grp">People</div>' + who('E', 'Scrawl', true, true) + who('D', 'Scrawl · say hello', true) +
+      '<div class="ch-grp">Rooms</div><div class="ch-c">' + CH_HASH + '<span class="nm">dev</span><span class="sb">Scrawl</span></div><div class="ch-c">' + CH_HASH + '<span class="nm">design</span><span class="sb">Scrawl</span></div>' +
+      '<div class="ch-grp">Messages</div><div class="ch-c">' + ICON.find + '<span class="nm">Search messages for “de”</span></div></div>';
+  }
+  CH_VIEWS.twfind = function () {
+    return twChat(10, twFound(), '<div class="ch">' + chDevRight() + '</div>', '#dev · 6 people');
+  };
+  CH_VIEWS.twsparse = function () {
+    var head = chHead({ lead: chF('M', { sz: 'md' }), name: 'Mert Kaya', sub: 'Active', active: true });
+    return twChat(1, twList(chListSparse('dm-M', true)), '<div class="ch">' + chConv(head, chM({ who: 'M', t: '9:12', body: 'Good morning! Are we still on for 10?' }) + chM({ who: 'K', t: '9:14', body: 'Yes, see you there.' }), { typing: '', ph: 'Message Mert Kaya' }) + '</div>', 'Mert Kaya');
+  };
+  CH_VIEWS.twempty = function () {
+    return twChat('', twList(chListSparse('g-Klinitra', false)), '<div class="ch">' + chConv(chHead({ lead: CH_HASH, name: 'general', sub: 'Everyone in Klinitra', ppl: 1 }), CH_GEN_INTRO, { typing: '', ph: 'Message #general' }) + '</div>', '#general · 1 person');
+  };
   CH_VIEWS.chunread = function () { return chApp(10, chCrowdList('dev', { chip: 'Unread' }), chDevRight(), '#dev · 6 people'); };
 
   // Dec 3, a draft: a room's Info as Slack's channel details, and Delete room beside Archive.

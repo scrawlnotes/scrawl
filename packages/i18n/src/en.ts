@@ -3845,6 +3845,9 @@ export const en = {
   'notify.showMe': 'Show me',
   // Search (design/chat.md, 7).
   'chat.searchMessages': 'Search messages',
+  'chat.findAny': 'Find a person, room or message',
+  'chat.searchFor': 'Search messages for “{query}”',
+  'chat.messages': 'Messages',
   'chat.searchIn': 'Search {name}',
   'chat.searchHere': 'Search in this conversation',
   'chat.search': 'Search',

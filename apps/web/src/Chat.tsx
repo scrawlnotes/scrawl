@@ -38,6 +38,7 @@ import { BrowseRoomsDialog, ChatInfoDialog, conversationMenu, type InfoTab, NewM
 import { ChatResults } from './ChatSearch';
 import { alertsElsewhere, type Chip, chosen, fits, loadChip, loadFolded, loadSpace, saveChip, saveFolded, saveSpace, spaceChoices, type Where, within } from './chatFilter';
 import { isNewRoom, roomsTold, type Told, withRooms } from './chatOpened';
+import { type Found, findByName } from './chatFind';
 import { ChatIntro, notWrittenTo } from './ChatStart';
 import { type Hit, type HitFilters, useMessageSearch } from './messageSearch';
 import { hostOf } from './servers';
@@ -189,6 +190,18 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
   const listBox = useRef<HTMLInputElement>(null);
   const headBox = useRef<HTMLInputElement>(null);
   useEffect(() => setSelected(0), [query, JSON.stringify(filters)]);
+  // Who and which rooms have what is typed in their names, in the list's place (design/chat.md 39); under them the row that looks in the messages.
+  const narrowed = !!(filters.in || filters.from || filters.has || filters.date);
+  const named = query.trim() && !narrowed ? findByName(snapshot.servers, query) : null;
+  const rows = named ? [...named.people, ...named.rooms] : [];
+  const [at, setAt] = useState(0);
+  useEffect(() => setAt(0), [query]);
+  const openFound = (found: Found) => {
+    clearSearch();
+    if (found.chat) openRow({ url: found.server.url, chat: found.chat.id });
+    else write(found.server.url, found.person.id);
+  };
+  const write = (url: string, person: string) => void store.server(url)?.direct([person]).then((made) => pick({ url, chat: made.id }), () => links.say(t('chat.notChanged')));
   /** Too narrow for the list and the conversation side by side: the box goes over the results. */
   const narrow = () => (self.current?.clientWidth ?? 1000) <= 600;
   const focusBox = () => requestAnimationFrame(() => (narrow() ? headBox : listBox).current?.focus());
@@ -215,14 +228,16 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
   const searchKeys = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Escape') {
       if (finding) setFinding(false);
-      else if (query || filters.in || filters.from || filters.has || filters.date) clearSearch();
+      else if (query || narrowed) clearSearch();
       else return;
     } else if (event.key === 'ArrowDown') {
-      if (!finding) setFinding(true);
+      if (!finding && named) setAt((at) => Math.min(at + 1, rows.length));
+      else if (!finding) setFinding(true);
       else setSelected((at) => Math.min(at + 1, Math.max(0, hits.length - 1)));
-    } else if (event.key === 'ArrowUp') setSelected((at) => Math.max(at - 1, 0));
+    } else if (event.key === 'ArrowUp') (finding ? setSelected : setAt)((at) => Math.max(at - 1, 0));
     else if (event.key === 'Enter') {
-      if (finding && hits[selected]) openHit(hits[selected]!);
+      if (!finding && rows[at]) openFound(rows[at]!);
+      else if (finding && hits[selected]) openHit(hits[selected]!);
       else setFinding(true);
     } else return;
     event.preventDefault();
@@ -233,13 +248,14 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
       <input
         ref={ref}
         value={query}
-        placeholder={filters.in ? t('chat.searchIn', { name: filters.in.name }) : t('chat.searchMessages')}
-        aria-label={t('chat.searchMessages')}
+        placeholder={filters.in ? t('chat.searchIn', { name: filters.in.name }) : t(ref === listBox ? 'chat.findAny' : 'chat.searchMessages')}
+        aria-label={t(ref === listBox ? 'chat.findAny' : 'chat.searchMessages')}
         onChange={(event) => {
           setQuery(event.target.value);
-          setFinding(true);
+          // The list's box finds people and rooms first; over the results, or once narrowed, it is the messages'.
+          setFinding(narrowed || ref === headBox);
         }}
-        onFocus={() => (query.trim() || filters.in) && setFinding(true)}
+        onFocus={() => narrowed && setFinding(true)}
         onKeyDown={searchKeys}
       />
       {(query || finding) && (
@@ -371,7 +387,8 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
         onOpen={openRow}
         onMenu={rowMenu}
         onAdd={addMenu}
-        onWrite={(url, person) => void store.server(url)?.direct([person]).then((made) => pick({ url, chat: made.id }), () => links.say(t('chat.notChanged')))}
+        onWrite={write}
+        found={named && <FoundList {...named} at={finding ? rows.length : at} many={snapshot.servers.length > 1} query={query.trim()} onOpen={openFound} onMessages={() => setFinding(true)} />}
         box={searchBox(listBox, 'ch-find')}
         menu={menu}
         onGround={listGround}
@@ -442,6 +459,41 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
   );
 }
 
+/** What the list's box has found: people, then rooms, each with its space, and last the row that looks in the messages. */
+function FoundList({ people, rooms, at, many, query, onOpen, onMessages }: {
+  people: Found[];
+  rooms: Found[];
+  /** The row Enter opens. */
+  at: number;
+  /** Whether there is more than one server, for a direct message to say whose it is. */
+  many: boolean;
+  query: string;
+  onOpen: (found: Found) => void;
+  onMessages: () => void;
+}) {
+  const inSight = (on: boolean) => (on ? (row: HTMLElement | null) => row?.scrollIntoView({ block: 'nearest' }) : undefined);
+  const row = (found: Found, index: number) => (
+    <button type="button" role="option" aria-selected={index === at} key={`${found.server.url} ${found.chat?.id ?? found.person!.id}`} ref={inSight(index === at)} className={index === at ? 'chat-row on' : 'chat-row'} onClick={() => onOpen(found)}>
+      {found.chat ? leadOf(found.chat, found.server) : <Face id={found.person.id} name={found.name} size="sm" online={found.server.active.includes(found.person.id)} />}
+      <span className="nm">{found.name}</span>
+      <span className="sb">{found.person ? t('chat.sayHello', { space: found.person.space }) : found.chat.kind !== 'direct' ? found.chat.spaceName : many ? hostOf(found.server.url) : ''}</span>
+    </button>
+  );
+  return (
+    <div className="chat-found" role="listbox" aria-label={t('chat.found')}>
+      {people.length > 0 && <div className="chat-grp">{t('chat.people')}</div>}
+      {people.map((each, index) => row(each, index))}
+      {rooms.length > 0 && <div className="chat-grp">{t('chat.chip.rooms')}</div>}
+      {rooms.map((each, index) => row(each, people.length + index))}
+      <div className="chat-grp">{t('chat.messages')}</div>
+      <button type="button" role="option" aria-selected={at === people.length + rooms.length} ref={inSight(at === people.length + rooms.length)} className={at === people.length + rooms.length ? 'chat-row on' : 'chat-row'} onClick={onMessages}>
+        <Icon name="search" />
+        <span className="nm">{t('chat.searchFor', { query })}</span>
+      </button>
+    </div>
+  );
+}
+
 /** A computer's chips: the list is already parted into rooms and direct messages (design/chat.md 30.1). */
 const DESK_CHIPS: Chip[] = ['all', 'unread'];
 /** How many direct messages show before All direct messages. */
@@ -452,7 +504,7 @@ const LATEST_DIRECT = 10;
  * latest first (design/chat.md 25 and 30). Over them a space is chosen, and All or Unread; a heading
  * folds, keeping its unread ones in sight; Direct shows the latest ten and the rest on asking.
  */
-function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box, menu, onGround }: {
+function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, found, box, menu, onGround }: {
   servers: ChatServer[];
   open: Open | null;
   onOpen: (open: Open) => void;
@@ -462,7 +514,9 @@ function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box, menu, on
   onAdd: (event: MouseEvent, url: string, space: string | null) => void;
   /** Someone to write to, with no direct message yet: it opens. */
   onWrite: (url: string, person: string) => void;
-  /** The box to search messages in, at the top. */
+  /** What the box has found by name, in the conversations' place; null with nothing typed. */
+  found: ReactNode;
+  /** The box to find people, rooms and messages in, at the top. */
   box: ReactNode;
   menu: Props['menu'];
   /** A right click under the conversations. */
@@ -579,6 +633,13 @@ function ChatList({ servers, open, onOpen, onMenu, onAdd, onWrite, box, menu, on
       const showDirect = (chip === 'all' && (!where || where.url === server.url)) || direct.length > 0;
       return { server, groups, inSight, direct, more: latest.length - direct.length, people, showDirect };
     });
+  if (found)
+    return (
+      <nav className="chat-list" aria-label={t('chat.title')}>
+        {box}
+        {found}
+      </nav>
+    );
   const nothing = chip === 'unread' && lists.every((each) => each.groups.every((group) => group.chats.length === 0) && each.direct.length === 0);
   return (
     <nav className="chat-list" aria-label={t('chat.title')} onContextMenu={onGround}>
