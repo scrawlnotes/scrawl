@@ -3,10 +3,12 @@ import { listen } from '@tauri-apps/api/event';
 import { openClicked } from './notificationClicks';
 
 // Links to Scrawl's web address that iOS opens in the app (design/mobile.md 2.4), named in
-// public/.well-known/apple-app-site-association: what the page would do with its address, done
-// here. The shell keeps a link until the page asks: one that started the app comes before the page.
+// public/.well-known/apple-app-site-association, and on a computer `scrawl://open` with the same
+// after it (design/join-once.md): what the page would do with its address, done here. The shell
+// keeps a link until the page asks: one that started the app comes before the page.
 
-const HOME = 'https://app.scrawlnotes.com';
+/** Scrawl on the web, for links made in an app. */
+export const APP_HOME = 'https://app.scrawlnotes.com';
 
 export type AppLink = { kind: 'chat'; href: string; accept?: string } | { kind: 'join'; link: string } | { kind: 'meet'; hash: string };
 
@@ -18,9 +20,10 @@ export function appLink(address: string): AppLink | null {
   } catch {
     return null;
   }
-  if (url.origin !== HOME) return null;
+  if (url.protocol === 'scrawl:' ? url.host !== 'open' : url.origin !== APP_HOME) return null;
+  if (url.hash.startsWith('#device=')) return { kind: 'join', link: address };
   if (url.pathname === '/meet' && url.hash.length > 1) return { kind: 'meet', hash: url.hash };
-  if (url.pathname !== '/') return null;
+  if (url.pathname !== '/' && url.pathname !== '') return null;
   const href = url.searchParams.get('chat');
   const accept = url.searchParams.get('accept');
   if (href) return { kind: 'chat', href, ...(accept && { accept }) };
@@ -58,6 +61,7 @@ export async function openAppLink(address: string): Promise<boolean> {
   return true;
 }
 
+/** The links the system opens an app with, on an iPhone and on a computer. */
 export async function listenForLinks() {
   const take = async () => {
     for (const address of await invoke<string[]>('links_take')) await openAppLink(address);

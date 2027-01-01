@@ -6,8 +6,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Scrawl</title>
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
-    <!-- Added to a home screen, it opens as an app of its own; the bar above it takes the theme's colour. -->
-    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- Added to a home screen, it opens as an app of its own; the bar above it takes the theme's colour.
+         On an iPhone, a page opened with a link (?join= or #device=, servers.ts) goes there with the link,
+         so its manifest starts at this address. Written here, as Safari reads the first manifest it meets
+         and hears of no other. -->
+    <script>
+      {
+        const manifest = document.createElement('link');
+        manifest.rel = 'manifest';
+        const ios = /iPhone|iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+        manifest.href =
+          ios && (location.hash.startsWith('#device=') || new URLSearchParams(location.search).has('join'))
+            ? `data:application/manifest+json,${encodeURIComponent(JSON.stringify({ name: 'Scrawl', short_name: 'Scrawl', start_url: location.href, scope: `${location.origin}/`, display: 'standalone', background_color: '#1e2229', theme_color: '#1e2229' }))}`
+            : '/manifest.webmanifest';
+        document.head.append(manifest);
+      }
+    </script>
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="theme-color" content="#1e2229" />
     <meta name="mobile-web-app-capable" content="yes" />

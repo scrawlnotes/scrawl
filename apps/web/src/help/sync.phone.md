@@ -16,17 +16,19 @@ Every device keeps a whole copy of each space and works on it, online or not. Sy
 
 Your own Microsoft storage. Good for your own devices, and for a folder shared with others.
 
-1. Open **Sync** in **Browse**, then **Sync…**, and choose **OneDrive**.
+1. While nothing syncs, open **Sync** in **Browse** and choose **Sync with OneDrive**. Later, it is in **Settings › Spaces › Personal**.
 2. Sign in with your Microsoft account; its page opens by itself.
 3. Choose the folder the space goes in, or make a new one, and press **Sync to**.
 
 ## Scrawl server
 
-A server your team runs. A change reaches the others in a second or two, and the server adds accounts, invites and Chat. Connect it in **Settings › Spaces › Add space… › Scrawl server** with its address or an invite link. See [What a server is](server-about).
+A server your team runs. A change reaches the others in a second or two, and the server adds accounts, invites and Chat. Open **Sync** in **Browse** and choose **Join your team**, with the invite link they sent you or the server's address; once something syncs, **Settings › Spaces › Add space… › Scrawl server** does it. Every space you are in there comes to this phone. See [What a server is](server-about).
 
 ## Your other devices
 
-On your computer or another device, open Scrawl, press **Sync**, and choose the same OneDrive folder or the same server. Your shared spaces and servers come along with your personal space: once it has synced, they are listed there too.
+On a server, **Settings › Profile › Add a device** signs your other devices in. See [Scrawl on your devices](devices).
+
+With OneDrive, open Scrawl on the other device, choose **Sync with OneDrive**, and then the same folder. Your shared spaces and servers come along with your personal space: once it has synced, they are listed there too.
 
 **Move to another place…**, on your personal space's page in **Settings › Spaces**, takes it to another folder or to a server. **Stop syncing…** there stops this phone only; the copy in OneDrive or on the server and your other devices go on as they are.
 

@@ -258,9 +258,9 @@ import {
 import { type Notice, Phone } from './Phone';
 import { isChunkError, LazyBoundary, registerChunkReload, reportChunkError, subscribeChunkError } from './LazyBoundary';
 import { PhoneCreate } from './PhoneCreate';
-import { PeopleSheet } from './PhoneSpaces';
+import { PeopleSheet, PhoneSyncPersonalSheet } from './PhoneSpaces';
 import { type ButtonRun, type FileRow, nodeTimesOf, type RuleEvent, Session, type SpaceView } from './session';
-import { RemoveSpaceDialog, type Section as SettingsSection, Settings, type SettingsValues } from './Settings';
+import { RemoveSpaceDialog, type Section as SettingsSection, Settings, type SettingsValues, SyncPersonalDialog } from './Settings';
 import { leaveServerSpace } from './ServerPeople';
 import { openCalendarEvent, setCalendarChoice } from './calendars';
 import { writeBack } from './calendarBack';
@@ -268,18 +268,19 @@ import { calendarTargetName, forceScrawl, setCalendarBack, setCalendarWork, setS
 import { calendarWork } from './calendarWork';
 const Help = lazy(() => import('./Help').then((m) => ({ default: m.Help })));
 import { StartPage } from './StartPage';
-import { type SpaceSyncView, SyncService } from './sync';
+import { keptConnection, type SpaceSyncView, SyncService } from './sync';
 import { checkForWebUpdate, reloadIntoUpdate, subscribeUpdate, updateReady } from './pwa';
 import { restartIntoUpdate, useUpdateView } from './desktopUpdate';
 import { SyncStatus, syncWord, trayText } from './SyncViews';
 import { startTray, trayStatus } from './tray';
 import { startWatching } from './watch';
+import { ConnectDevice, type ConnectAt, ConnectStrip, connectStripClosed, closeConnectStrip } from './ConnectDevice';
 import { ConnectServerDialog, ConnectServerSheet } from './ServerConnect';
 import { BootGoes, LoadingView, Spin, stillOpening } from './Loading';
 import { AppView, PhoneAppHome } from './AppView';
 const AppMenuDialog = lazy(() => import('./AppMenuDialog').then((m) => ({ default: m.AppMenuDialog })));
 import { openingDrawn, openingFailed } from './opening';
-import { hostOf, onJoin, pendingJoin, useServerUpdates } from './servers';
+import { hostOf, onJoin, pendingJoin, tookJoin, useKnownServers, useServerUpdates } from './servers';
 import { accessIn, loadAccess, restrictionOf, serverPlaceOf, useAccessLists } from './access';
 import { type AccessList, type AccessTarget, AccessWindow } from './AccessWindow';
 import { type FavoriteRow, Sidebar } from './Sidebar';
@@ -351,6 +352,10 @@ type OpenDialog =
   // What a new filter or a label's view picks, saved as a filter by a name; `from` is its tab.
   | { kind: 'saveFilter'; choices: FilterChoices; from: string }
   | { kind: 'settings'; section?: SettingsSection; space?: string | null; adding?: boolean }
+  /** Connecting this device (design/join-once.md): the ways in, or one of them; with a link it was opened with, what the link is for. */
+  | ({ kind: 'connect'; back?: SettingsSection } & ConnectAt)
+  // Sync with OneDrive, chosen there.
+  | { kind: 'syncOneDrive' }
   | { kind: 'help'; page?: string; heading?: string; back?: SettingsSection }
   | null;
 
@@ -540,12 +545,16 @@ export function App() {
     if (phone && (sync.picking || sync.signInError)) setSyncAsked(true);
     else if (sync.picking || sync.adding || sync.signInError) setDialog({ kind: 'settings', section: 'spaces' });
   }, [sync.picking, sync.adding, sync.signInError]);
-  // Opened from a server's page for an invite or a password link: Settings opens at Spaces, with
-  // Add space joining with it.
+  // Opened with an invite, a password link or a code from another device: its window takes it, once the app is there.
   useEffect(() => {
-    const join = () => setDialog({ kind: 'settings', section: 'spaces' });
-    if (pendingJoin()) join();
-    return onJoin(join);
+    const open = () => {
+      const link = pendingJoin();
+      if (!link) return;
+      tookJoin();
+      setDialog({ kind: 'connect', ...link });
+    };
+    open();
+    return onJoin(open);
   }, []);
   const update = useSyncExternalStore(subscribeUpdate, updateReady);
   const goToUpdate = () => void session.beforeSync().then(reloadIntoUpdate);
@@ -873,6 +882,15 @@ export function App() {
   }, [session]);
 
   const closeDialog = () => setDialog(null);
+  // Nothing on this device syncs, and it is signed in to no server: a strip offers the ways in until
+  // it is closed, and Not synced opens them after that (design/join-once.md).
+  const servers = useKnownServers();
+  const [stripClosed, setStripClosed] = useState(connectStripClosed);
+  const alone = ready && sync.available && sync.all.length === 0 && spaces.length === 0 && servers.length === 0 && !keptConnection();
+  const hideStrip = () => {
+    closeConnectStrip();
+    setStripClosed(true);
+  };
   // New things go to the folder of the tab on screen, or to the top of the personal space.
   const newFolder = (active && folderOf(active)) ?? '';
   // Or to the folder or the space whose menu Create was opened from.
@@ -3980,6 +3998,7 @@ export function App() {
     },
     me,
     onSaveProfile: (name, email) => session.saveProfile(name, email),
+    onAddDevice: () => setDialog({ kind: 'connect', way: 'add', ...(!phone && { back: 'profile' as const }) }),
     calendarChoice,
     onChooseCalendars: (choice) => session.chooseCalendars(choice),
     spaceName: space.name,
@@ -4097,6 +4116,7 @@ export function App() {
             onSignIn={signInFor}
             syncWord={syncWord(sync)}
             syncAsked={syncAsked}
+            connect={alone ? { strip: !stripClosed, open: () => setDialog({ kind: 'connect' }), hide: hideStrip } : null}
             labelsAsked={phone ? labelsOpen : null}
             onLabelsShown={() => setLabelsOpen(null)}
             onSyncShown={() => setSyncAsked(false)}
@@ -4488,6 +4508,7 @@ export function App() {
         />
         <div className="drawer-backdrop" onClick={() => setDrawer(false)} />
         <main className="main">
+          {alone && !stripClosed && <ConnectStrip onWay={(way) => setDialog({ kind: 'connect', ...(way && { way }) })} onOneDrive={() => setDialog({ kind: 'syncOneDrive' })} onClose={hideStrip} />}
           <div
             ref={tabBar}
             className="tabs"
@@ -4630,7 +4651,7 @@ export function App() {
             <SyncStatus
               sync={sync}
               onSyncNow={(space) => syncService.syncNow(space)}
-              onSettings={(space) => setDialog({ kind: 'settings', section: 'spaces', space })}
+              onSettings={(space) => setDialog(alone ? { kind: 'connect' } : { kind: 'settings', section: 'spaces', space })}
               onSignIn={signInFor}
               onUpdate={() => syncService.updateApp()}
               onOpenCopy={(path) => void session.open(path)}
@@ -4785,7 +4806,7 @@ export function App() {
       {home.steps && (
         <HomeStepsDialog
           // Safari's notes stay in Safari: the personal space with something in it and not synced.
-          notesLeft={!sync.all.find((one) => one.space === null)?.connection && (quick.length > 0 || (tasks[INBOX_TASKS]?.length ?? 0) > 0 || tree.some((node) => node.path !== INBOX_TASKS))}
+          notesLeft={!sync.all.find((one) => one.space === null)?.connection && !session.nothingWritten()}
           onSync={() => {
             closeSteps();
             if (phone) setSyncAsked(true);
@@ -5176,6 +5197,28 @@ export function App() {
           onClose={closeDialog}
         />
       )}
+      {dialog?.kind === 'connect' && (
+        <ConnectDevice
+          key={dialog.link ?? dialog.way ?? ''}
+          at={dialog}
+          me={me}
+          sync={sync}
+          service={syncService}
+          onOneDrive={() => setDialog({ kind: 'syncOneDrive' })}
+          onSyncPersonal={() => {
+            if (!phone) return setDialog({ kind: 'settings', section: 'spaces', space: null });
+            setDialog(null);
+            setSyncAsked(true);
+          }}
+          onClose={() => setDialog(dialog.back ? { kind: 'settings', section: dialog.back } : null)}
+        />
+      )}
+      {dialog?.kind === 'syncOneDrive' &&
+        (phone ? (
+          <PhoneSyncPersonalSheet values={settingsValues} account={null} first="onedrive" onClose={closeDialog} />
+        ) : (
+          <SyncPersonalDialog sync={sync} service={syncService} me={me} name={space.name ?? t('settings.personal')} account={null} follow={null} stop={false} first="onedrive" onDone={closeDialog} />
+        ))}
       {/* A server whose key no longer works, asked to sign in to again by its spaces' sync. */}
       {sync.serverSignIn &&
         (phone ? (

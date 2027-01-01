@@ -781,7 +781,7 @@ test.describe('in an iPhone’s Safari', () => {
     const strip = app.locator('.mb-sstrip.home');
     const steps = app.getByRole('dialog', { name: 'Add to Home Screen' });
     await strip.getByRole('button', { name: /^Add to Home Screen/ }).click();
-    await expect(steps).toContainText('Scroll down, tap Add to Home Screen');
+    await expect(steps).toContainText('Scroll down or tap View More, then Add to Home Screen');
     // Nothing written in Safari yet: nothing to say of it.
     await expect(steps.getByRole('button', { name: 'Open Sync' })).toHaveCount(0);
     await steps.getByRole('button', { name: 'Close' }).click();

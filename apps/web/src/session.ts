@@ -1917,6 +1917,12 @@ export class Session {
     return kept;
   }
 
+  /** Whether the personal space has nothing of the person's: Inbox empty, and no note, folder or quick note. Until it is read, it may have. */
+  nothingWritten(): boolean {
+    const { ready, reading, quick, tasks, tree } = this.snapshot;
+    return ready && reading.size === 0 && quick.length === 0 && !tasks[INBOX_TASKS]?.length && tree.every((node) => node.path === INBOX_TASKS);
+  }
+
   /** The files of a space's copy on this device, for its sync; null when it is not open. */
   spaceVault(id: string): VaultFs | null {
     return this.opened.get(id)?.fs ?? null;

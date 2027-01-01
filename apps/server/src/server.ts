@@ -9,6 +9,7 @@ import { Chats } from './chat';
 import type { Config } from './config';
 import { type Db, openDb } from './db';
 import { SpaceFiles } from './files';
+import { DeviceCodes } from './deviceCodes';
 import { Invites } from './invites';
 import { Live } from './live';
 import { Guests } from './guests';
@@ -60,6 +61,7 @@ export function makeServer(
   const accounts = new Accounts(db, { ownerEmail: config.ownerEmail, startedAt: now() }, now);
   const spaces = new Spaces(db, now);
   const invites = new Invites(db, accounts, spaces, config.url, now);
+  const deviceCodes = new DeviceCodes(db, accounts, spaces, now);
   const oauth = new OAuth(db, accounts, config.url, now, options.fetchDoc);
   const chats = new Chats(db, spaces, blobs, (people, event) => live.tell(people, event), now);
   // Spaces from before messaging get their general rooms.
@@ -108,6 +110,6 @@ export function makeServer(
   const due = new Due(db, blobs, push, now);
   // The newest version out, which `serve` reads now and each day.
   const updates = new Updates(options.fetchUpdates);
-  const app = createApp({ config, blobs, files, access, accounts, spaces, live, invites, oauth, chats, push, wakes, calls, meetings, guests, updates, now, ...(options.minSyncLevel !== undefined && { minSyncLevel: options.minSyncLevel }) });
+  const app = createApp({ config, blobs, files, access, accounts, spaces, live, invites, deviceCodes, oauth, chats, push, wakes, calls, meetings, guests, updates, now, ...(options.minSyncLevel !== undefined && { minSyncLevel: options.minSyncLevel }) });
   return { db, blobs, files, access, accounts, spaces, live, invites, oauth, chats, push, wakes, calls, meetings, guests, notices, due, updates, app };
 }

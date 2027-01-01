@@ -35,8 +35,8 @@ import type { Session, SpaceView } from './session';
 import { desktopUpdateReady, restartIntoUpdate } from './desktopUpdate';
 import { isPhone, LEAVE_OVER } from './device';
 import { openingUpdate, reloadIntoUpdate, webUpdateReady } from './pwa';
-import { hostOf, type KnownServer, knownServers, onServersChanged, serverKey, serverRemote, type SignInWhy, signedOutHere, signOutOf } from './servers';
-import { isDesktop, vaultFolder } from './storage';
+import { hostOf, type KnownServer, knownServers, onServersChanged, serverAccount, serverKey, serverRemote, type SignInWhy, signedOutHere, signOutOf } from './servers';
+import { isDesktop, removedSpaces, spaceEntries, vaultFolder } from './storage';
 
 // Sync of the spaces with folders of the user's cloud drive: when a turn runs, what the app shows
 // of it, and connecting and disconnecting. Each space syncs on its own, with its own folder and
@@ -329,6 +329,8 @@ export class SyncService {
   private every = 0;
   /** Each server's live channel, by its address, open while a space on it syncs here. */
   private lives = new Map<string, ServerLive>();
+  /** The spaces that left with a sign-out, coming back after a sign-in. */
+  private comingBack: Promise<void> = Promise.resolve();
   /** The servers whose live channel is open now. */
   private liveOn = new Set<string>();
   private stops: (() => void)[] = [];
@@ -1002,8 +1004,33 @@ export class SyncService {
   signedInToServer(server: KnownServer, joined?: string) {
     this.session.takeAccount(server);
     this.signedInTo(server.url);
-    void this.session.bringBackSpaces(server.url, joined);
+    this.comingBack = this.session.bringBackSpaces(server.url, joined);
   }
+
+  /**
+   * After `signedInToServer`: the spaces the person is in there come to this device, but for one
+   * they removed from it; `joined`, which an invite brought them into, comes either way. Their
+   * Personal there comes too while this device's syncs nowhere and nothing is written in it: what
+   * is written here goes to a server only when Sync Personal is asked for. The spaces that came, by id.
+   */
+  async bringSpaces(server: KnownServer, joined?: string): Promise<string[]> {
+    // Those that left with a sign-out come back first, where they were: two at it at once would add one twice.
+    await this.comingBack;
+    const spaces = await serverAccount(server.url).spaces();
+    const came: string[] = [];
+    for (const { id, name, personal: own } of spaces) {
+      if (own || (id !== joined && removedSpaces().has(id)) || spaceEntries().some((entry) => entry.id === id)) continue;
+      const source: SpaceSource = { provider: 'server', account: server.email, place: { url: server.url, space: id } };
+      came.push(await this.session.addSpace(name || t('settings.unnamed'), source, id, true));
+    }
+    // Last: Personal carries a list of the spaces too, and by then they are all here.
+    const mine = spaces.find((space) => space.personal);
+    if (mine && this.takesPersonal()) await this.connectServer(server.url, server.email, mine.id);
+    return came;
+  }
+
+  /** Whether the person's Personal on a server comes here with a sign-in: this one syncs nowhere, and nothing is written in it. */
+  takesPersonal = () => !this.units.get(PERSONAL)?.connection && this.session.nothingWritten();
 
   /** Signed in to a server again: its live channel opens with the new key, and its spaces here sync. */
   private signedInTo(url: string) {

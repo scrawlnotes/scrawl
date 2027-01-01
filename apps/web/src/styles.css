@@ -14688,6 +14688,404 @@ button.st-li:hover,
   margin-top: 1px;
 }
 
+/* Joining a space: someone new on its server and someone with an account there, apart. */
+.srv-known {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  margin: 12px 0 10px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--sl-bg);
+}
+
+.srv-known button {
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--sl-dim);
+  font-size: 12.5px;
+}
+
+.srv-known button[aria-checked='true'] {
+  background: var(--sl-sel);
+  color: var(--sl-fg);
+  font-weight: 600;
+}
+
+.fp .note.told {
+  color: var(--sl-fg);
+}
+
+/* Connecting a device (design/join-once.md, the Join once views of design/mockups.html): the strip
+   over the tabs while nothing syncs, its windows, and Add a device with its code. */
+.jo-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 5px 8px 5px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--sl-accent) 45%, var(--sl-line));
+  background: color-mix(in srgb, var(--sl-accent) 10%, var(--sl-bg));
+  box-sizing: border-box;
+  container-type: inline-size;
+}
+
+.jo-strip > .icon {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--sl-accent);
+}
+
+.jo-strip b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jo-strip .st-btn {
+  flex: none;
+  min-height: 28px;
+  border-color: color-mix(in srgb, var(--sl-fg) 22%, transparent);
+  color: var(--sl-fg);
+  box-sizing: border-box;
+}
+
+.jo-strip .st-btn.go {
+  border-color: var(--sl-accent);
+  color: var(--sl-bg);
+}
+
+.jo-strip .st-btn.narrow {
+  display: none;
+}
+
+@container (max-width: 760px) {
+  .jo-strip .st-btn.wide {
+    display: none;
+  }
+
+  .jo-strip .st-btn.narrow {
+    display: inline-flex;
+  }
+}
+
+.jo-strip .x {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 5px;
+  color: var(--sl-dim);
+}
+
+.jo-strip .x:hover {
+  background: var(--sl-sel);
+  color: var(--sl-fg);
+}
+
+.jo-strip .x .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.fp.jo {
+  width: min(460px, 100%);
+  overflow-y: auto;
+}
+
+.jo-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.jo-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border: 1px solid var(--sl-line);
+  border-radius: 7px;
+  background: var(--sl-bg);
+  text-align: left;
+}
+
+.jo-row:hover {
+  border-color: var(--sl-faint);
+}
+
+.jo-row > .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--sl-accent);
+}
+
+.jo-row > .icon:last-child {
+  width: 14px;
+  height: 14px;
+  color: var(--sl-faint);
+}
+
+.jo-row span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.jo-row b {
+  font-weight: 600;
+}
+
+.jo-row small {
+  color: var(--sl-dim);
+  font-size: 12px;
+}
+
+.fp .lk,
+.mb-connect .lk {
+  padding: 0;
+  color: var(--sl-accent);
+  font-size: inherit;
+}
+
+.fp .lk:hover {
+  text-decoration: underline;
+}
+
+.jo-steps {
+  margin: 0 0 12px;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.jo-steps li::marker {
+  color: var(--sl-accent);
+  font-weight: 600;
+}
+
+.fp.jo .foot .hint {
+  margin-right: auto;
+  color: var(--sl-faint);
+  font-size: 12px;
+}
+
+.fp.jo-add {
+  width: min(560px, 100%);
+  padding: 18px;
+}
+
+.jo-top {
+  margin: 0 0 14px;
+}
+
+.jo-top b {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.jo-top small {
+  color: var(--sl-dim);
+  font-size: 12.5px;
+}
+
+.jo-dev {
+  display: flex;
+  flex: none;
+  gap: 18px;
+  padding: 14px;
+  border: 1px solid var(--sl-line);
+  border-radius: 9px;
+  background: var(--sl-bg);
+}
+
+.jo-dev + .jo-dev {
+  align-items: center;
+  margin-top: 8px;
+}
+
+.jo-dev .tx {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  color: var(--sl-dim);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.jo-dev .tx b {
+  color: var(--sl-fg);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.jo-dev .tx .left {
+  margin-top: auto;
+  color: var(--sl-faint);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.jo-dev .acts {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.jo-dev .acts .st-btn {
+  min-height: 28px;
+  box-sizing: border-box;
+  text-decoration: none;
+}
+
+/* Black on white in every theme, as a camera reads it. */
+.jo-qr {
+  position: relative;
+  flex: none;
+  width: 156px;
+  height: 156px;
+  padding: 9px;
+  border-radius: 8px;
+  background: #fff;
+  box-sizing: border-box;
+}
+
+.jo-qr > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: #000;
+}
+
+.jo-qr.old > svg {
+  opacity: 0.12;
+}
+
+.jo-qr .over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+  color: #3a404c;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.jo-qr .over > .icon {
+  width: 34px;
+  height: 34px;
+  color: #2c8a4b;
+  stroke-width: 2.4;
+}
+
+.jo-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--sl-line);
+  border-radius: 8px;
+  background: var(--sl-bg);
+}
+
+.jo-who .av {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--sl-sel);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.jo-who > span:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.jo-who b {
+  font-weight: 600;
+}
+
+.jo-who small {
+  color: var(--sl-dim);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+/* In an iPhone's or an iPad's browser with a link: the Home Screen first, over the whole page. */
+.jo-home {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow-y: auto;
+  padding: calc(env(safe-area-inset-top) + 34px) 0 calc(env(safe-area-inset-bottom) + 30px);
+  background: var(--sl-bg);
+}
+
+.jo-home > * {
+  max-width: 440px;
+}
+
+.jo-home h1 {
+  margin: 0 auto 8px;
+  padding: 0 20px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.jo-home > p {
+  margin: 0 auto 20px;
+  padding: 0 24px;
+  color: var(--sl-dim);
+  font-size: 15px;
+  line-height: 1.45;
+  text-align: center;
+}
+
+.jo-home .hs-app,
+.jo-home .hs-steps {
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.jo-home .hs-steps {
+  width: calc(100% - 32px);
+  background: var(--sl-side);
+}
+
+.jo-home > .lk {
+  display: block;
+  min-height: 44px;
+  margin: 14px auto 0;
+  padding: 0 16px;
+  color: var(--sl-accent);
+  font-size: 15px;
+}
+
 /* People on a Scrawl server, after the Server part of design/mockups.html: People with Invite…
    beside it, a role in a small frame after a name, the server's page, and the window with a link. */
 .st-acts.srv-people {

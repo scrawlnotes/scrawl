@@ -19,8 +19,7 @@ async function connect(page: Page, phone: boolean, address: string) {
   await page.getByRole('dialog', { name: 'Add space' }).getByRole('button', { name: /^Scrawl server/ }).click();
   await connectAnother(page);
   const form = page.getByRole('dialog', { name: phone ? 'Connect a server' : 'Add space' });
-  await form.getByRole('textbox', { name: 'Server address or invite link' }).fill(address);
-  if (phone) await form.getByRole('button', { name: 'Continue' }).click();
+  await form.getByRole('textbox', { name: 'Invite link or server address' }).fill(address);
   return form;
 }
 
@@ -42,8 +41,9 @@ test('signing out of a server takes its spaces along, and signing in brings them
   const ada = person('Ada');
   await joinSpace(app, one.link, ada, phone);
   const join = await connect(app, phone, two.link);
-  const email = join.getByRole('textbox', { name: 'Email' });
-  await email.fill(ada.email);
+  // Signed in there already, the account is known.
+  await expect(join.getByRole('radio', { name: 'I have an account' })).toBeChecked();
+  await expect(join.getByRole('textbox', { name: 'Email' })).toHaveValue(ada.email);
   await join.getByRole('textbox', { name: 'Password' }).fill(PASSWORD);
   await join.getByRole('button', { name: /^Join/ }).click();
   await expect(join).toBeHidden({ timeout: 20_000 });

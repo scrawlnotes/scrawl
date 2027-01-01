@@ -116,7 +116,7 @@ export class Invites {
   }
 
   /** Joins a space with an invite: the account with that email, its password checked, or a new member. */
-  async accept(code: string, input: { name?: unknown; email?: unknown; password?: unknown; person?: unknown; device?: unknown }, from: string): Promise<{ token: string; account: Account; space: SpaceInfo }> {
+  async accept(code: string, input: { name?: unknown; email?: unknown; password?: unknown; person?: unknown; device?: unknown; known?: unknown }, from: string): Promise<{ token: string; account: Account; space: SpaceInfo }> {
     const row = this.row(code);
     if (row.kind !== 'space' || !row.space_id) throw new Refused(400, 'not-invite', 'This link is not an invite into a space');
     const account = await this.accounts.joining(input, from);

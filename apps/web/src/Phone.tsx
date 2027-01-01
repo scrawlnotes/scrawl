@@ -28,7 +28,7 @@ import { askHome, closeStrip, useHome } from './homeScreen';
 import type { SpaceSyncView } from './sync';
 import { percent, placeName, signInAsk, signInFresh, stripOf } from './SyncViews';
 import { leaveServerSpace, PhoneServerPage, SignOutSheet, spacesOn, YouAre } from './ServerPeople';
-import { hostOf, knownServers, onJoin, pendingJoin } from './servers';
+import { hostOf, knownServers } from './servers';
 import { type PersonActions, PhoneSearch, type SearchAction, type Thing } from './Search';
 import { PhoneChatSearch } from './ChatSearch';
 import type { Hit } from './messageSearch';
@@ -235,6 +235,8 @@ export interface PhoneProps {
   onSignIn: (unit: SpaceSyncView) => void;
   /** Asks for the personal space's sync page: back from signing in to connect it, its folder is chosen there. */
   syncAsked: boolean;
+  /** While nothing on this phone syncs: the ways to connect it, and whether the strip offers them. */
+  connect: { strip: boolean; open: () => void; hide: () => void } | null;
   onSyncShown: () => void;
   /** Labels asked for from a picker, by a path in their space: they open as a page. */
   labelsAsked: string | null;
@@ -820,9 +822,7 @@ export function Phone(props: PhoneProps) {
   const [reordering, setReordering] = useState(false);
   // Settings › Logs: what is shown, and Copy in the page's bar.
   const logView = useLogView();
-  // Opened with an invite link, Add space opens with it.
-  const [addingSpace, setAddingSpace] = useState(() => !!pendingJoin());
-  useEffect(() => onJoin(() => setAddingSpace(true)), []);
+  const [addingSpace, setAddingSpace] = useState(false);
   // The menu of a space's page: a space by its id, null for the personal space's.
   const [spaceMenu, setSpaceMenu] = useState<string | null | undefined>(undefined);
   const closeSpaceMenu = useCallback(() => setSpaceMenu(undefined), []);
@@ -1734,7 +1734,7 @@ export function Phone(props: PhoneProps) {
           <Row icon="clip" label={t('side.files')} right={counts[FILES] || ''} onClick={() => push({ kind: 'files' })} />
           {props.spaces.length > 0 && <Row icon="at" label={t('mentions.title')} right={counts[MENTIONS] ? <b className="mb-alert">{counts[MENTIONS]}</b> : ''} onClick={() => push({ kind: 'mentions' })} />}
           <Row icon="trash" label={t('side.trash')} right={counts[TRASH] || ''} onClick={() => push({ kind: 'trash' })} />
-          <Row icon="cloud" label={t('phone.sync')} right={syncRight} onClick={() => push({ kind: 'sync' })} />
+          <Row icon="cloud" label={t('phone.sync')} right={props.connect ? t('phone.notSynced') : syncRight} onClick={() => (props.connect ? props.connect.open() : push({ kind: 'sync' }))} />
           <Row icon="cog" label={t('settings.title')} onClick={() => push({ kind: 'settings' })} />
           <Row icon="help" label={t('side.help')} onClick={() => push({ kind: 'help' })} />
           {/* In a browser, always: the strip's × does not take it away. */}
@@ -2420,6 +2420,8 @@ export function Phone(props: PhoneProps) {
   const stripOn = useLasting(stripOf({ all: props.syncs }) !== null, STRIP_AFTER_MS) && top.kind !== 'sync';
   // Add to Home Screen in its place, in a browser, until closed; the sync strip comes first.
   const homeOn = home.strip && !stripOn;
+  // Then the ways to connect the phone, while nothing on it syncs.
+  const connectOn = !!props.connect?.strip && !stripOn && !homeOn;
   // An iPhone can keep the page pushed up for a moment after focus goes. Follow it back down,
   // but leave a page zoomed in by hand free to move.
   const frameTop = keyboard || (view.top && Math.round(window.visualViewport!.width) >= document.documentElement.clientWidth) ? view.top : 0;
@@ -2428,7 +2430,7 @@ export function Phone(props: PhoneProps) {
     // A card's page has its comment box where the tab bar is.
     // Without the keyboard it is the whole screen, as phone.css has it: an iPhone tells the size it
     // had with the keyboard for a while after it goes, and the page would stay up there till then.
-    <div ref={setPhoneFrame} className={['mb', keyboard ? 'keyboard' : '', stripOn || homeOn ? 'strip' : '', liveOn ? 'live' : '', top.kind === 'card' ? 'card-page' : '', top.kind === 'chatConv' ? 'chat-page' : '', top.kind === 'labels' ? 'labels-page' : '', choosing ? 'choosing' : ''].filter(Boolean).join(' ')} style={{ top: frameTop, height: keyboard ? view.height : undefined }}>
+    <div ref={setPhoneFrame} className={['mb', keyboard ? 'keyboard' : '', stripOn || homeOn || connectOn ? 'strip' : '', liveOn ? 'live' : '', top.kind === 'card' ? 'card-page' : '', top.kind === 'chatConv' ? 'chat-page' : '', top.kind === 'labels' ? 'labels-page' : '', choosing ? 'choosing' : ''].filter(Boolean).join(' ')} style={{ top: frameTop, height: keyboard ? view.height : undefined }}>
       <div ref={stage} className="mb-stage">
         {(leaving?.place === place ? [...stack, leaving.page] : stack).map((page, index, shownPages) => {
           const isLeaving = leaving?.page.key === page.key;
@@ -2565,6 +2567,20 @@ export function Phone(props: PhoneProps) {
             </span>
           </button>
           <button type="button" className="x" aria-label={t('dialog.close')} title={t('dialog.close')} onClick={closeStrip}>
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
+      {connectOn && (
+        <div className="mb-sstrip home">
+          <button type="button" className="go" onClick={props.connect!.open}>
+            <Icon name="device" />
+            <span className="tx">
+              <b>{t('connect.onlyHerePhone')}</b>
+              <small>{t('connect.stripSub')}</small>
+            </span>
+          </button>
+          <button type="button" className="x" aria-label={t('connect.hide')} title={t('connect.hide')} onClick={props.connect!.hide}>
             <Icon name="close" />
           </button>
         </div>

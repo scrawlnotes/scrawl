@@ -2,21 +2,21 @@ import { type Me, readServerInput, RemoteOffline, ServerError, type ServerInvita
 import { locale, t } from '@scrawlnotes/i18n';
 import { type FormEvent, type KeyboardEvent, useEffect, useState } from 'react';
 import { Icon } from './Icon';
-import { hostOf, keepSignIn, type KnownServer, serverAccount, type SignInWhy } from './servers';
+import { hostOf, keepSignIn, knownServers, type KnownServer, serverAccount, type SignInWhy } from './servers';
 import { Sheet } from './sheets';
 import { ServerIcon } from './SyncViews';
 
-// Connect a server…, after the Server part of design/mockups.html: one field, the server's
-// address or an invite link. Typed, the app asks the server and says what Continue opens: setting
-// up a new server, whose first to connect becomes its owner; signing in to one set up already;
-// joining a space with an invite link, who invited you to what; a new password with a link for
-// one. Setting up and joining take the name, the email and a password, the name and email from
+// Connect a server…, after the Server part of design/mockups.html: one field, the server's address
+// or an invite link. Typed, the app asks the server, and what it asks for opens under the field:
+// setting up a new server, whose first to connect becomes its owner; signing in to one set up
+// already; joining a space with an invite link, who invited you to what; a new password with a link
+// for one. Setting up and joining take the name, the email and a password, the name and email from
 // Profile as it is; signing in the email and the password. Profile takes what it lacks from the
-// account after (`signedInToServer`). Joining with an email that has an account there takes its
-// password, and adds the space to it. On a computer it is a step of Add space, where what the
-// server asks for opens under the field at once; on its own, a window signs in to a server whose
-// spaces wait for it: one this device never signed in to, one signed out of here, or one that no
-// longer takes the key. It names the spaces it opens. On a phone, a sheet.
+// account after (`signedInToServer`). Joining, someone new and someone with an account are apart
+// (design/join-once.md): the second is asked for no name, and no account is made for an email
+// without one. On a computer it is a step of Add space and of Join your team; on its own, a window
+// signs in to a server whose spaces wait for it: one this device never signed in to, one signed out
+// of here, or one that no longer takes the key. It names the spaces it opens. On a phone, a sheet.
 
 /** What the field leads to, once the server answered. */
 type Found =
@@ -27,6 +27,12 @@ type Found =
   | { kind: 'used' | 'expired' | 'ended' | 'gone'; url: string };
 
 type Step = 'address' | 'setup' | 'signin' | 'join' | 'reset';
+
+/** What the window says of itself: its title, and the note under the field while it is empty. */
+export interface ConnectWords {
+  title?: string;
+  note?: string;
+}
 
 /** The day a link runs out, as its card says it: `Oct 22`. */
 const dayText = (at: number) => new Date(at).toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
@@ -94,10 +100,11 @@ export function serverFailure(error: unknown, host: string): string {
 function useServerConnect({ me, device, again, start, onDone }: ConnectOptions) {
   const [input, setInput] = useState(again ? hostOf(again.url) : (start ?? ''));
   const [found, setFound] = useState<Found | null>(null);
-  const [step, setStep] = useState<Step>(again ? 'signin' : 'address');
   const [name, setName] = useState(me?.name ?? '');
   const [email, setEmail] = useState(again?.email ?? me?.email ?? '');
   const [password, setPassword] = useState('');
+  // Joining with the account the person has there already; `taken` when the server said so.
+  const [known, setKnown] = useState<boolean | 'taken'>(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const url = again?.url ?? (found && 'url' in found ? found.url : null);
@@ -111,7 +118,7 @@ function useServerConnect({ me, device, again, start, onDone }: ConnectOptions) 
 
   // What was typed is asked of the server a moment after typing stops.
   useEffect(() => {
-    if (step !== 'address') return;
+    if (again) return;
     if (!input.trim()) return setFound(null);
     const read = readServerInput(input);
     if (!read) return setFound({ kind: 'bad' });
@@ -141,63 +148,55 @@ function useServerConnect({ me, device, again, start, onDone }: ConnectOptions) 
       live = false;
       window.clearTimeout(timer);
     };
-  }, [input, step]);
+  }, [input]);
 
   const invitation = found?.kind === 'invite' ? found.invitation : null;
-  const canContinue = found?.kind === 'new' || found?.kind === 'ready' || found?.kind === 'invite';
-  // As a step of a window, what the server asks for opens under the field as soon as it answered.
-  const answered: Step | null = !found ? null : found.kind === 'new' ? 'setup' : found.kind === 'ready' ? 'signin' : found.kind === 'invite' ? (found.invitation.kind === 'space' ? 'join' : 'reset') : null;
-  const acting: Step = step !== 'address' ? step : (answered ?? 'address');
-  // A password link is for one account: its email is not typed.
+  // What the server asks for, as soon as it answered.
+  const step: Step = again || found?.kind === 'ready' ? 'signin' : found?.kind === 'new' ? 'setup' : found?.kind === 'invite' ? (found.invitation.kind === 'space' ? 'join' : 'reset') : 'address';
+  // A password link is for one account: its email is not typed. Invited to one more space of a server signed in to here, the account is there.
   useEffect(() => {
-    if (found?.kind === 'invite' && found.invitation.kind === 'reset') setEmail(found.invitation.email);
+    if (found?.kind !== 'invite') return;
+    if (found.invitation.kind === 'reset') return setEmail(found.invitation.email);
+    const there = knownServers().find((server) => server.url === found.url);
+    if (!there) return;
+    setKnown(true);
+    setEmail(there.email);
   }, [found]);
-  const next = () => {
-    if (!found || !canContinue) return;
-    setError(null);
-    if (found.kind === 'invite') setStep(found.invitation.kind === 'space' ? 'join' : 'reset');
-    else setStep(found.kind === 'new' ? 'setup' : 'signin');
-  };
-  const back = () => {
-    setError(null);
-    setPassword('');
-    setStep('address');
-  };
   const submit = async () => {
-    if (!url || busy || acting === 'address') return;
+    if (!url || busy || step === 'address') return;
     setBusy(true);
     setError(null);
     try {
       const account = serverAccount(url);
       const code = found?.kind === 'invite' ? found.code : '';
-      if (acting === 'join') {
-        const joined = await account.accept(code, { name: name.trim(), email: email.trim(), password, person: me?.id ?? '', device });
+      if (step === 'join') {
+        const joined = await account.accept(code, { name: name.trim(), email: email.trim(), password, person: me?.id ?? '', device, ...(known && { known: true }) });
         onDone(await keepSignIn(url, joined), { joined: joined.space });
-      } else if (acting === 'reset') {
+      } else if (step === 'reset') {
         onDone(await keepSignIn(url, await account.setPassword(code, { password, device })), { reset: true });
       } else {
         const signedIn =
-          acting === 'setup'
+          step === 'setup'
             ? await account.setUp({ name: name.trim(), email: email.trim(), password, person: me?.id ?? '', device })
             : await account.signIn({ email: email.trim(), password, device });
         onDone(await keepSignIn(url, signedIn));
       }
     } catch (failure) {
-      // Joining with an email that has an account there asks for that account's password.
-      const taken = acting === 'join' && failure instanceof ServerError && failure.code === 'wrong-password';
-      setError(taken ? t('server.errJoinPassword', { email: email.trim(), host }) : serverFailure(failure, host));
+      // Joining as someone new with an email that has an account there asks for that account's password.
+      if (step === 'join' && !known && failure instanceof ServerError && failure.code === 'wrong-password') {
+        setKnown('taken');
+        setPassword('');
+      } else setError(serverFailure(failure, host));
       setBusy(false);
     }
   };
-  const ready = !busy && acting !== 'address' && !!email.trim() && !!password;
-  return { input, setInput, found, invitation, step, acting, next, back, canContinue, name, setName, email, setEmail, password, setPassword, error, setError, busy, ready, submit, host };
-}
-
-/** The window's title for a step: the space joined is named. */
-function stepTitle(step: Step, invitation: ServerInvitation | null): string {
-  if (step === 'join' && invitation?.kind === 'space') return t('server.joinTitle', { space: invitation.space.name });
-  if (step === 'reset') return t('server.resetTitle');
-  return t(step === 'setup' ? 'server.setupTitle' : step === 'signin' ? 'server.signInTitle' : 'server.connectTitle');
+  const ready = !busy && step !== 'address' && !!email.trim() && !!password;
+  const pickKnown = (on: boolean) => {
+    setKnown(on);
+    setError(null);
+  };
+  const note = known === 'taken' && step === 'join' ? t('server.joinTaken', { email: email.trim() }) : t(step === 'signin' || (step === 'join' && known) ? 'server.forgot' : step === 'reset' ? 'server.resetNote' : 'server.passwordNote');
+  return { input, setInput, found, invitation, step, known, pickKnown, note, name, setName, email, setEmail, password, setPassword, error, setError, busy, ready, submit, host };
 }
 
 /**
@@ -210,18 +209,6 @@ export function signInWords(why: SignInWhy, host: string, spaces: readonly strin
   if (why === 'left') return names ? t('server.signedOutOpens', { host, spaces: names }) : t('server.signedOutHere', { host });
   return t('server.signInAgain', { host });
 }
-
-/** What the window says over its fields for a step, when it says something. */
-function stepWords(step: Step, invitation: ServerInvitation | null, host: string, again: ConnectOptions['again']): string | null {
-  if (step === 'setup') return t('server.setupText', { host });
-  if (step === 'join' && invitation?.kind === 'space') return t(invitation.by ? 'server.joinText' : 'server.joinTextNoOne', { by: invitation.by, space: invitation.space.name, host });
-  if (step === 'reset' && invitation?.kind === 'reset') return t('server.resetText', { email: invitation.email, host });
-  if (again) return signInWords(again.why ?? 'again', host, again.spaces);
-  return null;
-}
-
-/** The note under the fields: what the password is for. */
-const stepNote = (step: Step) => t(step === 'signin' ? 'server.forgot' : step === 'reset' ? 'server.resetNote' : 'server.passwordNote');
 
 /** The button that does a step. */
 function stepAction(step: Step, invitation: ServerInvitation | null, short: boolean): string {
@@ -252,14 +239,9 @@ function foundWords(found: Found | null, short = false): { card?: { title: strin
   return { card: { title: host, text: t('server.isSetUp'), late: false } };
 }
 
-/** Connect a server…, as a window on a computer. */
-export function ConnectServerDialog({ onClose, ...options }: ConnectOptions & { onClose: () => void }) {
+/** Signing in to a server whose spaces wait for it, as a window on a computer. */
+export function ConnectServerDialog({ onClose, ...options }: ConnectOptions & { again: NonNullable<ConnectOptions['again']>; onClose: () => void }) {
   const c = useServerConnect(options);
-  const { card, line } = foundWords(c.found);
-  const signing = c.step !== 'address';
-  const words = stepWords(c.step, c.invitation, c.host, options.again);
-  // A link is shown as code from the moment it is pasted.
-  const linked = !!readServerInput(c.input)?.invite;
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     if (event.key !== 'Escape') return;
     // The windows behind close on Escape too; this one takes it first.
@@ -269,113 +251,76 @@ export function ConnectServerDialog({ onClose, ...options }: ConnectOptions & { 
   };
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (signing) void c.submit();
-    else c.next();
+    void c.submit();
   };
   return (
     <div className="fp-ovl" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <form className="fp space-add srv-connect" role="dialog" aria-modal="true" aria-label={stepTitle(c.step, c.invitation)} onKeyDown={onKeyDown} onSubmit={onSubmit}>
-        {!signing ? (
-          <>
-            <h3>{t('server.connectTitle')}</h3>
-            <label className="label" htmlFor="srv-address">
-              {t('server.field')}
-            </label>
-            <input
-              id="srv-address"
-              className={linked ? 'field mono' : 'field'}
-              value={c.input}
-              placeholder={t('server.example')}
-              autoFocus
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              onChange={(event) => c.setInput(event.target.value)}
-            />
-            {card && (
-              <div className={card.late ? 'srv-found late' : 'srv-found'}>
-                {card.late ? <Icon name="warn" /> : <ServerIcon />}
-                <span>
-                  <b>{card.title}</b>
-                  <small>{card.text}</small>
-                </span>
-              </div>
-            )}
-            {line ? <p className={line.err ? 'note err' : 'note'}>{line.text}</p> : <p className="note">{t('server.fieldNote')}</p>}
-            <div className="foot">
-              <button type="button" className="st-btn" onClick={onClose}>
-                {t('dialog.cancel')}
-              </button>
-              <button type="submit" className="st-btn go" disabled={!c.canContinue}>
-                {t('server.continue')}
-              </button>
-            </div>
-          </>
+      <form className="fp space-add srv-connect" role="dialog" aria-modal="true" aria-label={t('server.signInTitle')} onKeyDown={onKeyDown} onSubmit={onSubmit}>
+        <h3>
+          {t('server.signInTitle')}
+          <small>{c.host}</small>
+        </h3>
+        <p className="srv-what">{signInWords(options.again.why ?? 'again', c.host, options.again.spaces)}</p>
+        <label className="label" htmlFor="srv-email">
+          {t('settings.email')}
+        </label>
+        <input
+          id="srv-email"
+          className="field"
+          type="email"
+          value={c.email}
+          autoComplete="email"
+          autoFocus={!c.email}
+          onChange={(event) => {
+            c.setEmail(event.target.value);
+            c.setError(null);
+          }}
+        />
+        <label className="label" htmlFor="srv-password">
+          {t('server.password')}
+        </label>
+        <input
+          id="srv-password"
+          className="field"
+          type="password"
+          value={c.password}
+          autoComplete="current-password"
+          autoFocus={!!c.email}
+          onChange={(event) => {
+            c.setPassword(event.target.value);
+            c.setError(null);
+          }}
+        />
+        {c.error ? (
+          <p className="srv-err" role="alert">
+            <Icon name="warn" />
+            <span>{c.error}</span>
+          </p>
         ) : (
-          <>
-            <h3>
-              {stepTitle(c.step, c.invitation)}
-              <small>{c.host}</small>
-            </h3>
-            {words && <p className="srv-what">{words}</p>}
-            {(c.step === 'setup' || c.step === 'join') && (
-              <>
-                <label className="label" htmlFor="srv-name">
-                  {t('settings.name')}
-                </label>
-                <input id="srv-name" className="field" value={c.name} autoComplete="name" autoFocus={!c.name} onChange={(event) => c.setName(event.target.value)} />
-              </>
-            )}
-            <label className="label" htmlFor="srv-email">
-              {t('settings.email')}
-            </label>
-            <input
-              id="srv-email"
-              className="field"
-              type="email"
-              value={c.email}
-              autoComplete={c.step === 'reset' ? 'username' : 'email'}
-              autoFocus={!c.email && (!!c.name || (c.step !== 'setup' && c.step !== 'join'))}
-              readOnly={c.step === 'reset'}
-              onChange={(event) => {
-                c.setEmail(event.target.value);
-                c.setError(null);
-              }}
-            />
-            <label className="label" htmlFor="srv-password">
-              {t(c.step === 'reset' ? 'server.newPassword' : 'server.password')}
-            </label>
-            <input
-              id="srv-password"
-              className="field"
-              type="password"
-              value={c.password}
-              autoComplete={c.step === 'signin' ? 'current-password' : 'new-password'}
-              autoFocus={!!c.email && (!!c.name || (c.step !== 'setup' && c.step !== 'join'))}
-              onChange={(event) => {
-                c.setPassword(event.target.value);
-                c.setError(null);
-              }}
-            />
-            {c.error ? (
-              <p className="srv-err" role="alert">
-                <Icon name="warn" />
-                <span>{c.error}</span>
-              </p>
-            ) : (
-              <p className="note">{stepNote(c.step)}</p>
-            )}
-            <div className="foot">
-              <button type="button" className="st-btn" onClick={options.again ? onClose : c.back}>
-                {options.again ? t('dialog.cancel') : t('server.back')}
-              </button>
-              <button type="submit" className="st-btn go" disabled={!c.ready}>
-                {stepAction(c.step, c.invitation, false)}
-              </button>
-            </div>
-          </>
+          <p className="note">{c.note}</p>
         )}
+        <div className="foot">
+          <button type="button" className="st-btn" onClick={onClose}>
+            {t('dialog.cancel')}
+          </button>
+          <button type="submit" className="st-btn go" disabled={!c.ready}>
+            {t('server.signIn')}
+          </button>
+        </div>
       </form>
+    </div>
+  );
+}
+
+/** Joining a space: as someone new on its server, or with the account they have there. */
+function KnownPick({ known, onPick }: { known: boolean; onPick: (known: boolean) => void }) {
+  return (
+    <div className="srv-known" role="radiogroup">
+      {[false, true].map((each) => (
+        <button key={String(each)} type="button" role="radio" aria-checked={each === known} onClick={() => onPick(each)}>
+          {t(each ? 'server.haveAccount' : 'server.newHere')}
+        </button>
+      ))}
     </div>
   );
 }
@@ -384,9 +329,10 @@ export function ConnectServerDialog({ onClose, ...options }: ConnectOptions & { 
  * Connect a server…, as a step of Add space on a computer (design/spaces.md 2.5): the field, and as soon as the server answers, what it asks for in the same step, setting up a new
  * server, signing in to one, or joining a space with an invite link. Done, the window is at
  * its last step with the server chosen; Back is the step before. For the personal space it takes an
- * address only (`addressOnly`): an invite link calls to a shared space.
+ * address only (`addressOnly`): an invite link calls to a shared space. `words` are another
+ * window's own; with no step before it, as there, `onBack` is its Cancel.
  */
-export function ConnectStep({ onBack, addressOnly = false, ...options }: ConnectOptions & { onBack: () => void; addressOnly?: boolean }) {
+export function ConnectStep({ onBack, addressOnly = false, words, ...options }: ConnectOptions & { onBack: () => void; addressOnly?: boolean; words?: ConnectWords }) {
   const c = useServerConnect(options);
   // A link is shown as code from the moment it is pasted.
   const linked = !!readServerInput(c.input)?.invite;
@@ -394,7 +340,8 @@ export function ConnectStep({ onBack, addressOnly = false, ...options }: Connect
   const found = foundWords(c.found);
   const card = refused ? undefined : found.card;
   const line = refused ? { text: t('server.linkNotHere'), err: true } : found.line;
-  const step = refused ? 'address' : c.acting;
+  const step = refused ? 'address' : c.step;
+  const fresh = step === 'setup' || (step === 'join' && !c.known);
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     void c.submit();
@@ -428,10 +375,11 @@ export function ConnectStep({ onBack, addressOnly = false, ...options }: Connect
         </div>
       )}
       {step === 'address' ? (
-        line ? <p className={line.err ? 'note err' : 'note'}>{line.text}</p> : <p className="note">{t(addressOnly ? 'server.addressNote' : 'server.fieldNote')}</p>
+        line ? <p className={line.err ? 'note err' : 'note'}>{line.text}</p> : <p className="note">{words?.note ?? t(addressOnly ? 'server.addressNote' : 'server.fieldNote')}</p>
       ) : (
         <>
-          {(step === 'setup' || step === 'join') && (
+          {step === 'join' && <KnownPick known={!!c.known} onPick={c.pickKnown} />}
+          {fresh && (
             <>
               <label className="label" htmlFor="srv-name">
                 {t('settings.name')}
@@ -455,14 +403,14 @@ export function ConnectStep({ onBack, addressOnly = false, ...options }: Connect
             }}
           />
           <label className="label" htmlFor="srv-password">
-            {t(step === 'reset' ? 'server.newPassword' : 'server.password')}
+            {t(step === 'reset' ? 'server.newPassword' : fresh ? 'server.choosePassword' : 'server.password')}
           </label>
           <input
             id="srv-password"
             className="field"
             type="password"
             value={c.password}
-            autoComplete={step === 'signin' ? 'current-password' : 'new-password'}
+            autoComplete={step === 'reset' || fresh ? 'new-password' : 'current-password'}
             onChange={(event) => {
               c.setPassword(event.target.value);
               c.setError(null);
@@ -474,46 +422,51 @@ export function ConnectStep({ onBack, addressOnly = false, ...options }: Connect
               <span>{c.error}</span>
             </p>
           ) : (
-            <p className="note">{stepNote(step)}</p>
+            <p className={c.known === 'taken' ? 'note told' : 'note'} role={c.known === 'taken' ? 'status' : undefined}>
+              {c.note}
+            </p>
           )}
         </>
       )}
       <div className="foot">
         <button type="button" className="st-btn" onClick={onBack}>
-          {t('server.back')}
+          {t(words ? 'dialog.cancel' : 'server.back')}
         </button>
         <button type="submit" className="st-btn go" disabled={!c.ready || refused}>
-          {step === 'address' ? t('server.continue') : stepAction(step, c.invitation, false)}
+          {step === 'address' ? t(words ? 'server.join' : 'server.continue') : stepAction(step, c.invitation, false)}
         </button>
       </div>
     </form>
   );
 }
 
-/** Connect a server…, as a sheet on a phone; for the personal space, an address only (`addressOnly`). */
-export function ConnectServerSheet({ onClose, addressOnly = false, ...options }: ConnectOptions & { onClose: () => void; addressOnly?: boolean }) {
+/** Connect a server…, as a sheet on a phone; for the personal space, an address only (`addressOnly`). `words` are another sheet's own. */
+export function ConnectServerSheet({ onClose, addressOnly = false, words, ...options }: ConnectOptions & { onClose: () => void; addressOnly?: boolean; words?: ConnectWords }) {
   const c = useServerConnect(options);
-  const signing = c.step !== 'address';
-  const leaving = !signing || !!options.again;
-  const words = stepWords(c.step, c.invitation, c.host, options.again);
+  const { again } = options;
   // A link is shown as code from the moment it is pasted.
   const linked = !!readServerInput(c.input)?.invite;
   const refused = addressOnly && linked;
   const found = foundWords(c.found, true);
   const card = refused ? undefined : found.card;
   const line = refused ? { text: t('server.linkNotHere'), err: true } : found.line;
+  const step = refused ? 'address' : c.step;
+  const fresh = step === 'setup' || (step === 'join' && !c.known);
+  const title = again ? t('server.signInTitle') : (words?.title ?? t('server.connectTitle'));
   return (
-    <Sheet label={t('server.connectTitle')} className="mb-create mb-srv" onClose={onClose}>
+    <Sheet label={title} className="mb-create mb-srv" onClose={onClose}>
       <div className="mb-sh three">
-        <button type="button" className="cancel" onClick={leaving ? onClose : c.back}>
-          {leaving ? t('dialog.cancel') : t('server.back')}
+        <button type="button" className="cancel" onClick={onClose}>
+          {t('dialog.cancel')}
         </button>
-        <b>{stepTitle(c.step, c.invitation)}</b>
-        <button type="button" className="ok" disabled={signing ? !c.ready : !c.canContinue || refused} onClick={() => (signing ? void c.submit() : c.next())}>
-          {signing ? stepAction(c.step, c.invitation, true) : t('server.continue')}
+        <b>{title}</b>
+        <button type="button" className="ok" disabled={!c.ready || refused} onClick={() => void c.submit()}>
+          {step === 'address' ? t(words ? 'server.join' : 'server.continue') : stepAction(step, c.invitation, true)}
         </button>
       </div>
-      {!signing ? (
+      {again ? (
+        <p className="mb-hint top">{signInWords(again.why ?? 'again', c.host, again.spaces)}</p>
+      ) : (
         <>
           <div className="mb-sec">{t(addressOnly ? 'server.address' : 'server.field')}</div>
           <div className="mb-form">
@@ -528,7 +481,10 @@ export function ConnectServerSheet({ onClose, addressOnly = false, ...options }:
                   autoCapitalize="off"
                   spellCheck={false}
                   enterKeyHint="go"
-                  onChange={(event) => c.setInput(event.target.value)}
+                  onChange={(event) => {
+                    c.setInput(event.target.value);
+                    c.setError(null);
+                  }}
                 />
               </label>
             </div>
@@ -542,14 +498,21 @@ export function ConnectServerSheet({ onClose, addressOnly = false, ...options }:
               </span>
             </div>
           )}
-          {line ? <p className={line.err ? 'mb-hint err' : 'mb-hint'}>{line.text}</p> : <p className="mb-hint">{t(addressOnly ? 'server.addressNote' : 'server.fieldNote')}</p>}
+          {line ? <p className={line.err ? 'mb-hint err' : 'mb-hint'}>{line.text}</p> : step === 'address' && <p className="mb-hint">{words?.note ?? t(addressOnly ? 'server.addressNote' : 'server.fieldNote')}</p>}
         </>
-      ) : (
+      )}
+      {step !== 'address' && (
         <>
-          <p className="mb-hint top">{words ?? c.host}</p>
-          <div className="mb-form">
+          {step === 'join' && <KnownPick known={!!c.known} onPick={c.pickKnown} />}
+          <form
+            className="mb-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (c.ready) void c.submit();
+            }}
+          >
             <div className="mb-group">
-              {(c.step === 'setup' || c.step === 'join') && (
+              {fresh && (
                 <label className="mb-fr">
                   <span className="fl">{t('settings.name')}</span>
                   <input className="in" autoComplete="name" value={c.name} onChange={(event) => c.setName(event.target.value)} />
@@ -560,9 +523,9 @@ export function ConnectServerSheet({ onClose, addressOnly = false, ...options }:
                 <input
                   className="in"
                   type="email"
-                  autoComplete={c.step === 'reset' ? 'username' : 'email'}
+                  autoComplete={step === 'reset' ? 'username' : 'email'}
                   autoCapitalize="off"
-                  readOnly={c.step === 'reset'}
+                  readOnly={step === 'reset'}
                   value={c.email}
                   onChange={(event) => {
                     c.setEmail(event.target.value);
@@ -571,11 +534,11 @@ export function ConnectServerSheet({ onClose, addressOnly = false, ...options }:
                 />
               </label>
               <label className="mb-fr">
-                <span className="fl">{t(c.step === 'reset' ? 'server.newPassword' : 'server.password')}</span>
+                <span className="fl">{t(step === 'reset' ? 'server.newPassword' : 'server.password')}</span>
                 <input
                   className="in"
                   type="password"
-                  autoComplete={c.step === 'signin' ? 'current-password' : 'new-password'}
+                  autoComplete={step === 'reset' || fresh ? 'new-password' : 'current-password'}
                   enterKeyHint="go"
                   value={c.password}
                   onChange={(event) => {
@@ -585,13 +548,17 @@ export function ConnectServerSheet({ onClose, addressOnly = false, ...options }:
                 />
               </label>
             </div>
-          </div>
+            {/* The keyboard's Go sends a form of several fields only when it has a button. */}
+            <button type="submit" hidden />
+          </form>
           {c.error ? (
             <p className="mb-hint err" role="alert">
               {c.error}
             </p>
           ) : (
-            <p className="mb-hint">{stepNote(c.step)}</p>
+            <p className={c.known === 'taken' ? 'mb-hint told' : 'mb-hint'} role={c.known === 'taken' ? 'status' : undefined}>
+              {c.note}
+            </p>
           )}
         </>
       )}

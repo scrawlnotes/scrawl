@@ -1,7 +1,9 @@
 import { test as base, type Browser, expect, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 // Opens Scrawl on a page of a new device and waits for it to be ready; what nothing caught in it is kept.
-async function openDevice(page: Page, errors: string[]) {
+async function openDevice(page: Page, errors: string[], strip = false) {
+  // The strip over every page while nothing syncs is for its own tests.
+  if (!strip) await page.addInitScript(() => localStorage.setItem('scrawl.connectStrip', 'closed'));
   page.on('pageerror', (error) => errors.push(error.message));
   // An iPhone keeps a sheet drawn in a page's scrolled part under the tab bar; this browser does not, so it is looked for.
   await page.addInitScript(() =>
@@ -29,12 +31,14 @@ async function otherDevice(browser: Browser, info: TestInfo, use: (page: Page) =
 
 // What every test gets: a new device (empty OPFS and storage) opened on Scrawl, and whether it is the phone.
 // `second` and `third` are other devices (a call of three has them).
-export const test = base.extend<{ app: Page; phone: boolean; second: Page; third: Page }>({
+// `strip` leaves the one that offers to connect the device on.
+export const test = base.extend<{ app: Page; phone: boolean; second: Page; third: Page; strip: boolean }>({
+  strip: [false, { option: true }],
   phone: async ({}, use, info) => use(info.project.name === 'phone'),
-  app: async ({ page }, use) => {
+  app: async ({ page, strip }, use) => {
     // An error nothing caught fails the test that met it, whatever the test was about.
     const errors: string[] = [];
-    await openDevice(page, errors);
+    await openDevice(page, errors, strip);
     await use(page);
     expect(errors, 'errors in the page').toEqual([]);
   },
@@ -54,48 +58,34 @@ export async function phoneSettings(page: Page) {
   await row.click();
 }
 
+/** The ways to connect a device where nothing syncs: from Sync in Browse on a phone, from Not synced on a computer. */
+export async function connectWays(page: Page, phone: boolean) {
+  if (phone) {
+    await browse(page, phone);
+    await page.getByRole('button', { name: /^Sync/ }).click();
+  } else await page.getByRole('button', { name: 'Not synced', exact: true }).click();
+  return page.getByRole('dialog', { name: phone ? 'Connect this phone' : 'Connect this device' });
+}
+
 /** With a server signed in to already, they are listed first; with none, connecting to one is asked at once. */
 export async function connectAnother(page: Page) {
   const another = page.getByRole('button', { name: 'Connect a server…' });
-  const field = page.getByRole('textbox', { name: 'Server address or invite link' });
+  const field = page.getByRole('textbox', { name: 'Invite link or server address' });
   await expect(another.or(field).first()).toBeVisible();
   if (await another.isVisible()) await another.click();
 }
 
-// Joins a space of the test server from its invite link, as a new person: on a phone from Settings ›
-// Spaces, in sheets one after another; on a computer from Sync, in one window.
+// Joins a space of the test server from its invite link, as a new person, on a device where nothing syncs yet.
 export async function joinSpace(page: Page, link: string, who: { name: string; email: string; password: string }, phone = false) {
-  if (phone) {
-    await phoneSettings(page);
-    await page.getByRole('button', { name: /^Spaces/ }).first().click();
-    await page.getByRole('button', { name: 'Add space' }).click();
-    await page.getByRole('dialog', { name: 'Add space' }).getByRole('button', { name: /^Scrawl server/ }).click();
-    await connectAnother(page);
-    const sheet = page.getByRole('dialog', { name: 'Connect a server' });
-    await sheet.getByRole('textbox', { name: 'Server address or invite link' }).fill(link);
-    await sheet.getByRole('button', { name: 'Continue' }).click();
-    await sheet.getByRole('textbox', { name: 'Name' }).fill(who.name);
-    await sheet.getByRole('textbox', { name: 'Email' }).fill(who.email);
-    await sheet.getByRole('textbox', { name: 'Password' }).fill(who.password);
-    await sheet.getByRole('button', { name: 'Join', exact: true }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 20_000 });
-    return;
-  }
-  // Sync opens from the status bar: Not synced, on a device where nothing syncs yet.
-  await page.getByRole('button', { name: 'Not synced', exact: true }).click();
-  await page.getByRole('button', { name: /Add space/ }).click();
-  await page.getByRole('dialog', { name: 'Add space' }).getByRole('button', { name: /^Scrawl server/ }).click();
-  await connectAnother(page);
-  // Within Add space: Settings under it has a Name of its own, the device's.
-  const add = page.getByRole('dialog', { name: 'Add space' });
-  await add.getByRole('textbox', { name: 'Server address or invite link' }).fill(link);
-  await add.getByRole('textbox', { name: 'Name' }).fill(who.name);
-  await add.getByRole('textbox', { name: 'Email' }).fill(who.email);
-  await add.getByRole('textbox', { name: 'Password' }).fill(who.password);
-  await add.getByRole('button', { name: /^Join / }).click();
-  await expect(add).toBeHidden({ timeout: 20_000 });
-  // Settings stays on the space joined; closed to work in it.
-  await page.keyboard.press('Escape');
+  await (await connectWays(page, phone)).getByRole('button', { name: /^Join your team/ }).click();
+  const join = page.getByRole('dialog', { name: 'Join your team' });
+  await join.getByRole('textbox', { name: 'Invite link or server address' }).fill(link);
+  await join.getByRole('textbox', { name: 'Name' }).fill(who.name);
+  await join.getByRole('textbox', { name: 'Email' }).fill(who.email);
+  await join.getByRole('textbox', { name: /password/i }).fill(who.password);
+  await join.getByRole('button', { name: /^Join/ }).click();
+  // The way to their other devices, once.
+  await page.getByRole('dialog', { name: 'Add a device' }).getByRole('button', { name: 'Later' }).click({ timeout: 20_000 });
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 

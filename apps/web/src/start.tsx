@@ -20,6 +20,7 @@ import { openingBegins } from './opening';
 import { prepareCalendars } from './calendars';
 import { installChunkErrorListener } from './LazyBoundary';
 import { startWebApp } from './pwa';
+import { listenForCodes } from './servers';
 import { keptConnection } from './sync';
 
 // The opening's log begins as soon as the page's code runs: how long the code took to come, and
@@ -37,6 +38,7 @@ onTurn(applySize);
 // No field corrects what is typed, on any device.
 keepTyping();
 installChunkErrorListener();
+listenForCodes();
 
 // In the browser, a sign-in that went to Microsoft is finished first, or an old one renewed, in
 // which case the page leaves before anything is drawn. Then a new version that waits on the

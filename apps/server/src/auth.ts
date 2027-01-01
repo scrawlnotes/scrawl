@@ -346,8 +346,9 @@ export class Accounts {
   /**
    * Who an invite brings in: the account with that email, its password checked, or a new member
    * with the person's id. One taken off the server before comes back with the password given now.
+   * `known` when the person says they have an account here: none is made then.
    */
-  async joining(input: { name?: unknown; email?: unknown; password?: unknown; person?: unknown }, from: string): Promise<Account> {
+  async joining(input: { name?: unknown; email?: unknown; password?: unknown; person?: unknown; known?: unknown }, from: string): Promise<Account> {
     const email = cleanEmail(input.email);
     checkSignUp(email, input.password);
     this.tries.take(`${email.toLowerCase()} ${from}`);
@@ -356,6 +357,7 @@ export class Accounts {
       if (!(await passwordMatches(row.password, input.password))) throw new Refused(401, 'wrong-password', 'This email has an account on this server; its password is not right');
       return { id: row.id, email: row.email, name: row.name, role: row.role };
     }
+    if (input.known === true) throw new Refused(401, 'no-account', 'No account with this email on this server');
     const password = await hashPassword(input.password);
     const name = cleanName(input.name);
     if (row) {

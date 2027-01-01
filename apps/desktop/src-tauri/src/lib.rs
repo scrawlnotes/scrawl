@@ -1,7 +1,8 @@
 //! The desktop shell: a window around the web app, plus file access to the vault folder,
 //! opening attached files, reading the titles of web pages, and what signing in to a cloud
 //! drive needs (`cloud`), the app's own updates (`update`), running on in the tray with the
-//! window closed (`background`), and watching the spaces' folders (`watch`).
+//! window closed (`background`), watching the spaces' folders (`watch`), and the links the
+//! system opens it with (`links`).
 //!
 //! The commands mirror the `VaultFs` interface of `packages/core`. Every path is relative to
 //! the vault root that the user chose, and may not leave it.
@@ -22,6 +23,7 @@ mod alerts;
 mod background;
 mod clipboard;
 mod cloud;
+mod links;
 #[cfg(target_os = "ios")]
 mod mobile;
 #[cfg(desktop)]
@@ -663,6 +665,7 @@ pub fn run() {
             if !background::asks_hidden(&args) {
                 background::show(app);
             }
+            links::opened(app, links::in_args(args));
         }))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec![background::BACKGROUND_ARG])))
         .plugin(tauri_plugin_notification::init())
@@ -671,6 +674,7 @@ pub fn run() {
         .manage(background::Background::default())
         .manage(watch::Watches::default())
         .setup(|app| {
+            links::keep(links::in_args(std::env::args()));
             background::load(app.handle());
             // Started by the computer, or the new version of an app updated with its window closed.
             let hidden = background::asks_hidden(&std::env::args().collect::<Vec<_>>()) || background::reopens_hidden(app.handle());
@@ -720,8 +724,7 @@ pub fn run() {
             cloud::oauth_wait,
             #[cfg(target_os = "ios")]
             mobile::sign_in,
-            #[cfg(target_os = "ios")]
-            mobile::links_take,
+            links::links_take,
             #[cfg(target_os = "ios")]
             mobile::haptic,
             cloud::token_request,
@@ -772,8 +775,12 @@ pub fn run() {
             // The Dock's icon clicked with the window hidden or closed brings it back.
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { has_visible_windows: false, .. } => background::show(_app),
-            #[cfg(target_os = "ios")]
-            tauri::RunEvent::Opened { urls } => mobile::opened(_app, &urls),
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            tauri::RunEvent::Opened { urls } => {
+                #[cfg(desktop)]
+                background::show(_app);
+                links::opened(_app, urls.iter().map(|url| url.to_string()));
+            }
             _ => {}
         });
 }

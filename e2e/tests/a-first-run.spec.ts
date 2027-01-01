@@ -1,4 +1,4 @@
-import { createNote, expect, test } from '../fixtures';
+import { connectWays, createNote, expect, test } from '../fixtures';
 
 test('a new device opens on the welcome note, and closing it shows the start page', async ({ app, phone }) => {
   test.skip(phone, 'The phone has no tabs or start page.');
@@ -21,10 +21,8 @@ test('the personal space syncs to OneDrive, and a note made before goes with it'
   test.skip(phone, 'The phone’s own way: m-phone.spec.ts.');
   await createNote(app, phone, 'Before sync');
 
-  await app.getByRole('button', { name: 'Not synced', exact: true }).click();
-  await app.getByRole('button', { name: /^Personal/ }).last().click();
   // Choosing OneDrive signs in to it, and its folders open; the folder is the last thing asked.
-  await app.getByRole('button', { name: /^OneDrive/ }).click();
+  await (await connectWays(app, phone)).getByRole('button', { name: /^Sync with OneDrive/ }).click();
   const choose = app.getByRole('dialog', { name: 'Choose a folder in OneDrive' });
   await choose.getByRole('button', { name: 'Sync to “Scrawl”' }).click();
 
@@ -36,11 +34,12 @@ test('the personal space syncs to OneDrive, and a note made before goes with it'
 
 test('moving the personal space to another folder takes what only the old one had, then deletes the old copy', async ({ app, phone }) => {
   test.skip(phone, 'The move is the same window on a phone, in a sheet.');
-  await app.getByRole('button', { name: 'Not synced', exact: true }).click();
-  await app.getByRole('button', { name: /^Personal/ }).last().click();
   // Choosing OneDrive signs in to it, and its folders open; the folder is the last thing asked.
-  await app.getByRole('button', { name: /^OneDrive/ }).click();
+  await (await connectWays(app, phone)).getByRole('button', { name: /^Sync with OneDrive/ }).click();
   await app.getByRole('dialog', { name: 'Choose a folder in OneDrive' }).getByRole('button', { name: 'Sync to “Scrawl”' }).click();
+  await app.getByRole('button', { name: 'Settings', exact: true }).click();
+  await app.getByRole('button', { name: /^Spaces/ }).first().click();
+  await app.getByRole('button', { name: /^Personal/ }).last().click();
   await expect(app.getByRole('button', { name: 'Move to another place…' })).toBeVisible();
 
   // A large file another device attached: a turn leaves it in the cloud, over 10 MB.

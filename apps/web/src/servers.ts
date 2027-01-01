@@ -1,5 +1,6 @@
 import { fillMe, type Me, type RemoteSignedOut, ServerAccount, type ServerAccountInfo, ServerError, ServerRemote, type ServerSignedIn, type SpaceEntry } from '@scrawlnotes/core';
 import { useSyncExternalStore } from 'react';
+import { onIos, standalone } from './device';
 import { isTauri } from './storage';
 
 // The Scrawl servers this device is signed in to (design/server.md, section 7): each one's
@@ -54,47 +55,92 @@ async function invoke<T>(command: string, args?: Record<string, unknown>): Promi
 
 const JOINING = 'scrawl.joining';
 
-// An invite or a password link the web app was opened with, from the link's page on its server:
-// `?join=<link>`. It is taken off the address at once, and kept until Add space has it.
+/** Links done with, or said no to, in the app on an iPhone's Home Screen: it opens at the address it was added from each time. */
+const LINKS_DONE = 'scrawl.linksDone';
+const linksDone = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(LINKS_DONE) ?? '[]') as string[];
+  } catch {
+    return [];
+  }
+};
+
+/** The link in the page's address: an invite's or a password's, `?join=<link>`, or a code from another device, `#device=…`. */
+function addressLink(): string | null {
+  return location.pathname === '/' && location.hash.startsWith('#device=') ? location.href : new URLSearchParams(location.search).get('join');
+}
+
+/** Takes the link off the page's address. */
+export function clearAddress() {
+  const params = new URLSearchParams(location.search);
+  params.delete('join');
+  const rest = params.toString();
+  history.replaceState(history.state, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash.startsWith('#device=') ? '' : location.hash}`);
+}
+
+/**
+ * Whether Scrawl is open in an iPhone's or an iPad's browser with nothing of the person's in it: it
+ * goes on the Home Screen first, which keeps its notes and its sign-ins apart from the browser's.
+ */
+const homeFirst = () => !isTauri && onIos() && !standalone() && knownServers().length === 0 && !localStorage.getItem('scrawl.sync');
+
+// A link the web app was opened with. It is taken off the address at once, and kept until its
+// window has it; but where Scrawl goes on the Home Screen first it stays, for the app there.
 let joining: string | null = (() => {
   try {
     // Opened in the iPhone app from its guest page, which it left for the app.
     const kept = sessionStorage.getItem(JOINING);
     sessionStorage.removeItem(JOINING);
     if (kept) return kept;
-    const params = new URLSearchParams(location.search);
-    const link = params.get('join');
-    if (!link) return null;
-    params.delete('join');
-    const rest = params.toString();
-    history.replaceState(history.state, '', `${location.pathname}${rest ? `?${rest}` : ''}${location.hash}`);
+    const link = addressLink();
+    if (!link || linksDone().includes(link)) return null;
+    if (!homeFirst()) clearAddress();
     return link;
   } catch {
     return null;
   }
 })();
 
-/** The link the app was opened with, that Add space has not taken yet. */
-export const pendingJoin = () => joining;
+/** The link the app was opened with, that its window has not taken yet, and whether the Home Screen comes before it. */
+export const pendingJoin = () => (joining ? { link: joining, homeFirst: addressLink() === joining && homeFirst() } : null);
 
-/** Add space has the link: it is not offered again. */
+/** The link's window is open: it is not offered again. */
 export function tookJoin() {
   joining = null;
 }
 
+/** Done with a link, or said no to it. */
+export function doneWithLink(link: string) {
+  if (!standalone()) return;
+  try {
+    localStorage.setItem(LINKS_DONE, JSON.stringify([...linksDone(), link].slice(-20)));
+  } catch {
+    // Not kept: it is offered again the next time the app opens.
+  }
+}
+
 const joins = new Set<() => void>();
-/** Tells when such a link is opened while the app runs, on the iPhone. */
+/** Tells when such a link is opened while the app runs. */
 export function onJoin(tell: () => void) {
   joins.add(tell);
   return () => void joins.delete(tell);
 }
 
-/** An invite's or a password's link opened in the iPhone app: Add space takes it, once the app is there. */
+/** Such a link opened in an app: its window takes it, once the app is there. */
 export function joinWith(link: string) {
   joining = link;
   if (location.pathname === '/meet') sessionStorage.setItem(JOINING, link);
   for (const tell of joins) tell();
 }
+
+/** Hears a code's link put in the address of a tab Scrawl is open in: the page is not loaded anew for it. */
+export const listenForCodes = () =>
+  window.addEventListener('hashchange', () => {
+    const link = location.hash.startsWith('#device=') ? addressLink() : null;
+    if (!link) return;
+    clearAddress();
+    joinWith(link);
+  });
 
 /** The address without `https://`, as the app shows a server: `kaan.scrawlnotes.com`. */
 export function hostOf(url: string): string {

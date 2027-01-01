@@ -14,7 +14,7 @@ import { paletteOf, type Shade, THEMES, type Theme, themeById } from './themes';
 import { ConnectStep, serverFailure, signInWords } from './ServerConnect';
 import { ROLE_WORD, ServerMembers, ServerOut, ServerPage, SignOutDialog, spacesOn, useSpaceManage } from './ServerPeople';
 import { ServerSignIns } from './ServerSignIn';
-import { hostOf, knownServers, type KnownServer, noteRole, pendingJoin, serverAccount, type SignInWhy, signInWhy, tookJoin, useKnownServers } from './servers';
+import { hostOf, knownServers, type KnownServer, noteRole, serverAccount, type SignInWhy, signInWhy, useKnownServers } from './servers';
 import { LazyBoundary } from './LazyBoundary';
 const Agents = lazy(() => import('./Agents').then((m) => ({ default: m.Agents })));
 import { LogsSection } from './Logs';
@@ -70,6 +70,8 @@ export interface SettingsValues {
   /** How numbers are written on this device. */
   numbers: Numbers;
   onNumbers: (numbers: Numbers) => void;
+  /** Opens the window with a code for another device of the person's (design/join-once.md). */
+  onAddDevice: () => void;
   /** Who the user is; null until the first start has asked. */
   me: Me | null;
   onSaveProfile: (name: string, email: string) => void;
@@ -1132,7 +1134,9 @@ function Appearance({ mode, onMode, theme, onTheme, system, sizes, onSize, numbe
  * The person: their picture, name and email. What is written is kept as it is left, or with
  * Return; Esc puts back what was there.
  */
-function Profile({ me, onSaveProfile }: Pick<SettingsValues, 'me' | 'onSaveProfile'>) {
+function Profile({ me, onSaveProfile, onAddDevice }: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'onAddDevice'>) {
+  const phone = isPhone();
+  const servers = useKnownServers();
   const name = me?.name ?? '';
   const email = me?.email ?? '';
   const [draft, setDraft] = useState({ name, email });
@@ -1167,6 +1171,34 @@ function Profile({ me, onSaveProfile }: Pick<SettingsValues, 'me' | 'onSaveProfi
         </div>
       </div>
       <p className="st-note">{t('settings.profileAbout')}</p>
+      {servers.length > 0 && (
+        <>
+          <span className="st-label">{t('settings.devices')}</span>
+          <div className="st-list">
+            {phone ? (
+              <button type="button" className="st-li" onClick={onAddDevice}>
+                <Icon name="device" />
+                <span className="nm">
+                  <b>{t('connect.add')}</b>
+                  <small>{t('settings.devicesPhone')}</small>
+                </span>
+                <Icon name="chevron" />
+              </button>
+            ) : (
+              <div className="st-li">
+                <Icon name="device" />
+                <span className="nm">
+                  <b>{t('settings.devicesUse')}</b>
+                  <small>{t('settings.devicesAbout')}</small>
+                </span>
+                <button type="button" className="st-btn go" onClick={onAddDevice}>
+                  {t('settings.addDevice')}
+                </button>
+              </div>
+            )}
+          </div>
+        </>
+      )}
       <ServerSignIns me={me} />
     </>
   );
@@ -1269,8 +1301,8 @@ function Spaces(values: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'spaceName
   const { spaces, onMoveSpace, onRemoveSpace, initialSpace, addingAs, sync, syncService } = values;
   // The page open: a space by its id, null for the personal space, undefined for the list.
   const [page, setPage] = useState<string | null | undefined>(initialSpace);
-  // Opened with an invite link, Add space opens with it; asked for from Agents, it opens too.
-  const [adding, setAdding] = useState(() => !!addingAs || !!pendingJoin() || !!values.initialAdding);
+  // Asked for from Agents, Add space is open.
+  const [adding, setAdding] = useState(() => !!addingAs || !!values.initialAdding);
   // A server's page, by its address.
   const [serverPage, setServerPage] = useState<string | null>(null);
   // Signing out of it asks about its spaces here.
@@ -1837,12 +1869,7 @@ export function useAddSpace({ service, account: given, me, onSaveProfile, onAdd,
   const [serverSpaces, setServerSpaces] = useState<ServerSpace[] | null>(null);
   const [choice, setChoice] = useState('new');
   const [serverSignedOut, setServerSignedOut] = useState<SignInWhy | null>(null);
-  // The link the app was opened with goes into Connect a server…, which opens with it.
-  const [start] = useState(pendingJoin);
-  const [connecting, setConnecting] = useState(!!start);
-  useEffect(() => {
-    if (start) tookJoin();
-  }, [start]);
+  const [connecting, setConnecting] = useState(false);
   const onDeviceKey = onDevice.join(' ');
 
   useEffect(() => {
@@ -1877,8 +1904,8 @@ export function useAddSpace({ service, account: given, me, onSaveProfile, onAdd,
   }, [server?.url, onDeviceKey]);
 
   /**
-   * Connected to a server, or signed in to it again: it is listed, and chosen. Joined a space with
-   * an invite: the space is added, or its page opens when it is on this device already. A new
+   * Connected to a server, or signed in to it again: it is listed, and chosen, and the spaces the
+   * person is in there come to this device. Joined a space with an invite: its page opens. A new
    * password set with a link: there is nothing to add, and Add space closes.
    */
   const connected = (signedIn: KnownServer, after?: { joined: ServerSpace } | { reset: true }) => {
@@ -1893,17 +1920,14 @@ export function useAddSpace({ service, account: given, me, onSaveProfile, onAdd,
       return;
     }
     const joined = after?.joined;
-    if (!joined) return;
-    if (onDevice.includes(joined.id)) {
-      onDone(joined.id);
-      return;
-    }
     setBusy(true);
-    const source: SpaceSource = { provider: 'server', account: signedIn.email, place: { url: signedIn.url, space: joined.id } };
-    onAdd(joined.name, source, joined.id, true).then(onDone, (failure: unknown) => {
-      setError(failure instanceof Error ? failure.message : t('error.create'));
-      setBusy(false);
-    });
+    service
+      .bringSpaces(signedIn, joined?.id)
+      .then(
+        () => joined && onDone(joined.id),
+        (failure: unknown) => setError(serverFailure(failure, hostOf(signedIn.url))),
+      )
+      .finally(() => setBusy(false));
   };
 
   useEffect(() => {
@@ -2085,7 +2109,6 @@ export function useAddSpace({ service, account: given, me, onSaveProfile, onAdd,
     connecting,
     setConnecting,
     connected,
-    start,
     asking,
     you,
     setYou,
@@ -2181,7 +2204,7 @@ function AddSpaceDialog({ sync, service, account: given, me, onDevice, preset, o
 }) {
   const added = useAddSpace({ service, account: given, me, onSaveProfile, onAdd, onDone, onDevice, preset });
   const { name, setName, join, setJoin, naming, spaceName, account, folder, picking, setPicking, signing, error, setError, busy, ready, connect, choose, add } = added;
-  const { stage, back, server, serverSpaces, choice, setChoice, serverSignedOut, connecting, setConnecting, connected, start, asking, you, setYou } = added;
+  const { stage, back, server, serverSpaces, choice, setChoice, serverSignedOut, connecting, setConnecting, connected, asking, you, setYou } = added;
   const box = useStepFocus(stage, connecting, picking, signing, busy);
   // The name of a new space, under what it is made in: the server's New space, or a folder that is not a space yet.
   const nameField = naming && (
@@ -2243,7 +2266,6 @@ function AddSpaceDialog({ sync, service, account: given, me, onDevice, preset, o
             me={me}
             device={sync.device.name}
             again={serverSignedOut && server ? { url: server.url, email: server.email, why: serverSignedOut } : undefined}
-            start={start}
             onDone={connected}
             onBack={() => setConnecting(false)}
           />
@@ -2876,7 +2898,7 @@ export function useSyncPersonal({ sync, service, name, account: given, follow, s
  * personal space syncs, chosen in one window, as `useSyncPersonal` goes through it. Connect a
  * server… is a step of the window.
  */
-function SyncPersonalDialog({ sync, service, me, name, account: given, follow, stop, first, onDone }: {
+export function SyncPersonalDialog({ sync, service, me, name, account: given, follow, stop, first, onDone }: {
   sync: SyncSnapshot;
   service: SyncService;
   /** Who the user is, for setting up a server from here. */

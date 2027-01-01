@@ -60,7 +60,7 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         NSMicrophoneUsageDescription: Scrawl uses the microphone for calls, voice messages and audio in your notes.
-        NSCameraUsageDescription: Scrawl uses the camera for video calls and for photos you add.
+        NSCameraUsageDescription: Scrawl uses the camera for video calls, for photos you add and to read the code of your other device.
         CFBundleShortVersionString: 0.1.55
         CFBundleVersion: "0.1.55"
     entitlements:

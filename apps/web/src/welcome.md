@@ -21,8 +21,13 @@ To have the same notes everywhere, sync them to one of these:
 | ☁️ **OneDrive** | Your own Microsoft storage | Your own devices; a folder shared with others |
 | 🗄️ **Scrawl server** | A server your team runs, with Docker | A team; changes reach others in seconds |
 
-1. Here, press **Not synced** at the bottom right of the window, then **Personal**, and choose OneDrive or a server.
-2. On your phone, open Scrawl and press **Sync** in **Browse**; on another computer, **Not synced** at the bottom right. Choose the same OneDrive folder or the same server.
+Press **Not synced** at the bottom right of the window and pick your way in:
+
+- **Join your team**, with the invite link they sent you.
+- **Sign in from another device**, when you use Scrawl on a server already: a code from there signs this one in.
+- **Sync with OneDrive**, for your own notes. On your other devices, choose the same folder.
+
+In a team already? **Settings › Profile › Add a device** shows a code for your phone and a link for another computer. They open signed in, with no password to type.
 
 From then on, what you change on one shows up on the others.
 

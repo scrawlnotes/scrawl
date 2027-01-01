@@ -70,6 +70,7 @@ export {
   type ServerAgent,
   ServerError,
   type ServerWake,
+  type ServerDeviceCode,
   type ServerInvitation,
   type ServerLink,
   type ServerRestriction,

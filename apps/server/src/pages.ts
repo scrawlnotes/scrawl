@@ -21,13 +21,10 @@ export function readyPage(options: { host: string; version: string; isNew: boole
 
 const DOWNLOADS = 'https://github.com/scrawlnotes/scrawl/releases/latest/download';
 
-/** Every Scrawl there is besides the browser's, for someone invited who has none yet; the site's Download has the same ones. */
-const APPS = `<h2>Or get the app</h2>
-      <div class="apps">
-        <a href="${DOWNLOADS}/Scrawl-setup.exe" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg><b>Windows</b><span>Download</span></a>
-        <a href="${DOWNLOADS}/Scrawl.dmg" rel="noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg><b>Mac</b><span>Download</span></a>
-        <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg><b>iPhone and Android</b><span>Open this link on your phone, then add Scrawl to the Home Screen</span></div>
-      </div>`;
+/** What the page is open on, from its browser: where the desktop app runs, a phone or a tablet, or anything else. */
+export type Visitor = 'Mac' | 'Windows' | 'phone' | 'other';
+
+export const visitorOf = (agent = ''): Visitor => (/iPhone|iPad|Android/.test(agent) ? 'phone' : /Macintosh/.test(agent) ? 'Mac' : /Windows/.test(agent) ? 'Windows' : 'other');
 
 /** What a link turned out to be, for its page. */
 export type JoinFound =
@@ -36,28 +33,40 @@ export type JoinFound =
   | { kind: 'used' | 'expired' | 'ended' | 'none' };
 
 /**
- * The page of a link opened in a browser: the way into Scrawl is the web app opening with the
- * link, or for the desktop app, the link to copy. A link used, run out, turned off or unknown says so.
+ * The page of a link opened in a browser. An invite on a computer puts the app in first, which
+ * opens with the link, so that the person joins once, where they will work (design/join-once.md);
+ * the browser is under it, and the only way where there is no app. A link for a new password
+ * opens the web app. One used, run out, turned off or unknown says so.
  */
-export function joinPage(options: { host: string; version: string; link: string; appUrl: string; found: JoinFound }): string {
+export function joinPage(options: { host: string; version: string; link: string; appUrl: string; found: JoinFound; visitor: Visitor }): string {
   const host = escape(options.host);
   const day = (at: number) => new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric' });
-  const open = `${options.appUrl}/?join=${encodeURIComponent(options.link)}`;
-  const way = (label: string, apps = '') => `<a class="go" href="${escape(open)}">${label}</a>
-      ${apps}
-      <p class="small">Using the desktop app? Copy this link, then in Scrawl choose Add space › Connect a server… and paste it.</p>
-      <button type="button" id="copy" data-copy="${escape(options.link)}">Copy link</button>`;
-  const { found } = options;
+  const asked = `?join=${encodeURIComponent(options.link)}`;
+  const web = escape(`${options.appUrl}/${asked}`);
+  const { found, visitor } = options;
   let body: string;
   if (found.kind === 'space') {
     const space = escape(found.space);
+    const file = { Mac: 'Scrawl.dmg', Windows: 'Scrawl-setup.exe' };
+    const [system, other] = visitor === 'Windows' ? (['Windows', 'Mac'] as const) : (['Mac', 'Windows'] as const);
+    const way =
+      visitor === 'phone' || visitor === 'other'
+        ? `<a class="go" href="${web}">${visitor === 'phone' ? 'Open Scrawl' : 'Open in your browser'}</a>`
+        : `<ol class="steps">
+        <li><span><b>Install Scrawl</b><small>For ${system}. Also for <a href="${DOWNLOADS}/${file[other]}" rel="noreferrer">${other}</a></small></span><a class="plain" href="${DOWNLOADS}/${file[system]}" rel="noreferrer">Download</a></li>
+        <li><span><b>Open it and join ${space}</b><small>Have Scrawl already? Start here</small></span><a class="go" href="${escape(`scrawl://open${asked}`)}">Open Scrawl</a></li>
+      </ol>
+      <a class="plain" href="${web}">Continue in the browser</a>
+      <p class="small">Your phone comes after: once you are in, Scrawl shows a code for it.</p>`;
     body = `<h1>${found.by ? `${escape(found.by)} invited you to ${space}` : `You are invited to ${space}`}</h1>
-      <p>${space} is a space on ${host}. Open this link in Scrawl to join it${found.expires === null ? '' : `; the link works until ${day(found.expires)}`}.</p>
-      ${way('Open in your browser', APPS)}`;
+      <p>${space} is your team’s space in Scrawl.${found.expires === null ? '' : ` The link works until ${day(found.expires)}.`}</p>
+      ${way}`;
   } else if (found.kind === 'reset') {
     body = `<h1>A new password for ${escape(found.email)}</h1>
       <p>Open this link in Scrawl to set a new password for your account on ${host}. It works once, until ${day(found.expires)}.</p>
-      ${way('Open in Scrawl')}`;
+      <a class="go" href="${web}">Open in Scrawl</a>
+      <p class="small">Using the desktop app? Copy this link, then in Scrawl choose Add space › Connect a server… and paste it.</p>
+      <button type="button" id="copy" data-copy="${escape(options.link)}">Copy link</button>`;
   } else {
     const why = found.kind === 'used' ? 'This link was used already' : found.kind === 'expired' ? 'This link ran out' : found.kind === 'ended' ? 'This invite link no longer works' : 'This link leads nowhere';
     body = `<h1>${why}</h1>
@@ -148,17 +157,18 @@ main { display: flex; flex-direction: column; align-items: center; gap: 12px; ma
 .mark { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 14px; }
 .mark svg { width: 17px; height: 17px; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linecap: round; }
 h1 { margin: 4px 0 0; font-size: 24px; font-weight: 600; line-height: 1.3; }
-p { margin: 0; color: var(--dim); }
+p { margin: 0; color: var(--dim); text-wrap: balance; }
 p.small { margin-top: 14px; color: var(--dim); font-size: 13.5px; }
 a.go { margin-top: 6px; padding: 10px 26px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
-h2 { margin: 22px 0 0; color: var(--dim); font-size: 14px; font-weight: 500; }
-.apps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
-.apps > * { display: grid; grid-template-columns: 22px 1fr; column-gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--dim) 35%, transparent); border-radius: 10px; color: var(--fg); text-align: left; text-decoration: none; }
-.apps > div { grid-column: 1 / -1; }
-.apps a:hover { border-color: var(--accent); }
-.apps svg { grid-row: 1 / 3; width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 1.7; stroke-linecap: round; }
-.apps b { font-weight: 600; }
-.apps span { color: var(--dim); font-size: 13px; }
+.steps { display: flex; flex-direction: column; width: 100%; margin: 8px 0 0; padding: 0; border: 1px solid color-mix(in srgb, var(--dim) 35%, transparent); border-radius: 12px; list-style: none; text-align: left; counter-reset: step; }
+.steps li { display: flex; align-items: center; gap: 14px; padding: 14px 16px; counter-increment: step; }
+.steps li + li { border-top: 1px solid color-mix(in srgb, var(--dim) 25%, transparent); }
+.steps li::before { content: counter(step); display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: color-mix(in srgb, var(--dim) 22%, transparent); font-size: 12.5px; font-weight: 600; }
+.steps span { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.steps b { font-weight: 600; }
+.steps small { color: var(--dim); font-size: 12.5px; }
+.steps small a { color: inherit; }
+.steps :is(a.go, a.plain) { flex: none; margin: 0; padding: 8px 16px; font-size: 13.5px; }
 a.plain { margin-top: 2px; padding: 6px 16px; border: 1px solid var(--line); border-radius: 8px; color: var(--dim); font-size: 14px; text-decoration: none; }
 a.plain:hover { color: var(--fg); }
 button { margin-top: 2px; padding: 6px 16px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--dim); font: inherit; font-size: 14px; cursor: pointer; }

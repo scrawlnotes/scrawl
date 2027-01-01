@@ -127,6 +127,38 @@ export function UpdateDialog({ onReload }: { onReload: () => void }) {
   );
 }
 
+/** Putting Scrawl on the Home Screen from Safari: what it is, `children` if something is to be said first, and the three steps. */
+export function HomeSteps({ title, children }: { title: string; children?: ReactNode }) {
+  const words: Record<string, string> = { dots: '···', lines: '☰', share: t('home.share'), more: t('home.more'), add: t('home.add'), addButton: t('home.addButton') };
+  const steps: { text: string; icon?: IconName }[] = [
+    { text: t(isPhone() ? 'home.step1Phone' : 'home.step1Tablet'), icon: 'share' },
+    { text: t('home.step2'), icon: 'addHome' },
+    { text: t('home.step3') },
+  ];
+  return (
+    <>
+      <div className="hs-app">
+        <img src="/icons/apple-touch-icon.png" alt="" />
+        <span>
+          <b>{title}</b>
+          <small>{t('home.why')}</small>
+        </span>
+      </div>
+      {children}
+      <ol className="hs-steps">
+        {steps.map((step, i) => (
+          <li key={i}>
+            <span className="n">{i + 1}</span>
+            {/* What is pressed is in bold: {share} and the like are its words. */}
+            <span className="t">{step.text.split(/\{(\w+)\}/).map((part, j) => (j % 2 ? <b key={j}>{words[part]}</b> : part))}</span>
+            {step.icon && <Icon name={step.icon} />}
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
 /**
  * Add to Home Screen on an iPhone or an iPad (design/mockups.html, Tarayıcıdan girene): Safari lets
  * no page add itself, so its three steps. Scrawl on the Home Screen keeps its notes apart from
@@ -134,12 +166,6 @@ export function UpdateDialog({ onReload }: { onReload: () => void }) {
  */
 export function HomeStepsDialog({ notesLeft, onSync, onClose }: { notesLeft: boolean; onSync: () => void; onClose: () => void }) {
   const phone = isPhone();
-  const words: Record<string, string> = { dots: '···', share: t('home.share'), add: t('home.add'), addButton: t('home.addButton') };
-  const steps: { text: string; icon?: IconName }[] = [
-    { text: t(phone ? 'home.step1Phone' : 'home.step1Tablet'), icon: 'share' },
-    { text: t('home.step2'), icon: 'addHome' },
-    { text: t('home.step3') },
-  ];
   return (
     <Dialog label={t('home.add')} className="home-steps" onClose={onClose}>
       {/* A phone's sheet has its own ×. */}
@@ -154,34 +180,19 @@ export function HomeStepsDialog({ notesLeft, onSync, onClose }: { notesLeft: boo
           </button>
         </div>
       )}
-      <div className="hs-app">
-        <img src="/icons/apple-touch-icon.png" alt="" />
-        <span>
-          <b>Scrawl</b>
-          <small>{t('home.why')}</small>
-        </span>
-      </div>
-      {notesLeft && (
-        <div className="hs-warn">
-          <Icon name="warn" />
-          <span>
-            {t('home.notesLeft')}
-            <button type="button" className="lk" onClick={onSync}>
-              {t('home.openSync')}
-            </button>
-          </span>
-        </div>
-      )}
-      <ol className="hs-steps">
-        {steps.map((step, i) => (
-          <li key={i}>
-            <span className="n">{i + 1}</span>
-            {/* What is pressed is in bold: {share} and the like are its words. */}
-            <span className="t">{step.text.split(/\{(\w+)\}/).map((part, j) => (j % 2 ? <b key={j}>{words[part]}</b> : part))}</span>
-            {step.icon && <Icon name={step.icon} />}
-          </li>
-        ))}
-      </ol>
+      <HomeSteps title="Scrawl">
+        {notesLeft && (
+          <div className="hs-warn">
+            <Icon name="warn" />
+            <span>
+              {t('home.notesLeft')}
+              <button type="button" className="lk" onClick={onSync}>
+                {t('home.openSync')}
+              </button>
+            </span>
+          </div>
+        )}
+      </HomeSteps>
     </Dialog>
   );
 }

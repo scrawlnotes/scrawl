@@ -1,9 +1,9 @@
 //! What is the iPhone's own (design/mobile.md): the folder the app shares with its extensions,
-//! Apple's sign-in window, the links iOS opens in the app, and the phone's light tap.
+//! Apple's sign-in window, the link that starts the app, and the phone's light tap.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 
 use block2::RcBlock;
 use objc2::rc::{Allocated, Retained};
@@ -11,7 +11,6 @@ use objc2::runtime::{AnyClass, AnyObject, Imp, NSObject, Sel};
 use objc2::{class, define_class, msg_send, sel, AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_authentication_services::{ASWebAuthenticationSession, ASWebAuthenticationSessionCallback};
 use objc2_foundation::{NSError, NSFileManager, NSString, NSURL};
-use tauri::Emitter;
 
 /// The App Group, as in the app's and its extensions' entitlements.
 const GROUP: &str = "group.app.scrawlnotes";
@@ -93,20 +92,6 @@ fn open(view: *mut AnyObject, url: &str, scheme: &str, tell: tauri::async_runtim
     if started { Ok(()) } else { Err("The sign-in window could not open".into()) }
 }
 
-/// Links iOS opened the app with, kept until the page asks: the one that starts the app comes before the page does.
-static LINKS: Mutex<Vec<String>> = Mutex::new(Vec::new());
-
-pub fn opened(app: &tauri::AppHandle, urls: &[tauri::Url]) {
-    LINKS.lock().unwrap().extend(urls.iter().map(|url| url.to_string()));
-    let _ = app.emit("links-opened", ());
-}
-
-/// The links not opened yet, once: the page opens what is Scrawl's own (links.ts).
-#[tauri::command]
-pub fn links_take() -> Vec<String> {
-    std::mem::take(&mut *LINKS.lock().unwrap())
-}
-
 type Connect = unsafe extern "C-unwind" fn(&AnyObject, Sel, &AnyObject, &AnyObject, &AnyObject);
 static CONNECT: OnceLock<Connect> = OnceLock::new();
 
@@ -136,7 +121,7 @@ unsafe extern "C-unwind" fn connecting(this: &AnyObject, cmd: Sel, scene: &AnyOb
             (None, None) => None,
         };
         if let Some(link) = url.and_then(|url| url.absoluteString()) {
-            LINKS.lock().unwrap().push(link.to_string());
+            crate::links::keep([link.to_string()]);
         }
         if let Some(connect) = CONNECT.get() {
             connect(this, cmd, scene, session, options);

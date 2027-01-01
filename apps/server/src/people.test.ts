@@ -79,11 +79,19 @@ describe('invites', () => {
   it('shows a link opened in a browser as a page that opens Scrawl with it', async () => {
     const s = await start();
     const { link } = await s.as(s.owner).invite(ACME);
-    const page = await (await s.fetch(link)).text();
-    expect(page).toContain('Kaan Arslan invited you to Acme');
-    expect(page).toContain(`https://app.scrawlnotes.com/?join=${encodeURIComponent(link)}`);
-    expect(page).toContain('/releases/latest/download/Scrawl-setup.exe');
-    expect(page).toContain('/releases/latest/download/Scrawl.dmg');
+    const on = async (agent: string) => (await s.fetch(link, { headers: { 'user-agent': agent } })).text();
+    const web = `https://app.scrawlnotes.com/?join=${encodeURIComponent(link)}`;
+    const app = `scrawl://open?join=${encodeURIComponent(link)}`;
+    // On a computer the app comes first, and opens with the link.
+    for (const agent of ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)']) {
+      const page = await on(agent);
+      for (const each of ['Kaan Arslan invited you to Acme', app, web, '/releases/latest/download/Scrawl-setup.exe', '/releases/latest/download/Scrawl.dmg']) expect(page).toContain(each);
+    }
+    for (const agent of ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 'Mozilla/5.0 (X11; Linux x86_64)']) {
+      const page = await on(agent);
+      expect(page).toContain(web);
+      expect(page).not.toContain('scrawl://');
+    }
     await s.as(null).accept(codeOf(link), { name: 'Mert', email: 'mert@example.com', password: PASSWORD, person: '', device: '' });
     expect(await (await s.fetch(link)).text()).toContain('This link was used already');
   });
@@ -124,7 +132,7 @@ describe('a space’s invite link', () => {
     expect(always).toEqual({ link: on.link, days: null, expires: null });
     s.later(400 * DAY);
     expect(await s.as(null).invitation(codeOf(on.link))).toMatchObject({ kind: 'space', expires: null });
-    expect(await (await s.fetch(on.link)).text()).toContain('Open this link in Scrawl to join it.');
+    expect(await (await s.fetch(on.link)).text()).toContain('is your team’s space in Scrawl.</p>');
     expect(await refusal(s.as(s.owner).setSpaceLink(ACME, 3))).toMatchObject({ status: 400, code: 'bad-days' });
 
     await s.as(s.owner).endSpaceLink(ACME);

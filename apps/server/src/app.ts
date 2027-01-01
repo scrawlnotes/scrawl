@@ -15,12 +15,13 @@ import { BadPath, checkPath, Conflict, type SpaceFiles } from './files';
 import type { Chats } from './chat';
 import type { Push } from './push';
 import type { Live, LiveSocket } from './live';
+import type { DeviceCodes } from './deviceCodes';
 import type { Invites } from './invites';
 import { LIVEKIT_URL } from './livekit';
 import { agentRoutes } from './agent';
 import type { OAuth } from './oauth';
 import { zipInto } from './export';
-import { joinPage, type JoinFound, meetingPage, type MeetingFound, readyPage } from './pages';
+import { joinPage, type JoinFound, meetingPage, type MeetingFound, readyPage, visitorOf } from './pages';
 import type { Spaces } from './spaces';
 import type { Wakes } from './wake';
 import { isAfter } from './updates';
@@ -38,6 +39,7 @@ export interface Parts {
   spaces: Spaces;
   live: Live;
   invites: Invites;
+  deviceCodes: DeviceCodes;
   oauth: OAuth;
   chats: Chats;
   push: Push;
@@ -85,7 +87,7 @@ function pathIn(c: Context, space: string, under = 'files'): string {
 const unquote = (tag: string) => tag.trim().replace(/^W\//, '').replace(/^"|"$/g, '');
 
 export function createApp(parts: Parts) {
-  const { config, blobs, files, access, accounts, spaces, live, invites, oauth, chats, push, calls, meetings, guests, updates, minSyncLevel = MIN_SYNC_LEVEL } = parts;
+  const { config, blobs, files, access, accounts, spaces, live, invites, deviceCodes, oauth, chats, push, calls, meetings, guests, updates, minSyncLevel = MIN_SYNC_LEVEL } = parts;
   const app = new Hono<Env>();
 
   app.use(
@@ -122,7 +124,7 @@ export function createApp(parts: Parts) {
       const why = error instanceof Refused ? error.code : '';
       found = { kind: why === 'invite-used' ? 'used' : why === 'invite-expired' ? 'expired' : why === 'invite-ended' ? 'ended' : 'none' };
     }
-    return c.html(joinPage({ host, version: VERSION, link: `${config.url}/join/${code}`, appUrl: config.appUrl, found }));
+    return c.html(joinPage({ host, version: VERSION, link: `${config.url}/join/${code}`, appUrl: config.appUrl, found, visitor: visitorOf(c.req.header('user-agent')) }));
   });
 
   // ---------- without a key: how the server stands, setting it up, signing in ----------
@@ -150,6 +152,10 @@ export function createApp(parts: Parts) {
     live.end({ account: done.account.id });
     return c.json(done);
   });
+
+  // A code from another device of the person's: whom it signs in, and signing this one in with it.
+  app.get('/api/v1/device-codes/:code', (c) => c.json(deviceCodes.look(c.req.param('code'))));
+  app.post('/api/v1/device-codes/:code', async (c) => c.json(deviceCodes.signIn(c.req.param('code'), (await json(c)).device)));
 
   // The live channel: a browser cannot give a WebSocket a header, so the key comes as the first
   // message, within five seconds. Then the device hears every change of the spaces its person is in,
@@ -432,6 +438,9 @@ export function createApp(parts: Parts) {
     if (body.timeZone !== undefined || (body.notify === undefined && body.name === undefined && body.email === undefined)) accounts.setTimeZone(id, body.timeZone);
     return c.json({ ...accounts.get(id), timeZone: accounts.timeZoneOf(id), notify: accounts.notifyOf(id) });
   });
+  // A code for another device of theirs, and the device it signed in once it did.
+  app.post('/api/v1/me/device-codes', (c) => c.json(deviceCodes.make(c.get('account').id, c.get('device'))));
+  app.get('/api/v1/me/device-codes/:code', (c) => c.json(deviceCodes.usedBy(c.req.param('code'), c.get('account').id)));
   // A new password of their own, the current one given; `others` signs out their other devices and agents.
   app.post('/api/v1/me/password', async (c) => {
     const { id } = c.get('account');

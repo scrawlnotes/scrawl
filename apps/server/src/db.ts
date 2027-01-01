@@ -475,6 +475,17 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX uses_by ON uses (space_id, by_key);
   `,
+  // A person's codes for their other devices (design/join-once.md): each signs one in, once.
+  `
+  CREATE TABLE device_codes (
+    code_hash TEXT PRIMARY KEY,
+    account_id TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at INTEGER,
+    used_by TEXT
+  );
+  `,
 ];
 
 export function openDb(file: string): Db {

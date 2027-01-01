@@ -380,6 +380,14 @@ export type ServerInvitation =
   | { kind: 'space'; space: { id: string; name: string }; by: string; expires: number | null }
   | { kind: 'reset'; email: string; name: string; expires: number };
 
+/** Whom a code from another device signs in, and what comes with them; `personal` when their Personal is kept there too. */
+export interface ServerDeviceCode {
+  name: string;
+  email: string;
+  spaces: string[];
+  personal: boolean;
+}
+
 /** The server itself: how it stands, setting it up, signing in and out, and its spaces. */
 /** An agent connected to the account on the server: a client that signed in through the server's own sign-in (design/agent.md, 7). */
 export interface ServerAgent {
@@ -516,8 +524,28 @@ export class ServerAccount {
     return this.client.json(`/invites/${encodeURIComponent(code)}`, {}, false);
   }
 
-  /** Joins a space with an invite: a new account, or the one with that email and its password. */
-  accept(code: string, input: { name: string; email: string; password: string; person: string; device: string }): Promise<ServerSignedIn & { space: ServerSpace }> {
+  /** A code that signs another device of the person's in, once, and for how many seconds it works. */
+  deviceCode(): Promise<{ code: string; seconds: number }> {
+    return this.client.json('/me/device-codes', { method: 'POST' });
+  }
+
+  /** The device a code made here signed in; null while it waits for one. */
+  deviceCodeUsed(code: string): Promise<{ device: string | null }> {
+    return this.client.json(`/me/device-codes/${encodeURIComponent(code)}`);
+  }
+
+  /** Whom a code from another device signs in; a refusal when it was used, ran out or leads nowhere. */
+  deviceCodeInfo(code: string): Promise<ServerDeviceCode> {
+    return this.client.json(`/device-codes/${encodeURIComponent(code)}`, {}, false);
+  }
+
+  /** Signs this device in with a code from another one. */
+  signInWithCode(code: string, device: string): Promise<ServerSignedIn> {
+    return this.client.json(`/device-codes/${encodeURIComponent(code)}`, jsonBody({ device }), false);
+  }
+
+  /** Joins a space with an invite: a new account, or the one with that email and its password; `known` makes no new one. */
+  accept(code: string, input: { name: string; email: string; password: string; person: string; device: string; known?: boolean }): Promise<ServerSignedIn & { space: ServerSpace }> {
     return this.client.json(`/invites/${encodeURIComponent(code)}/accept`, jsonBody(input), false);
   }
 

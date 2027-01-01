@@ -1053,7 +1053,6 @@ export function PhoneAddSpaceSheet({ values, onClose }: { values: SettingsValues
           me={values.me}
           device={sync.device.name}
           again={serverSignedOut && server ? { url: server.url, email: server.email, why: serverSignedOut } : undefined}
-          start={added.start}
           onDone={connected}
           onClose={() => setConnecting(false)}
         />

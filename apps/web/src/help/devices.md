@@ -2,6 +2,22 @@
 
 Scrawl is the same app on the web, on a computer and on a phone. Each keeps its own copy of your spaces; with sync, each shows the same work. See [Sync](sync).
 
+## Adding a device
+
+On a Scrawl server you make your account once. After that, a device you use already signs in the others:
+
+1. Open **Settings › Profile › Add a device** there.
+2. Point your phone's camera at the code and open the link, or press **Copy link** and open it on another computer. On a phone, **Share link** sends it.
+3. The new device asks whether to sign in as you. Your spaces come with it.
+
+A code works once, for 10 minutes, and is only for you: whoever opens it is in your account. In a browser on a computer, **Open Scrawl** there signs in the desktop app on the same computer.
+
+On an iPhone, Scrawl goes on the Home Screen first, as what you sign in to in Safari stays in Safari. If the Home Screen app opens without asking, press **Sync** in **Browse**, then **Sign in from another device**, and scan the code there.
+
+Your personal space comes too when it syncs to the server. When it is in OneDrive, choose **Sync with OneDrive** on the new device; when it syncs nowhere, it stays where it is.
+
+While nothing on a device syncs, a strip offers the ways to connect it. Closed, they are behind **Not synced** at the bottom right, and on a phone behind **Sync** in **Browse**.
+
 ## Web
 
 Open [app.scrawlnotes.com](https://app.scrawlnotes.com) in any browser. Once it has loaded, it works offline too.

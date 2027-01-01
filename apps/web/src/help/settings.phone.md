@@ -8,6 +8,8 @@ Your name and your email. Your name goes on what you do where others see it: a c
 
 Where you sign in to a server with that email, changing it here changes it there too: you sign in with the new one from then on, with the same password. A server you sign in to with another email keeps it. When someone else on the server has the new email, Profile says so and you still sign in with the old one.
 
+**Your devices**, once you are on a server: **Add a device** shows a code that signs in your phone or another computer, with all your spaces. See [Scrawl on your devices](devices).
+
 **Servers you sign in to** lists each server with the email you use there. Tap a server for its actions: when its email is not the one in Profile, **Use** changes it to that, and **Change password…** sets a new password with the current one; turn on **Sign out my other devices and agents** to have them sign in again. The server’s own page in **Settings › Spaces** has the same.
 
 ## Appearance

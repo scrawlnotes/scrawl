@@ -6,7 +6,8 @@
         "components": [
           { "/": "/meet", "#": "?*", "comment": "A meeting's guest page" },
           { "/": "/", "?": { "chat": "?*" }, "comment": "A conversation or a meeting" },
-          { "/": "/", "?": { "join": "?*" }, "comment": "Open on a server's invite page" }
+          { "/": "/", "?": { "join": "?*" }, "comment": "Open on a server's invite page" },
+          { "/": "/", "#": "device=*", "comment": "A code from another device of the person's" }
         ]
       }
     ]
