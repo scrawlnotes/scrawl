@@ -23,6 +23,7 @@ import {
 } from '@scrawlnotes/core';
 import { locale, t } from '@scrawlnotes/i18n';
 import { type FormEvent, type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { haptic } from './motion';
 import { type DescriptionHost, DescriptionField } from './Description';
 import { remindLabel, remindOf } from './Remind';
 import { listCrumb, type MenuHead, type MenuItem, placesShown, type TaskPlaceChoice } from './dialogs';
@@ -845,6 +846,7 @@ export function TaskSheet({ list, task, tasks, sections, today, actions, subtask
           aria-checked={task.done}
           aria-label={t(task.done ? 'tasks.reopen' : 'tasks.complete', { name: task.title })}
           onClick={() => {
+            if (!task.done) haptic();
             actions.setDone(list, task.id, !task.done);
             // Completed, it goes, as in a list: Task completed and Undo show over the page.
             if (!task.done) onClose();
@@ -946,7 +948,10 @@ export function TaskSheet({ list, task, tasks, sections, today, actions, subtask
                     aria-checked={child.done}
                     aria-label={t(child.done ? 'tasks.reopen' : 'tasks.complete', { name: child.title })}
                     // A subtask is ticked where it is, in sight: no Undo over the sheet.
-                    onClick={() => actions.setDone(list, child.id, !child.done, true)}
+                    onClick={() => {
+                      if (!child.done) haptic();
+                      actions.setDone(list, child.id, !child.done, true);
+                    }}
                   />
                   <button type="button" className="in" onClick={() => onOpen(child.id)}>
                     {child.title}

@@ -941,7 +941,10 @@ function PhoneTaskItem({ list, task, tasks, today, showDone, actions, flat, grou
             role="checkbox"
             aria-checked={task.done}
             aria-label={t(task.done ? 'tasks.reopen' : 'tasks.complete', { name: task.title })}
-            onClick={() => actions.setDone(list, task.id, !task.done)}
+            onClick={() => {
+              if (!task.done) haptic();
+              actions.setDone(list, task.id, !task.done);
+            }}
           />
           <button type="button" className="tx" onClick={() => actions.open?.(list, task.id)}>
             <b>

@@ -155,7 +155,10 @@ export function holdToDrag(event: ReactPointerEvent | PointerEvent, drag: HoldTo
     end();
     if (!carried) return;
     if (!carriedAway && drag.onStill) drag.onStill();
-    else drag.onDrop();
+    else {
+      haptic();
+      drag.onDrop();
+    }
     // The touch that let go is not also a tap on what it ends on.
     const swallow = (click: Event) => {
       click.preventDefault();

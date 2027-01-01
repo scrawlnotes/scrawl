@@ -73,6 +73,7 @@ import { dueClass, dueLabel, toDate } from './Tasks';
 import { forgetKept, useKept } from './TaskComposer';
 import { holdToDrag } from './touchDrag';
 import { SubtaskCount, UnderLine } from './Subtasks';
+import { haptic } from './motion';
 import { ParentMark, underItems } from './Under';
 
 /** What a board is called, from its path: its file's name without the extension. */
@@ -1536,6 +1537,7 @@ function PhoneBoardList({ board, path, today, actions, visible, showParent, onSt
     const at = { x: event.clientX, y: event.clientY, fired: false, timer: 0 };
     at.timer = window.setTimeout(() => {
       at.fired = true;
+      haptic();
       held(element, card);
     }, ROW_HOLD_MS);
     pressed.current = at;

@@ -1,14 +1,14 @@
 //! What is the iPhone's own (design/mobile.md): the folder the app shares with its extensions,
-//! Apple's sign-in window, and the links iOS opens in the app.
+//! Apple's sign-in window, the links iOS opens in the app, and the phone's light tap.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
 use block2::RcBlock;
-use objc2::rc::Retained;
+use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject, Imp, NSObject, Sel};
-use objc2::{define_class, msg_send, sel, AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
+use objc2::{class, define_class, msg_send, sel, AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_authentication_services::{ASWebAuthenticationSession, ASWebAuthenticationSessionCallback};
 use objc2_foundation::{NSError, NSFileManager, NSString, NSURL};
 use tauri::Emitter;
@@ -142,4 +142,17 @@ unsafe extern "C-unwind" fn connecting(this: &AnyObject, cmd: Sel, scene: &AnyOb
             connect(this, cmd, scene, session, options);
         }
     }
+}
+
+/// A light tap of the phone (motion.ts says when).
+#[tauri::command]
+pub fn haptic(app: tauri::AppHandle) {
+    let _ = app.run_on_main_thread(|| {
+        // SAFETY: UIKit's own class, used on the main thread; 0 is UIImpactFeedbackStyleLight.
+        unsafe {
+            let tap: Allocated<AnyObject> = msg_send![class!(UIImpactFeedbackGenerator), alloc];
+            let tap: Retained<AnyObject> = msg_send![tap, initWithStyle: 0isize];
+            let _: () = msg_send![&tap, impactOccurred];
+        }
+    });
 }

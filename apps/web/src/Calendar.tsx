@@ -3,7 +3,7 @@ import { locale, t } from '@scrawlnotes/i18n';
 import { type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { hueStyle } from './choices';
 import { Icon } from './Icon';
-import { backFromEdge } from './motion';
+import { backFromEdge, haptic } from './motion';
 import { clockText } from './text';
 
 // A day or a week of the calendar, after the Calendar mockups (design/calendar.md 3): the days'
@@ -401,7 +401,7 @@ export function PhoneHours({ day, today, boxes, onOpen, onSwipe, onMove, onTarge
       wasHeld.current = true;
       window.addEventListener('touchmove', block, { passive: false });
       setHeld(current);
-      navigator.vibrate?.(10);
+      haptic();
     }, HOLD);
     const move = (e: PointerEvent) => {
       if (!current) {
@@ -436,7 +436,10 @@ export function PhoneHours({ day, today, boxes, onOpen, onSwipe, onMove, onTarge
     const up = () => {
       const was = current;
       done();
-      if (was && (was.day !== day || was.from !== box.from)) onMove(box.item, atMinutes(was.day, was.from));
+      if (was && (was.day !== day || was.from !== box.from)) {
+        haptic();
+        onMove(box.item, atMinutes(was.day, was.from));
+      }
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);

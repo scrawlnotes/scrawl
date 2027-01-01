@@ -16,6 +16,7 @@ import { type FormEvent, type MouseEvent, type PointerEvent, type ReactNode, use
 import { Icon } from './Icon';
 import { type KeysActions, writeClipboard } from './Keys';
 import { Empty, liftUntilTouch, Sheet, suppressClick } from './sheets';
+import { haptic } from './motion';
 import { quote } from './text';
 
 // Keys on a phone, after the Phone keys view of design/mockups.html. A group is a rounded block
@@ -68,6 +69,7 @@ function useHold() {
       const at = { x: event.clientX, y: event.clientY, fired: false, timer: 0 };
       at.timer = window.setTimeout(() => {
         at.fired = true;
+        haptic();
         onHold(element);
       }, HOLD_MS);
       pressed.current = at;

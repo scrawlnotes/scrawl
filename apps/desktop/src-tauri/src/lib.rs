@@ -722,6 +722,8 @@ pub fn run() {
             mobile::sign_in,
             #[cfg(target_os = "ios")]
             mobile::links_take,
+            #[cfg(target_os = "ios")]
+            mobile::haptic,
             cloud::token_request,
             cloud::secret_get,
             cloud::secret_set,

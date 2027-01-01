@@ -87,6 +87,7 @@ import { DateSheet } from './PhoneTasks';
 import { Empty, Sheet, SheetClose, suppressClick } from './sheets';
 import { dueClass, dueLabel } from './Tasks';
 import { dateLabel, DateTimeSheet, TimeSheet } from './TimeInputs';
+import { haptic } from './motion';
 import { clockText, quote } from './text';
 
 // A collection on a phone, after the Phone collection views of design/mockups.html. The table is a
@@ -146,6 +147,7 @@ function useHold() {
       const at = { x: event.clientX, y: event.clientY, fired: false, timer: 0 };
       at.timer = window.setTimeout(() => {
         at.fired = true;
+        haptic();
         onHold();
       }, HOLD_MS);
       pressed.current = at;

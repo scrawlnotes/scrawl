@@ -1,3 +1,5 @@
+import { invoke } from '@tauri-apps/api/core';
+
 // How things move under a finger on a phone, as iOS moves them: how fast the finger went when it let
 // go, a finish that starts at that speed, a rubber band past an end, a tap of the Taptic Engine.
 
@@ -51,9 +53,11 @@ export const backFromEdge = (x: number) => x <= BACK_EDGE && document.querySelec
 export const stillMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * A light tap of the phone, when a held row lifts, when a swipe crosses where it acts: where the browser
- * gives one. An iPhone gives a web page none (its hidden-switch trick needs a tap, and iOS 26.5 closed it).
+ * A light tap of the phone: something held lifts or opens its menu, what was carried is put down, a
+ * swipe crosses where it acts, a task is finished. The iPhone app gives its own (mobile.rs), another
+ * phone's browser where it has one; an iPhone gives a web page none.
  */
 export function haptic() {
+  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) return void invoke('haptic').catch(() => undefined);
   if (navigator.vibrate && navigator.userActivation?.hasBeenActive) navigator.vibrate(10);
 }

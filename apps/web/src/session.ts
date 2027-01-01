@@ -428,6 +428,7 @@ import {
   toggleStrike,
   type TransactionSpec,
 } from '@scrawlnotes/editor';
+import { haptic } from './motion';
 import { appPathOf, appTab, boardPathOf, CALENDAR, CALL, CALLS, CHAT, collectionPathOf, collectionTab, FILES, FILTERS, MENTIONS, NEW_FILTER, filterOf, filterTab, folderLabel, folderOf, isBoardPath, isKeysPath, isNote, isTaskListPath, keysPathOf, listOf, pathOf, QUICK, spaceOfTab, tabOf, TODAY, TRASH, UPCOMING } from './items';
 import { JobQueue } from './jobs';
 import { isMarkdownFile, openMarkdownFile } from './markdownFiles';
@@ -2452,6 +2453,7 @@ export class Session {
       copyFile: isDesktop && navigator.userAgent.includes('Windows') ? (src: string) => void this.copyAttached(home(), src, false) : undefined,
       renameFile: (src: string, view: EditorView) => this.askFileName?.(this.attached(home(), src), view),
       openLink: (href: string) => this.followLink(home(), href),
+      held: haptic,
       fileSize: (src: string) => this.sizes.get(this.attached(home(), src)) ?? this.awayAt(this.attached(home(), src))?.size,
       resolveAudio: (src: string) => this.mediaUrl(home(), src),
       away: (src: string) => this.awayAt(this.attached(home(), src)),

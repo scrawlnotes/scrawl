@@ -66,7 +66,7 @@ Sunucu, OneDrive, Google ve Outlook anahtarları bugün masaüstünde `keyring` 
 
 - Klavyenin üstündeki ^ v ✓ çubuğu kalkar (WKWebView'in `inputAccessoryView`'i).
 - Saat şeridinin rengini uygulama verir; iOS 26'daki beyaz kalma (WebKit 301994) native'de olmaz.
-- Görev satırını kaydırınca, sürükleyip bırakınca hafif titreşim.
+- Hafif titreşim: basılı tutunca (menü açılırken, satır kalkarken), taşınan bırakılınca, görev satırı kaydırılıp tamamlama yerini geçince, görev tamamlanınca. Tek yer `haptic()` (`motion.ts`).
 - Keys açılırken Face ID (11'de karar).
 
 ### 2.6 OneDrive, Google ve Outlook'a giriş

@@ -15,6 +15,8 @@ export interface MediaOptions {
   copyFile?: (src: string) => void;
   /** Asks an attached file another name; `view` is the editor it was asked in, whose links follow. */
   renameFile?: (src: string, view: EditorView) => void;
+  /** A finger held on an item opened its menu: the phone taps. */
+  held?: () => void;
   /** An attached file's size in bytes, when it is known. */
   fileSize?: (src: string) => number | undefined;
   /** An address the browser can play an attached recording from. */
@@ -454,8 +456,10 @@ export abstract class ItemWidget extends WidgetType {
     if (this.options.touch && show)
       this.holdForMenu(body, () => {
         const items = this.latest(root).menu(view, root);
-        if (items) show({ x: 0, y: 0 }, items, this.latest(root).about());
-        return !!items;
+        if (!items) return false;
+        this.options.held?.();
+        show({ x: 0, y: 0 }, items, this.latest(root).about());
+        return true;
       });
     this.showSelection(view, root);
     return root;

@@ -13,6 +13,7 @@ import { ActionSheet, Sheet, SheetClose, suppressClick, useActsPlace } from './s
 import { CloudIcon, personalPlace, placeWords, providerName, ResyncIcon, ServerIcon, shortOf, sourcePlace } from './SyncViews';
 import { ConnectServerSheet, signInWords } from './ServerConnect';
 import { PhoneServerMembers, ROLE_WORD, ServerOut, useSpaceManage } from './ServerPeople';
+import { haptic } from './motion';
 import { hostOf, type KnownServer, useKnownServers } from './servers';
 
 // The spaces on a phone, after the Phone spaces views of design/mockups.html: Settings › Spaces as
@@ -150,6 +151,7 @@ function PersonRow({ person, you, onHold }: { person: Person; you: boolean; onHo
       timer.current = window.setTimeout(() => {
         start.current = null;
         fired.current = true;
+        haptic();
         onHold();
       }, HOLD_MS);
     },
