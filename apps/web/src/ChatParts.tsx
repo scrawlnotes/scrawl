@@ -3,13 +3,16 @@ import { t } from '@scrawlnotes/i18n';
 import { type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { clock, kindText, MAX_RECORDING_S, Recording, sizeText } from './chatMedia';
 import { type ChatServer, store, type Upload, wordRefused } from './chatStore';
-import { Dialog } from './dialogs';
+import { Dialog, type MenuItem } from './dialogs';
 import { untilOf } from './ChatFaces';
 import { Icon } from './Icon';
 import { isMarkdownFile, openMarkdownFile } from './markdownFiles';
 import { FIT, kept, placeOf, TAP_ZOOM, type Zoom, zoomedAt } from './photoZoom';
 import { askHome } from './homeScreen';
+import { haptic } from './motion';
 import { closeBanner, turnOn, useNotify } from './notify';
+import { ActionSheet, suppressClick } from './sheets';
+import { isPhone } from './device';
 import { copyPicture, isIosApp, isTauri, saveFile } from './storage';
 
 // A message's files as its conversation shows them (design/chat.md, 4; design/mockups.html,
@@ -126,6 +129,24 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus(), []);
   const step = (by: number) => setIndex((index + by + images.length) % images.length);
+  const phone = isPhone();
+  // What is done with the photo: in the bar, and on a phone in the menu of a finger resting on it.
+  const acts: MenuItem[] = [
+    { label: t('chat.copyImage'), icon: 'copy', run: () => void copyImage(url, file).then(() => setSaid(t('chat.copied')), () => setSaid(t('chat.imageNotCopied'))) },
+    ...(phone ? [{ label: t('files.share'), icon: 'share' as const, run: () => void shareChatFile(url, file) }] : []),
+    // The iPhone app has no downloads: the share sheet saves to Photos and Files.
+    ...(isIosApp ? [] : [{ label: t('chat.download'), icon: 'download' as const, run: () => void saveChatFile(url, file) }]),
+  ];
+  const [menu, setMenu] = useState(false);
+  const hold = useRef<{ timer: number; fired: boolean }>({ timer: 0, fired: false });
+  useEffect(() => () => window.clearTimeout(hold.current.timer), []);
+  // How a copy went, for a moment in the name's place.
+  const [said, setSaid] = useState('');
+  useEffect(() => {
+    if (!said) return;
+    const timer = window.setTimeout(() => setSaid(''), 2000);
+    return () => window.clearTimeout(timer);
+  }, [said]);
 
   // Made larger as a photo is elsewhere: two fingers, a double tap or click, the wheel; moved by
   // dragging while it is larger. Another photo comes as it fits.
@@ -202,10 +223,19 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
   const down = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.stopPropagation();
     lastKind.current = event.pointerType;
-    if ((event.target as Element).closest('button')) return;
+    // Its menu is its child, drawn over the whole screen.
+    if ((event.target as Element).closest('button') || !box.current?.contains(event.target as Node)) return;
     if (pointers.current.size === 0) cachedPlace.current = photo.current && box.current ? placeOf(photo.current, box.current) : null;
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY, moved: false, onPhoto: event.target === photo.current });
     setHeld(true);
+    window.clearTimeout(hold.current.timer);
+    hold.current.fired = false;
+    if (phone && pointers.current.size === 1 && event.target === photo.current)
+      hold.current.timer = window.setTimeout(() => {
+        hold.current.fired = true;
+        haptic();
+        setMenu(true);
+      }, 450);
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
       pinch.current = { distance: Math.hypot(a!.x - b!.x, a!.y - b!.y), scale: zoomNow.current.scale };
@@ -219,7 +249,9 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
     if (event.pointerType === 'mouse' && event.buttons === 0) return up(event);
     const dx = event.clientX - was.x;
     const dy = event.clientY - was.y;
-    pointers.current.set(event.pointerId, { ...was, x: event.clientX, y: event.clientY, moved: was.moved || Math.hypot(dx, dy) > 4 });
+    const moved = was.moved || Math.hypot(dx, dy) > 4;
+    if (moved) window.clearTimeout(hold.current.timer);
+    pointers.current.set(event.pointerId, { ...was, x: event.clientX, y: event.clientY, moved });
     if (pointers.current.size === 2 && pinch.current) {
       const [a, b] = [...pointers.current.values()];
       zoomAt((pinch.current.scale * Math.hypot(a!.x - b!.x, a!.y - b!.y)) / pinch.current.distance, (a!.x + b!.x) / 2, (a!.y + b!.y) / 2, false);
@@ -232,11 +264,14 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
     event.stopPropagation();
     const was = pointers.current.get(event.pointerId);
     pointers.current.delete(event.pointerId);
+    window.clearTimeout(hold.current.timer);
     if (pointers.current.size < 2) pinch.current = null;
     if (pointers.current.size === 0) {
       setHeld(false);
       setZoom(zoomNow.current);
     }
+    // The touch that opened the menu ends there, and not on what is under it now.
+    if (was && hold.current.fired) return suppressClick();
     // A finger's double tap on the photo; a mouse has its double click.
     if (!was || was.moved || !was.onPhoto || event.pointerType === 'mouse' || pointers.current.size > 0) return;
     const tap = lastTap.current;
@@ -261,7 +296,10 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
       role="dialog"
       aria-label={file.name || t('chat.photo')}
       onKeyDown={onKey}
-      onContextMenu={(event) => event.stopPropagation()}
+      onContextMenu={(event) => {
+        event.stopPropagation();
+        if (phone) event.preventDefault();
+      }}
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
       onPointerDown={down}
       onPointerMove={move}
@@ -269,18 +307,22 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
       onPointerCancel={up}
     >
       <div className="bar">
-        <span className="nm">{file.name}</span>
+        <span className="nm" role="status">
+          {said || file.name}
+        </span>
         {images.length > 1 && <span className="ct">{t('chat.photoOf', { at: index + 1, count: images.length })}</span>}
         {onShow && (
-          <button type="button" onClick={() => onShow(index)}>
+          <button type="button" aria-label={t('chat.showInChat')} onClick={() => onShow(index)}>
             <Icon name="chat" />
-            {t('chat.showInChat')}
+            <span>{t('chat.showInChat')}</span>
           </button>
         )}
-        <button type="button" onClick={() => void saveChatFile(url, file)}>
-          <Icon name="download" />
-          {t('chat.download')}
-        </button>
+        {acts.map((act) => (
+          <button key={act.label} type="button" aria-label={act.label} onClick={act.run}>
+            <Icon name={act.icon!} />
+            <span>{act.label}</span>
+          </button>
+        ))}
         <button type="button" className="x" aria-label={t('dialog.close')} onClick={onClose}>
           <Icon name="close" />
         </button>
@@ -315,6 +357,7 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
           </button>
         </>
       )}
+      {menu && <ActionSheet items={acts} onClose={() => setMenu(false)} />}
     </div>
   );
 }
@@ -529,6 +572,19 @@ export async function saveChatFile(url: string, file: ChatFile) {
   if (!blob) return;
   const extension = /\.([a-z0-9]{1,8})$/i.exec(file.name)?.[1] ?? file.type.split('/')[1]?.split(/[;+]/)[0] ?? 'bin';
   await saveFile(file.name || `file.${extension}`, blob, extension);
+}
+
+/** A file of a message to the phone's share sheet; where there is none, it is downloaded. */
+async function shareChatFile(url: string, file: ChatFile) {
+  try {
+    const blob = await store.server(url)?.fileBlob(file.hash, file.type);
+    if (!blob) return;
+    const files = [new File([blob], file.name || `photo.${file.type.split('/')[1]}`, { type: file.type })];
+    if (navigator.canShare?.({ files })) await navigator.share({ files });
+    else await saveChatFile(url, file);
+  } catch {
+    // The share sheet was closed, or the file could not be read.
+  }
 }
 
 /** A photo of a message onto the clipboard, to paste anywhere. */

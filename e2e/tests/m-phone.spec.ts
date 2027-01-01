@@ -898,6 +898,17 @@ test('on a phone a photo opened and a message held are over the whole screen, th
   await app.getByRole('button', { name: 'Send', exact: true }).click();
   await app.getByRole('button', { name: 'venue.png' }).first().click({ timeout: 20_000 });
   await expectWholeScreen(app, '.ch-view');
+  // Its buttons are under the clock; a finger resting on the photo has the same in a menu.
+  const view = app.locator('.ch-view');
+  for (const name of ['Copy image', 'Share', 'Download', 'Close']) expect((await view.getByRole('button', { name }).boundingBox())!.y).toBeGreaterThanOrEqual(59);
+  const photo = (await view.locator('img').boundingBox())!;
+  await view.locator('img').dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 6, isPrimary: true, clientX: photo.x + 10, clientY: photo.y + 10 });
+  await expect(app.getByRole('menuitem')).toHaveText(['Copy image', 'Share', 'Download']);
+  await view.locator('img').dispatchEvent('pointerup', { pointerType: 'touch', pointerId: 6, isPrimary: true, clientX: photo.x + 10, clientY: photo.y + 10 });
+  await app.waitForTimeout(300); // the click a lifted finger leaves is taken for 250 ms
+  await app.getByRole('button', { name: 'Cancel' }).click();
+  await view.getByRole('button', { name: 'Close' }).click();
+  await expect(view).toHaveCount(0);
 });
 
 test('on a phone a card’s description is written over the whole screen, Save right under the clock', async ({ app, phone }) => {

@@ -11630,7 +11630,37 @@ body > .mb-lifted {
 
 /* A photo opened on a phone takes the screen's width, as Photos does; its arrows go over it. */
 html.is-phone .ch-view {
-  padding: 48px 0 env(safe-area-inset-bottom);
+  padding: calc(env(safe-area-inset-top) + 48px) 0 env(safe-area-inset-bottom);
+}
+
+/* under the phone's clock, its buttons icons a finger finds */
+html.is-phone .ch-view .bar {
+  gap: 0;
+  height: calc(env(safe-area-inset-top) + 48px);
+  padding: env(safe-area-inset-top) 4px 0 16px;
+  font-size: 15px;
+}
+
+html.is-phone .ch-view .bar button {
+  flex: none;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+
+html.is-phone .ch-view .bar button span {
+  display: none;
+}
+
+html.is-phone .ch-view .bar .ct {
+  flex: none;
+  margin-left: 10px;
+}
+
+html.is-phone .ch-view .bar .icon {
+  width: 22px;
+  height: 22px;
 }
 
 html.is-phone .ch-view > img {
