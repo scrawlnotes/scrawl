@@ -6,9 +6,10 @@ import { isPhone } from '../device';
 import { callAlert, callAlertGone } from '../notify';
 import { takeAccepted } from '../notificationClicks';
 import { knownServers } from '../servers';
-import { inFront } from '../storage';
+import { inFront, isIosApp } from '../storage';
 import { historyChanged } from './callHistory';
-import { begin, callSnapshot, connect, ended, isTurn, set, setCall, showCall } from './room';
+import { phoneCarries, startPhoneCalls } from './phoneRoom';
+import { begin, callSnapshot, chosenDevices, connect, ended, type InCall, isTurn, onCalls, set, setCall, showCall } from './room';
 
 export * from './room';
 
@@ -56,48 +57,68 @@ export const isRinging = (call: CallState) => call.endedAt === null && call.answ
 
 // ---------- ringing ----------
 
-let ringer: { context: AudioContext; timer: number } | null = null;
-
 /**
- * The ring, made here rather than played from a file: two tones, twice, every three seconds. A
- * browser lets a page sound only once it was clicked; before that the card and the notification
- * show alone (design/calls.md 8.10).
+ * A sound made here rather than played from a file: tones of `hz` together, `seconds` long at each of
+ * `starts`, again `every` so many seconds until the function it gives is called. A browser lets a
+ * page sound only once it was clicked; before that the card and the notification show alone
+ * (design/calls.md 8.10).
  */
-function ringOn() {
-  if (ringer) return;
-  let context: AudioContext;
+function sound(hz: number[], starts: number[], seconds: number, every: number, loud: number, speaker?: string): () => void {
+  let context: AudioContext & { setSinkId?: (id: string) => Promise<void> };
   try {
     context = new AudioContext();
   } catch {
-    return;
+    return () => undefined;
   }
+  if (speaker) void context.setSinkId?.(speaker).catch(() => undefined);
   const beep = () => {
     if (context.state === 'suspended') void context.resume().catch(() => undefined);
-    for (const start of [0, 0.5]) {
+    for (const start of starts) {
       const gain = context.createGain();
       gain.gain.setValueAtTime(0, context.currentTime + start);
-      gain.gain.linearRampToValueAtTime(0.12, context.currentTime + start + 0.03);
-      gain.gain.setValueAtTime(0.12, context.currentTime + start + 0.37);
-      gain.gain.linearRampToValueAtTime(0, context.currentTime + start + 0.4);
+      gain.gain.linearRampToValueAtTime(loud, context.currentTime + start + 0.03);
+      gain.gain.setValueAtTime(loud, context.currentTime + start + seconds - 0.03);
+      gain.gain.linearRampToValueAtTime(0, context.currentTime + start + seconds);
       gain.connect(context.destination);
-      for (const hz of [440, 480]) {
+      for (const each of hz) {
         const tone = context.createOscillator();
-        tone.frequency.value = hz;
+        tone.frequency.value = each;
         tone.connect(gain);
         tone.start(context.currentTime + start);
-        tone.stop(context.currentTime + start + 0.4);
+        tone.stop(context.currentTime + start + seconds);
       }
     }
   };
   beep();
-  ringer = { context, timer: window.setInterval(beep, 3000) };
+  const timer = window.setInterval(beep, every * 1000);
+  return () => {
+    window.clearInterval(timer);
+    void context.close().catch(() => undefined);
+  };
 }
 
+/** The ring of a call coming in: two tones, twice, every three seconds. */
+let ringer: (() => void) | null = null;
+function ringOn() {
+  ringer ??= sound([440, 480], [0, 0.5], 0.4, 3, 0.12);
+}
 function ringOff() {
-  if (!ringer) return;
-  window.clearInterval(ringer.timer);
-  void ringer.context.close().catch(() => undefined);
+  ringer?.();
   ringer = null;
+}
+
+/** Calling someone, and no one else in it yet. */
+export const isCalling = (current: InCall | null, me: string | undefined): current is InCall & { call: CallState } =>
+  current?.state === 'in' && !!current.call && isRinging(current.call) && current.call.by === me && !current.people.some((person) => !person.me);
+
+/** What a caller hears until someone answers, as on any phone: one soft tone every five seconds. In the iPhone app its own side sounds it. */
+let waiting: (() => void) | null = null;
+function soundCalling() {
+  const current = snapshot().current;
+  if (!isCalling(current, current ? serverOf(current.url)?.me : undefined)) {
+    waiting?.();
+    waiting = null;
+  } else waiting ??= sound([425], [0], 1, 5, 0.06, chosenDevices().audiooutput);
 }
 
 function stopRinging(why?: Extract<CallEvent, { type: 'ring-stop' }>['why']) {
@@ -237,15 +258,16 @@ async function enter(url: string, chat: string, video: boolean, ask: (client: No
     seenSeq: chatOf(url, chat)?.lastSeq ?? 0,
   });
   let joined: CallJoined;
-  let lk: typeof import('livekit-client');
+  let lk: typeof import('livekit-client') | null;
   try {
-    [joined, lk] = await Promise.all([ask(client), import('livekit-client')]);
+    [joined, lk] = await Promise.all([ask(client), isIosApp ? null : import('livekit-client')]);
   } catch (error) {
     if (isTurn(mine)) ended(refusedWords(error));
     return;
   }
   if (!isTurn(mine)) return;
   setCall({ id: joined.call.id, call: joined.call });
+  if (!lk) return phoneCarries(mine, joined, chatOf(url, chat)?.kind === 'direct', (id) => nameIn(url, id), () => unreached(url));
   await connect(mine, joined, video, lk, (id) => nameIn(url, id), true, () => unreached(url));
 }
 
@@ -281,6 +303,8 @@ export function showCallChat(open: boolean) {
 /** Follows the calls of every server this device is in Chat on. */
 export function startCalls() {
   chats.onCall = heard;
+  if (isIosApp) void startPhoneCalls(nameIn, startCall, showCallChat, stopRinging);
+  else onCalls(soundCalling);
   // Closing the page or the app in a call asks first (design/calls.md 5.1).
   window.addEventListener('beforeunload', (event) => {
     const current = snapshot().current;

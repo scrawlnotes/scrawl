@@ -844,6 +844,11 @@ export function createApp(parts: Parts) {
     push.subscribe(me(c).id, c.get('device'), await json(c));
     return c.body(null, 204);
   });
+  // Where an iPhone is rung for a call, apart from its notifications: a server from before has no such place, and is given none.
+  app.post('/api/v1/push/calls', async (c) => {
+    push.subscribe(me(c).id, c.get('device'), await json(c), true);
+    return c.body(null, 204);
+  });
   app.delete('/api/v1/push/subscriptions', async (c) => {
     push.unsubscribe(me(c).id, (await json(c)).endpoint);
     return c.body(null, 204);

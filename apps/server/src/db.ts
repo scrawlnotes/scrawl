@@ -561,6 +561,11 @@ const MIGRATIONS: string[] = [
     UNIQUE (message_id, reported_by)
   );
   `,
+  // Where an iPhone is rung for a call (design/mobile.md 3.3): an address of its own beside that of
+  // its notifications, which takes calls and nothing else.
+  `
+  ALTER TABLE push_subscriptions ADD COLUMN calls INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export function openDb(file: string): Db {

@@ -284,6 +284,38 @@ describe('ringing', () => {
     expect(s.waits.some((wait) => wait.ms === RING_AGAIN_MS)).toBe(false);
   });
 
+  it('rings an iPhone with the app once, in place of its notification, and tells it when to stop', async () => {
+    const s = await start();
+    expect((await s.call(s.mert, 'POST', '/push/calls', { endpoint: 'https://push.example.com/voip', keys: { p256dh: 'BKey', auth: 'auth' } })).status).toBe(204);
+    const dm = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [MERT] })).body;
+    const { call } = (await s.call(s.kaan, 'POST', `/chat/${dm.id}/calls`, { video: true })).body;
+    expect(s.pushes).toEqual([{ endpoint: 'https://push.example.com/voip', ttl: 45, payload: { caller: 'Kaan Arslan', from: KAAN, call: call.id, server: URL, chat: dm.id, video: true } }]);
+    // It rings on its own: neither it nor its notification is sent again.
+    s.pushes.length = 0;
+    s.waits.splice(s.waits.findIndex((wait) => wait.ms === RING_AGAIN_MS), 1)[0]!.run();
+    expect(s.pushes).toEqual([]);
+    const ring = async (token: string, id = call.id) => (await s.call(token, 'GET', `/calls/${id}`)).body.ring;
+    expect(await ring(s.mert)).toBe('on');
+    expect(await ring(s.kaan)).toBe('over');
+    // Answered on his computer, before LiveKit says he came in.
+    await s.call(s.mert, 'POST', `/calls/${call.id}/join`);
+    expect(await ring(s.mert)).toBe('answered');
+    await s.hook({ event: 'participant_joined', room: { name: call.id }, participant: { identity: MERT } });
+    await s.hook({ event: 'participant_left', room: { name: call.id }, participant: { identity: MERT } });
+
+    const second = (await s.call(s.kaan, 'POST', `/chat/${dm.id}/calls`, {})).body.call.id;
+    await s.call(s.mert, 'POST', `/calls/${second}/decline`);
+    expect(await ring(s.mert, second)).toBe('declined');
+
+    // The caller gives up: over, and the missed call comes as a message does, not to the address that rings.
+    const third = (await s.call(s.kaan, 'POST', `/chat/${dm.id}/calls`, {})).body.call.id;
+    await s.hook({ event: 'participant_joined', room: { name: third }, participant: { identity: KAAN } });
+    s.pushes.length = 0;
+    await s.hook({ event: 'participant_left', room: { name: third }, participant: { identity: KAAN } });
+    expect(await ring(s.mert, third)).toBe('over');
+    expect(s.pushes).toMatchObject([{ endpoint: `https://push.example.com/${MERT}`, payload: { body: 'Missed call' } }]);
+  });
+
   it("is said no to from its notification, by the browser's push subscription", async () => {
     const s = await start();
     const dm = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [MERT] })).body;

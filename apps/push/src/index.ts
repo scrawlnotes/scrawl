@@ -1,7 +1,8 @@
 // Takes a notification for an iPhone from any Scrawl server and gives it to Apple (design/mobile.md
 // 4.2): Apple takes them only with the key of whoever publishes the app, which the teams' servers
 // do not have. To a server it is a browser's push service (RFC 8030): the phone subscribes with an
-// address here, /apns/<production or sandbox>/<its token>, and what comes is encrypted for that
+// address here, /apns/<production or sandbox>/<its token>, or /voip/… for the calls that ring it
+// (design/mobile.md 3.3), and what comes is encrypted for that
 // phone alone (RFC 8291). Nothing of it is kept or logged; a token is known only to the phone and
 // the servers it signed in to.
 
@@ -46,7 +47,8 @@ async function signIn(env: Env): Promise<string> {
 export async function answer(request: Request, env: Env): Promise<Response> {
   const [, kind, place = '', token = '', more] = new URL(request.url).pathname.split('/');
   const host = Object.hasOwn(HOSTS, place) ? HOSTS[place] : undefined;
-  if (kind !== 'apns' || !host || !/^[0-9a-f]{64,200}$/.test(token) || more !== undefined) return new Response(null, { status: 404 });
+  const rings = kind === 'voip';
+  if ((kind !== 'apns' && !rings) || !host || !/^[0-9a-f]{64,200}$/.test(token) || more !== undefined) return new Response(null, { status: 404 });
   if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
   if (Number(request.headers.get('Content-Length')) > MAX_CONTENT) return new Response(null, { status: 413 });
   const content = new Uint8Array(await request.arrayBuffer());
@@ -57,13 +59,13 @@ export async function answer(request: Request, env: Env): Promise<Response> {
     method: 'POST',
     headers: {
       authorization: `bearer ${await signIn(env)}`,
-      'apns-topic': TOPIC,
-      'apns-push-type': 'alert',
+      'apns-topic': rings ? `${TOPIC}.voip` : TOPIC,
+      'apns-push-type': rings ? 'voip' : 'alert',
       'apns-priority': '10',
       'apns-expiration': String(ttl && Math.floor(Date.now() / 1000) + ttl),
     },
-    // What shows if the phone cannot open it; the app's extension puts the rest in its place.
-    body: JSON.stringify({ aps: { alert: { title: 'Scrawl', body: 'New notification' }, sound: 'default', 'mutable-content': 1 }, e: base64(content) }),
+    // What shows if the phone cannot open it; the app's extension puts the rest in its place. A call the app itself opens.
+    body: JSON.stringify(rings ? { aps: {}, e: base64(content) } : { aps: { alert: { title: 'Scrawl', body: 'New notification' }, sound: 'default', 'mutable-content': 1 }, e: base64(content) }),
   });
   if (told.ok) return new Response(null, { status: 201 });
   const reason = ((await told.json().catch(() => null)) as { reason?: string } | null)?.reason ?? '';

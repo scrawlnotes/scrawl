@@ -729,6 +729,8 @@ pub fn run() {
             mobile::haptic,
             #[cfg(target_os = "ios")]
             mobile::notifications_ask,
+            #[cfg(target_os = "ios")]
+            mobile::calls_ask,
             cloud::token_request,
             cloud::secret_get,
             cloud::secret_set,
@@ -775,6 +777,8 @@ pub fn run() {
     mobile::keep_starting_link();
     #[cfg(target_os = "ios")]
     mobile::start_notifications(app.handle());
+    #[cfg(target_os = "ios")]
+    mobile::start_calls(app.handle());
     app.run(|_app, event| match event {
             #[cfg(desktop)]
             tauri::RunEvent::ExitRequested { .. } => update::on_exit(_app),

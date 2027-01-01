@@ -105,6 +105,16 @@ function sourcesNow(): Map<string, Source> {
   return sources;
 }
 
+/** Someone's picture itself, as the iPhone app's own call screen takes it: base64, or null without one. */
+export async function pictureData(id: string): Promise<string | null> {
+  const source = sourcesNow().get(id);
+  if (!source) return null;
+  const bytes = new Uint8Array(await (await source.read()).arrayBuffer());
+  let text = '';
+  for (const byte of bytes) text += String.fromCharCode(byte);
+  return btoa(text);
+}
+
 const subscribe = (listener: () => void) => {
   const fromChat = store.subscribe(listener);
   const fromSession = session?.subscribe(listener);

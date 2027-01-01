@@ -37,6 +37,14 @@ it('gives Apple what came, still encrypted, signed in with the key', async () =>
   expect(kept.size).toBe(1);
 });
 
+it('rings a phone as Apple wants a call, and shows nothing of its own', async () => {
+  const asked = apple(200);
+  expect((await send(`/voip/production/${TOKEN}`)).status).toBe(201);
+  const init = asked.mock.calls[0]![1];
+  expect(init.headers).toMatchObject({ 'apns-topic': 'app.scrawlnotes.voip', 'apns-push-type': 'voip', 'apns-priority': '10' });
+  expect(JSON.parse(init.body)).toEqual({ aps: {}, e: 'AQID' });
+});
+
 it('has the server forget a phone without the app, and only that', async () => {
   apple(410, 'Unregistered');
   expect((await send()).status).toBe(410);

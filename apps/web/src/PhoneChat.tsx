@@ -33,6 +33,7 @@ function whatOf(message: ChatMessage): string {
   const words = plainText(message.body);
   if (words) return words;
   const file = message.files[0];
+  if (message.call) return t(message.call.video ? 'call.videoCall' : 'call.voiceCall');
   if (!file) return '';
   if (isImage(file)) return t('chat.photo');
   if (isVideo(file)) return t('chat.video');

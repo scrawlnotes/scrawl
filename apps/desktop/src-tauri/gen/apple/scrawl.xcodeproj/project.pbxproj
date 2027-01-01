@@ -8,17 +8,22 @@
 
 /* Begin PBXBuildFile section */
 		06848948A9A2E8AF21712CC9 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2DE10D2CD15FEC52B908F635 /* WebKit.framework */; };
+		0B8B6878EC7029907FE3F090 /* PushKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F008888C9DC21E73E269128B /* PushKit.framework */; };
 		1957B0911E42EEA5368D3309 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 082573054495741FB9872FDB /* MetalKit.framework */; };
 		234FD7D427B734EAC0AE56BE /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 82D9CFFE7FCC13640C71FD2C /* Metal.framework */; };
+		2A083979C20191B22DD8094F /* CallScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8829F16FB74CEE55159A34D7 /* CallScreen.swift */; };
 		39345ADB1526FA9A7D98CCD6 /* AuthenticationServices.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E24DE7DECF65AE22FA9C5806 /* AuthenticationServices.framework */; };
 		4FF7F7115D785E726631AE19 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 39C451591C924E19D213977F /* UIKit.framework */; };
 		5261A9C675A8B567EADAEADC /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A510D58005CB8ABF9F4407D8 /* Security.framework */; };
 		5B19A26316590280B472D74B /* assets in Resources */ = {isa = PBXBuildFile; fileRef = DA2A35346428B4B5371C8ADE /* assets */; };
 		5DC42231C401C3C88F18853B /* scrawl_notify.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A16C028E8A9729C12427A277 /* scrawl_notify.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		765E3A0E853C54AC9D094C0D /* CallKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FA6536550546A378C1188FD0 /* CallKit.framework */; };
+		86BCA279A65F5651FAC2B3E3 /* LiveKit in Frameworks */ = {isa = PBXBuildFile; productRef = DBBA31D8C1F568D4FC96F98B /* LiveKit */; };
 		8831F02AC3F997F203135B9C /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 5094FA67C5BA23E57C281872 /* LaunchScreen.storyboard */; };
 		8AC957CC7F538F8991BD6B39 /* Sealed.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00F43B9400F68753EF4AF9D /* Sealed.swift */; };
 		93F5B67AD7C370A94F7F40A4 /* libapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = D0CEB774FD5C1F961B2290E2 /* libapp.a */; };
 		9C5447BE489E97126359D46D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5A5C84C4BB442BF58993CF11 /* Assets.xcassets */; };
+		D28A877F53228222728D8707 /* ScrawlCalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = B82BB2E63D46ADC7A30B4774 /* ScrawlCalls.swift */; };
 		DDCB19FFFA431E896CF0718E /* ScrawlPush.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C604E33E7071076C13A18CF /* ScrawlPush.swift */; };
 		E006AA425F912BC23B041BEF /* Sealed.swift in Sources */ = {isa = PBXBuildFile; fileRef = D00F43B9400F68753EF4AF9D /* Sealed.swift */; };
 		E8ACBCAF1933A5BC0A76E82F /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F29CD9C98D7434291110BA3B /* QuartzCore.framework */; };
@@ -69,11 +74,13 @@
 		76ADDBE4318552B3B026CBF0 /* scrawl_notify.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = scrawl_notify.entitlements; sourceTree = "<group>"; };
 		82D9CFFE7FCC13640C71FD2C /* Metal.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Metal.framework; path = System/Library/Frameworks/Metal.framework; sourceTree = SDKROOT; };
 		837D3CD0439764E4A03C0B69 /* links.rs */ = {isa = PBXFileReference; path = links.rs; sourceTree = "<group>"; };
+		8829F16FB74CEE55159A34D7 /* CallScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallScreen.swift; sourceTree = "<group>"; };
 		9B285E6547B65175BC6F89DE /* update.rs */ = {isa = PBXFileReference; path = update.rs; sourceTree = "<group>"; };
 		A01521CC42B2133AA8FC5A57 /* bindings.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bindings.h; sourceTree = "<group>"; };
 		A16C028E8A9729C12427A277 /* scrawl_notify.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = scrawl_notify.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A510D58005CB8ABF9F4407D8 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		AA26E115EE93DFE8DE591DB7 /* lib.rs */ = {isa = PBXFileReference; path = lib.rs; sourceTree = "<group>"; };
+		B82BB2E63D46ADC7A30B4774 /* ScrawlCalls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrawlCalls.swift; sourceTree = "<group>"; };
 		B8CA3B826B3C1D344546FE06 /* scrawl_iOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = scrawl_iOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C34C571B7C8BA8B6DDEDD19C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C7B9876E6409FA5EC7A3E520 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -83,7 +90,9 @@
 		DFF90DC0048E8A6489C108C2 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		E24DE7DECF65AE22FA9C5806 /* AuthenticationServices.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AuthenticationServices.framework; path = System/Library/Frameworks/AuthenticationServices.framework; sourceTree = SDKROOT; };
 		E4868E4998A50A9D8F0512CD /* alerts.rs */ = {isa = PBXFileReference; path = alerts.rs; sourceTree = "<group>"; };
+		F008888C9DC21E73E269128B /* PushKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = PushKit.framework; path = System/Library/Frameworks/PushKit.framework; sourceTree = SDKROOT; };
 		F29CD9C98D7434291110BA3B /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		FA6536550546A378C1188FD0 /* CallKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CallKit.framework; path = System/Library/Frameworks/CallKit.framework; sourceTree = SDKROOT; };
 		FF9EF76264938D3A88B40694 /* clipboard.rs */ = {isa = PBXFileReference; path = clipboard.rs; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -93,8 +102,11 @@
 			buildActionMask = 2147483647;
 			files = (
 				93F5B67AD7C370A94F7F40A4 /* libapp.a in Frameworks */,
+				86BCA279A65F5651FAC2B3E3 /* LiveKit in Frameworks */,
 				39345ADB1526FA9A7D98CCD6 /* AuthenticationServices.framework in Frameworks */,
+				765E3A0E853C54AC9D094C0D /* CallKit.framework in Frameworks */,
 				F71661A13CC12DFF7F5A95F8 /* CoreGraphics.framework in Frameworks */,
+				0B8B6878EC7029907FE3F090 /* PushKit.framework in Frameworks */,
 				234FD7D427B734EAC0AE56BE /* Metal.framework in Frameworks */,
 				1957B0911E42EEA5368D3309 /* MetalKit.framework in Frameworks */,
 				E8ACBCAF1933A5BC0A76E82F /* QuartzCore.framework in Frameworks */,
@@ -116,6 +128,15 @@
 			path = Push;
 			sourceTree = "<group>";
 		};
+		0A476A41E0D825EB1B100015 /* Calls */ = {
+			isa = PBXGroup;
+			children = (
+				8829F16FB74CEE55159A34D7 /* CallScreen.swift */,
+				B82BB2E63D46ADC7A30B4774 /* ScrawlCalls.swift */,
+			);
+			path = Calls;
+			sourceTree = "<group>";
+		};
 		3AC2CAB942623F2C33C4AD08 /* scrawl */ = {
 			isa = PBXGroup;
 			children = (
@@ -131,6 +152,7 @@
 				DA2A35346428B4B5371C8ADE /* assets */,
 				5A5C84C4BB442BF58993CF11 /* Assets.xcassets */,
 				5094FA67C5BA23E57C281872 /* LaunchScreen.storyboard */,
+				0A476A41E0D825EB1B100015 /* Calls */,
 				A314F969796A3D326A7B8209 /* Externals */,
 				E51BBF3027480BABF4DEC5CB /* Notify */,
 				09AD768FADC10CC208D6CB42 /* Push */,
@@ -207,10 +229,12 @@
 			isa = PBXGroup;
 			children = (
 				E24DE7DECF65AE22FA9C5806 /* AuthenticationServices.framework */,
+				FA6536550546A378C1188FD0 /* CallKit.framework */,
 				6E6D67AEBD27209BB9158AD0 /* CoreGraphics.framework */,
 				D0CEB774FD5C1F961B2290E2 /* libapp.a */,
 				82D9CFFE7FCC13640C71FD2C /* Metal.framework */,
 				082573054495741FB9872FDB /* MetalKit.framework */,
+				F008888C9DC21E73E269128B /* PushKit.framework */,
 				F29CD9C98D7434291110BA3B /* QuartzCore.framework */,
 				A510D58005CB8ABF9F4407D8 /* Security.framework */,
 				39C451591C924E19D213977F /* UIKit.framework */,
@@ -227,18 +251,18 @@
 			path = bindings;
 			sourceTree = "<group>";
 		};
-		"TEMP_46984666-2116-4F56-B5DF-558A3888F6F2" /* x86_64 */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			path = x86_64;
-			sourceTree = "<group>";
-		};
-		"TEMP_7490F029-7A49-45EA-A66C-D53E408233BA" /* arm64 */ = {
+		"TEMP_156F8D61-BCB0-4C9E-8B71-EB6487671EC6" /* arm64 */ = {
 			isa = PBXGroup;
 			children = (
 			);
 			path = arm64;
+			sourceTree = "<group>";
+		};
+		"TEMP_1F10114F-D076-4A45-8834-A3BFB086836B" /* x86_64 */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = x86_64;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -279,6 +303,7 @@
 			);
 			name = scrawl_iOS;
 			packageProductDependencies = (
+				DBBA31D8C1F568D4FC96F98B /* LiveKit */,
 			);
 			productName = scrawl_iOS;
 			productReference = B8CA3B826B3C1D344546FE06 /* scrawl_iOS.app */;
@@ -307,6 +332,9 @@
 			);
 			mainGroup = 57102A3FCECC729480AE6856;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				D137596EAD6A0F400019AD14 /* XCRemoteSwiftPackageReference "client-sdk-swift" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 7B1CDC9D10E92941583D9A4A /* Products */;
 			projectDirPath = "";
@@ -388,6 +416,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				2A083979C20191B22DD8094F /* CallScreen.swift in Sources */,
+				D28A877F53228222728D8707 /* ScrawlCalls.swift in Sources */,
 				DDCB19FFFA431E896CF0718E /* ScrawlPush.swift in Sources */,
 				E006AA425F912BC23B041BEF /* Sealed.swift in Sources */,
 				EF523F10F58D4D0684D06CAD /* main.mm in Sources */,
@@ -661,6 +691,25 @@
 			defaultConfigurationName = debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		D137596EAD6A0F400019AD14 /* XCRemoteSwiftPackageReference "client-sdk-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/livekit/client-sdk-swift";
+			requirement = {
+				kind = exactVersion;
+				version = 2.21.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		DBBA31D8C1F568D4FC96F98B /* LiveKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D137596EAD6A0F400019AD14 /* XCRemoteSwiftPackageReference "client-sdk-swift" */;
+			productName = LiveKit;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 191155734A8951E461720041 /* Project object */;
 }

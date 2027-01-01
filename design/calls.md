@@ -434,6 +434,7 @@ Misafir canlı kanala bağlanmaz. Kapının cevabı da toplantının chat'i de o
 - `apps/web/src/calls/`: `room.ts` (LiveKit'teki oda: kimler var, cihazlar, düğmeler; uygulamanın sunucularını bilmez), `stage.tsx` (resimler, sahne, alttaki düğmeler), `callStore.ts` (çalıyor, bağlanıyor, bitti; uygulamanın aramaları), `CallView.tsx` (arama ekranı, chat, küçük pencere, gelen arama, kapı kartı), `Calls.tsx` (Calls ekranı, New call, kenar çubuğundaki satırlar, telefonun şeridi), `callList.ts` (kimler aranır, ne sürüyor, sırada ne var), `callHistory.ts` (biten aramalar), `Meetings.tsx` (New meeting ve pencere), `Schedule.tsx`.
 - `apps/web/src/meet/`: misafir sayfası (`GuestMeeting.tsx`, `guest.ts`). `main.tsx` `/meet` yolunda uygulamanın yerine yalnız bunu yükler; `room.ts` ve `stage.tsx`'i uygulamayla paylaşır.
 - Çalma sesi uygulamadadır (`public/sounds/ring.ogg` ve Safari için `.m4a`). Tarayıcı, sayfada hiç tıklanmamışsa sesi çalmaz; o zaman yalnız görüntü ve bildirim çıkar.
+- Arayan, karşı taraf açana kadar yumuşak bir çalma sesi duyar (1 Ocak, onaylı): yalnız kişi aramalarında, beş saniyede bir; seçili hoparlörden, iPhone uygulamasında ahizeden.
 - Cihaz seçimi (mikrofon, hoparlör, kamera) bu cihazda hatırlanır (`localStorage`). Hoparlör seçimi tarayıcının izin verdiği yerde görünür (`setSinkId`); iPhone'da yoktur.
 - Toplantılar Tasks'a ve Takvim'e Outlook ve Google etkinlikleri gibi sunucudan okunarak girer; dosya değildir. Tasks'ta etkinlikler gibi yalnız açılıştaki hâlde görünür (`design/tasks.md` 7.2).
 

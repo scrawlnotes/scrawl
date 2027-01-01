@@ -136,7 +136,7 @@ Apple, insanların içerik paylaştığı uygulamada dört şey ister (App Revie
 
 ### 3.2 Arama ekranı
 
-- Arama ekranı native'dir (SwiftUI), onaylı telefon mockup'ının aynısı (`design/calls.md` 5.2): üstte ad ve süre, ortada ızgara, altta Mute, Camera, Flip camera, Chat, End.
+- Arama ekranı native'dir (SwiftUI), onaylı telefon mockup'ından (`design/calls.md` 5.2, kararlar 22): üstte ad ve süre, ortada ızgara, altta Mute, ses çıkışı, Camera, Chat, End.
 - Ses çıkışı: arama ekranında iOS'un kendi çıkış düğmesi (`AVRoutePickerView`): iPhone, Speaker, AirPods, araba. Sesli arama ahizeden başlar, telefon kulağa gelince ekran kararır; görüntülü arama hoparlörden başlar.
 - Chat düğmesi native ekranı küçültür, web'deki konuşma açılır; arama sürer, üstte yeşil şerit.
 - Kilit ekranında ve uygulama dışında arama CallKit'in ekranıdır; iOS bunu Dynamic Island'da ve saat şeridinde yeşil gösterir.
@@ -147,7 +147,8 @@ Apple, insanların içerik paylaştığı uygulamada dört şey ister (App Revie
 - Uygulama kapalıyken çalma PushKit'in VoIP push'uyla gelir (4.2'deki aktarıcıdan). Uygulama push'u açar, kimin aradığını okur, hemen CallKit'e söyler; kilit ekranında telefon gibi çalar.
 - Apple her VoIP push'unun CallKit'e söylenmesini şart koşuyor; söylenmezse uygulamaya VoIP push'u bir daha gelmez. Açılamayan push da söylenir ve hemen bitirilir.
 - Accept: native, Keychain'deki oturumla `POST /api/v1/calls/:id/join` ister ve odaya girer. Decline: `POST /api/v1/calls/:id/decline` (web'in bildirimindeki `/api/v1/push/decline` gerekmez).
-- Başka cihazda açılınca ya da arayan vazgeçince sunucu ikinci bir VoIP push'u gönderir, CallKit çalmayı keser. Bugünkü 10 saniyede bir yeniden çalma push'u native'e gitmez.
+- Çalarken telefon 2 saniyede bir `GET /api/v1/calls/:id` ile sorar (`ring`: on, answered, declined, over); başka cihazda açılınca ya da arayan vazgeçince CallKit çalmayı keser. İkinci bir VoIP push'u gönderilmez: iOS onu yeni bir arama diye göstertir.
+- VoIP adresi sunucuya ayrı verilir (`POST /api/v1/push/calls`); telefona arama bildirimi ayrıca gitmez, 10 saniyede bir yeniden çalma da. Uygulama açık ve kullanılıyorken web'in çalma sayfası görünür (`design/calls.md` 5.2).
 
 ## 4. Bildirimler
 
@@ -261,8 +262,8 @@ Sohbette numaralı liste olarak sunulur; kullanıcı onaylayınca buraya "onayl�
 3. Onaylı (12 Aralık): PWA'daki veri taşınmaz. Native ilk açılışta bir kez söyler: PWA'da sync'siz kişisel space varsa önce orada OneDrive'a bağlayın, sonra burada aynı klasörü seçin.
 4. Onaylı (12 Aralık): kendi hesabını silme sunucunun sayfasında; Owner silemez; chat'teki mesajları silinir, ekibin belgeleri kalır (2.8).
 5. Keys Face ID ile açılır; Settings'te, varsayılanı kapalı.
-6. Telefonda arama ekranı native, onaylı mockup'ın aynısı.
-7. Sesli arama ahizeden, görüntülü hoparlörden başlar; çıkış iOS'un düğmesiyle seçilir.
+6. Onaylı (1 Ocak): telefonda arama ekranı native, onaylı mockup'ın aynısı.
+7. Onaylı (1 Ocak): sesli arama ahizeden, görüntülü hoparlörden başlar; çıkış iOS'un düğmesiyle seçilir.
 8. Bildirim düğmeleri yalnız mesajda: Reply ve Mark as read.
 9. Paylaşma: Quick note, Task (Inbox), Send in chat.
 10. Siri: "Add a task in Scrawl" ve "New quick note in Scrawl".
@@ -274,13 +275,17 @@ Sohbette numaralı liste olarak sunulur; kullanıcı onaylayınca buraya "onayl�
 16. Onaylı (29 Aralık): ekranlar WebView'de kalır; React Native ya da tamamen Swift seçilmedi. Bir ekran telefonda yetmezse ya da Apple takılırsa yalnız o ekran native yapılır.
 17. Onaylı (29 Aralık): ilk App Store başvurusu 3. dilimin sonunda (7).
 18. Onaylı (29 Aralık): mesajda Report, kişide Block, 3. dilimden önce (2.9).
+19. Onaylı (1 Ocak): room aramaları ve toplantılar da CallKit'ten geçer, ekran kilitlenince sürer; yalnız kişi aramaları çalar.
+20. Onaylı (1 Ocak): gelen arama Chat'te Turn on'a basılmamış olsa da çalar; iPhone'un sessizi ve Focus'u geçerli kalır.
+21. Onaylı (1 Ocak): kişi aramaları Telefon uygulamasının Recents'ında görünür ve oradan geri aranır; room aramaları ve toplantılar görünmez.
+22. Onaylı (1 Ocak, mockup "iPhone uygulaması: arama ekranı"): ses düğmesi altta, Mute'un yanında, iOS'un listesini açar, hoparlörde beyaz; Flip camera kendi resminin köşesinde; birebir sesli aramada konuşanın yüzünde yeşil halka, görüntülüde yok, room ve toplantıda çerçeve; kendi resmin yalnız kameran açıkken.
 
 ## 12. Dışarıda bırakılanlar (onay bekliyor)
 
 1. **iPhone'un takvimi (EventKit, iCloud):** yalnız iPhone'da çalışır; entegrasyon kuralı her istemciyi ister.
 2. **Uygulama içi mikrofon ve ses tanıma:** klavyenin diktesi ve Siri yeter.
 3. **Live Activity:** CallKit süren aramayı zaten Dynamic Island'da gösteriyor.
-4. **Telefondan ekran paylaşımı:** ayrı bir yayın uzantısı ister.
+4. **Telefondan ekran paylaşımı:** ayrı bir yayın uzantısı ister. Onaylı (1 Ocak); başkasının paylaştığı görünür.
 5. **Space'lerin Files uygulamasında görünmesi (File Provider):** büyük bir iş, istek gelirse.
 6. **Sessiz push ile anında sync:** aktarıcının yükünü katlar; iOS da sessiz push'u kısıyor.
 7. **iPad'e özel düzen:** iPad'de uygulama masaüstü düzeniyle açılır (4.9 gibi).

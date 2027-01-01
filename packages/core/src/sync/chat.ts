@@ -526,6 +526,12 @@ export class ChatClient {
     if (!response.ok) throw await errorOf(response);
   }
 
+  /** Where this iPhone is rung for a call (design/mobile.md 3.3): its own address, beside that of its notifications. */
+  async subscribeCalls(subscription: { endpoint: string; keys: { p256dh: string; auth: string } }): Promise<void> {
+    const response = await this.client.request('/push/calls', json('POST', subscription));
+    if (!response.ok) throw await errorOf(response);
+  }
+
   /** Notifications off in this browser: the server forgets its subscription. */
   async unsubscribePush(endpoint: string): Promise<void> {
     const response = await this.client.request('/push/subscriptions', json('DELETE', { endpoint }));
@@ -556,6 +562,11 @@ export class ChatClient {
   async declineCall(call: string): Promise<void> {
     const response = await this.client.request(`/calls/${encodeURIComponent(call)}/decline`, { method: 'POST' });
     if (!response.ok) throw await errorOf(response);
+  }
+
+  /** A call as it is now, for someone who may be in it. */
+  call(call: string): Promise<CallState> {
+    return this.client.json(`/calls/${encodeURIComponent(call)}`);
   }
 
   /** The calls and meetings that are over which this person had a part in, the latest first, twenty at a time: those started before `before`. */

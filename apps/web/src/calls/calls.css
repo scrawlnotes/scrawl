@@ -2444,6 +2444,13 @@ button.r:hover {
   color: var(--sl-fg);
 }
 
+/* in the iPhone app the call itself is put away under its chat: the strip is over it */
+.vc-pstrip ~ .vc-pchat {
+  top: calc(env(safe-area-inset-top) + 34px);
+  height: auto;
+  padding-top: 0;
+}
+
 .chp-nav.calls .chp-mid {
   max-width: calc(100% - 268px);
 }

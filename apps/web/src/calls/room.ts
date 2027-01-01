@@ -49,6 +49,8 @@ export interface InCall {
   why: string | null;
   /** LiveKit not reached, said to a server's Owner or Admin: the words lead to Help's ports (design/calls.md 7.6). */
   ports?: boolean;
+  /** Carried by the iPhone app's own side, its screen put away: the page shows its strip, or its chat. */
+  away?: boolean;
   call: CallState | null;
   mic: boolean;
   camera: boolean;
@@ -76,6 +78,11 @@ const DEVICES = 'scrawl.callDevices';
 
 let snapshot: CallSnapshot = { ring: null, current: null, shown: 0 };
 const listeners = new Set<() => void>();
+/** What carries the call in place of this page: the iPhone app's own side (phoneRoom.ts). */
+let carrier: { mic(on: boolean): void; leave(): void; show(): void } | null = null;
+export const carriedBy = (by: typeof carrier) => {
+  carrier = by;
+};
 let room: Room | null = null;
 /** LiveKit's client, once a call loaded it. */
 let kit: typeof import('livekit-client') | null = null;
@@ -99,14 +106,14 @@ export function setCall(change: Partial<InCall>) {
   if (snapshot.current) set({ current: { ...snapshot.current, ...change } });
 }
 
-const subscribe = (listener: () => void) => {
+export const onCalls = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
 export const callSnapshot = () => snapshot;
-export const useCalls = () => useSyncExternalStore(subscribe, callSnapshot);
+export const useCalls = () => useSyncExternalStore(onCalls, callSnapshot);
 /** One value of the calls, for what needs no more: who speaks, a clock or a camera changing does not draw it again. */
-export const useCallsPick = <T,>(pick: (calls: CallSnapshot) => T): T => useSyncExternalStore(subscribe, () => pick(snapshot));
+export const useCallsPick = <T,>(pick: (calls: CallSnapshot) => T): T => useSyncExternalStore(onCalls, () => pick(snapshot));
 
 export function chosenDevices(): Partial<Record<DeviceKind, string>> {
   try {
@@ -243,6 +250,7 @@ async function devices(here: Room, lk: typeof import('livekit-client')) {
 }
 
 export function toggleMic() {
+  if (carrier) return carrier.mic(!snapshot.current?.mic);
   const here = room;
   if (here) void here.localParticipant.setMicrophoneEnabled(!here.localParticipant.isMicrophoneEnabled).catch(() => undefined).finally(() => setCall({ mic: here.localParticipant.isMicrophoneEnabled }));
 }
@@ -302,17 +310,27 @@ export function chooseDevice(kind: DeviceKind, id: string) {
 }
 
 /** The call on screen, in its tab. */
-export const showCall = () => set({ shown: snapshot.shown + 1 });
+export const showCall = () => {
+  carrier?.show();
+  set({ shown: snapshot.shown + 1 });
+};
 
 /** Leaves the call: LiveKit tells the server, which ends a call of two (design/calls.md 2.4). */
 export function leaveCall() {
   turn++;
   const here = room;
   room = null;
+  letGo();
   if (here) void here.disconnect();
   quiet();
   window.clearTimeout(closing);
   set({ current: null });
+}
+
+function letGo() {
+  const by = carrier;
+  carrier = null;
+  by?.leave();
 }
 
 function quiet() {
@@ -324,6 +342,7 @@ function quiet() {
 export function ended(why: string, ms = ENDED_MS) {
   const here = room;
   room = null;
+  letGo();
   if (here) void here.disconnect();
   quiet();
   setCall({ state: 'ended', why, sharing: false });

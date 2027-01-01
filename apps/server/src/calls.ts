@@ -137,6 +137,8 @@ export class Calls {
   private readonly repeats = new Map<string, ReturnType<typeof setTimeout>>();
   /** Who said yes to a call, before LiveKit says they came in: its ring is not pushed to them again. */
   private readonly picked = new Map<string, Set<string>>();
+  /** The iPhones each call rang, by their push address: one rings as for any call, until it is over. */
+  private readonly phones = new Map<string, Set<string>>();
   private readonly starts = new Map<string, number[]>();
 
   constructor(
@@ -200,7 +202,9 @@ export class Calls {
     if (ring.length) {
       const loud = this.loud(ring, by.id);
       this.live.tell(loud, { type: 'ring', call: id, chat, from: by.id, video } satisfies CallEvent);
-      for (const account of loud) void this.push.ring(account, { call: id, chat, title: this.nameOf(by.id), video });
+      const phones = new Set<string>();
+      this.phones.set(id, phones);
+      for (const account of loud) void this.push.ring(account, { call: id, chat, from: by.id, title: this.nameOf(by.id), video }, phones);
       this.ringAgain(id, RING_MS - RING_AGAIN_MS);
     } else if (!meeting) this.push.sent(chat, message);
     const timer = this.later(() => this.timeUp(id), RING_MS);
@@ -238,10 +242,15 @@ export class Calls {
     else this.changed(id);
   }
 
-  /** A call as it is now, for someone who may be in it. */
-  get(by: Account, id: string): CallState {
-    this.found(id, by.id);
-    return this.state(id);
+  /**
+   * A call as it is now, for someone who may be in it, and how its ringing stands for them: an
+   * iPhone that rings asks it every two seconds, to stop with their other devices (design/mobile.md 3.3).
+   */
+  get(by: Account, id: string): CallState & { ring: 'on' | 'answered' | 'declined' | 'over' } {
+    const call = this.found(id, by.id);
+    const mine = this.db.prepare('SELECT * FROM call_people WHERE call_id = ? AND identity = ?').get(id, by.id) as unknown as PersonRow | undefined;
+    const answered = !!mine && (mine.joined_at !== null || !!this.picked.get(id)?.has(by.id));
+    return { ...this.state(id), ring: answered ? 'answered' : mine && mine.declined_at !== null ? 'declined' : mine?.rung !== 1 || call.ended_at !== null ? 'over' : 'on' };
   }
 
   /**
@@ -386,7 +395,7 @@ export class Calls {
       if (!call || call.ended_at !== null) return;
       const picked = this.picked.get(id);
       const ringing = this.ringing(id).filter((each) => !picked?.has(each));
-      for (const account of this.loud(ringing, call.started_by)) void this.push.ring(account, { call: id, chat: call.chat_id, title: this.nameOf(call.started_by), video: call.video === 1 }, Math.ceil(left / 1000));
+      for (const account of this.loud(ringing, call.started_by)) void this.push.ring(account, { call: id, chat: call.chat_id, from: call.started_by, title: this.nameOf(call.started_by), video: call.video === 1 }, this.phones.get(id) ?? new Set(), Math.ceil(left / 1000));
       if (ringing.length && left > RING_AGAIN_MS) this.ringAgain(id, left - RING_AGAIN_MS);
     }, RING_AGAIN_MS);
     (timer as { unref?: () => void }).unref?.();
@@ -412,6 +421,7 @@ export class Calls {
     clearTimeout(this.repeats.get(id));
     this.repeats.delete(id);
     this.picked.delete(id);
+    this.phones.delete(id);
     const at = this.now();
     transaction(this.db, () => {
       this.db.prepare('UPDATE calls SET ended_at = ? WHERE id = ? AND ended_at IS NULL').run(at, id);

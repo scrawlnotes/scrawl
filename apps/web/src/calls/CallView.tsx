@@ -7,7 +7,7 @@ import type { MenuItem } from '../dialogs';
 import { Icon } from '../Icon';
 import { writeClipboard } from '../Keys';
 import { loadMeeting, meetingOf, useMeetingsSnapshot } from './meetingStore';
-import { canShareScreen, declineCall, type InCall, isRinging, joinCall, leaveCall, showCall, showCallChat, toggleCamera, toggleMic, toggleScreen, useCalls } from './callStore';
+import { canShareScreen, declineCall, type InCall, isCalling, joinCall, leaveCall, showCall, showCallChat, toggleCamera, toggleMic, toggleScreen, useCalls } from './callStore';
 import { BarButton, clockOf, MediaButtons, showFacesWith, Stage, Tile, TrackVideo, useNow } from './stage';
 
 // The call on a computer (design/calls.md 2.4, 5.1; the mockup's calls): its own tab, dark in both
@@ -123,7 +123,7 @@ export const unreadIn = (server: ChatServer | undefined, current: InCall) =>
 
 /** Calling someone, no one else in it yet: whom, as the call's middle shows it. */
 export function ringingOf(current: InCall, me: string | undefined) {
-  return current.state === 'in' && current.call && isRinging(current.call) && current.call.by === me && !current.people.some((person) => !person.me) ? <Ringing url={current.url} rung={current.call.rung[0] ?? ''} title={current.title} /> : null;
+  return isCalling(current, me) ? <Ringing url={current.url} rung={current.call.rung[0] ?? ''} title={current.title} /> : null;
 }
 
 /** The call's tab: its name and clock at the top, who is in it, the bar of buttons at its foot, its chat on the right. */

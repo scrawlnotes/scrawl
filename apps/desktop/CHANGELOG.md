@@ -2,6 +2,15 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.64
+
+Calls in the iPhone app.
+
+- A call goes on with the screen locked or in another app, and starts at the ear; the button beside Mute changes to the speaker, AirPods or the car.
+- Someone calling you rings the iPhone as a phone call does, with Scrawl closed too. Calls with a person are in the Phone app's Recents, and can be called back from there.
+- Whoever calls hears it ring until it is answered, on every device.
+- On a phone, the list of chats says when the last thing in one was a call.
+
 ## 0.1.63
 
 Report a message, and block someone.

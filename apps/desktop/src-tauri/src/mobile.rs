@@ -12,6 +12,7 @@ use objc2::runtime::{AnyClass, AnyObject, Imp, NSObject, Sel};
 use objc2::{class, define_class, msg_send, sel, AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly};
 use objc2_authentication_services::{ASWebAuthenticationSession, ASWebAuthenticationSessionCallback};
 use objc2_foundation::{NSError, NSFileManager, NSString, NSURL};
+use tauri::Emitter;
 
 /// The App Group, as in the app's and its extensions' entitlements.
 const GROUP: &str = "group.app.scrawlnotes";
@@ -165,9 +166,32 @@ pub fn start_notifications(app: &tauri::AppHandle) {
 /// Asks the phone about its notifications, as notify.ts has it: `what`, with its input and its answer as JSON.
 #[tauri::command]
 pub async fn notifications_ask(what: String, input: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
+    ask(notifications().ok_or("No notifications here")?, what, input).await
+}
+
+/// Calls, in Swift too (gen/apple/Calls/ScrawlCalls.swift). Called once the app is built and before
+/// it runs: a call can start it. What becomes of a call goes to the page as the event "call".
+pub fn start_calls(app: &tauri::AppHandle) {
+    let Some(calls) = AnyClass::get(c"ScrawlCalls") else { return };
+    let app = app.clone();
+    let told = RcBlock::new(move |call: NonNull<NSString>| {
+        // SAFETY: a string, alive for the call.
+        let call = unsafe { call.as_ref() }.to_string();
+        let _ = app.emit("call", serde_json::from_str::<serde_json::Value>(&call).unwrap_or_default());
+    });
+    // SAFETY: `+start:` takes this block and keeps a copy of it.
+    let _: () = unsafe { msg_send![calls, start: &*told] };
+}
+
+/// Asks the phone for a call, as calls/phoneRoom.ts has it.
+#[tauri::command]
+pub async fn calls_ask(what: String, input: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
+    ask(AnyClass::get(c"ScrawlCalls").ok_or("No calls here")?, what, input).await
+}
+
+async fn ask(swift: &'static AnyClass, what: String, input: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
     let (tell, mut told) = tauri::async_runtime::channel::<Result<String, String>>(1);
     {
-        let push = notifications().ok_or("No notifications here")?;
         let done = RcBlock::new(move |answer: *mut NSString, error: *mut NSString| {
             // SAFETY: one of the two is a string, alive for the call.
             let outcome = match unsafe { (answer.as_ref(), error.as_ref()) } {
@@ -178,7 +202,7 @@ pub async fn notifications_ask(what: String, input: Option<serde_json::Value>) -
         });
         let input = NSString::from_str(&input.unwrap_or_default().to_string());
         // SAFETY: `+ask:input:done:` takes two strings and this block, goes to the main thread itself and calls it once.
-        let _: () = unsafe { msg_send![push, ask: &*NSString::from_str(&what), input: &*input, done: &*done] };
+        let _: () = unsafe { msg_send![swift, ask: &*NSString::from_str(&what), input: &*input, done: &*done] };
     }
     let answer = told.recv().await.ok_or("No answer")??;
     serde_json::from_str(&answer).map_err(|e| e.to_string())

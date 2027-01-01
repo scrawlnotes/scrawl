@@ -81,8 +81,8 @@ machine with `sysctl -w net.core.rmem_max=5000000` (and the same line in `/etc/s
 
 ## Notifications
 
-A browser's notifications go through its maker's push service, the iPhone app's through Scrawl's relay,
-`push.scrawlwork.com`, and Apple. The server seals them first: neither can read them. There is nothing
+A browser's notifications go through its maker's push service, the iPhone app's, and the ringing of its
+calls, through Scrawl's relay, `push.scrawlwork.com`, and Apple. The server seals them first: neither can read them. There is nothing
 to set up; the machine only has to reach those addresses.
 
 ## Agents

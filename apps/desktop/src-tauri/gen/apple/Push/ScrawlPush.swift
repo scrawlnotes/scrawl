@@ -101,7 +101,7 @@ import UserNotifications
     }
 
     /// Apple keeps the phone's addresses of apps from Xcode apart from those of the App Store and TestFlight, which have no profile in them.
-    private static let place: String = {
+    static let place: String = {
         #if targetEnvironment(simulator)
         return "sandbox"
         #else

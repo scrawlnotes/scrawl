@@ -14,6 +14,7 @@ vi.hoisted(() => {
 });
 
 const { withLatest } = await import('./callHistory');
+const { isCalling } = await import('./callStore');
 const { comingUp, goingOn, isSoon, matesOf } = await import('./callList');
 
 const URL = 'https://chat.example.com';
@@ -28,6 +29,19 @@ const chat = (id: string, change: object = {}) => ({ id, kind: 'public', space: 
 const server = (change: object = {}) => ({ url: URL, me: KAAN.id, calls: true, ready: true, active: [], messages: {}, chats: [chat('general', { general: true })], ...change }) as unknown as ChatServer;
 const meeting = (id: string, change: Partial<Meeting> = {}): Meeting => ({ id, url: URL, name: id, link: '', by: KAAN.id, startsAt: null, durationMin: 30, repeat: null, tz: 'UTC', password: null, chat: `chat-${id}`, invited: [], people: [KAAN], next: null, times: [], call: null, ...change });
 const said = (...calls: CallState[]) => calls.map((each) => ({ call: each }));
+
+it('sounds to a caller only while someone is rung and no one came', () => {
+  const ringing = call('c1', 'dm', { by: KAAN.id, answeredAt: null, rung: [MERT.id] });
+  const me = { identity: KAAN.id, me: true };
+  const current = (change: object = {}) => ({ state: 'in', call: ringing, people: [me], ...change }) as unknown as Parameters<typeof isCalling>[0];
+  expect(isCalling(current(), KAAN.id)).toBe(true);
+  expect(isCalling(current(), MERT.id)).toBe(false);
+  expect(isCalling(current({ people: [me, { identity: MERT.id, me: false }] }), KAAN.id)).toBe(false);
+  expect(isCalling(current({ state: 'ended' }), KAAN.id)).toBe(false);
+  // A room's call and a meeting ring no one.
+  expect(isCalling(current({ call: { ...ringing, rung: [] } }), KAAN.id)).toBe(false);
+  expect(isCalling(null, KAAN.id)).toBe(false);
+});
 
 describe('the Calls list', () => {
   it('has the people of the spaces, those online first, then the last written to, then by name', () => {

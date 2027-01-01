@@ -53,6 +53,16 @@ export interface PushPayload {
   call?: string;
 }
 
+/** What an iPhone is rung with (design/mobile.md 3.3): what its call screen says, and the call to answer. */
+export interface PhoneRing {
+  caller: string;
+  from: string;
+  call: string;
+  server: string;
+  chat: string;
+  video: boolean;
+}
+
 /** How long an opening is kept to tell a device that comes back: as long as a push waits for it. */
 const OPENED_KEPT_MS = 24 * 60 * 60 * 1000;
 /** How long a push waits for a device: a day, and an incoming call no longer than it rings. */
@@ -122,8 +132,8 @@ export class Push {
         webpush.sendNotification(subscription, payload, { ...options, vapidDetails: { subject: this.subject, publicKey: this.keys.publicKey, privateKey: this.keys.privateKey } }));
   }
 
-  /** A browser's subscription, for the person and the device that gave it; the same browser again replaces it. */
-  subscribe(account: string, device: string, input: unknown) {
+  /** A browser's subscription, for the person and the device that gave it; the same browser again replaces it. With `calls`, where an iPhone is rung. */
+  subscribe(account: string, device: string, input: unknown, calls = false) {
     const given = input as Partial<PushSubscription> | null;
     const endpoint = typeof given?.endpoint === 'string' ? given.endpoint : '';
     const p256dh = typeof given?.keys?.p256dh === 'string' ? given.keys.p256dh : '';
@@ -131,10 +141,10 @@ export class Push {
     if (!/^https:\/\//.test(endpoint) || endpoint.length > 2000 || !p256dh || !auth) throw new Refused(400, 'bad-subscription', 'A push subscription has an https endpoint and its keys');
     this.db
       .prepare(
-        `INSERT INTO push_subscriptions (endpoint, account_id, device_id, p256dh, auth, created_at) VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT (endpoint) DO UPDATE SET account_id = excluded.account_id, device_id = excluded.device_id, p256dh = excluded.p256dh, auth = excluded.auth, failed_at = NULL`,
+        `INSERT INTO push_subscriptions (endpoint, account_id, device_id, p256dh, auth, created_at, calls) VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (endpoint) DO UPDATE SET account_id = excluded.account_id, device_id = excluded.device_id, p256dh = excluded.p256dh, auth = excluded.auth, calls = excluded.calls, failed_at = NULL`,
       )
-      .run(endpoint, account, device, p256dh, auth, Date.now());
+      .run(endpoint, account, device, p256dh, auth, Date.now(), calls ? 1 : 0);
   }
 
   /**
@@ -172,11 +182,17 @@ export class Push {
   /**
    * An incoming call (design/calls.md 8.7): to the person's devices not in use, which hear it on the
    * live channel, with the caller's name; it waits for a device no longer than the call still rings.
+   * An iPhone with the app rings as for any call, once: `rung` keeps which did, for the next time.
    */
-  async ring(account: string, ring: { call: string; chat: string; title: string; video: boolean }, ttl = RING_S) {
+  async ring(account: string, ring: { call: string; chat: string; from: string; title: string; video: boolean }, rung: Set<string>, ttl = RING_S) {
     const payload: PushPayload = { title: `📞 ${ring.title}`, body: ring.video ? 'Incoming video call' : 'Incoming call', badge: this.chats.alertCount(account), count: 1, server: this.server, chat: ring.chat, message: '', tag: `call:${ring.call}`, call: ring.call, href: chatLink(this.server, ring.chat, '') };
-    const rows = this.subscriptionsOf(account).filter((row) => !this.live.isDeviceActive(row.device_id));
-    await Promise.all(rows.map((row) => this.deliver(row, payload, 'high', ttl)));
+    const away = (row: SubscriptionRow) => !this.live.isDeviceActive(row.device_id);
+    const phones = this.subscriptionsOf(account, true).filter(away);
+    const rows = this.subscriptionsOf(account).filter((row) => away(row) && !phones.some((phone) => phone.device_id === row.device_id));
+    const call: PhoneRing = { caller: ring.title, from: ring.from, call: ring.call, server: this.server, chat: ring.chat, video: ring.video };
+    const quiet = phones.filter((phone) => !rung.has(phone.endpoint));
+    for (const phone of quiet) rung.add(phone.endpoint);
+    await Promise.all([...rows.map((row) => this.deliver(row, payload, 'high', ttl)), ...quiet.map((phone) => this.deliver(phone, call, 'high', ttl))]);
   }
 
   /** A reaction was put on a message: whoever wrote it hears of it as of a message, unless it is taken off before. */
@@ -293,7 +309,7 @@ export class Push {
   }
 
   /** One push; a subscription its service says is gone (404, 410) goes too, one that failed otherwise is marked. */
-  private async deliver(row: SubscriptionRow, payload: PushPayload, urgency: 'high' | 'normal', ttl = KEPT_S) {
+  private async deliver(row: SubscriptionRow, payload: PushPayload | PhoneRing, urgency: 'high' | 'normal', ttl = KEPT_S) {
     try {
       await this.sender({ endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } }, JSON.stringify(payload), { TTL: ttl, urgency });
       this.db.prepare('UPDATE push_subscriptions SET failed_at = NULL WHERE endpoint = ? AND failed_at IS NOT NULL').run(row.endpoint);
@@ -304,10 +320,10 @@ export class Push {
     }
   }
 
-  /** Someone's subscriptions, on devices still signed in. */
-  private subscriptionsOf(account: string): SubscriptionRow[] {
+  /** Someone's subscriptions, on devices still signed in; with `calls`, where their iPhones are rung. */
+  private subscriptionsOf(account: string, calls = false): SubscriptionRow[] {
     return this.db
-      .prepare('SELECT s.* FROM push_subscriptions s JOIN devices d ON d.id = s.device_id WHERE s.account_id = ? AND d.revoked_at IS NULL')
-      .all(account) as unknown as SubscriptionRow[];
+      .prepare('SELECT s.* FROM push_subscriptions s JOIN devices d ON d.id = s.device_id WHERE s.account_id = ? AND s.calls = ? AND d.revoked_at IS NULL')
+      .all(account, calls ? 1 : 0) as unknown as SubscriptionRow[];
   }
 }

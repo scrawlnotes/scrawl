@@ -4,12 +4,14 @@ import { type ChatLinks, Conversation } from '../Chat';
 import { Face, namesOf, titleOf } from '../ChatFaces';
 import { store as chats, useChat } from '../chatStore';
 import { onIos } from '../device';
+import { isIosApp } from '../storage';
 import type { MenuItem } from '../dialogs';
 import { hueOf } from '../hue';
 import { Icon } from '../Icon';
 import { Sheet, useClosedByNotice } from '../sheets';
 import { backToCall, declineCall, flipCamera, type InCall, joinCall, leaveCall, showCallChat, toggleCamera, toggleMic, useCalls } from './callStore';
 import { Knock, People, ringingOf, unreadIn } from './CallView';
+import { givePictures, tellPhone } from './phoneRoom';
 import { clockOf, Stage, useNow } from './stage';
 
 // The call on a phone (design/calls.md 5.2; the mockup's Telefon: arama and toplantı): a call
@@ -33,10 +35,12 @@ const sinceOf = (current: InCall) => (current.call ? (current.call.meeting ? cur
 export function PhoneCall({ menu, links, onFollow, onPorts }: { menu: (event: MouseEvent, items: MenuItem[]) => void; links: ChatLinks; onFollow: (href: string) => void; onPorts: () => void }) {
   const { ring, current, shown } = useCalls();
   const [down, setDown] = useState(false);
-  const [said, setSaid] = useState(() => !onIos() || iosSaid());
+  const [said, setSaid] = useState(() => !onIos() || isIosApp || iosSaid());
   // Asked for (a call started or joined, the strip tapped): on screen.
   useEffect(() => setDown(false), [shown]);
   useClosedByNotice(() => setDown(true));
+  // In the iPhone app the phone's own screen is over this page (ScrawlCalls.swift), and says when it is put away.
+  const put = isIosApp ? !!current?.away : down;
   // What a link in the call's chat opens is a page under the call: the call is put away, its strip over that page.
   const over = useMemo<ChatLinks>(() => ({ ...links, open: (href) => (links.stateOf(href) === 'here' && setDown(true), links.open(href)) }), [links]);
   const gotIt = () => {
@@ -50,16 +54,18 @@ export function PhoneCall({ menu, links, onFollow, onPorts }: { menu: (event: Mo
   return (
     <>
       {current &&
-        (down ? (
+        (put ? (
           current.state !== 'ended' && (
             <>
               <CallStrip current={current} />
               <Knock current={current} onMini />
+              {isIosApp && current.chatOpen && <CallChat current={current} menu={menu} links={links} onFollow={onFollow} />}
             </>
           )
         ) : (
           <CallPage current={current} menu={menu} links={over} onFollow={(href) => (setDown(true), onFollow(href))} onPorts={onPorts} onDown={() => setDown(true)} />
         ))}
+      {isIosApp && current && <PhoneTold current={current} ringing={!!ring} />}
       {ring && <IncomingPage />}
       {current && !said && (
         <div className="vc-alert-back">
@@ -125,6 +131,42 @@ function IncomingPage() {
   );
 }
 
+/** The call's chat, a page over it; back is the call. */
+function CallChat({ current, menu, links, onFollow }: { current: InCall; menu: (event: MouseEvent, items: MenuItem[]) => void; links: ChatLinks; onFollow: (href: string) => void }) {
+  const server = useChat().servers.find((each) => each.url === current.url);
+  const chat = server?.chats.find((each) => each.id === current.chat);
+  if (!server || !chat) return null;
+  return (
+    <div className="mb-page vc-pchat">
+      <Conversation
+        key={`${server.url} ${chat.id}`}
+        server={server}
+        chat={chat}
+        menu={menu}
+        links={links}
+        target={null}
+        onFollow={onFollow}
+        onList={backToCall}
+        phone={{ back: t('call.call'), onBack: backToCall, title: t('call.chat') }}
+      />
+    </div>
+  );
+}
+
+/** What the iPhone's own call screen shows and only this page knows: the clock's start, the chat's count, who waits at the door, the pictures. */
+function PhoneTold({ current, ringing }: { current: InCall; ringing: boolean }) {
+  const server = useChat().servers.find((each) => each.url === current.url);
+  const about = JSON.stringify({ call: current.id, since: sinceOf(current), unread: unreadIn(server, current), knocking: current.state === 'in' ? (current.call?.knocking ?? []) : [] });
+  useEffect(() => tellPhone('about', JSON.parse(about)), [about]);
+  const faces = [...new Set([...(current.call?.rung ?? []), ...current.people.map((person) => person.identity)])].join('\n');
+  useEffect(() => givePictures(faces.split('\n').filter(Boolean)), [faces]);
+  // Another call rings on this page: it is not left behind the one on screen.
+  useEffect(() => {
+    if (ringing) tellPhone('hide');
+  }, [ringing]);
+  return null;
+}
+
 /** The call, the whole screen: its name and clock at the top, People in a group's, the pictures, and the bar. */
 function CallPage({ current, menu, links, onFollow, onPorts, onDown }: { current: InCall; menu: (event: MouseEvent, items: MenuItem[]) => void; links: ChatLinks; onFollow: (href: string) => void; onPorts: () => void; onDown: () => void }) {
   const snapshot = useChat();
@@ -174,12 +216,20 @@ function CallPage({ current, menu, links, onFollow, onPorts, onDown }: { current
         <button type="button" className={current.mic ? '' : 'off'} aria-label={mute} title={mute} onClick={toggleMic}>
           <Icon name={current.mic ? 'mic' : 'micOff'} />
         </button>
+        {/* Seen only until the phone's own screen comes over it, and as the call ends: that one's output button has its place. */}
+        {isIosApp && (
+          <button type="button" aria-hidden="true" tabIndex={-1}>
+            <Icon name="speaker" />
+          </button>
+        )}
         <button type="button" aria-label={t('call.camera')} title={t('call.camera')} onClick={toggleCamera}>
           <Icon name={current.camera ? 'video' : 'videoOff'} />
         </button>
-        <button type="button" aria-label={t('call.flip')} title={t('call.flip')} disabled={!current.camera} onClick={flipCamera}>
-          <Icon name="flip" />
-        </button>
+        {!isIosApp && (
+          <button type="button" aria-label={t('call.flip')} title={t('call.flip')} disabled={!current.camera} onClick={flipCamera}>
+            <Icon name="flip" />
+          </button>
+        )}
         <button type="button" aria-label={t('call.chat')} title={t('call.chat')} onClick={() => showCallChat(true)}>
           <Icon name="chat" />
           {unread > 0 && <em>{unread > 99 ? '99+' : unread}</em>}
@@ -200,21 +250,7 @@ function CallPage({ current, menu, links, onFollow, onPorts, onDown }: { current
           </div>
         </Sheet>
       )}
-      {current.chatOpen && server && chat && (
-        <div className="mb-page vc-pchat">
-          <Conversation
-            key={`${server.url} ${chat.id}`}
-            server={server}
-            chat={chat}
-            menu={menu}
-            links={links}
-            target={null}
-            onFollow={onFollow}
-            onList={() => showCallChat(false)}
-            phone={{ back: t('call.call'), onBack: () => showCallChat(false), title: t('call.chat') }}
-          />
-        </div>
-      )}
+      {current.chatOpen && <CallChat current={current} menu={menu} links={links} onFollow={onFollow} />}
     </div>
   );
 }
