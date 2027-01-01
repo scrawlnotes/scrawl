@@ -1,6 +1,6 @@
 # Scrawl: plan
 
-Ürün adı **Scrawl**; GitHub, npm ve alan adında `scrawlnotes`. Açık kaynak (uygulama MIT). Bugün ticari hedef yok: uygulama hiçbir zaman bir sunucuya muhtaç olmaz; sunucu gerektiren ekip özellikleri ekibin kendi makinesine kurduğu bir sunucuda yaşar (11. aşama), ilk sürümü tamamen açık kaynak ve bedavadır. Ücretli özellik hiçbir zaman yoktur; sonraki bir fazda yalnız sunucu için yumuşak bir ticari lisans gelir, zorlanmaz (5.5).
+Ürün adı **Scrawl**, tam adı **Scrawl Workspace** (1 Ocak 2027; App Store'da, sitede ve README'de). GitHub, npm ve alan adında bugün `scrawlnotes`; adresler de en kısa zamanda değişecek. Açık kaynak (uygulama MIT). Bugün ticari hedef yok: uygulama hiçbir zaman bir sunucuya muhtaç olmaz; sunucu gerektiren ekip özellikleri ekibin kendi makinesine kurduğu bir sunucuda yaşar (11. aşama), ilk sürümü tamamen açık kaynak ve bedavadır. Ücretli özellik hiçbir zaman yoktur; sonraki bir fazda yalnız sunucu için yumuşak bir ticari lisans gelir, zorlanmaz (5.5).
 
 ## 1. Amaç
 
