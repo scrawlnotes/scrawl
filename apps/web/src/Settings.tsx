@@ -452,6 +452,7 @@ const NOTIFY_WORDS: Record<keyof NotifyChoices, [MessageKey, MessageKey]> = {
   reminders: ['notify.reminders', 'notify.remindersNote'],
   due: ['notify.due', 'notify.dueNote'],
   columns: ['notify.columns', 'notify.columnsNote'],
+  finished: ['notify.finished', 'notify.finishedNote'],
 };
 
 /**

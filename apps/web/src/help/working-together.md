@@ -28,6 +28,7 @@ With a Scrawl server, people are told of what is theirs, on their phone and thei
 - **Remind:** on a card or a task given to someone else, **Remind** and their name tells them again. Once an hour. On a card given to several it tells everyone but you.
 - **Due dates:** at 9:00, one notification of what is yours today and tomorrow.
 - **Board columns:** a card come to a column that notifies you, as **Notify me** in its menu sets. See [Boards](boards).
+- **Cards you opened:** a card you created is done or dropped, when someone else moves it there.
 
 An agent's mentions, what it gives and its reminders tell people the same way. What each person is told of is chosen in **Settings › Notifications**.
 

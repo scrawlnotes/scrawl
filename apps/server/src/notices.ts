@@ -52,9 +52,16 @@ export class Notices {
       const where = [nameOf(path), spaceName].filter(Boolean).join(' · ');
       // An agent wakes for its owner, who sees what they wrote; looked at once more as it is sent.
       this.wakes?.noticed({ space, spaceName, name: nameOf(path) }, notices.filter((notice) => !isAgentId(notice.to) || members.has(ownerOf(notice.to))));
+      const came = new Set<string>();
       for (const notice of notices) {
         // Someone not in the space or who does not see it, or an agent, hears of nothing; nor of what they turned off.
         if (!members.has(notice.to) || !notifyOf(this.db, notice.to)[CHOICE_OF[notice.kind]]) continue;
+        // A card they opened, finished in a column that tells them, is one notice: by whichever of the two they left on.
+        if (notice.kind === 'finish' || notice.kind === 'column') {
+          const key = `${notice.to}\n${notice.item.id}`;
+          if (came.has(key)) continue;
+          came.add(key);
+        }
         const words = noticeWords(notice, where, (id) => this.accountName(id));
         this.push.notice(notice.to, { ...words, href: notice.href, tag: tagOf(notice), space, item: notice.item.id });
       }

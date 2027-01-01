@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addCard, addComment, editComment, moveCardToKind, newBoard, parseBoard, remindCard, serializeBoard, setColumnNotify, updateCard } from './board';
+import { addCard, addComment, editComment, moveCard, moveCardToKind, newBoard, parseBoard, remindCard, serializeBoard, setColumnNotify, updateCard } from './board';
 import { dueWorkIn, dueWords, noticesFrom, noticeWords, tellsPeople } from './notices';
 import { addTask, remindTask, serializeList, setDone, updateTask } from './tasks';
 import { parseItemLink, personLink } from './sync/chat';
@@ -125,6 +125,35 @@ describe('a column that tells people', () => {
   it('tells no one of a column with no list', () => {
     const plain = board();
     expect(notices(serializeBoard(plain), serializeBoard(moveCardToKind(plain, 'card1', 'review', at(5), ELIF)), ELIF)).toEqual([]);
+  });
+});
+
+describe('a card someone opened, finished', () => {
+  const ELIF = { id: 'elif', name: 'Elif Demir' };
+  const kinds = (was: ReturnType<typeof board>, now: ReturnType<typeof board>, writer = ELIF) => notices(serializeBoard(was), serializeBoard(now), writer).map((n) => [n.kind, n.to]);
+
+  it('tells whoever opened it, done or dropped, and no one else', () => {
+    const was = board();
+    const found = notices(serializeBoard(was), serializeBoard(moveCardToKind(was, 'card1', 'done', at(5), ELIF)), ELIF);
+    expect(found.map((n) => [n.kind, n.to, n.by.id])).toEqual([['finish', 'kaan', 'elif']]);
+    expect(noticeWords(found[0]!, 'Roadmap').body).toBe('Elif moved it to Done');
+    const dropped = { ...was, columns: [...was.columns, { id: 'no', name: 'Canceled', kind: 'dropped' as const }, { id: 'twice', name: 'Duplicate', kind: 'dropped' as const }] };
+    const canceled = moveCard(dropped, 'card1', { column: 'no', after: null }, at(5), ELIF);
+    expect(kinds(dropped, canceled)).toEqual([['finish', 'kaan']]);
+    // Finished already, it is not finished again; out of done, and back in it, it is.
+    expect(kinds(canceled, moveCard(canceled, 'card1', { column: 'twice', after: null }, at(6), ELIF))).toEqual([]);
+    const again = moveCardToKind(canceled, 'card1', 'active', at(6), ELIF);
+    expect(kinds(canceled, again)).toEqual([]);
+    expect(kinds(again, moveCardToKind(again, 'card1', 'done', at(7), ELIF))).toEqual([['finish', 'kaan']]);
+  });
+
+  it('tells no one on the way there, of their own move, or of an agent’s card; an agent of theirs moving it does', () => {
+    const was = board();
+    expect(kinds(was, moveCardToKind(was, 'card1', 'review', at(5), ELIF))).toEqual([]);
+    expect(kinds(was, moveCardToKind(was, 'card1', 'done', at(5), KAAN), KAAN)).toEqual([]);
+    expect(kinds(was, moveCardToKind(was, 'card1', 'done', at(5), AGENT), KAAN)).toEqual([['finish', 'kaan']]);
+    const agents = addCard(was, { title: 'Made by an agent' }, at(1), AGENT, 'card2');
+    expect(kinds(agents, moveCardToKind(agents, 'card2', 'done', at(5), ELIF))).toEqual([]);
   });
 });
 

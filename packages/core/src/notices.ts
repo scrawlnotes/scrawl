@@ -6,7 +6,7 @@ import { parseList, TASK_LIST_EXT, type Task, type TaskEntry } from './tasks';
 
 // What a change to a board or a task list tells people (design/notifications.md): someone was
 // mentioned in a card's comment or description, or a task's description; a card or a task was
-// given to someone; someone was reminded of one given to them. The server sees the file before and after a write and tells those it names;
+// given to someone; someone was reminded of one given to them; a card someone opened is finished. The server sees the file before and after a write and tells those it names;
 // the change is read from the files alone, so the app, an agent and an older device all count.
 // Who did it comes from what the file says of it: a comment's or a giving's stamp, else the last
 // one who worked on it, else whoever wrote the file. No one is told of what they did themselves.
@@ -19,8 +19,8 @@ export interface NoticeBy {
 
 /** One thing that tells one person. */
 export interface Notice {
-  /** `back`: a card of an agent's sent back to it from review (design/agent-tickets.md 4). */
-  kind: 'mention' | 'assign' | 'remind' | 'column' | 'back';
+  /** `back`: a card of an agent's sent back to it from review (design/agent-tickets.md 4). `finish`: a card the one told opened, done or dropped. */
+  kind: 'mention' | 'assign' | 'remind' | 'column' | 'back' | 'finish';
   /** The person told, by the id of their `me.json`; on a server, their account. */
   to: string;
   by: NoticeBy;
@@ -48,12 +48,14 @@ export interface NotifyChoices {
   due: boolean;
   /** A card come to a column that tells them. */
   columns: boolean;
+  /** A card they opened, done or dropped. */
+  finished: boolean;
 }
 
-export const NOTIFY_CHOICES = ['mentions', 'assignments', 'reminders', 'due', 'columns'] as const satisfies readonly (keyof NotifyChoices)[];
+export const NOTIFY_CHOICES = ['mentions', 'assignments', 'reminders', 'due', 'columns', 'finished'] as const satisfies readonly (keyof NotifyChoices)[];
 
 /** The choice each kind of notice follows. */
-export const CHOICE_OF: Record<Notice['kind'], keyof NotifyChoices> = { mention: 'mentions', assign: 'assignments', remind: 'reminders', column: 'columns', back: 'assignments' };
+export const CHOICE_OF: Record<Notice['kind'], keyof NotifyChoices> = { mention: 'mentions', assign: 'assignments', remind: 'reminders', column: 'columns', back: 'assignments', finish: 'finished' };
 
 /** Whether a path's file is one whose changes can tell someone: a board or a task list. */
 export const tellsPeople = (path: string) => path.endsWith(BOARD_EXT) || path.endsWith(TASK_LIST_EXT);
@@ -186,13 +188,16 @@ function boardNotices(input: { space: string; path: string; before: string | nul
         href: href(words?.id),
       });
     }
-    // Come to a column that tells people: moved there, or made there (design/notifications.md 20).
-    if (column?.notify?.length && old?.column !== card.column) {
+    // Come to a column: whoever opened the card hears that it is finished (design/notifications.md 21), and those the column tells that it came, moved or made there (20).
+    const finished = old && column && isFinished(now, card) && left?.kind !== column.kind;
+    const opener = finished && card.author?.id && !isAgentId(card.author.id) ? card.author.id : undefined;
+    if (column && old?.column !== card.column && (opener || column.notify?.length)) {
       const moved = old ? [...card.timeline].reverse().find((each) => each.kind === 'move' && each.to === card.column) : undefined;
       const by = (moved && stampBy(moved)) ?? worker;
       // One told by a giving in the same write hears of that alone.
       const told = new Set(out.filter((each) => each.kind === 'assign' && each.item.id === card.id).map((each) => each.to));
-      for (const person of column.notify) {
+      if (opener && !told.has(opener)) out.push({ kind: 'finish', to: opener, by, item, column: { name: column.name, added: false }, href: href() });
+      for (const person of column.notify ?? []) {
         if (person.id && !told.has(person.id)) out.push({ kind: 'column', to: person.id, by, item, column: { name: column.name, added: !old }, href: href() });
       }
     }
@@ -236,7 +241,7 @@ export function noticeWords(notice: Notice, where: string, nameOf: (id: string) 
   // An agent goes by its own name, without whose: it is the one told's.
   if (notice.kind === 'assign') return { title, body: `${who} gave it to ${notice.agent ? notice.agent.name.split(' · ')[0]?.trim() || 'your agent' : 'you'} · ${where}` };
   if (notice.kind === 'back') return { title, body: `${who} moved it back to ${notice.column?.name ?? 'a column'}` };
-  if (notice.kind === 'column') return { title, body: `${who} ${notice.column?.added ? 'added' : 'moved'} it to ${notice.column?.name ?? 'a column'}` };
+  if (notice.kind === 'column' || notice.kind === 'finish') return { title, body: `${who} ${notice.column?.added ? 'added' : 'moved'} it to ${notice.column?.name ?? 'a column'}` };
   if (notice.kind === 'remind') {
     const due = notice.item.due && new Date(`${notice.item.due}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
     return { title, body: `${who} reminded you · ${due ? `Due ${due}` : where}` };

@@ -26,7 +26,7 @@ On the desktop app: **Keep running when the window is closed**, which keeps sync
 
 ## Notifications
 
-With a Scrawl server: whether messages, mentions and the rest show as notifications on this device, and a test one. Under it, **Notify me about** picks what the server tells you of, **Mentions**, **Assignments**, **Reminders**, **Due dates** and **Board columns**, the same on every device of yours.
+With a Scrawl server: whether messages, mentions and the rest show as notifications on this device, and a test one. Under it, **Notify me about** picks what the server tells you of, **Mentions**, **Assignments**, **Reminders**, **Due dates**, **Board columns** and **Cards you opened**, the same on every device of yours.
 
 ## Calendars
 

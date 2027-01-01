@@ -22,7 +22,7 @@ Each device keeps its own.
 
 ## Notifications
 
-With a Scrawl server: whether messages, mentions and the rest show on this phone, and a test one. On an iPhone, they come only to Scrawl on the home screen. Under it, **Notify me about** picks what the server tells you of, **Mentions**, **Assignments**, **Reminders**, **Due dates** and **Board columns**, the same on every device of yours.
+With a Scrawl server: whether messages, mentions and the rest show on this phone, and a test one. On an iPhone, they come only to Scrawl on the home screen. Under it, **Notify me about** picks what the server tells you of, **Mentions**, **Assignments**, **Reminders**, **Due dates**, **Board columns** and **Cards you opened**, the same on every device of yours.
 
 ## Calendars
 

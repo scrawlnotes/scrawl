@@ -26,6 +26,7 @@ Kaynaklar: todoist.com/help (Comments & File Uploads, Manage your notifications,
 | **Atama** | Biri bir kartı ya da görevi sana verince | Verilen kişiye |
 | **Hatırlatma (Remind)** | Biri sana verilmiş bir iş için Remind'a basınca | İşin verildiği kişiye |
 | **Son tarih** | Her sabah 09:00'da, bugün ya da yarın bitmesi gereken iş varsa | İşin sahibine |
+| **Biten kart** (21) | Biri senin açtığın kartı done ya da dropped türünde bir kolona taşıyınca | Kartı açana |
 
 Chat'in bildirimleri bugünkü gibi kalır (`design/chat.md` 6).
 
@@ -38,13 +39,13 @@ Chat'in bildirimleri bugünkü gibi kalır (`design/chat.md` 6).
 ### 1.3 Kaçırılan bildirim
 
 - Liste, zil ya da kutu yok. Kaçırılan bildirim kaçar.
-- 28 Kasım'dan beri mention'lar için bir istisna var: Mentions, kenar çubuğunun alt grubunda, seni anan her kart yorumunu ve açıklamasını, görev açıklamasını tutar (`design/mentions.html`, PLAN 4.12). Atama, hatırlatma ve kolon bildirimlerinin listesi yine yok.
+- 28 Kasım'dan beri mention'lar için bir istisna var: Mentions, kenar çubuğunun alt grubunda, seni anan her kart yorumunu ve açıklamasını, görev açıklamasını tutar (`design/mentions.html`, PLAN 4.12). Atama, hatırlatma, kolon ve biten kart bildirimlerinin listesi yine yok.
 - Sana verilen iş zaten Today'de, Upcoming'de ve filtrelerde görünür; son tarihler Today'de; mesajların Chat'te kendi okunmamışı var.
 
 ### 1.4 Ne yapmaz
 
 - E-posta göndermez.
-- Bir kartı "izlemek" (Trello'daki Watch, Jira'daki Watcher) yok: anılmadığın, sana verilmemiş işteki yorum bildirim vermez. Kolonun bildirimi ayrı: yalnız kolona gelen kart (20).
+- Bir kartı "izlemek" (Trello'daki Watch, Jira'daki Watcher) yok: anılmadığın, sana verilmemiş işteki yorum bildirim vermez. Kolonun bildirimi (20) ve açtığın kartın bitmesi (21) ayrı.
 - Geciken iş için her gün yeniden bildirim yok.
 - Başlıkta mention yok. Notlarda ve kayıtlarda mention yok.
 - Görevlerde yorum yok; görevde mention yalnız açıklamada.
@@ -348,3 +349,16 @@ Tek dilim: dosya, core, sunucu, web, telefon, Settings, ajan rehberi, Help (Boar
 - **Ajan:** `write` `part: "columns"`'ta `notify` adla (ya da "me") yazılır, `personRefOf` ile space'in kişisine çevrilir; kişi olmayan ya da ajan geri çevrilir. `spaces` kişileri adla verdiği için bu gerekli oldu.
 - **Web:** `ColumnNotify.tsx` (arama `peopleChoices` ve `membersOf` ile, en çok 6 sonuç); `Board.tsx` kolon menüsünde Notify me (✓) ve Notify others…, başlıkta zil (`colm-bell`, sende açıksa vurgu). Telefonda pencere bugünkü `Dialog` gibi uzun bir sheet (tam sayfa değil); menüde Notify others…'ın sağında sayı. Bilgisayarda menüde sayı yok, zilin üstünde yazar.
 - **Testler:** core 4, sunucu 1, ajan 1; e2e masaüstü (Notify me, aramayla ekleme, ×, öbür cihazda zil ve ✓) ve telefon (menü, sheet, zil).
+
+## 21. Açtığın kart bitince
+
+Durum: 2 Ocak 2027'de onaylandı ve yazıldı. Mockup: `design/mockups.html` › Bildirimler › Settings ve telefonda Settings.
+
+Neden: kartı açan sonucunu bekler (bildirdiği hata düzeldi mi). Done'da Notify me açmak bunu karşılamaz: biten bütün kartlar gelir.
+
+- **Ne zaman:** kart done ya da dropped türünde bir kolona taşınınca. Ara kolonlarda ve kart geri dönünce gitmez; yeniden bitince yine gider. Zaten bitmiş kart aynı türde başka bir kolona geçince (Canceled'dan Duplicate'e) gitmez; done'dan dropped'a ya da tersine geçince gider.
+- **Kime:** yalnız kartı açana (`card.author`). Kendisi taşıdıysa gitmez. Kartı ajan açtıysa kimseye gitmez, ajanın sahibine de. Onun ajanı taşıdıysa gider.
+- **Bir kişiye bir bildirim:** aynı kolonda Notify me'si de açıksa tek bildirim alır; iki ayardan biri kapalıysa öbürüyle gelir. Aynı yazmada kart ona verildiyse yalnız atama gider.
+- **Ne der:** kolon bildirimiyle aynı: kartın anahtarı ve başlığı, altında "Mert moved it to Done".
+- **Ayar:** Notify me about'ta **Cards you opened** — "When a card you created is done or dropped." Açık başlar.
+- **Kodda:** `Notice.kind` `'finish'`, `NotifyChoices.finished`. Core ikisini de üretir, sunucu kişinin ayarlarına bakıp birini gönderir. Yalnız kartlarda; görevlerde yok.

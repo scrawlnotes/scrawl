@@ -3820,6 +3820,8 @@ export const en = {
   'notify.dueNote': 'At 9:00, what is due today and tomorrow.',
   'notify.columns': 'Board columns',
   'notify.columnsNote': 'When a card comes to a column that notifies you.',
+  'notify.finished': 'Cards you opened',
+  'notify.finishedNote': 'When a card you created is done or dropped.',
   'notify.blocked': 'This browser blocks Scrawl’s notifications. Allow them in its settings for this site, then come back here.',
   'notify.iosBlocked': 'Notifications are off for Scrawl on this iPhone. Turn on Allow Notifications in Settings, then come back here.',
   'notify.openIosSettings': 'Open Settings',

@@ -181,6 +181,29 @@ describe('notices', () => {
     expect(s.sent).toHaveLength(1);
   });
 
+  it('tells Mert once of a card he opened that is done, by either of the two he left on', async () => {
+    const s = await start();
+    const json = { 'Content-Type': 'application/json' };
+    const mert = { id: MERT, name: 'Mert Kaya' };
+    const plain = ['card1', 'card2', 'card3', 'card4'].reduce((board, id) => addCard(board, { title: id }, at(0), mert, id), roadmap());
+    let now = setColumnNotify(plain, plain.columns.find((column) => column.kind === 'done')!.id, [mert]);
+    await s.write(s.owner, BOARD, serializeBoard(now));
+    const done = async (id: string) => {
+      now = moveCardToKind(now, id, 'done', at(5), kaan);
+      await s.write(s.owner, BOARD, serializeBoard(now));
+      await s.settle();
+      return s.sent.splice(0).map((each) => each.payload.body);
+    };
+    const turn = (notify: object) => s.call(s.mert, 'PATCH', '/me', JSON.stringify({ notify }), json);
+    expect(await done('card1')).toEqual(['Kaan moved it to Done']);
+    await turn({ columns: false });
+    expect(await done('card2')).toEqual(['Kaan moved it to Done']);
+    await turn({ columns: true, finished: false });
+    expect(await done('card3')).toEqual(['Kaan moved it to Done']);
+    await turn({ columns: false });
+    expect(await done('card4')).toEqual([]);
+  });
+
   it('tells Mert nothing of what he turned off, on every device of his, and the rest still', async () => {
     const s = await start();
     const json = { 'Content-Type': 'application/json' };
