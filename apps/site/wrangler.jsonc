@@ -1,4 +1,4 @@
-// The website on Cloudflare, at scrawlwork.com and scrawlnotes.com: the files in public/ only, no Worker code.
+// The website on Cloudflare, at scrawlwork.com: the files in public/ only, no Worker code.
 // Published with `pnpm --filter @scrawlnotes/site run release`, which also publishes www/.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
@@ -9,8 +9,7 @@
   },
   "routes": [
     { "pattern": "scrawlwork.com", "custom_domain": true },
-    { "pattern": "www.scrawlwork.com", "custom_domain": true },
-    { "pattern": "scrawlnotes.com", "custom_domain": true }
+    { "pattern": "www.scrawlwork.com", "custom_domain": true }
   ],
   "workers_dev": false,
   // Wrangler tells Cloudflare nothing about how it is used.

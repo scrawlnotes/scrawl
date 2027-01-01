@@ -7,6 +7,7 @@ vi.hoisted(() => {
   const g = globalThis as unknown as Record<string, unknown>;
   g.window = globalThis;
   g.addEventListener = () => undefined;
+  g.location = { origin: 'https://app.example.com', href: 'https://app.example.com/' };
   g.document = { visibilityState: 'visible', hasFocus: () => true, addEventListener: () => undefined, documentElement: { style: {} } };
   g.matchMedia = () => ({ matches: false, addEventListener: () => undefined });
   g.localStorage = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };

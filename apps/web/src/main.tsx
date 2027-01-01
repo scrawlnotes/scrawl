@@ -1,3 +1,4 @@
+import { goToNewHome, leavesAtOnce } from './moved';
 import { listenForClicks } from './notificationClicks';
 
 // The boot screen of index.html is drawn before the app's code comes (start.tsx). That code is
@@ -16,8 +17,9 @@ const bootDrawn = () =>
 // In an app, the links the system opens it with.
 if ('__TAURI_INTERNALS__' in window) void import('./links').then(({ listenForLinks }) => listenForLinks());
 
+if (leavesAtOnce()) goToNewHome();
 // A meeting's guest page is the call alone, without the app (design/calls.md 8.9).
-if (location.pathname === '/meet') void import('./meet/start');
+else if (location.pathname === '/meet') void import('./meet/start');
 else {
   listenForClicks();
   void bootDrawn().then(() => import('./start'));

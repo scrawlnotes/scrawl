@@ -25,6 +25,7 @@ import { Spin } from './Loading';
 import { PhoneAddSpaceSheet, PhonePersonalPage, PhoneSpaceMenu, PhoneSpacePage, PhoneSpacesList, PhoneThisDevice, RemoveSpaceSheet, spacePlace } from './PhoneSpaces';
 import { PhoneSyncList, PhoneSyncPage, PhoneSyncStrip } from './PhoneSync';
 import { askHome, closeStrip, useHome } from './homeScreen';
+import { NEW_HOME } from './moved';
 import type { SpaceSyncView } from './sync';
 import { percent, placeName, signInAsk, signInFresh, stripOf } from './SyncViews';
 import { leaveServerSpace, PhoneServerPage, SignOutSheet, spacesOn, YouAre } from './ServerPeople';
@@ -235,6 +236,8 @@ export interface PhoneProps {
   onSignIn: (unit: SpaceSyncView) => void;
   /** Asks for the personal space's sync page: back from signing in to connect it, its folder is chosen there. */
   syncAsked: boolean;
+  /** At the address before: the strip with the new one (moved.ts), and whether something here does not sync. */
+  moved: { local: boolean; hide: () => void } | null;
   /** While nothing on this phone syncs: the ways to connect it, and whether the strip offers them. */
   connect: { strip: boolean; open: () => void; hide: () => void } | null;
   onSyncShown: () => void;
@@ -2422,6 +2425,7 @@ export function Phone(props: PhoneProps) {
   const stripOn = useLasting(stripOf({ all: props.syncs }) !== null, STRIP_AFTER_MS) && top.kind !== 'sync';
   // Add to Home Screen in its place, in a browser, until closed; the sync strip comes first.
   const homeOn = home.strip && !stripOn;
+  const movedOn = !!props.moved && !stripOn;
   // Then the ways to connect the phone, while nothing on it syncs.
   const connectOn = !!props.connect?.strip && !stripOn && !homeOn;
   // An iPhone can keep the page pushed up for a moment after focus goes. Follow it back down,
@@ -2432,7 +2436,7 @@ export function Phone(props: PhoneProps) {
     // A card's page has its comment box where the tab bar is.
     // Without the keyboard it is the whole screen, as phone.css has it: an iPhone tells the size it
     // had with the keyboard for a while after it goes, and the page would stay up there till then.
-    <div ref={setPhoneFrame} className={['mb', keyboard ? 'keyboard' : '', stripOn || homeOn || connectOn ? 'strip' : '', liveOn ? 'live' : '', top.kind === 'card' ? 'card-page' : '', top.kind === 'chatConv' ? 'chat-page' : '', top.kind === 'labels' ? 'labels-page' : '', choosing ? 'choosing' : ''].filter(Boolean).join(' ')} style={{ top: frameTop, height: keyboard ? view.height : undefined }}>
+    <div ref={setPhoneFrame} className={['mb', keyboard ? 'keyboard' : '', stripOn || homeOn || movedOn || connectOn ? 'strip' : '', liveOn ? 'live' : '', top.kind === 'card' ? 'card-page' : '', top.kind === 'chatConv' ? 'chat-page' : '', top.kind === 'labels' ? 'labels-page' : '', choosing ? 'choosing' : ''].filter(Boolean).join(' ')} style={{ top: frameTop, height: keyboard ? view.height : undefined }}>
       <div ref={stage} className="mb-stage">
         {(leaving?.place === place ? [...stack, leaving.page] : stack).map((page, index, shownPages) => {
           const isLeaving = leaving?.page.key === page.key;
@@ -2569,6 +2573,20 @@ export function Phone(props: PhoneProps) {
             </span>
           </button>
           <button type="button" className="x" aria-label={t('dialog.close')} title={t('dialog.close')} onClick={closeStrip}>
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
+      {movedOn && (
+        <div className="mb-sstrip home">
+          <a className="go" href={NEW_HOME} target="_blank" rel="noopener">
+            <Icon name="globe" />
+            <span className="tx">
+              <b>{t('moved.titlePhone')}</b>
+              <small>{t(props.moved!.local ? 'moved.localPhone' : 'moved.syncedPhone')}</small>
+            </span>
+          </a>
+          <button type="button" className="x" aria-label={t('connect.hide')} title={t('connect.hide')} onClick={props.moved!.hide}>
             <Icon name="close" />
           </button>
         </div>

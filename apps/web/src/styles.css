@@ -14758,6 +14758,21 @@ button.st-li:hover,
   white-space: nowrap;
 }
 
+.jo-strip.mv b {
+  flex: none;
+}
+
+.jo-strip.mv small {
+  flex: 1;
+  min-width: 0;
+  color: var(--sl-dim);
+  font-size: 12.5px;
+}
+
+.jo-strip.mv a {
+  text-decoration: none;
+}
+
 .jo-strip .st-btn {
   flex: none;
   min-height: 28px;

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { onIos, standalone } from './device';
+import { atOldHome } from './moved';
 import { isTauri } from './storage';
 
 // Add to Home Screen (design/mockups.html, Tarayıcıdan girene): Scrawl opened in a phone's or a
@@ -37,7 +38,8 @@ const listeners = new Set<() => void>();
 const android = () => /Android/.test(navigator.userAgent);
 
 function wayNow(): HomeWay {
-  if (isTauri || standalone()) return null;
+  // The address before is not put on a Home Screen any more.
+  if (isTauri || standalone() || atOldHome) return null;
   if (onIos()) return 'steps';
   // A computer's browser keeps Get the desktop app.
   return install && android() ? 'install' : null;
