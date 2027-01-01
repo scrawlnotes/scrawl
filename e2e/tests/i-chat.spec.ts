@@ -70,6 +70,8 @@ test('a reaction tells who put it on: a box under the pointer, on a phone a shee
   const touch = await app.context().newCDPSession(app);
   await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
   const sheet = app.getByRole('dialog', { name: 'Reactions' });
+  // Under the finger that opened it nothing can be selected: an iPhone would select the whole page.
+  for (const each of [sheet, sheet.locator('..')]) await expect(each).toHaveCSS('user-select', 'none');
   await expect(sheet).toBeVisible();
   await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await app.waitForTimeout(400);

@@ -2,6 +2,16 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.62
+
+Calendar says when it is still reading, and a notification opens what it is of in front.
+
+- While events from Google Calendar or Outlook are still coming, a day no longer says there is nothing on it. Calendars that could not be read at first are read again by themselves.
+- A notification clicked closes the window open over the page, so that what it opens is in front.
+- Another app is added once in Connections, to the spaces you choose, and posts in their rooms under its own name.
+- A computer connected to the place Personal moved from is told so, instead of syncing with the old copy.
+- On an iPhone, holding a reaction to see who put it no longer selects the whole page.
+
 ## 0.1.61
 
 Notifications in the iPhone app.
