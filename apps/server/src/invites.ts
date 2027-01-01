@@ -42,6 +42,17 @@ interface Row {
   ended_at: number | null;
 }
 
+/** Someone who forgot their password and asked for a link. */
+export interface PasswordRequest {
+  id: string;
+  email: string;
+  name: string;
+  at: number;
+}
+
+/** Whether this person may give someone a link for a new password: an admin's would let them in as the owner or another admin. */
+const mayReset = (by: Account, target: Account) => by.role === 'owner' || (by.role === 'admin' && (target.role === 'member' || target.id === by.id));
+
 export class Invites {
   constructor(
     private readonly db: Db,
@@ -96,10 +107,40 @@ export class Invites {
   /** A link for a new password, for someone with an account here. */
   reset(account: string, by: Account): { link: string; expires: number } {
     if (by.role === 'member') throw new Refused(403, 'not-allowed', 'Only the owner and admins give a link for a new password');
-    // An admin's link would let them in as the owner or another admin: those links are the owner's.
-    const target = this.accounts.get(account);
-    if (by.role === 'admin' && target.role !== 'member' && target.id !== by.id) throw new Refused(403, 'not-allowed', 'Only the owner gives a link for an admin’s or the owner’s new password');
+    if (!mayReset(by, this.accounts.get(account))) throw new Refused(403, 'not-allowed', 'Only the owner gives a link for an admin’s or the owner’s new password');
     return this.make('reset', { account, by: by.id, ms: DAY });
+  }
+
+  /**
+   * Someone who forgot their password asks for a link: those who may give them one are told. The
+   * answer is the same whether the email has an account here or not; asked again within a day,
+   * no one is told again.
+   */
+  askPassword(email: unknown, from: string) {
+    this.accounts.tries.take(`password ${from}`);
+    const target = this.db.prepare('SELECT id, email, name, role FROM accounts WHERE email = ? AND disabled_at IS NULL').get(typeof email === 'string' ? email.trim() : '') as Account | undefined;
+    if (!target) return;
+    const before = this.db.prepare('SELECT at FROM password_requests WHERE account_id = ?').get(target.id) as { at: number } | undefined;
+    if (before && before.at > this.now() - DAY) return;
+    this.db.prepare('INSERT INTO password_requests (account_id, at) VALUES (?, ?) ON CONFLICT (account_id) DO UPDATE SET at = excluded.at').run(target.id, this.now());
+    const handlers = this.db.prepare("SELECT id, email, name, role FROM accounts WHERE role IN ('owner', 'admin') AND disabled_at IS NULL AND id <> ?").all(target.id) as unknown as Account[];
+    for (const each of handlers) if (mayReset(each, target)) this.onAsked?.(each.id, target);
+  }
+
+  /** Tells someone who gives links for a new password that one is asked for: the notifications' part. */
+  onAsked: ((account: string, target: Account) => void) | null = null;
+
+  /** Who asked for a new password and this person may give a link to, the latest first. */
+  passwordRequests(by: Account): PasswordRequest[] {
+    if (by.role === 'member') throw new Refused(403, 'not-allowed', 'Only the owner and admins see who asked for a new password');
+    const rows = this.db.prepare('SELECT a.id, a.email, a.name, a.role, r.at FROM password_requests r JOIN accounts a ON a.id = r.account_id WHERE a.disabled_at IS NULL ORDER BY r.at DESC').all() as unknown as (Account & { at: number })[];
+    return rows.filter((row) => mayReset(by, row)).map(({ id, email, name, at }) => ({ id, email, name, at }));
+  }
+
+  /** Takes a request off the list, no link given or one sent. */
+  dismissPasswordRequest(account: string, by: Account) {
+    if (!this.passwordRequests(by).some((each) => each.id === account)) throw new Refused(404, 'no-request', 'No such request');
+    this.db.prepare('DELETE FROM password_requests WHERE account_id = ?').run(account);
   }
 
   /** What a link is; a refusal when it is not one, was used, or ran out. */
@@ -137,6 +178,7 @@ export class Invites {
     const account = this.accounts.get(row.account_id);
     await this.accounts.setPassword(account.id, input.password);
     this.db.prepare('UPDATE invites SET used_at = ? WHERE code_hash = ?').run(this.now(), digestOf(code));
+    this.db.prepare('DELETE FROM password_requests WHERE account_id = ?').run(account.id);
     return { token: this.accounts.newDevice(account.id, input.device), account };
   }
 

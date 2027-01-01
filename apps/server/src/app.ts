@@ -23,7 +23,8 @@ import { LIVEKIT_URL } from './livekit';
 import { agentRoutes } from './agent';
 import type { OAuth } from './oauth';
 import { zipInto } from './export';
-import { joinPage, type JoinFound, meetingPage, type MeetingFound, readyPage, visitorOf } from './pages';
+import { installPage, joinPage, type JoinFound, qrPath, visitorOf } from './joinPages';
+import { meetingPage, type MeetingFound, readyPage } from './pages';
 import type { Spaces } from './spaces';
 import type { Wakes } from './wake';
 import { isAfter } from './updates';
@@ -116,7 +117,9 @@ export function createApp(parts: Parts) {
   const host = new URL(config.url).host;
   app.get('/', (c) => c.html(readyPage({ host, version: VERSION, isNew: accounts.isNew() })));
 
-  // A link opened in a browser.
+  // A link opened in a browser: joining, or a new password, done there; then the page that gives
+  // the app (design/join-once.md). Both take a password or hold a key, so no other site frames them.
+  const own = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': "frame-ancestors 'none'" };
   app.get('/join/:code', (c) => {
     const code = c.req.param('code');
     let found: JoinFound;
@@ -127,8 +130,9 @@ export function createApp(parts: Parts) {
       const why = error instanceof Refused ? error.code : '';
       found = { kind: why === 'invite-used' ? 'used' : why === 'invite-expired' ? 'expired' : why === 'invite-ended' ? 'ended' : 'none' };
     }
-    return c.html(joinPage({ host, version: VERSION, link: `${config.url}/join/${code}`, appUrl: config.appUrl, found, visitor: visitorOf(c.req.header('user-agent')) }));
+    return c.html(joinPage({ host, version: VERSION, code, found, visitor: visitorOf(c.req.header('user-agent')) }), 200, own);
   });
+  app.get('/install', (c) => c.html(installPage({ host, version: VERSION, url: config.url, appUrl: config.appUrl, visitor: visitorOf(c.req.query('on') ?? c.req.header('user-agent')) }), 200, own));
 
   // Another app writes in a room by its webhook's address (design/chat.md 35). The key is looked at
   // before the body is read; the answer is the plain "ok" that what writes to Slack's expects.
@@ -213,6 +217,12 @@ export function createApp(parts: Parts) {
     // Its other devices' connections end with their keys.
     live.end({ account: done.account.id });
     return c.json(done);
+  });
+
+  // Someone forgot their password: those who run the server are told. The same answer for any email.
+  app.post('/api/v1/password-requests', async (c) => {
+    invites.askPassword((await json(c)).email, addressOf(c));
+    return c.body(null, 204);
   });
 
   // A code from another device of the person's: whom it signs in, and signing this one in with it.
@@ -475,6 +485,12 @@ export function createApp(parts: Parts) {
   });
   app.put('/api/v1/server/words', async (c) => c.json(chats.setWords(c.get('account'), (await json(c)).words)));
   app.post('/api/v1/accounts/:id/reset', (c) => c.json(invites.reset(c.req.param('id'), c.get('account'))));
+  // Who asked for a new password, for the owner and admins to send a link to.
+  app.get('/api/v1/server/password-requests', (c) => c.json(invites.passwordRequests(c.get('account'))));
+  app.delete('/api/v1/server/password-requests/:id', (c) => {
+    invites.dismissPasswordRequest(c.req.param('id'), c.get('account'));
+    return c.body(null, 204);
+  });
   // Every shared space and who is in it, for the owner and admins.
   app.get('/api/v1/shared-spaces', (c) => c.json(spaces.shared(c.get('account'))));
   // What is restricted in the spaces the owner or an admin is in, seen or not: names and lists, for the server's page (design/permissions.md 3.5).
@@ -514,8 +530,12 @@ export function createApp(parts: Parts) {
     if (body.timeZone !== undefined || (body.notify === undefined && body.name === undefined && body.email === undefined)) accounts.setTimeZone(id, body.timeZone);
     return c.json({ ...accounts.get(id), timeZone: accounts.timeZoneOf(id), notify: accounts.notifyOf(id) });
   });
-  // A code for another device of theirs, and the device it signed in once it did.
-  app.post('/api/v1/me/device-codes', (c) => c.json(deviceCodes.make(c.get('account').id, c.get('device'))));
+  // A code for another device of theirs, and the device it signed in once it did; `qr` is this
+  // server's own page with it, for its install page to show.
+  app.post('/api/v1/me/device-codes', (c) => {
+    const made = deviceCodes.make(c.get('account').id, c.get('device'));
+    return c.json({ ...made, qr: qrPath(`${config.url}/install#${made.code}`) });
+  });
   app.get('/api/v1/me/device-codes/:code', (c) => c.json(deviceCodes.usedBy(c.req.param('code'), c.get('account').id)));
   // A new password of their own, the current one given; `others` signs out their other devices and agents.
   app.post('/api/v1/me/password', async (c) => {

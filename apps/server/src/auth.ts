@@ -337,7 +337,7 @@ export class Accounts {
     this.db.prepare("UPDATE devices SET revoked_at = COALESCE(revoked_at, ?), name = '' WHERE account_id = ?").run(now, id);
     this.db.prepare('DELETE FROM event_subscriptions WHERE agent_id IN (SELECT id FROM agent_identities WHERE account_id = ?)').run(id);
     this.db.prepare('UPDATE agent_identities SET wake_url = NULL, wake_headers = NULL WHERE account_id = ?').run(id);
-    for (const table of ['members', 'hidden', 'push_subscriptions', 'account_pictures', 'digests', 'oauth_codes', 'invites', 'meeting_invites']) {
+    for (const table of ['members', 'hidden', 'push_subscriptions', 'account_pictures', 'digests', 'oauth_codes', 'invites', 'meeting_invites', 'password_requests']) {
       this.db.prepare(`DELETE FROM ${table} WHERE account_id = ?`).run(id);
     }
     this.db.prepare("DELETE FROM access_grants WHERE kind = 'person' AND id = ?").run(id);

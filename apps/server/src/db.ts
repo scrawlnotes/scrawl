@@ -566,6 +566,14 @@ const MIGRATIONS: string[] = [
   `
   ALTER TABLE push_subscriptions ADD COLUMN calls INTEGER NOT NULL DEFAULT 0;
   `,
+  // Who forgot their password and asked for a link for a new one (design/server.md 6): one row a
+  // person until they set it, or the request is dismissed.
+  `
+  CREATE TABLE password_requests (
+    account_id TEXT PRIMARY KEY REFERENCES accounts (id),
+    at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export function openDb(file: string): Db {

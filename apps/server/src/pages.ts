@@ -1,9 +1,9 @@
 // The server's own pages, for its address or a link opened in a browser: there is nothing to do
 // here but go to Scrawl. Its address says, before it is set up, that it is ready and where to
-// connect; after, that it is a Scrawl server. A link says who invited whom to what, or that it
-// is for a new password, and opens the web app with it. See the mockups' Server part.
+// connect; after, that it is a Scrawl server. An invite's and a password's pages are in
+// joinPages.ts. See the mockups' Server part.
 
-const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const CONNECT = 'in Settings › Spaces choose Add space…, then Connect a server…, and type this address.';
 
@@ -16,62 +16,6 @@ export function readyPage(options: { host: string; version: string; isNew: boole
     : `<h1>This is a Scrawl server</h1>
       <p>Open Scrawl and connect to ${host}: ${CONNECT}</p>
       <button type="button" id="copy" data-copy="${host}">Copy address</button>`;
-  return page(host, options.version, body);
-}
-
-const DOWNLOADS = 'https://github.com/scrawlnotes/scrawl/releases/latest/download';
-
-/** What the page is open on, from its browser: where the desktop app runs, a phone or a tablet, or anything else. */
-export type Visitor = 'Mac' | 'Windows' | 'phone' | 'other';
-
-export const visitorOf = (agent = ''): Visitor => (/iPhone|iPad|Android/.test(agent) ? 'phone' : /Macintosh/.test(agent) ? 'Mac' : /Windows/.test(agent) ? 'Windows' : 'other');
-
-/** What a link turned out to be, for its page. */
-export type JoinFound =
-  | { kind: 'space'; space: string; by: string; expires: number | null }
-  | { kind: 'reset'; email: string; expires: number }
-  | { kind: 'used' | 'expired' | 'ended' | 'none' };
-
-/**
- * The page of a link opened in a browser. An invite on a computer puts the app in first, which
- * opens with the link, so that the person joins once, where they will work (design/join-once.md);
- * the browser is under it, and the only way where there is no app. A link for a new password
- * opens the web app. One used, run out, turned off or unknown says so.
- */
-export function joinPage(options: { host: string; version: string; link: string; appUrl: string; found: JoinFound; visitor: Visitor }): string {
-  const host = escape(options.host);
-  const day = (at: number) => new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric' });
-  const asked = `?join=${encodeURIComponent(options.link)}`;
-  const web = escape(`${options.appUrl}/${asked}`);
-  const { found, visitor } = options;
-  let body: string;
-  if (found.kind === 'space') {
-    const space = escape(found.space);
-    const file = { Mac: 'Scrawl.dmg', Windows: 'Scrawl-setup.exe' };
-    const [system, other] = visitor === 'Windows' ? (['Windows', 'Mac'] as const) : (['Mac', 'Windows'] as const);
-    const way =
-      visitor === 'phone' || visitor === 'other'
-        ? `<a class="go" href="${web}">${visitor === 'phone' ? 'Open Scrawl' : 'Open in your browser'}</a>`
-        : `<ol class="steps">
-        <li><span><b>Install Scrawl</b><small>For ${system}. Also for <a href="${DOWNLOADS}/${file[other]}" rel="noreferrer">${other}</a></small></span><a class="plain" href="${DOWNLOADS}/${file[system]}" rel="noreferrer">Download</a></li>
-        <li><span><b>Open it and join ${space}</b><small>Have Scrawl already? Start here</small></span><a class="go" href="${escape(`scrawl://open${asked}`)}">Open Scrawl</a></li>
-      </ol>
-      <a class="plain" href="${web}">Continue in the browser</a>
-      <p class="small">Your phone comes after: once you are in, Scrawl shows a code for it.</p>`;
-    body = `<h1>${found.by ? `${escape(found.by)} invited you to ${space}` : `You are invited to ${space}`}</h1>
-      <p>${space} is your team’s space in Scrawl.${found.expires === null ? '' : ` The link works until ${day(found.expires)}.`}</p>
-      ${way}`;
-  } else if (found.kind === 'reset') {
-    body = `<h1>A new password for ${escape(found.email)}</h1>
-      <p>Open this link in Scrawl to set a new password for your account on ${host}. It works once, until ${day(found.expires)}.</p>
-      <a class="go" href="${web}">Open in Scrawl</a>
-      <p class="small">Using the desktop app? Copy this link, then in Scrawl choose Add space › Connect a server… and paste it.</p>
-      <button type="button" id="copy" data-copy="${escape(options.link)}">Copy link</button>`;
-  } else {
-    const why = found.kind === 'used' ? 'This link was used already' : found.kind === 'expired' ? 'This link ran out' : found.kind === 'ended' ? 'This invite link no longer works' : 'This link leads nowhere';
-    body = `<h1>${why}</h1>
-      <p>Ask whoever sent it for a new one.</p>`;
-  }
   return page(host, options.version, body);
 }
 
@@ -192,7 +136,7 @@ export function oauthErrorPage(options: { host: string; version: string; message
       <p>${escape(options.message)}</p>`);
 }
 
-function page(host: string, version: string, body: string): string {
+export function page(host: string, version: string, body: string): string {
   return `<!doctype html>
 <html lang="en">
 <head>

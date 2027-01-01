@@ -99,6 +99,7 @@ export function makeServer(
     wakes.sent(chat, message);
   };
   chats.onReport = (account, { title, body, message }) => push.notice(account, { title, body, href: serverLink(config.url), tag: `report:${message}`, space: '', item: message });
+  invites.onAsked = (account, { id, name, email }) => push.notice(account, { title: `${name || email} forgot their password`, body: `Send ${email} a link for a new one`, href: serverLink(config.url), tag: `password:${id}`, space: '', item: id });
   chats.onReacted = (chat, message, by, emoji) => push.reacted(chat, message, by, emoji);
   // Voice and video calls (design/calls.md); those left going when the server stopped are over.
   const calls = new Calls(db, chats, live, push, options.callServer ?? null, `${config.url.replace(/^http/, 'ws')}/api/v1/calls`, now, options.later);

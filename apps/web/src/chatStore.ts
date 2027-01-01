@@ -134,7 +134,7 @@ export interface ChatServer {
   woken: { [message: string]: { [agent: string]: Woke } };
   /** Whom this person blocked there; null on a server from before Report and Block. */
   blocked: ChatBlocked[] | null;
-  /** When a message was last reported to this person, who runs the server; what shows the reports asks for them again. */
+  /** When this person, who runs the server, was last told of a report or of a password asked for; what shows them asks again. */
   reported: number;
 }
 
@@ -468,7 +468,7 @@ class OneServer {
       if (event.reacted) store.onReacted?.(this.url, event.message, event.reacted);
     } else if (event.type === 'chat') void this.turn();
     else if (event.type === 'notice') {
-      if (event.tag.startsWith('report:')) this.set({ reported: Date.now() }, false);
+      if (/^(report|password):/.test(event.tag)) this.set({ reported: Date.now() }, false);
       store.onNotice?.(this.url, event);
     }
     else if (event.type === 'opened') store.onOpened?.(this.url, event);

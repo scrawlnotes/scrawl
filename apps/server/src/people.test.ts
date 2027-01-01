@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { ChatClient, RemoteFolderGone, RemoteSignedOut, ServerAccount, ServerRemote } from '@scrawlnotes/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Config } from './config';
+import { installPage, visitorOf } from './joinPages';
 import { makeServer } from './server';
 
 // People on a server: invites into a space, the roles on the server and in a space, taking
@@ -76,24 +77,75 @@ describe('invites', () => {
     expect(await refusal(s.as(null).invitation('nothing-like-it'))).toMatchObject({ status: 404, code: 'no-invite' });
   });
 
-  it('shows a link opened in a browser as a page that opens Scrawl with it', async () => {
+  it('shows a link opened in a browser as the page where the person joins; used, it says so', async () => {
     const s = await start();
     const { link } = await s.as(s.owner).invite(ACME);
-    const on = async (agent: string) => (await s.fetch(link, { headers: { 'user-agent': agent } })).text();
-    const web = `https://app.scrawlnotes.com/?join=${encodeURIComponent(link)}`;
-    const app = `scrawl://open?join=${encodeURIComponent(link)}`;
-    // On a computer the app comes first, and opens with the link.
-    for (const agent of ['Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)']) {
-      const page = await on(agent);
-      for (const each of ['Kaan Arslan invited you to Acme', app, web, '/releases/latest/download/Scrawl-setup.exe', '/releases/latest/download/Scrawl.dmg']) expect(page).toContain(each);
-    }
-    for (const agent of ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 'Mozilla/5.0 (X11; Linux x86_64)']) {
-      const page = await on(agent);
-      expect(page).toContain(web);
-      expect(page).not.toContain('scrawl://');
-    }
+    const answer = await s.fetch(link);
+    expect(answer.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+    const page = await answer.text();
+    for (const each of ['Kaan Arslan invited you to Acme', 'I have an account', 'Forgot password?', 'Join Acme']) expect(page).toContain(each);
     await s.as(null).accept(codeOf(link), { name: 'Mert', email: 'mert@example.com', password: PASSWORD, person: '', device: '' });
     expect(await (await s.fetch(link)).text()).toContain('This link was used already');
+  });
+
+  it('gives Scrawl for the device its install page is open on', () => {
+    const on = (agent: string, testFlight: string | null = null) => installPage({ host: 'kaan.scrawlnotes.com', version: '1', url: URL, appUrl: 'https://app.scrawlnotes.com', visitor: visitorOf(agent), testFlight });
+    const mac = on('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)');
+    for (const each of ['For Mac. Also for', 'data-open="app"', 'Use it in the browser', 'Your phone too']) expect(mac).toContain(each);
+    expect(on('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toContain('For Windows. Also for');
+    const iPhone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)';
+    const install = 'https://testflight.apple.com/join/example';
+    expect(on(iPhone, install)).toContain(install);
+    expect(on(iPhone, install)).toContain('on this iPhone');
+    // No app to install: the browser, and a phone is shown no code for a phone.
+    for (const agent of [iPhone, 'Mozilla/5.0 (Linux; Android 15; Pixel 9)']) {
+      expect(on(agent)).toContain('From there it goes on your Home Screen');
+      expect(on(agent)).not.toMatch(/class="phone"|TestFlight"|data-open="app"/);
+    }
+    expect(on('Mozilla/5.0 (X11; Linux x86_64)')).toContain('Scrawl runs in your browser here');
+  });
+});
+
+describe('a forgotten password', () => {
+  const ask = (s: Awaited<ReturnType<typeof start>>, email: string) => s.fetch(`${URL}/api/v1/password-requests`, { method: 'POST', body: JSON.stringify({ email }) });
+
+  it('is told to those who may give a link, once a day, and is off the list once the password is set', async () => {
+    const s = await start();
+    const mert = await s.invited(ACME, 'Mert', 'mert@example.com');
+    const deniz = await s.invited(ACME, 'Deniz', 'deniz@example.com');
+    await s.as(s.owner).setRole(deniz.account.id, 'admin');
+    const told: string[] = [];
+    s.server.invites.onAsked = (account, target) => told.push(`${account} ${target.email}`);
+    // The same answer for an email with no account here.
+    expect((await ask(s, 'MERT@example.com')).status).toBe(204);
+    expect((await ask(s, 'nobody@example.com')).status).toBe(204);
+    await ask(s, 'mert@example.com');
+    expect(told.sort()).toEqual(['person-deniz mert@example.com', 'person-kaan-01 mert@example.com']);
+    expect(await s.as(deniz.token).passwordRequests()).toMatchObject([{ id: mert.account.id, name: 'Mert', email: 'mert@example.com' }]);
+    expect(await refusal(s.as(mert.token).passwordRequests())).toMatchObject({ status: 403 });
+
+    const { link } = await s.as(deniz.token).passwordLink(mert.account.id);
+    expect(await (await s.fetch(link)).text()).toContain('A new password for mert@example.com');
+    await s.as(null).setPassword(codeOf(link), { password: 'another long one', device: 'Phone' });
+    expect(await s.as(s.owner).passwordRequests()).toEqual([]);
+  });
+
+  it('of an admin is only the owner’s to answer, and is dismissed', async () => {
+    const s = await start();
+    const deniz = await s.invited(ACME, 'Deniz', 'deniz@example.com');
+    const elif = await s.invited(ACME, 'Elif', 'elif@example.com');
+    for (const each of [deniz, elif]) await s.as(s.owner).setRole(each.account.id, 'admin');
+    await ask(s, 'deniz@example.com');
+    expect(await s.as(elif.token).passwordRequests()).toEqual([]);
+    expect(await refusal(s.as(elif.token).dismissPasswordRequest(deniz.account.id))).toMatchObject({ status: 404 });
+    await s.as(s.owner).dismissPasswordRequest(deniz.account.id);
+    expect(await s.as(s.owner).passwordRequests()).toEqual([]);
+  });
+
+  it('is asked five times a minute at most', async () => {
+    const s = await start();
+    for (let i = 0; i < 5; i++) expect((await ask(s, `a${i}@example.com`)).status).toBe(204);
+    expect((await ask(s, 'mert@example.com')).status).toBe(429);
   });
 });
 

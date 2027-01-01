@@ -373,6 +373,14 @@ export interface SpaceConnection {
   usedAt: number | null;
 }
 
+/** Someone who forgot their password and asked for a link for a new one. */
+export interface ServerPasswordRequest {
+  id: string;
+  email: string;
+  name: string;
+  at: number;
+}
+
 /** A link a server made: an invite into a space, or one for a new password. */
 export interface ServerLink {
   link: string;
@@ -591,6 +599,16 @@ export class ServerAccount {
   /** A link for someone's new password, for a day. */
   passwordLink(account: string): Promise<ServerLink> {
     return this.client.json(`/accounts/${encodeURIComponent(account)}/reset`, { method: 'POST' });
+  }
+
+  /** Who forgot their password and asked for such a link, for the owner and the admins; a server from before refuses. */
+  passwordRequests(): Promise<ServerPasswordRequest[]> {
+    return this.client.json('/server/password-requests');
+  }
+
+  async dismissPasswordRequest(account: string): Promise<void> {
+    const response = await this.client.request(`/server/password-requests/${encodeURIComponent(account)}`, { method: 'DELETE' });
+    if (!response.ok) throw await errorOf(response);
   }
 
   /** Who is in a space. */

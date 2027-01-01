@@ -3488,7 +3488,7 @@ p { margin: 0; max-width: 68ch; }
 .mb-form p.wh-p { margin: 10px 14px 14px; color: var(--m-faint); font-size: 13.5px; line-height: 1.45; }
 .mb-form .mb-fr.wh-copy { justify-content: center; color: var(--m-accent); font-weight: 600; }
 .mock .mb-form .mb-fr.wh-copy svg { color: var(--m-accent); }
-/* an app added to a space (Jan 1, a draft): its own mark in the square; a table in a message scrolls in itself */
+/* an app added to a space (Jan 1): its own mark in the square; a table in a message scrolls in itself */
 .ch-f.xap { border-radius: 8px; background: #13254a; color: #e3b75a; }
 .mock .ch-f.xap svg { width: 68%; height: 68%; stroke: currentColor; stroke-linecap: round; fill: none; }
 .ch-tb { max-width: 620px; margin: 6px 0; overflow-x: auto; border: 1px solid var(--m-line); border-radius: 8px; }
@@ -5508,10 +5508,33 @@ p { margin: 0; max-width: 68ch; }
 .hs-warn { display: flex; gap: 10px; margin: 0 16px 12px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--m-p2) 14%, var(--m-bg)); font-size: 14px; line-height: 1.4; }
 .mock .hs-warn > svg { flex: none; width: 20px; height: 20px; color: var(--m-p2); }
 .hs-warn .lk { display: block; margin-top: 4px; color: var(--m-accent); font-weight: 600; }
-/* Join once (Jan 1, a draft): the strip over the tabs while nothing syncs, Join your team with a
+/* Sign up first (Jan 1): the invite's page makes the account, then gives the app. */
+.mock.srv-web.sf-web { height: auto; }
+.sf .jo-seg { width: 320px; margin-top: 8px; background: var(--m-side); }
+.sf .jn-form { margin-top: 0; }
+.sf .jn-form .jn-btn { margin-top: 4px; text-align: center; }
+.sf .jn-form .told { color: var(--m-fg); font-size: 13px; }
+.sf .jn-form .note { color: var(--m-dim); font-size: 12.5px; line-height: 1.45; }
+.sf .jo-dev { width: 100%; box-sizing: border-box; border-color: color-mix(in srgb, var(--m-dim) 35%, transparent); border-radius: 12px; text-align: left; }
+.sf .jo-dev .jo-qr { width: 112px; height: 112px; padding: 7px; }
+.mock .sf .jo-dev .jo-qr > svg { width: 98px; height: 98px; }
+.sf .lk { color: var(--m-accent); }
+.sf-m { padding: 22px 0 0; }
+.sf-m h1 { margin: 0 20px 8px; font-size: 24px; line-height: 1.25; text-align: center; }
+.sf-m > p { margin: 0 24px 16px; color: var(--m-dim); font-size: 15px; line-height: 1.45; text-align: center; }
+.sf-m .jo-seg { margin: 0 16px 12px; background: var(--m-side); }
+.sf-m .jo-seg span { padding: 8px; font-size: 14.5px; }
+.sf-m .mb-group { background: var(--m-side); }
+.sf-m .jo-big { margin-top: 14px; }
+.sf-m .jo-inst { width: auto; margin: 0 16px 16px; }
+.sf-m .jo-inst .tx b { font-size: 16px; }
+.sf-m .jo-inst .tx small { font-size: 13.5px; line-height: 1.35; }
+.sf-m .jo-inst .jn-btn, .sf-m .jo-inst .jn-copy { display: grid; place-items: center; min-height: 44px; box-sizing: border-box; font-size: 15px; }
+.sf-m .alt { margin: 0 24px; color: var(--m-dim); font-size: 14px; line-height: 1.45; text-align: center; }
+/* Join once (Jan 1): the strip over the tabs while nothing syncs, Join your team with a
    new person and one with an account apart, and Add a device with its code. */
 .dir[data-dir="reportblock"] { margin-top: 56px; }
-/* Report and Block (Jan 1, a draft). */
+/* Report and Block (Jan 1). */
 .cmenu.rb-mm { top: auto; left: 360px; bottom: calc(100% - 6px); }
 .rb-dlg .ch-m { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--m-line); border-radius: 8px; background: var(--m-bg); }
 .rb-why { display: flex; flex-direction: column; margin: 0 0 12px; }
@@ -5549,7 +5572,7 @@ p { margin: 0; max-width: 68ch; }
 .rb-msheet .mb-group + .mb-group { margin-top: 12px; }
 .rb-msheet .ch-m { grid-template-columns: 36px minmax(0, 1fr); padding: 4px 16px 12px; font-size: 15.5px; }
 .rb-msheet .ch-m > .ch-f { width: 36px; height: 36px; }
-.dir[data-dir="joinonce"] { margin-top: 56px; }
+.dir[data-dir="signfirst"], .dir[data-dir="joinonce"] { margin-top: 56px; }
 .jo-strip { display: flex; align-items: center; gap: 8px; flex: none; min-height: 42px; padding: 5px 8px 5px 14px; box-sizing: border-box; border-bottom: 1px solid color-mix(in srgb, var(--m-accent) 45%, var(--m-line)); background: color-mix(in srgb, var(--m-accent) 10%, var(--m-bg)); }
 .mock .jo-strip > svg { flex: none; width: 17px; height: 17px; color: var(--m-accent); }
 .jo-strip b { margin-right: auto; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -6141,6 +6164,36 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-rbview="rbphone1">Telefon: Report</button>
         <button type="button" data-rbview="rbphone2">Telefon: Block</button>
         <button type="button" data-rbview="rbphone3">Telefon: yönetici</button>
+      </span>
+    </div>
+    <div class="scroller"><div class="mock dir-a"></div></div>
+  </section>
+
+  <section class="dir" data-dir="signfirst">
+    <div class="brief">
+      <div>
+        <span class="letter">DAVET · TASLAK</span>
+        <h2>Önce kayıt, sonra kurulum</h2>
+        <p>Davet edilen kişide neredeyse hiçbir zaman Scrawl kurulu değildir; link hep tarayıcıda açılır. Bu yüzden asıl işi o sayfa bitirir. <b>Davet sayfasında</b> kişi kaydolur ya da giriş yapar ve ekibe katılır; web uygulaması açılmaz. <b>Aynı sayfa</b> sonra cihazına uygun kurulumu gösterir: Windows ve Mac'te indirme, iPhone'da TestFlight (App Store'a çıkınca App Store), Android ve Linux'ta web uygulaması. Open Scrawl uygulamayı onun hesabıyla, şifre sormadan açar. Yarıda bırakan aynı linke yeniden basar, giriş yapar ve kurulum sayfasına döner. <b>Uygulamadaki girişler bugünkü gibi kalır:</b> şerit, Join your team, Settings. Uygulamayı kendisi açan oradan girer; sunucunun adresi kurulum sayfasında yazar. <b>Forgot password?</b> e-posta göndermez: Owner'a ve Admin'lere bildirim gider, sunucunun sayfasında Copy link çıkar, linki kişiye kendileri yollar. O link de aynı sayfada yeni şifreyi alır ve kurulumu gösterir. Davet linki kendi başına şifre değiştirmez, yoksa linki gören herkes başkasının hesabına girerdi. Tarayıcıda kullanmak Windows ve Mac'te en altta bir satırdır. Aşağıdaki "Bir kez katıl" taslağının davet sayfasının ve telefonda ana ekrana ekleme adımının yerine geçer; Add a device, şerit ve QR orada anlatıldığı gibi kalır.</p>
+        <ul class="traits"><li>kayıt davet sayfasında</li><li>kurulum katıldıktan sonra</li><li>Open Scrawl şifre sormaz</li><li>şifreyi unutan yöneticiden link alır</li><li>iPhone: TestFlight</li><li>Android ve Linux: web</li><li>yarıda kalan kaldığı yerden sürer</li></ul>
+      </div>
+      <span class="pick" role="group" aria-label="Önce kayıt görünümü">
+        <button type="button" data-sfview="sfnew">1. Davet: yeni gelen</button>
+        <button type="button" data-sfview="sfhave">Davet: hesabı olan</button>
+        <button type="button" data-sfview="sftaken">Davet: e-postası kayıtlı çıkan</button>
+        <button type="button" data-sfview="sfmac">2. Katılınca: Mac, Windows</button>
+        <button type="button" data-sfview="sflinux">Katılınca: Linux</button>
+        <button type="button" data-sfview="sfopen">3. Open Scrawl</button>
+        <button type="button" data-sfview="sfin">İçeride</button>
+        <button type="button" data-sfview="sffirst">Uygulamayı kendisi açarsa</button>
+        <button type="button" data-sfview="sfsign">Kendisi açarsa: giriş</button>
+        <button type="button" data-sfview="sfforgot">Şifremi unuttum</button>
+        <button type="button" data-sfview="sfasked">Şifremi unuttum: istendi</button>
+        <button type="button" data-sfview="sfowner">Yönetici: link verir</button>
+        <button type="button" data-sfview="sfnewpw">Yeni şifre linki</button>
+        <button type="button" data-sfview="sfiphone">iPhone</button>
+        <button type="button" data-sfview="sfiphone2">iPhone: kendisi açarsa</button>
+        <button type="button" data-sfview="sfandroid">Android</button>
       </span>
     </div>
     <div class="scroller"><div class="mock dir-a"></div></div>
@@ -23426,7 +23479,7 @@ p { margin: 0; max-width: 68ch; }
   });
   renderSd(sectionSd, 'sdpage');
 
-  // Signing out of a server asks whether its spaces leave this device too (Jan 1, a draft). They do
+  // Signing out of a server asks whether its spaces leave this device too (Jan 1). They do
   // unless it is turned off, and come back with the next sign-in; what has not reached the server is
   // told first, being deleted with the copy here.
   var SO_SPACES = ['Acme', 'Website', 'Hiring', 'Support'];
@@ -24048,7 +24101,7 @@ p { margin: 0; max-width: 68ch; }
   });
   renderCq(sectionCq, 'cqfull');
 
-  // Join once (Jan 1, a draft). An account is made once; the person's other devices sign in with a
+  // Join once (Jan 1). An account is made once; the person's other devices sign in with a
   // code from one that is signed in: a QR for a phone, a link for a computer. While nothing on a
   // device syncs, a strip over everything offers the ways in, until it is closed or one is taken.
   var JO_LINK = 'https://' + SRV_HOST + '/join/K8t4wQ2mZr7pXc';
@@ -24259,7 +24312,115 @@ p { margin: 0; max-width: 68ch; }
   });
   renderJo(sectionJo, 'jostrip');
 
-  // Report and Block (Jan 1, a draft): a message is reported to the server's owner and admins; someone
+  // Sign up first (Jan 1). Whoever is invited has no Scrawl yet, so the link's page does the
+  // work: the account is made there, then the page gives the app for the device it is open on, which
+  // Open Scrawl opens signed in with a code. The app's own ways in stay as they are.
+  function sfPage(body) {
+    return '<div class="br"><div class="br-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">' + SRV_HOST + '/join/K8t4wQ2mZr7pXc</span></div>' +
+      '<div class="br-page"><div class="jn sf"><span class="jn-mark">' + ICON.server + 'Scrawl server</span>' + body + '</div><div class="jn-foot">' + SRV_HOST + ' · Scrawl server 1.0</div></div></div>';
+  }
+  var SF_HEAD = '<h1>Kaan Arslan invited you to Acme</h1><p>Acme is your team’s space in Scrawl. The link works until Jan 8.</p>';
+  function sfSeg(fresh) { return '<div class="jo-seg"><span' + (fresh ? ' class="on"' : '') + '>I’m new here</span><span' + (fresh ? '' : ' class="on"') + '>I have an account</span></div>'; }
+  function sfJoin(state) {
+    var fresh = state === 'new';
+    function f(l, v) { return '<label>' + l + '<span class="field">' + v + '</span></label>'; }
+    return sfPage(SF_HEAD + sfSeg(fresh) + '<div class="jn-form">' + (state === 'taken' ? '<span class="told">mert@acme.example has an account here already. Enter its password.</span>' : '') +
+      (fresh ? f('Name', 'Mert Kaya') : '') + f('Email', 'mert@acme.example') + f(fresh ? 'Choose a password' : 'Password', (state === 'taken' ? '' : '••••••••••') + '<span class="caret"></span>') +
+      '<span class="note">' + (fresh ? 'At least 8 characters.' : '<span class="lk">Forgot password?</span>') + '</span><span class="jn-btn">Join Acme</span></div>');
+  }
+  var SF_SELF = 'Opened Scrawl yourself? Sign in there with <b>' + SRV_HOST + '</b>, your email and your password.';
+  /** Asking for a new password: no mail is sent, the owner and the admins are told. The same words whether there is such an account or not. */
+  function sfForgot(asked) {
+    return sfPage(asked ? '<h1>Asked for a new password</h1><p>If mert@acme.example has an account here, whoever runs this server was told. They send you a link; open it to choose a new password.</p><span class="jn-copy">Back</span>'
+      : '<h1>Forgot your password?</h1><p>Whoever runs this server sends you a link for a new one.</p><div class="jn-form"><label>Email<span class="field">mert@acme.example<span class="caret"></span></span></label><span class="jn-btn">Ask for a link</span></div><span class="jn-copy">Back</span>');
+  }
+  function sfStep(n, title, sub, button) { return '<div><span class="n">' + n + '</span><span class="tx"><b>' + title + '</b><small>' + sub + '</small></span>' + button + '</div>'; }
+  function sfDone(linux) {
+    return sfPage('<h1>You are in Acme</h1><p>' + (linux ? 'Scrawl runs in your browser here. It opens signed in as Mert Kaya.' : 'Now get Scrawl on this Mac. It opens signed in as Mert Kaya.') + '</p>' +
+      (linux ? '<span class="jn-btn">Open Scrawl</span>'
+        : '<div class="jo-inst">' + sfStep(1, 'Install Scrawl', 'For Mac. Also for Windows', '<span class="jn-copy">Download</span>') +
+          sfStep(2, 'Open it from here', 'No password to type', '<span class="jn-btn">Open Scrawl</span>') + '</div>') +
+      '<div class="jo-dev">' + joQr() + '<div class="tx"><b>Your phone too</b><span>Point its camera at the code. It opens signed in as well.</span><span class="left">Only for you. Works once, for 9:41 more</span></div></div>' +
+      (linux ? '' : '<p class="jn-small">' + SF_SELF + '</p><p class="jn-small" style="margin-top: 0">Can’t install it? <span class="lk">Use it in the browser</span></p>'));
+  }
+  function sfSign() {
+    return joWin('Join your team', '', '<div class="label">Invite link or server address</div><div class="field filled">' + SRV_HOST + '</div>' +
+      '<div class="srv-found">' + ICON.server + '<span><b>' + SRV_HOST + '</b><small>Sign in with your account on it.</small></span></div>' +
+      joField('Email', 'mert@acme.example') + joField('Password', '••••••••••<span class="caret"></span>', 'srv-pw') +
+      '<p class="note">Forgot it? The server’s owner or an admin can give you a link for a new one.</p>' + joFoot('Sign in'));
+  }
+  /** Someone new is in one space. */
+  function sfOne(ask) { return ask.replace('Acme and Northwind come with it.', 'Acme comes with it.'); }
+  var SF_VIEWS = {
+    sfnew: function () { return sfJoin('new'); },
+    sfhave: function () { return sfJoin('have'); },
+    sftaken: function () { return sfJoin('taken'); },
+    sfmac: function () { return sfDone(false); },
+    sflinux: function () { return sfDone(true); },
+    sfopen: function () { return joApp('note', false, sfOne(joAsk())); },
+    sfin: function () { return joApp('joined', false); },
+    sffirst: function () { return joApp('note', true); },
+    sfsign: function () { return joApp('note', true, sfSign()); },
+    sfforgot: function () { return sfForgot(false); },
+    sfasked: function () { return sfForgot(true); },
+    sfowner: function () {
+      return rbSet(RB_HEAD('You are its owner') + '<span class="st-label">Asked for a new password · 1</span><div class="st-list">' +
+        spLi({ who: 'M', name: 'Mert Kaya', sub: 'mert@acme.example · today 11:24', r: '<span class="st-btn">Dismiss</span><span class="st-btn go">Copy link</span>' }) + '</div>' +
+        '<p class="st-note">Send the link to them yourself, where you know it is them. It works once, for a day.</p>');
+    },
+    sfnewpw: function () {
+      return sfPage('<h1>A new password for mert@acme.example</h1><p>It works once, until Jan 2.</p><div class="jn-form"><label>New password<span class="field">••••••••••<span class="caret"></span></span></label><span class="note">At least 8 characters. Your other devices sign in again with it.</span><span class="jn-btn">Set password</span></div>');
+    }
+  };
+  function sfMWeb(label, body, kind) { return hsPhone(label, '<div class="sf-m">' + body + '</div>', '', kind).replace('app.scrawlnotes.com', SRV_HOST); }
+  function sfMForm() {
+    function fr(l, v, cls) { return '<div class="mb-fr"><span class="fl">' + l + '</span><span class="in' + (cls || '') + '">' + v + '</span></div>'; }
+    return SF_HEAD + sfSeg(true) + '<div class="mb-form"><div class="mb-group">' + fr('Name', 'Mert Kaya') + fr('Email', 'mert@acme.example') + fr('Password', '••••••••<span class="caret"></span>', ' pw') + '</div></div>' +
+      '<p class="mb-p">At least 8 characters.</p><div class="jo-big">Join Acme</div>';
+  }
+  function sfMGet() {
+    return '<h1>You are in Acme</h1><p>Now get Scrawl on this iPhone. It opens signed in as Mert Kaya.</p><div class="jo-inst">' +
+      sfStep(1, 'Get TestFlight', 'Apple’s app that installs Scrawl', '<span class="jn-copy">Get</span>') +
+      sfStep(2, 'Install Scrawl', 'It opens in TestFlight', '<span class="jn-copy">Install</span>') +
+      sfStep(3, 'Open it from here', 'No password to type', '<span class="jn-btn">Open</span>') + '</div><div class="alt">' + SF_SELF + '</div>';
+  }
+  function sfMSign() {
+    function fr(l, v, cls) { return '<div class="mb-fr"><span class="fl">' + l + '</span><span class="in' + (cls || '') + '">' + v + '</span></div>'; }
+    return joSheet('Join your team', 'Cancel', 'Sign in', '<div class="mb-form"><div class="mb-group"><div class="mb-fr"><span class="in">' + SRV_HOST + '</span></div></div></div>' +
+      '<div class="mb-srvfound">' + ICON.server + '<span><b>' + SRV_HOST + '</b><small>Sign in with your account on it.</small></span></div>' +
+      '<div class="mb-form" style="margin-top: 12px"><div class="mb-group">' + fr('Email', 'mert@acme.example') + fr('Password', '••••••••<span class="caret"></span>', ' pw') + '</div></div>' +
+      '<p class="mb-p">Forgot it? The server’s owner or an admin can give you a link for a new one.</p>', true);
+  }
+  var SF_PHONES = {
+    sfiphone: function () {
+      return sfMWeb('1. Link Safari’de açılır: kaydolur', sfMForm(), 'safari') + sfMWeb('2. Aynı sayfa: kurulum', sfMGet(), 'safari') +
+        mbPhone('3. Open: bir kez sorar', joMBrowse(false), hsTabs('browse') + sfOne(joMAsk())) + mbPhone('İçeride', joMBrowse(true), hsTabs('browse', true));
+    },
+    sfiphone2: function () {
+      return mbPhone('TestFlight’tan kendisi açarsa: bugünkü şerit', hsWelcome(), JO_PSTRIP + hsTabs('browse')) + mbPhone('Dokununca: bugünkü üç yol', hsWelcome(), hsTabs('browse') + joMWays()) + mbPhone('Join your team: adres, e-posta, şifre', hsWelcome(), hsTabs('browse') + sfMSign()) +
+        mbPhone('İçeride', joMBrowse(true), hsTabs('browse', true));
+    },
+    sfandroid: function () {
+      return sfMWeb('1. Link Chrome’da açılır: kaydolur', sfMForm(), 'chrome') +
+        sfMWeb('2. Aynı sayfa: web uygulamasını açar', '<h1>You are in Acme</h1><p>Scrawl opens in your browser, signed in as Mert Kaya. From there it goes on your Home Screen.</p><div class="jo-big">Open Scrawl</div>', 'chrome') +
+        hsPhone('3. İçeride: bugünkü Add to Home Screen şeridi', joMBrowse(true), hsStrip() + hsTabs('browse', true), 'chrome');
+    }
+  };
+  function renderSf(section, view) {
+    var mock = section.querySelector('.mock');
+    mock.dataset.mode = document.documentElement.dataset.theme || 'dark';
+    mock.className = SF_PHONES[view] ? 'mock dir-a phones mbs four' : /^sf(new|have|taken|mac|linux|forgot|asked|newpw)$/.test(view) ? 'mock dir-a srv-web sf-web' : 'mock dir-a';
+    mock.innerHTML = (SF_PHONES[view] || SF_VIEWS[view])();
+    section.querySelectorAll('.brief [data-sfview]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.sfview === view)); });
+  }
+  var sectionSf = document.querySelector('.dir[data-dir="signfirst"]');
+  sectionSf.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-sfview]');
+    if (b) renderSf(sectionSf, b.dataset.sfview);
+  });
+  renderSf(sectionSf, 'sfnew');
+
+  // Report and Block (Jan 1): a message is reported to the server's owner and admins; someone
   // blocked no longer reaches this person by message or call, and what they say in rooms is closed.
   var RB_BAD = 'Nobody asked you. You are useless here, stay out of it.';
   var RB_WHY = ['Harassment or bullying', 'Spam', 'Sexual or violent content', 'Something else'];

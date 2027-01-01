@@ -1,7 +1,8 @@
-import { basename, BOARD_EXT, dayOf, dirname, KEYS_EXT, type Me, RemoteSignedOut, type ServerAccountInfo, type ServerAgent, type ServerLink, type ServerMember, type ServerPerson, type ServerRestriction, type ServerSharedSpace, type ServerSpace, type ServerSpaceLink, type ServerStatus, shownName, TASK_LIST_EXT } from '@scrawlnotes/core';
+import { basename, BOARD_EXT, dayOf, dirname, KEYS_EXT, type Me, RemoteSignedOut, type ServerAccountInfo, type ServerAgent, ServerError, type ServerLink, type ServerMember, type ServerPasswordRequest, type ServerPerson, type ServerRestriction, type ServerSharedSpace, type ServerSpace, type ServerSpaceLink, type ServerStatus, shownName, TASK_LIST_EXT } from '@scrawlnotes/core';
 import { heardAccess } from './access';
 import { AccessWindow } from './AccessWindow';
-import { Face, PictureOr } from './ChatFaces';
+import { Face, PictureOr, shortDay, timeOf } from './ChatFaces';
+import { useChat } from './chatStore';
 import { oneDrive } from './cloud';
 import { SpaceConnections } from './Connections';
 import { PeopleBlocked, ServerReports } from './Moderation';
@@ -1079,6 +1080,109 @@ function personItems(p: ReturnType<typeof useServerPage>, person: ServerPerson, 
   return items;
 }
 
+/**
+ * Who forgot their password and asked for a link, on the server's page for its owner and admins
+ * (design/server.md 6): the server sends no mail, so the link is copied here and sent by hand.
+ * Nothing while no one asks, or on a server from before it.
+ */
+function PasswordRequests({ url, phone = false, onLink }: {
+  url: string;
+  phone?: boolean;
+  /** Where the link could not be copied at once, the window that shows it. */
+  onLink: (account: string) => void;
+}) {
+  const [asked, setAsked] = useState<ServerPasswordRequest[]>([]);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const told = useChat().servers.find((each) => each.url === url)?.reported;
+  const load = useCallback(() => serverAccount(url).passwordRequests().then(setAsked, () => undefined), [url]);
+  useEffect(() => {
+    void load();
+    const back = () => document.visibilityState === 'visible' && void load();
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, [load, told]);
+  if (asked.length === 0) return null;
+  const act = async (run: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await run();
+    } catch (failure) {
+      // Dismissed by another admin meanwhile: who is there now shows.
+      if (!(failure instanceof ServerError && failure.status === 404)) setError(serverFailure(failure, hostOf(url)));
+    }
+    await load();
+  };
+  const copy = (id: string) =>
+    act(async () => {
+      const { link } = await serverAccount(url).passwordLink(id);
+      if (await writeClipboard(link)) setCopied(id);
+      else onLink(id);
+    });
+  const dismiss = (id: string) => act(() => serverAccount(url).dismissPasswordRequest(id));
+  const head = t('server.passwordAsked', { count: asked.length });
+  const label = (id: string) => (copied === id ? t('server.copied') : t('server.copyLink'));
+  const when = (at: number) => `${shortDay(at)} ${timeOf(at)}`;
+  const failed = error && (
+    <p className={phone ? 'mb-p err' : 'st-note error'} role="alert">
+      {error}
+    </p>
+  );
+  return phone ? (
+    <>
+      <div className="mb-sec">
+        <span>{head}</span>
+      </div>
+      <div className="rb-reps phone">
+        {asked.map((each) => (
+          <div key={each.id} className="rb-rep phone">
+            <div className="h">
+              <b>{each.name || each.email}</b>
+              <small>{when(each.at)}</small>
+            </div>
+            <div className="by">{each.email}</div>
+            <div className="ac">
+              <button type="button" className="a" onClick={() => void copy(each.id)}>
+                {label(each.id)}
+              </button>
+              <button type="button" className="a" onClick={() => void dismiss(each.id)}>
+                {t('server.passwordDismiss')}
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {failed}
+      <p className="mb-p">{t('server.passwordAskedAbout')}</p>
+    </>
+  ) : (
+    <>
+      <span className="st-label">{head}</span>
+      <div className="st-list">
+        {asked.map((each) => (
+          <div key={each.id} className="st-li one">
+            <span className="who" aria-hidden="true">
+              {initial(each.name, each.email)}
+            </span>
+            <span className="nm">
+              <b>{each.name || each.email}</b>
+              <small>{[each.name && each.email, when(each.at)].filter(Boolean).join(' · ')}</small>
+            </span>
+            <button type="button" className="st-btn" onClick={() => void dismiss(each.id)}>
+              {t('server.passwordDismiss')}
+            </button>
+            <button type="button" className="st-btn go" onClick={() => void copy(each.id)}>
+              {label(each.id)}
+            </button>
+          </div>
+        ))}
+      </div>
+      {failed}
+      <p className="st-note">{t('server.passwordAskedAbout')}</p>
+    </>
+  );
+}
+
 /** The server's page in Settings on a computer. */
 /** What the agents row says: who is connected, by name. */
 const agentNames = (agents: ServerAgent[] | null) => (agents === null ? '' : agents.length === 0 ? t('agents.noneConnected') : agents.map((agent) => agent.client || t('agents.unnamedAgent')).join(', '));
@@ -1259,6 +1363,7 @@ export function ServerPage({ server, mine, openAt, onDevice, onAdd, onBack, onSi
           <span>{p.error}</span>
         </p>
       )}
+      {p.role !== 'member' && <PasswordRequests url={server.url} onLink={(id) => setLinking(p.people?.find((person) => person.id === id) ?? null)} />}
       {p.role !== 'member' && <ServerReports url={server.url} canRemove={(id) => !!removable(p, id)} onRemove={(id) => setRemoving(removable(p, id) ?? null)} />}
       <ServerSpaces p={p} onDevice={onDevice} onAdd={onAdd} opened={openAt} />
       <PeopleBlocked url={server.url} />
@@ -1414,6 +1519,7 @@ export function PhoneServerPage({ server, mine, onDevice, onSignOut, onDeleted, 
         </p>
       )}
       {p.error && <p className="mb-p err">{p.error}</p>}
+      {p.role !== 'member' && <PasswordRequests url={server.url} phone onLink={(id) => setLinking(p.people?.find((person) => person.id === id) ?? null)} />}
       {p.role !== 'member' && <ServerReports url={server.url} phone canRemove={(id) => !!removable(p, id)} onRemove={(id) => setRemoving(removable(p, id) ?? null)} />}
       {p.listed && p.listed.length > 0 && (
         <>

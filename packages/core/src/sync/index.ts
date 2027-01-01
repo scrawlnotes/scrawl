@@ -79,6 +79,7 @@ export {
   type ServerDeviceCode,
   type ServerInvitation,
   type ServerLink,
+  type ServerPasswordRequest,
   type ServerRestriction,
   type ServerSpaceLink,
   type ServerMember,
