@@ -2,7 +2,7 @@
 
 <img src="apps/desktop/app-icon.png" alt="" width="88" />
 
-# Scrawl Workspace
+# Scrawl Work
 
 ### Run your work. Keep it yours.
 
