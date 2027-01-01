@@ -57,7 +57,7 @@ Sunucu, OneDrive, Google ve Outlook anahtarları bugün masaüstünde `keyring` 
 
 ### 2.4 Linkler uygulamada açılır
 
-- `app.scrawlnotes.com/.well-known/apple-app-site-association` (düz dosya; Worker'a kod eklenmez) ve uygulamada `applinks:app.scrawlnotes.com`.
+- `app.scrawlwork.com/.well-known/apple-app-site-association` (düz dosya; Worker'a kod eklenmez) ve uygulamada `applinks:app.scrawlwork.com`; eski linkler için `app.scrawlnotes.com` da, o alan adı bitene kadar.
 - Uygulamada açılanlar: toplantı linki (`/meet#…`), bildirim ve toplantı sayfasındaki Open in Scrawl (`/?chat=…`), sunucunun Join sayfasındaki Open düğmesi (`/?join=…`). Tarayıcıdaki girişin dönüşü (`/onedrive`, `/?code=…`) açılmaz: Safari'de başlayan giriş Safari'de biter.
 - Davet linki ekibin kendi alan adındadır (`<sunucu>/join/<kod>`); orası bizim değil. Join sayfası tarayıcıda açılır, sayfadaki Open düğmesi uygulamayı açar (bugünkü gibi).
 - Linki kabuk alır (`RunEvent::Opened`) ve sayfa isteyene kadar tutar; `links.ts` ne açtığını okur. Scrawl'ın içindeki böyle bir link de Safari'ye gitmez. Aramadayken dokunulan toplantı linki aramayı kesmez, önce ayrılmak gerektiğini söyler. Misafir sayfasında uygulamaya dönmek için Go to Scrawl vardır.
@@ -160,9 +160,9 @@ Apple, insanların içerik paylaştığı uygulamada dört şey ister (App Revie
 
 ### 4.2 Aktarıcı (Cloudflare Worker)
 
-APNs'in anahtarı uygulamayı yayınlayanda durur, ekiplerin sunucusu tutamaz. Bu yüzden ekibin sunucusu bildirimi `push.scrawlnotes.com`'a yollar, o da Apple'a (Android'de Google'a) iletir.
+APNs'in anahtarı uygulamayı yayınlayanda durur, ekiplerin sunucusu tutamaz. Bu yüzden ekibin sunucusu bildirimi `push.scrawlwork.com`'a yollar, o da Apple'a (Android'de Google'a) iletir.
 
-- Ayrı bir Worker'dır; `app.scrawlnotes.com`'un Worker'ına dokunmaz. Ücretsiz planda günde 100.000 istek ve istek başına 10 ms işlemci; Apple'ı beklerken geçen süre sayılmaz. Sınır aşılırsa fatura çıkmaz, o günün kalanı hata alır (Error 1027).
+- Ayrı bir Worker'dır; `app.scrawlwork.com`'un Worker'ına dokunmaz. Ücretsiz planda günde 100.000 istek ve istek başına 10 ms işlemci; Apple'ı beklerken geçen süre sayılmaz. Sınır aşılırsa fatura çıkmaz, o günün kalanı hata alır (Error 1027).
 - Hiçbir şey yazmaz; yalnız Apple'ın giriş anahtarını (JWT) KV'de tutar. Apple anahtarın 20 dakikadan sık yenilenmesini reddediyor; Worker'ın kopyaları ayrı yaşadığı için ortak yer KV'dir. 50 dakikada bir yenilenir, günde 30 kadar yazma (ücretsiz sınır 1.000).
 - Gizli anahtarlar Worker'ın secret'larında: `APNS_KEY` (.p8), `APNS_KEY_ID`, `APNS_TEAM_ID`; Android gelince `FCM_SERVICE_ACCOUNT`. Repoya girmez.
 - Workers'tan Apple'a HTTP/2 gönderimini henüz denemedim; Workers için yazılmış bir kütüphane düz `fetch()` kullanıyor. Bu, 1. dilimle birlikte denenir: Worker'dan Apple'ın sandbox'ına tek push (kullanıcının Apple hesabından bir push anahtarı, `.p8`, gerekir). Olmazsa aktarıcı bizim sunucuda (İlkbyte, Coolify) küçük bir container olur.
@@ -180,7 +180,7 @@ APNs'in anahtarı uygulamayı yayınlayanda durur, ekiplerin sunucusu tutamaz. B
 - Yeni tablo `push_devices`: `token` (anahtar), `platform` (`apns`, `fcm`), `kind` (`alert`, `voip`), `env` (`production`, `sandbox`), `account_id`, `device_id`, `p256dh`, `auth`, `created_at`, `failed_at`. Web aboneliği `push_subscriptions`'ta kalır.
 - `POST /api/v1/push/native`: telefon numaralarını ve açık anahtarını verir; `DELETE` ile çıkar. Cihaz iptal edilince satırları gider.
 - `Push.sender` ikiye ayrılır: web aboneliği `web-push`'la, native cihaz aktarıcıyla. Aktarıcı 410 derse satır silinir (bugünkü 404/410 gibi).
-- `SCRAWL_PUSH_RELAY` ayarı, varsayılanı `https://push.scrawlnotes.com`. README ve Help › Server setup bir cümleyle söyler: iPhone ve Android bildirimleri Scrawl'ın aktarıcısından şifreli geçer.
+- `SCRAWL_PUSH_RELAY` ayarı, varsayılanı `https://push.scrawlwork.com`. README ve Help › Server setup bir cümleyle söyler: iPhone ve Android bildirimleri Scrawl'ın aktarıcısından şifreli geçer.
 
 ## 5. Dışarıdan Scrawl'a
 
@@ -227,7 +227,7 @@ iOS uygulamayı ara ara arka planda uyandırır (`BGAppRefreshTask`); ne zaman v
 - Aktarıcı açıktır: her Scrawl sunucusu çağırabilir, sunucular kayıtlı değildir. Bir cihaza ancak numarasını bilen yollar; numara yalnız o kişinin sunucusundadır. Kötüye kullanım görülürse Worker'a numara başına sınır eklenir.
 - Uydurma bir bildirim açılamaz, "New notification" olarak görünür; uydurma VoIP push'u CallKit'te hemen biter.
 - Keychain öğeleri `AfterFirstUnlock`: kilitli telefonda bildirim açılabilsin diye. Keys'in değerleri bu kapsamda değil, onlar dosyadır.
-- Universal link'ler yalnız `app.scrawlnotes.com`'dan gelir; başka alan adındaki link Safari'de açılır.
+- Universal link'ler yalnız `app.scrawlwork.com`'dan (bir süre `app.scrawlnotes.com`'dan da) gelir; başka alan adındaki link Safari'de açılır.
 
 ## 9. Android (sonra)
 

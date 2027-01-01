@@ -2,6 +2,13 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.58
+
+Scrawl is at scrawlwork.com now.
+
+- Meeting links, invites and the codes for another device open at app.scrawlwork.com. Links already sent work as before.
+- Signing in to a server brings all its spaces, those removed from this computer before too.
+
 ## 0.1.57
 
 Scrawl updates itself, joining a team takes one sign-in, and Calls has a screen of its own.

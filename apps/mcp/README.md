@@ -1,6 +1,6 @@
 # Scrawl for agents
 
-`scrawl-mcp` is an MCP server over the notes, task lists, boards and collections in your [Scrawl](https://scrawlnotes.com) spaces, for the agent on your computer: Claude Code, Codex, Claude Desktop, Cursor, Antigravity, or any client that speaks MCP over stdio.
+`scrawl-mcp` is an MCP server over the notes, task lists, boards and collections in your [Scrawl](https://scrawlwork.com) spaces, for the agent on your computer: Claude Code, Codex, Claude Desktop, Cursor, Antigravity, or any client that speaks MCP over stdio.
 
 Run with nothing, it reads the Scrawl desktop app's settings and serves what the app sees: your personal space and the copies of the spaces you share, whichever provider they live in. Given folders, it serves those.
 

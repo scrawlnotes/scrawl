@@ -21,8 +21,8 @@ const manifest = {
   description: 'Your Scrawl notes, task lists, boards and collections, for Claude.',
   long_description:
     'Claude reads and writes the spaces Scrawl keeps on this computer: the notes, task lists, boards and collections of your personal space and of the spaces you share. Leave the folders empty to use what the Scrawl app is set to; or pick the folders yourself.',
-  author: { name: 'Scrawl', url: 'https://scrawlnotes.com' },
-  homepage: 'https://scrawlnotes.com',
+  author: { name: 'Scrawl', url: 'https://scrawlwork.com' },
+  homepage: 'https://scrawlwork.com',
   repository: { type: 'git', url: 'https://github.com/scrawlnotes/scrawl' },
   license: 'MIT',
   keywords: ['notes', 'tasks', 'kanban', 'crm', 'markdown'],

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { begin, callSnapshot, connect, isTurn, leaveCall, setCall } from '../calls/room';
 
 // A meeting's guest (design/calls.md 3.6, 8.9): someone with no account, at
-// app.scrawlnotes.com/meet#<server>/<code>. The page talks to the team's server alone: it reads
+// app.scrawlwork.com/meet#<server>/<code>. The page talks to the team's server alone: it reads
 // the meeting at the door, knocks with a name and its password, and waits on a socket of its own
 // for the answer; let in, it comes into the call with the token the socket gives, and the same
 // socket brings the meeting's chat. Its key is kept in sessionStorage: the tab closed, it is gone.

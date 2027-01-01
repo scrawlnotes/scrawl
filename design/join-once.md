@@ -21,7 +21,7 @@ Cihazda hiçbir şey sync olmuyorken ve hiçbir sunucuya giriş yokken görünü
 ## 4. Kod
 
 - Kodu sunucu üretir (`deviceCodes.ts`): bir kez, 10 dakika geçerlidir, yalnız özeti saklanır. Kodu üreten cihaz çıkış yaparsa ya da şifre değişirse kod ölür. Yeni cihaz kendi anahtarını alır.
-- Link `https://app.scrawlnotes.com/#device=<sunucu>/<kod>,<sunucu>/<kod>` biçimindedir: cihazın girdiği her sunucudan bir kod. `#`'ten sonrası hiçbir sunucuya gitmez. Uygulama linki açılınca adresten siler.
+- Link `https://app.scrawlwork.com/#device=<sunucu>/<kod>,<sunucu>/<kod>` biçimindedir: cihazın girdiği her sunucudan bir kod. `#`'ten sonrası hiçbir sunucuya gitmez. Uygulama linki açılınca adresten siler.
 - Masaüstü uygulaması `scrawl://open?join=…` ve `scrawl://open#device=…` linklerini açar; şemayı kurulum kaydeder.
 - Cihazda o sunucuya başka hesapla giriş varsa kod reddedilir, önce çıkış istenir.
 - Eski sunucuda kod yoktur; pencere sunucunun güncellenmesi gerektiğini söyler.

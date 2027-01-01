@@ -11,14 +11,14 @@ Notes, tasks and records are plain files you keep. Chat and meetings run on your
 
 <a href="https://github.com/scrawlnotes/scrawl/releases/latest/download/Scrawl-setup.exe"><img src=".github/assets/windows.svg" alt="Download for Windows" height="36" /></a>
 <a href="https://github.com/scrawlnotes/scrawl/releases/latest/download/Scrawl.dmg"><img src=".github/assets/mac.svg" alt="Download for Mac" height="36" /></a>
-<a href="https://app.scrawlnotes.com"><img src=".github/assets/browser.svg" alt="Open in browser" height="36" /></a>
+<a href="https://app.scrawlwork.com"><img src=".github/assets/browser.svg" alt="Open in browser" height="36" /></a>
 <a href="#run-your-own-server"><img src=".github/assets/server.svg" alt="Run your own server" height="36" /></a>
 
 [![Web](https://github.com/scrawlnotes/scrawl/actions/workflows/web.yml/badge.svg?branch=main)](https://github.com/scrawlnotes/scrawl/actions/workflows/web.yml)
 [![Server](https://github.com/scrawlnotes/scrawl/actions/workflows/server.yml/badge.svg?branch=main)](https://github.com/scrawlnotes/scrawl/actions/workflows/server.yml)
 [![License: MIT, server AGPL-3.0](https://img.shields.io/badge/license-MIT%20%C2%B7%20server%20AGPL--3.0-e0a84a)](#license)
 
-[Website](https://scrawlnotes.com) ·
+[Website](https://scrawlwork.com) ·
 [Features](#features) ·
 [Agents](#your-agents-work-in-it-too) ·
 [Server](#run-your-own-server) ·
@@ -130,8 +130,8 @@ deletes goes to the trash, and it cannot open your `.env` files.
 | --- | --- |
 | **Windows** | [Scrawl-setup.exe](https://github.com/scrawlnotes/scrawl/releases/latest/download/Scrawl-setup.exe) |
 | **Mac** | [Scrawl.dmg](https://github.com/scrawlnotes/scrawl/releases/latest/download/Scrawl.dmg), for Apple silicon and Intel |
-| **Browser** | [app.scrawlnotes.com](https://app.scrawlnotes.com). No account; everything stays in your browser until you turn on sync |
-| **Phone** | Open [app.scrawlnotes.com](https://app.scrawlnotes.com) and add it to the Home Screen |
+| **Browser** | [app.scrawlwork.com](https://app.scrawlwork.com). No account; everything stays in your browser until you turn on sync |
+| **Phone** | Open [app.scrawlwork.com](https://app.scrawlwork.com) and add it to the Home Screen |
 
 The desktop app keeps itself up to date. Linux, and native iOS and Android apps, are on the way.
 
@@ -180,7 +180,7 @@ pnpm typecheck
 | [`apps/desktop`](apps/desktop) | The Tauri shell |
 | [`apps/server`](apps/server) | The Scrawl server, a Docker image |
 | [`apps/mcp`](apps/mcp) | The MCP server for agents on your computer, not released yet |
-| [`apps/site`](apps/site) | [scrawlnotes.com](https://scrawlnotes.com) |
+| [`apps/site`](apps/site) | [scrawlwork.com](https://scrawlwork.com) |
 | [`packages/core`](packages/core) | Files, task lists, boards, collections, spaces and sync, without any interface |
 | [`packages/agent`](packages/agent) | The tools agents use, shared by the server and `apps/mcp` |
 | [`packages/editor`](packages/editor) | The CodeMirror 6 editor |

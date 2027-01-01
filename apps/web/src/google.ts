@@ -5,7 +5,7 @@ import { isIosApp, isTauri } from './storage';
 
 // Google Calendar in Scrawl (design/outlook-calendar.md 11.1), apart from Google Drive's sign-in.
 // Google gives a browser no lasting key without the web registration's secret, so in the browser
-// the code is turned into a key, and the key renewed, by app.scrawlnotes.com's Worker
+// the code is turned into a key, and the key renewed, by app.scrawlwork.com's Worker
 // (design/cloud.md 10.6); the desktop asks Google itself, with the desktop registration.
 
 /** Reading, and writing the "Scrawl" calendar alone: all asked for as the account is connected, as Todoist does. */
@@ -15,7 +15,7 @@ const AUTHORIZE = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN = 'https://oauth2.googleapis.com/token';
 const REVOKE = 'https://oauth2.googleapis.com/revoke';
 /** The Worker's two addresses, `/token` and `/refresh`. */
-const WORKER = 'https://app.scrawlnotes.com/google';
+const WORKER = 'https://app.scrawlwork.com/google';
 const WEB_CLIENT = '498960667148-tbn2glc3lolfqq8rcbf986bp8qqi0f4m.apps.googleusercontent.com';
 /** The desktop registration; Google gives an installed app's secret to everyone who has the app, and does not count it as secret. */
 const DESKTOP_CLIENT = '498960667148-mr6e8qpi7uarn0efrl90oklbcgkr0rij.apps.googleusercontent.com';

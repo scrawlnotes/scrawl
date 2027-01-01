@@ -347,7 +347,7 @@ function FromDevice({ onLink, onPassword, onClose }: { onLink: (link: string) =>
             <li>{t('connect.step3')}</li>
           </ol>
           <span className="label">{t('connect.link')}</span>
-          <input className="field mono" autoFocus placeholder="https://app.scrawlnotes.com/#device=…" {...field} />
+          <input className="field mono" autoFocus placeholder="https://app.scrawlwork.com/#device=…" {...field} />
         </>
       )}
       {bad && (

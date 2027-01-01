@@ -20,7 +20,7 @@ export interface Config {
   callsIp: string | null;
 }
 
-export const VERSION = '0.2.91';
+export const VERSION = '0.2.92';
 
 /**
  * The lowest sync level a device must tell in its Scrawl-Sync header to sync a space here
@@ -45,7 +45,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): Config {
     data: env.SCRAWL_DATA?.trim() || join(process.cwd(), 'data'),
     maxFileBytes: (Number(env.SCRAWL_MAX_FILE_MB) || 1024) * 1024 * 1024,
     ownerEmail: env.SCRAWL_OWNER_EMAIL?.trim() || null,
-    appUrl: (env.SCRAWL_APP_URL?.trim() || 'https://app.scrawlnotes.com').replace(/\/+$/, ''),
+    appUrl: (env.SCRAWL_APP_URL?.trim() || 'https://app.scrawlwork.com').replace(/\/+$/, ''),
     calls: env.SCRAWL_CALLS?.trim().toLowerCase() !== 'off',
     callsIp: env.SCRAWL_CALLS_IP?.trim() || null,
   };

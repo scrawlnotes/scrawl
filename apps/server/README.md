@@ -55,7 +55,7 @@ up. The owner then opens spaces and invites people with links; no mail is sent.
 | `SCRAWL_URL` | The address the server is reached at, as links give it: `https://scrawl.example.com`. Required, and it must be HTTPS except for `http://localhost`. |
 | `SCRAWL_OWNER_EMAIL` | Only this email can set the server up. |
 | `SCRAWL_MAX_FILE_MB` | The largest file it takes, in MB. 1024 by default. |
-| `SCRAWL_APP_URL` | Where a link opened in a browser sends people. `https://app.scrawlnotes.com` by default. |
+| `SCRAWL_APP_URL` | Where a link opened in a browser sends people. `https://app.scrawlwork.com` by default. |
 | `SCRAWL_CALLS` | `off` turns voice and video calls off. On by default. |
 | `SCRAWL_CALLS_IP` | The machine's public IP, given to the devices for a call's media. Found by itself when empty; set it if calls do not connect. |
 | `PORT` | 8080 by default. |

@@ -8,7 +8,7 @@ import { isIosApp, isTauri } from './storage';
 // sign-in window, which comes back to the app's own address) and the tokens are asked for
 // by the desktop shell, since Microsoft refuses to give a desktop app's tokens to a web page; the
 // long-lived key stays in the system's credential store. In the browser the page goes to Microsoft
-// and comes back to /onedrive, the tokens are asked for through the Worker at app.scrawlnotes.com,
+// and comes back to /onedrive, the tokens are asked for through the Worker at app.scrawlwork.com,
 // which adds Scrawl's web secret, and the key, which lasts 90 days that way and is renewed with each
 // use, stays in the browser's storage. A key a page got for itself lasts a day; one kept from before
 // is renewed on opening as it was, once, and is a Worker's from then on. The access token is only
@@ -55,7 +55,7 @@ const PENDING = 'scrawl.signIn';
 /** In the browser: where Microsoft's sign-in comes back, OneDrive's and Outlook's, as Scrawl's web app is registered (design/cloud.md 8b). */
 export const BACK = '/onedrive';
 /** The Worker that adds Scrawl's web secret to the sign-in: its `/token` and `/refresh`. */
-const WORKER = 'https://app.scrawlnotes.com/microsoft';
+const WORKER = 'https://app.scrawlwork.com/microsoft';
 /** In the browser: the sign-in was renewed on opening in this session already, or tried. */
 const RENEWED = 'scrawl.signInRenewed';
 /** Microsoft ends a browser's key a day after it was given; it is renewed on opening after this long. */

@@ -8,9 +8,9 @@ import { openClicked } from './notificationClicks';
 // keeps a link until the page asks: one that started the app comes before the page.
 
 /** Scrawl on the web, for links made in an app. */
-export const APP_HOME = 'https://app.scrawlnotes.com';
-/** The addresses whose links open in the app: the new one too, which links take once it is everywhere. */
-const HOMES = [APP_HOME, 'https://app.scrawlwork.com'];
+export const APP_HOME = 'https://app.scrawlwork.com';
+/** The addresses whose links open in the app: the one before too, which links already sent carry. */
+const HOMES = [APP_HOME, 'https://app.scrawlnotes.com'];
 
 export type AppLink = { kind: 'chat'; href: string; accept?: string } | { kind: 'join'; link: string } | { kind: 'meet'; hash: string };
 

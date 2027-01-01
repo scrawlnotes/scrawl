@@ -84,7 +84,7 @@ export function makeServer(
     );
   }
   // A push service takes an https address or an email as who sends.
-  const subject = config.url.startsWith('https://') ? config.url : 'mailto:push@scrawlnotes.com';
+  const subject = config.url.startsWith('https://') ? config.url : 'mailto:push@scrawlwork.com';
   const push = new Push(db, live, chats, vapidKeys(join(config.data, 'vapid.json')), subject, config.url, options.sender, options.later);
   access.push = push;
   // An agent its owner mentions or answers wakes (design/agent-wake.md).

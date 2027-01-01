@@ -37,7 +37,7 @@ const REDIRECTS = 3;
 const MAX_TITLE = 200;
 const MAX_DESCRIPTION = 300;
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
-const AGENT = 'Mozilla/5.0 (compatible; ScrawlLinkPreview/1.0; +https://scrawlnotes.com)';
+const AGENT = 'Mozilla/5.0 (compatible; ScrawlLinkPreview/1.0; +https://scrawlwork.com)';
 
 /** Addresses that are not on the internet: this machine, its networks, and what is reserved. */
 const INSIDE = new BlockList();
