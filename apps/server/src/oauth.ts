@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { publicHost } from '@scrawlnotes/core';
 import { type Account, type Accounts, digestOf, Refused } from './auth';
+import { type Connections, logoOf } from './connections';
 import { type Db, transaction } from './db';
 
 // The server as its own authorization server, for the agents that reach it at /mcp (design/
@@ -8,8 +9,12 @@ import { type Db, transaction } from './db';
 // register themselves (DCR), a sign-in page of the server's own, access tokens that run out in
 // an hour and refresh tokens turned over on use. An agent connection is a device, so the bearer
 // check is the devices' check with the expiry added; only the digests of tokens and codes are kept.
+// The same pages let in an app that only posts in rooms (design/chat.md 36): it asks for the scope
+// `rooms`, the person chooses the spaces after they sign in, and what it gets is the connection's
+// own key, which is no device's and opens neither /mcp nor the API.
 
 export const SCOPE = 'scrawl';
+export const ROOMS = 'rooms';
 const ACCESS_MS = 60 * 60 * 1000;
 const REFRESH_MS = 90 * 24 * 60 * 60 * 1000;
 const CODE_MS = 10 * 60 * 1000;
@@ -39,6 +44,8 @@ export interface OAuthClient {
   id: string;
   name: string;
   redirectUris: string[];
+  /** The logo it registered with, as an address with the picture in it. */
+  logo?: string;
 }
 
 /** A sign-in under way: what was asked, checked, before the person is shown the page. */
@@ -136,10 +143,13 @@ const base64url = (data: Buffer) => data.toString('base64url');
 
 export class OAuth {
   private readonly docs = new Map<string, { client: OAuthClient; until: number }>();
+  /** Who signed in on the page and is choosing spaces, by a ticket in its form; gone with a restart, and then they sign in again. */
+  private readonly choosing = new Map<string, { client: string; account: string; until: number }>();
 
   constructor(
     private readonly db: Db,
     private readonly accounts: Accounts,
+    private readonly connections: Connections,
     private readonly url: string,
     private readonly now: () => number = Date.now,
     private readonly fetchDoc: typeof fetch = fetch,
@@ -176,17 +186,18 @@ export class OAuth {
       token_endpoint_auth_methods_supported: ['none'],
       client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true,
-      scopes_supported: [SCOPE, 'offline_access'],
+      scopes_supported: [SCOPE, ROOMS, 'offline_access'],
     };
   }
 
-  /** RFC 7591: a client registers itself with its name and where it may be sent back to; it gets an id and no secret. */
+  /** RFC 7591: a client registers itself with its name, where it may be sent back to and its logo; it gets an id and no secret. */
   register(body: { [key: string]: unknown }) {
     const uris = Array.isArray(body.redirect_uris) ? body.redirect_uris : [];
     if (uris.length === 0 || !uris.every(redirectValid)) throw new OAuthRefused(400, 'invalid_redirect_uri', 'redirect_uris must be https addresses, http on the loopback, or an app’s own scheme');
     const name = typeof body.client_name === 'string' ? body.client_name.trim().slice(0, 100) : '';
+    const logo = logoOf(body.logo_uri) ? (body.logo_uri as string) : null;
     const id = token();
-    this.db.prepare('INSERT INTO oauth_clients (id, name, redirect_uris, created_at) VALUES (?, ?, ?, ?)').run(id, name, JSON.stringify(uris), this.now());
+    this.db.prepare('INSERT INTO oauth_clients (id, name, redirect_uris, created_at, logo) VALUES (?, ?, ?, ?, ?)').run(id, name, JSON.stringify(uris), this.now(), logo);
     return {
       client_id: id,
       client_name: name,
@@ -201,9 +212,9 @@ export class OAuth {
   /** The client an id names: one that registered here, or one whose id is the address of its metadata document. */
   async client(id: string): Promise<OAuthClient> {
     if (/^https?:\/\//i.test(id)) return this.document(id);
-    const row = this.db.prepare('SELECT id, name, redirect_uris FROM oauth_clients WHERE id = ?').get(id) as { id: string; name: string; redirect_uris: string } | undefined;
+    const row = this.db.prepare('SELECT id, name, redirect_uris, logo FROM oauth_clients WHERE id = ?').get(id) as { id: string; name: string; redirect_uris: string; logo: string | null } | undefined;
     if (!row) throw new OAuthRefused(400, 'invalid_client', 'No such client; register first, or give a client id that is an https address');
-    return { id: row.id, name: row.name, redirectUris: JSON.parse(row.redirect_uris) as string[] };
+    return { id: row.id, name: row.name, redirectUris: JSON.parse(row.redirect_uris) as string[], ...(row.logo && { logo: row.logo }) };
   }
 
   /**
@@ -253,18 +264,40 @@ export class OAuth {
     const back = (code: string, message: string) => new OAuthRefused(400, code, message, sendBack(redirectUri, { error: code, error_description: message, ...(state !== null && { state }), iss: this.issuer }));
     if (params.response_type !== 'code') throw back('unsupported_response_type', 'Only response_type=code is supported');
     if (!params.code_challenge || (params.code_challenge_method ?? 'plain') !== 'S256') throw back('invalid_request', 'A code_challenge with code_challenge_method=S256 is needed');
-    if (params.resource !== undefined && params.resource !== this.resource) throw back('invalid_target', `The resource is ${this.resource}`);
     const scopes = (params.scope ?? '').split(/\s+/).filter(Boolean);
-    if (scopes.some((s) => s !== SCOPE && s !== 'offline_access')) throw back('invalid_scope', `The scopes here are ${SCOPE} and offline_access`);
+    const rooms = scopes.includes(ROOMS);
+    const resource = rooms ? this.url : this.resource;
+    if (params.resource !== undefined && params.resource !== resource) throw back('invalid_target', `The resource is ${resource}`);
+    if (rooms) {
+      if (scopes.length > 1) throw back('invalid_scope', `${ROOMS} is asked for alone`);
+      // One connection is one client's: everyone using the same metadata document would share it.
+      if (/^https?:/i.test(client.id)) throw back('unauthorized_client', `Register first to ask for ${ROOMS}`);
+      return { client, redirectUri, state, codeChallenge: params.code_challenge, scope: ROOMS };
+    }
+    if (scopes.some((s) => s !== SCOPE && s !== 'offline_access')) throw back('invalid_scope', `The scopes here are ${SCOPE}, ${ROOMS} and offline_access`);
     return { client, redirectUri, state, codeChallenge: params.code_challenge, scope: scopes.includes(SCOPE) || scopes.length === 0 ? SCOPE : '' };
   }
 
-  /** The person allowed it: a code for the client, which it turns into tokens within ten minutes, once. */
-  grant(request: AuthRequest, account: Account): string {
+  /** Someone signed in and goes on to choose the spaces: a ticket for that page, for ten minutes. */
+  choose(request: AuthRequest, account: Account): string {
+    for (const [ticket, each] of this.choosing) if (each.until < this.now()) this.choosing.delete(ticket);
+    const ticket = token();
+    this.choosing.set(ticket, { client: request.client.id, account: account.id, until: this.now() + CODE_MS });
+    return ticket;
+  }
+
+  /** Who a ticket is of; null when it ran out, or was given for another client. */
+  chooser(request: AuthRequest, ticket: string): Account | null {
+    const found = this.choosing.get(ticket);
+    return found && found.client === request.client.id && found.until >= this.now() ? this.accounts.get(found.account) : null;
+  }
+
+  /** The person allowed it: a code for the client, which it turns into tokens within ten minutes, once; with the spaces they chose, for an app that posts in rooms. */
+  grant(request: AuthRequest, account: Account, spaces?: string[]): string {
     const code = token();
     this.db
-      .prepare('INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, resource, account_id, scope, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(digestOf(code), request.client.id, request.redirectUri, request.codeChallenge, this.resource, account.id, request.scope, this.now(), this.now() + CODE_MS);
+      .prepare('INSERT INTO oauth_codes (code_hash, client_id, redirect_uri, code_challenge, resource, account_id, scope, created_at, expires_at, spaces) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(digestOf(code), request.client.id, request.redirectUri, request.codeChallenge, spaces ? this.url : this.resource, account.id, request.scope, this.now(), this.now() + CODE_MS, spaces ? JSON.stringify(spaces) : null);
     return sendBack(request.redirectUri, { code, ...(request.state !== null && { state: request.state }), iss: this.issuer });
   }
 
@@ -284,20 +317,28 @@ export class OAuth {
     const invalid = (message: string) => new OAuthRefused(400, 'invalid_grant', message);
     const code = form.code ?? '';
     const row = this.db.prepare('SELECT * FROM oauth_codes WHERE code_hash = ?').get(digestOf(code)) as
-      | { client_id: string; redirect_uri: string; code_challenge: string; resource: string; account_id: string; scope: string; expires_at: number; used_at: number | null; device_id: string | null }
+      | { client_id: string; redirect_uri: string; code_challenge: string; resource: string; account_id: string; scope: string; expires_at: number; used_at: number | null; device_id: string | null; spaces: string | null }
       | undefined;
     if (!row) throw invalid('The code is not one this server gave');
     if (row.used_at !== null) {
       // A code used twice was taken by someone: what it gave is ended.
       if (row.device_id) this.end(row.device_id);
+      if (row.spaces) this.connections.endKey(row.client_id);
       throw invalid('The code was used already');
     }
     if (row.expires_at < this.now()) throw invalid('The code ran out');
     if ((form.client_id ?? row.client_id) !== row.client_id) throw invalid('The code was given to another client');
     if (form.redirect_uri !== undefined && form.redirect_uri !== row.redirect_uri) throw invalid('The redirect address is not the one the code was given with');
     if (!form.code_verifier || base64url(createHash('sha256').update(form.code_verifier).digest()) !== row.code_challenge) throw invalid('The code verifier does not match');
-    if (form.resource !== undefined && form.resource !== row.resource) throw new OAuthRefused(400, 'invalid_target', `The resource is ${this.resource}`);
+    if (form.resource !== undefined && form.resource !== row.resource) throw new OAuthRefused(400, 'invalid_target', `The resource is ${row.resource}`);
     const account = this.accounts.get(row.account_id);
+    if (row.spaces) {
+      const spaces = JSON.parse(row.spaces) as string[];
+      return transaction(this.db, () => {
+        this.db.prepare('UPDATE oauth_codes SET used_at = ? WHERE code_hash = ?').run(this.now(), digestOf(code));
+        return { access_token: this.connections.grant(row.client_id, account, spaces), token_type: 'Bearer', scope: ROOMS };
+      });
+    }
     return transaction(this.db, () => {
       const client = this.clientName(row.client_id);
       const access = this.accounts.newDevice(account.id, client || 'Agent');

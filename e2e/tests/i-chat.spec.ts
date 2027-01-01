@@ -1,6 +1,6 @@
 import { type Page } from '@playwright/test';
-import { expect, joinSpace, test, typeInto } from '../fixtures';
-import { directMessage, inGeneral, invite, joinByLink, makeManager, person, SERVER, spaceWithInvite } from '../server';
+import { expect, joinSpace, phoneSettings, test, typeInto } from '../fixtures';
+import { directMessage, inGeneral, invite, joinByLink, makeManager, person, roomsApp, SERVER, spaceWithInvite } from '../server';
 
 // Two people who join and talk take longer than one device.
 test.describe.configure({ timeout: 90_000 });
@@ -253,7 +253,7 @@ test('a conversation’s right click has Settings…, Add to favorites, what it 
 });
 
 // New room from Chat's list: a space's + on a computer, the list's Add on a phone.
-async function newRoom(page: Page, phone: boolean, name: string) {
+async function newRoom(page: Page, phone: boolean, name: string, kind: 'public' | 'private' = 'public') {
   if (phone) {
     await page.getByRole('navigation', { name: 'Places' }).getByRole('button', { name: 'Chat' }).click();
     await page.getByRole('button', { name: 'Add', exact: true }).first().click();
@@ -261,16 +261,18 @@ async function newRoom(page: Page, phone: boolean, name: string) {
     const sheet = page.getByRole('dialog', { name: 'Create a room' });
     await sheet.getByRole('textbox', { name: 'Name' }).fill(name);
     await sheet.getByRole('button', { name: 'Next' }).click();
+    if (kind === 'private') await sheet.getByRole('radio', { name: /Private/ }).click();
     await sheet.getByRole('button', { name: 'Create' }).click();
     // The space's owner could be added.
     await page.getByRole('button', { name: 'Skip' }).click();
     return expect(sheet).toHaveCount(0);
   }
-  await page.getByRole('button', { name: 'Chat', exact: true }).click();
+  await page.getByRole('complementary').getByRole('button', { name: 'Chat', exact: true }).click();
   await page.locator('.gadd[aria-label="Add"]').first().click();
   await page.getByRole('menuitem', { name: 'New room…' }).click();
   const dialog = page.getByRole('dialog', { name: 'New room' });
   await dialog.locator('.ch-name input').fill(name);
+  if (kind === 'private') await dialog.getByRole('radio', { name: /Private/ }).click();
   await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(dialog).toHaveCount(0);
 }
@@ -497,6 +499,103 @@ test('a webhook is added in a room’s Settings, its address writes in the room 
   await expect(general.getByRole('button', { name: 'Add webhook…' })).toBeVisible();
   await expect(general.getByRole('button', { name: 'Delete this room' })).toHaveCount(0);
   await shot('general');
+});
+
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64');
+const LOGO = `data:image/png;base64,${PNG.toString('base64')}`;
+
+/** A space's page in Settings › Spaces. */
+async function openSpacePage(page: Page, phone: boolean, name: string) {
+  if (phone) await phoneSettings(page);
+  else await page.getByRole('button', { name: 'Settings', exact: true }).first().click();
+  await page.getByRole('button', { name: /^Spaces/ }).first().click();
+  // On a computer the space is in the sidebar under the window too.
+  await (phone ? page : page.getByRole('dialog', { name: 'Settings' })).getByRole('button', { name: new RegExp(`^${name}`) }).filter({ visible: true }).first().click();
+}
+
+test('an app let into a space on the server’s page posts in its rooms with its logo, in a private one once added, and stops as it is removed', async ({ app, phone }) => {
+  const shot = async (name: string, page = app) => {
+    if (phone) await page.waitForTimeout(600);
+    await page.screenshot({ path: `results/connections-${name}${phone ? '-phone' : ''}.png` });
+  };
+  const space = await spaceWithInvite('Sales');
+  const ada = person('Ada');
+  await joinSpace(app, space.link, ada, phone);
+  await makeManager(space.id, 'Ada');
+  await newRoom(app, phone, 'numbers');
+
+  // The app sends Ada to the server's page: she signs in and chooses the space.
+  const reports = await roomsApp('Reports', LOGO);
+  // A tab of its own, which is the server's page and not the app.
+  const tab = await app.context().newPage();
+  await tab.goto(reports.page);
+  await expect(tab.getByRole('heading', { name: 'Add Reports to your rooms?' })).toBeVisible();
+  await shot('sign-in', tab);
+  await tab.getByLabel('Email').fill(ada.email);
+  await tab.getByLabel('Password').fill(ada.password);
+  await tab.getByRole('button', { name: 'Continue' }).click();
+  await expect(tab.getByRole('heading', { name: 'Which spaces can Reports post in?' })).toBeVisible();
+  await expect(tab.getByRole('checkbox', { name: space.name })).toBeChecked();
+  await shot('spaces', tab);
+  await tab.route(`${reports.back}*`, (route) => route.fulfill({ contentType: 'text/html', body: 'Back in Reports' }));
+  await tab.getByRole('button', { name: 'Add Reports' }).click();
+  await expect(tab.getByText('Back in Reports')).toBeVisible();
+  const connected = await reports.connect(tab.url());
+  await tab.close();
+
+  const numbers = (await connected.rooms()).find((each) => each.name === 'numbers')!;
+  const head = '| Item | Warehouse | In stock | Reorder at | Missing | Supplier | Last order |\n| --- | --- | ---: | ---: | ---: | --- | --- |\n';
+  const rows = Array.from({ length: 10 }, (_, i) => `| Cordless drill ${i + 12}V | Ankara | ${i + 3} | 40 | ${37 - i} | Acme Tools | Dec ${i + 10} |`).join('\n');
+  expect(await connected.post(numbers.id, `**Items below reorder level**\n\n${head}${rows}\n\n32 more rows are in the file.`, { name: 'chart.png', type: 'image/png', bytes: PNG, width: 2, height: 2 })).toBe(200);
+  const message = app.locator('.ch-m[data-id]', { hasText: 'Items below reorder level' });
+  await expect(message.locator('.hd b')).toHaveText('Reports · App');
+  await expect(message.locator('.ch-face img')).toBeVisible();
+  await expect(message.locator('table tbody tr')).toHaveCount(10);
+  // On a phone the table is wider than the message, and scrolls in itself.
+  const box = await message.locator('.msg-tb').evaluate((each) => ({ scrolls: each.scrollWidth > each.clientWidth, page: document.documentElement.scrollWidth > window.innerWidth }));
+  expect(box).toEqual({ scrolls: !!phone, page: false });
+  await shot('room');
+  if (phone) await app.locator('.mb-back').last().click();
+
+  // A private room is not there for it until Ada adds it in the room's Info.
+  await newRoom(app, phone, 'founders', 'private');
+  expect((await connected.rooms()).map((each) => each.name).sort()).toEqual(['general', 'numbers']);
+  if (phone) {
+    await app.getByRole('button', { name: 'Info', exact: true }).click();
+    await app.getByRole('button', { name: /^Connections/ }).click();
+  } else {
+    await app.locator('.ch-head .ch-set').click();
+    await app.getByRole('dialog', { name: 'founders' }).getByRole('tab', { name: 'Settings' }).click();
+  }
+  const row = app.locator('.wh-r', { hasText: 'Reports' });
+  await expect(row).toContainText('Not in this room');
+  await shot('private');
+  await row.getByRole('button', { name: 'Add Reports' }).click();
+  await expect(row).toContainText('Added by Ada today');
+  await shot('private-added');
+  const founders = (await connected.rooms()).find((each) => each.name === 'founders')!;
+  expect(await connected.post(founders.id, 'Only for us')).toBe(200);
+  await row.getByRole('button', { name: 'Remove Reports' }).click();
+  await expect(row).toContainText('Not in this room');
+  expect(await connected.post(founders.id, 'Too late')).toBe(404);
+
+  // On the space's page, under its people: who added it, when it last wrote, and Remove.
+  if (phone) for (let i = 0; i < 3; i++) await app.locator('.mb-back').last().click();
+  else await app.getByRole('dialog', { name: 'founders' }).getByRole('button', { name: 'Close' }).click();
+  await openSpacePage(app, phone, space.name);
+  const listed = app.locator('.cn-list .st-li, .cn-list .mb-row');
+  await expect(listed).toContainText('Last message today at');
+  await listed.scrollIntoViewIfNeeded();
+  await shot('space');
+  if (phone) await listed.click();
+  else await listed.getByRole('button', { name: 'More' }).click();
+  await shot('space-menu');
+  await app.getByRole('menuitem', { name: `Remove from ${space.name}` }).click();
+  await expect(app.getByText('It can no longer post in any room of this space. What it wrote stays.')).toBeVisible();
+  await shot('remove');
+  await app.getByRole('button', { name: 'Remove', exact: true }).last().click();
+  await expect(listed).toHaveCount(0);
+  expect(await connected.post(numbers.id, 'Too late')).toBe(401);
 });
 
 test('on a phone a room’s Info page has Delete room, asked in a sheet', async ({ app, phone }) => {

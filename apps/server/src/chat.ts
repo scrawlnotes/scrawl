@@ -71,8 +71,11 @@ export interface Message {
   call?: CallState;
   /** A guest's message in a meeting's chat, under their name (design/calls.md 3.6); its author let them in. */
   guest?: { id: string; name: string };
-  /** Another app wrote it by a webhook of the room (design/chat.md 35), under its name; its author added the webhook. */
-  webhook?: { id: string; name: string };
+  /**
+   * Another app wrote it by a webhook of the room (design/chat.md 35), under its name; its author added the webhook.
+   * `app` when it was let into the space instead (36): whose logo is read at /connections/:id/picture, if it has one.
+   */
+  webhook?: { id: string; name: string; app?: { id: string; picture: boolean } };
   at: number;
   edited: number | null;
   deleted: number | null;
@@ -231,6 +234,8 @@ const MAX_PAGE = 200;
 const MAX_SHARED = 500;
 const CHANGES_PAGE = 500;
 const SEND_WINDOW_MS = 10_000;
+/** How long an app has to post a file it uploaded. */
+const APP_UPLOAD_MS = 60 * 60 * 1000;
 const SEND_MAX = 30;
 const TYPING_MS = 2_500;
 
@@ -571,6 +576,7 @@ export class Chats {
     this.db.prepare('DELETE FROM messages WHERE chat_id = ?').run(id);
     this.db.prepare('DELETE FROM chat_members WHERE chat_id = ?').run(id);
     this.db.prepare('DELETE FROM webhooks WHERE chat_id = ?').run(id);
+    this.db.prepare('DELETE FROM connection_rooms WHERE chat_id = ?').run(id);
     this.db.prepare('DELETE FROM chats WHERE id = ?').run(id);
     this.nextRev();
     // What each sender uploaded to send here is no longer theirs to fetch; a file they sent elsewhere they still reach through that message.
@@ -848,17 +854,17 @@ export class Chats {
 
   // ---------- webhooks (design/chat.md 35) ----------
 
-  /** A room whose webhooks someone sees and changes: whoever opened it and its space's managers; in the general room, the managers. */
-  private webhookRoom(by: Account, id: string): ChatRow {
+  /** A room whose webhooks and apps someone sees and changes: whoever opened it and its space's managers; in the general room, the managers. */
+  hookRoom(by: Account, id: string): ChatRow {
     const chat = this.see(id, by.id);
     if (chat.kind === 'direct') throw new Refused(400, 'direct', 'Only a room has webhooks');
     notMeeting(chat);
-    if ((chat.general || chat.created_by !== by.id) && !this.spaces.manages(chat.space_id!, by)) throw new Refused(403, 'not-allowed', 'Only whoever opened the room and the managers of its space see its webhooks');
+    if ((chat.general || chat.created_by !== by.id) && !this.spaces.manages(chat.space_id!, by)) throw new Refused(403, 'not-allowed', 'Only whoever opened the room and the managers of its space see its webhooks and apps');
     return chat;
   }
 
   webhooks(by: Account, id: string): Webhook[] {
-    const chat = this.webhookRoom(by, id);
+    const chat = this.hookRoom(by, id);
     return this.db
       .prepare('SELECT id, name, added_by AS addedBy, added_at AS addedAt, used_at AS usedAt FROM webhooks WHERE chat_id = ? AND key_hash IS NOT NULL ORDER BY added_at, rowid')
       .all(chat.id) as unknown as Webhook[];
@@ -866,7 +872,7 @@ export class Chats {
 
   /** Adds a webhook; its key is given here and never again. */
   addWebhook(by: Account, id: string, input: { name?: unknown }): { webhook: Webhook; key: string } {
-    const chat = this.webhookRoom(by, id);
+    const chat = this.hookRoom(by, id);
     if (chat.archived_at !== null) throw new Refused(410, 'archived', 'This room is archived');
     const name = typeof input.name === 'string' ? input.name.trim().replace(/\s+/g, ' ') : '';
     if (!name || name.length > MAX_NAME) throw new Refused(400, 'bad-name', `A webhook has a name of ${MAX_NAME} characters at most`);
@@ -878,7 +884,7 @@ export class Chats {
 
   /** Ends a webhook's key; what it wrote stays, under its name. */
   removeWebhook(by: Account, id: string, webhook: string) {
-    const chat = this.webhookRoom(by, id);
+    const chat = this.hookRoom(by, id);
     this.db.prepare('UPDATE webhooks SET key_hash = NULL WHERE id = ? AND chat_id = ?').run(webhook, chat.id);
   }
 
@@ -895,7 +901,10 @@ export class Chats {
    */
   webhookMessage(key: string, words: unknown): Message {
     const hook = this.webhookOf(key);
-    const chat = this.row(hook.chat_id);
+    return this.hooked(hook, this.row(hook.chat_id), words, []);
+  }
+
+  private hooked(hook: { id: string; added_by: string }, chat: ChatRow, words: unknown, files: ChatFile[]): Message {
     if (chat.archived_at !== null) throw new Refused(410, 'archived', 'This room is archived');
     if (typeof words !== 'string' || !words.trim()) throw new Refused(400, 'empty', 'Send JSON with the message in "text"');
     const body = withMentions(words, this.listeners(chat).map((id) => ({ id, name: this.nameOf(id) })), true);
@@ -911,6 +920,7 @@ export class Chats {
         .prepare('INSERT INTO messages (id, chat_id, seq, author_id, webhook_id, body, mentions_room, created_at, rev, preview_url, preview_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(messageId, chat.id, seq, hook.added_by, hook.id, body, ROOM_LINK.test(body) ? 1 : 0, this.now(), rev, link, link ? 'looking' : null);
       this.writeMentions(messageId, mentions);
+      this.writeFiles(messageId, files);
       this.index(messageId);
       this.db.prepare('UPDATE webhooks SET used_at = ? WHERE id = ?').run(this.now(), hook.id);
       return this.messageRow(messageId)!;
@@ -919,6 +929,50 @@ export class Chats {
     this.onSent?.(chat.id, row.id);
     if (link) void this.links?.kick();
     return told;
+  }
+
+  // ---------- apps let into a space (design/chat.md 36) ----------
+
+  /** The rooms an app posts in: its spaces' public ones, and the private ones it was added to. */
+  private appRows(connection: string): (ChatRow & { let_by: string })[] {
+    return this.db
+      .prepare(
+        `SELECT c.*, s.added_by AS let_by FROM chats c JOIN connection_spaces s ON s.space_id = c.space_id
+         WHERE s.connection_id = ?1 AND c.meeting_id IS NULL
+           AND (c.kind = 'public' OR (c.kind = 'private' AND EXISTS (SELECT 1 FROM connection_rooms r WHERE r.connection_id = ?1 AND r.chat_id = c.id)))
+         ORDER BY c.general DESC, c.name COLLATE NOCASE`,
+      )
+      .all(connection) as unknown as (ChatRow & { let_by: string })[];
+  }
+
+  /** The same as the app reads them: their names and how many people are in each, and nothing of what is written there. */
+  appRooms(connection: string): { id: string; name: string; kind: 'public' | 'private'; space: { id: string; name: string }; people: number }[] {
+    const names = new Map<string, string>();
+    const spaceName = (id: string) => names.get(id) ?? (names.set(id, (this.db.prepare('SELECT name FROM spaces WHERE id = ?').get(id) as { name: string }).name), names.get(id)!);
+    return this.appRows(connection)
+      .filter((chat) => chat.archived_at === null)
+      .map((chat) => ({ id: chat.id, name: chat.name, kind: chat.kind as 'public' | 'private', space: { id: chat.space_id!, name: spaceName(chat.space_id!) }, people: this.listeners(chat).length }));
+  }
+
+  /** What an app says in one of its rooms: words and files it uploaded, under its name, as a webhook's message is kept. */
+  appMessage(app: { id: string; name: string }, room: string, input: { text?: unknown; files?: unknown }): Message {
+    const chat = this.appRows(app.id).find((each) => each.id === room);
+    if (!chat) throw new Refused(404, 'no-room', 'This app cannot post in this room');
+    const files = this.filesFrom(input.files, app.id);
+    const hook = `wh-${randomBytes(8).toString('hex')}`;
+    this.db
+      .prepare('INSERT INTO webhooks (id, chat_id, name, added_by, added_at, connection_id) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING')
+      .run(hook, chat.id, app.name, chat.let_by, this.now(), app.id);
+    const row = this.db.prepare('SELECT id, added_by FROM webhooks WHERE connection_id = ? AND chat_id = ?').get(app.id, chat.id) as { id: string; added_by: string };
+    return this.hooked(row, chat, input.text, files);
+  }
+
+  /** A file an app will post: its own to attach for an hour, since it may be going to several rooms; what no message took by then leaves the disk. */
+  appUpload(app: string, taken: Taken): { hash: string; size: number } {
+    const done = this.upload(app, taken);
+    const old = this.db.prepare('DELETE FROM chat_uploads WHERE account_id = ? AND at < ? RETURNING hash').all(app, this.now() - APP_UPLOAD_MS) as { hash: string }[];
+    for (const hash of this.unused(old.map((row) => row.hash))) this.blobs.remove(hash);
+    return done;
   }
 
   /** The name a webhook's message is under; null for a message no webhook wrote. */
@@ -1385,7 +1439,7 @@ export class Chats {
   /** Keeps a file someone sent, for them to attach to a message. */
   upload(account: string, taken: Taken): { hash: string; size: number } {
     this.blobs.keep(taken);
-    this.db.prepare('INSERT INTO chat_uploads (hash, account_id, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(taken.hash, account, this.now());
+    this.db.prepare('INSERT INTO chat_uploads (hash, account_id, at) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET at = excluded.at').run(taken.hash, account, this.now());
     return { hash: taken.hash, size: taken.size };
   }
 
@@ -1771,7 +1825,15 @@ export class Chats {
     const calls = callStates(this.db, rows.map((row) => row.call_id).filter((each): each is string => each !== null));
     const guestIds = [...new Set(rows.map((row) => row.guest_id).filter((each): each is string => each !== null))];
     const guestNames = new Map(guestIds.length ? (this.db.prepare(`SELECT id, name FROM guests WHERE id IN (${marks(guestIds.length)})`).all(...guestIds) as { id: string; name: string }[]).map((row) => [row.id, row.name]) : []);
-    const webhooks = new Map([...new Set(rows.map((row) => row.webhook_id))].flatMap((id) => (id === null ? [] : [[id, this.webhookName(id)!] as const])));
+    const hookOf = this.db.prepare(
+      'SELECT w.id, w.name, w.connection_id, o.logo IS NOT NULL AS picture FROM webhooks w LEFT JOIN connections c ON c.id = w.connection_id LEFT JOIN oauth_clients o ON o.id = c.client_id WHERE w.id = ?',
+    );
+    const webhooks = new Map<string, Message['webhook']>();
+    for (const row of rows) {
+      if (row.webhook_id === null || webhooks.has(row.webhook_id)) continue;
+      const hook = hookOf.get(row.webhook_id) as { id: string; name: string; connection_id: string | null; picture: number } | undefined;
+      webhooks.set(row.webhook_id, { id: row.webhook_id, name: hook?.name ?? 'Webhook', ...(hook?.connection_id && { app: { id: hook.connection_id, picture: hook.picture === 1 } }) });
+    }
     const quoted = [...new Set(rows.map((row) => row.reply_to).filter((each): each is string => each !== null))];
     const quotes = new Map<string, Message['replyTo']>();
     if (quoted.length) {
@@ -1799,7 +1861,7 @@ export class Chats {
       ...(row.preview_state === 'done' && row.preview && { preview: JSON.parse(row.preview) as LinkPreview }),
       ...(row.call_id && calls.has(row.call_id) && { call: calls.get(row.call_id)! }),
       ...(row.guest_id && { guest: { id: row.guest_id, name: guestNames.get(row.guest_id) ?? 'Guest' } }),
-      ...(row.webhook_id && { webhook: { id: row.webhook_id, name: webhooks.get(row.webhook_id)! } }),
+      ...(row.webhook_id && { webhook: webhooks.get(row.webhook_id)! }),
       at: row.created_at,
       edited: row.edited_at,
       deleted: row.deleted_at,

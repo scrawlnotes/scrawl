@@ -9,7 +9,7 @@ import { Marked } from 'marked';
 // run; a picture's address is not loaded, for a message must not reach out on its own; a web or
 // mail address opens in the browser; a mention is a chip with the name it was written with; a
 // note, a task or a card is a chip that opens it (3.7); a code block has its language, Copy, and
-// past fifteen lines it is folded (4).
+// past fifteen lines it is folded (4); a table scrolls in itself (36).
 
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -84,6 +84,12 @@ reader.use({
         `<pre class="msg-code"${lang ? ` data-lang="${escapeHtml(lang)}"` : ''}><code>${escapeHtml(token.text)}</code></pre>` +
         `${long ? `<button type="button" class="msg-more" data-act="more">${escapeHtml(t('chat.showLines', { count: lines }))}</button>` : ''}</div>`
       );
+    },
+    // Wider than the conversation, it scrolls in itself.
+    table(token) {
+      const row = (cells: typeof token.header, tag: 'th' | 'td') =>
+        `<tr>${cells.map((cell) => `<${tag}${cell.align === 'right' ? ' class="r"' : cell.align === 'center' ? ' class="c"' : ''}>${this.parser.parseInline(cell.tokens)}</${tag}>`).join('')}</tr>`;
+      return `<div class="msg-tb"><table><thead>${row(token.header, 'th')}</thead><tbody>${token.rows.map((cells) => row(cells, 'td')).join('')}</tbody></table></div>`;
     },
     heading(token) {
       return `<p class="msg-h">${this.parser.parseInline(token.tokens)}</p>`;

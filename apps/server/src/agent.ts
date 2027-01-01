@@ -7,8 +7,8 @@ import { type Reads, ServerFs } from './agentfs';
 import type { Parts } from './app';
 import { type Account, Refused } from './auth';
 import { callLine, type ChatInfo, type Message } from './chat';
-import { OAuthRefused, SCOPE } from './oauth';
-import { authorizePage, oauthErrorPage } from './pages';
+import { type AuthRequest, OAuthRefused, ROOMS, SCOPE } from './oauth';
+import { authorizePage, noSpacePage, oauthErrorPage, spacesPage } from './pages';
 import { VERSION } from './config';
 
 // The agent's door into the server (design/agent.md, 7): /mcp, where an agent with a token
@@ -34,7 +34,7 @@ export function methodsOf(body: string): string[] {
 }
 
 export function agentRoutes(app: Hono<Env>, parts: Parts, addressOf: (c: Context) => string) {
-  const { config, oauth, accounts, spaces, files, blobs, live, chats, wakes, access } = parts;
+  const { config, oauth, connections, accounts, spaces, files, blobs, live, chats, wakes, access } = parts;
   const now = parts.now;
   const host = new URL(config.url).host;
   const open = cors({ origin: '*', allowHeaders: ['Authorization', 'Content-Type', 'Accept', 'Mcp-Protocol-Version', 'Mcp-Session-Id'], allowMethods: ['GET', 'POST', 'DELETE', 'OPTIONS'], exposeHeaders: ['WWW-Authenticate', 'Mcp-Session-Id'], maxAge: 86400 });
@@ -71,14 +71,26 @@ export function agentRoutes(app: Hono<Env>, parts: Parts, addressOf: (c: Context
 
   // ---------- the sign-in page ----------
 
-  const view = (params: { [key: string]: string | undefined }, client: string, extra: { email?: string; error?: string } = {}) =>
-    authorizePage({
-      host,
-      version: VERSION,
-      client: client || 'This agent',
-      fields: Object.fromEntries(Object.entries(params).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && !['email', 'password', 'decision'].includes(entry[0]))),
-      ...extra,
-    });
+  /** What every page of a sign-in has: the server, who asks, and the request, carried through the form. */
+  const shared = (params: { [key: string]: string | undefined }, { client, scope }: AuthRequest) => ({
+    host,
+    version: VERSION,
+    client: client.name || (scope === ROOMS ? 'This app' : 'This agent'),
+    logo: client.logo,
+    fields: Object.fromEntries(Object.entries(params).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && !['email', 'password', 'decision', 'ticket', 'space'].includes(entry[0]))),
+  });
+  const view = (params: { [key: string]: string | undefined }, request: AuthRequest, extra: { email?: string; error?: string } = {}) =>
+    authorizePage({ ...shared(params, request), rooms: request.scope === ROOMS, ...extra });
+
+  /**
+   * After the sign-in, for an app that posts in rooms (design/chat.md 36): the spaces it may post in,
+   * of those this person manages; with none, whom to ask.
+   */
+  const choose = (params: { [key: string]: string | undefined }, request: AuthRequest, account: Account, error?: string) => {
+    const { spaces: list, others } = connections.choices(account, request.client.id);
+    if (!list.length) return noSpacePage({ ...shared(params, request), others });
+    return spacesPage({ ...shared(params, request), spaces: list, others: others.map((each) => each.name), ticket: oauth.choose(request, account), error });
+  };
 
   const cannot = (c: Context, error: unknown): Response => {
     if (error instanceof OAuthRefused) {
@@ -92,14 +104,15 @@ export function agentRoutes(app: Hono<Env>, parts: Parts, addressOf: (c: Context
     const params = stringsOf(c.req.query());
     try {
       const request = await oauth.start(params);
-      return c.html(view(params, request.client.name));
+      return c.html(view(params, request));
     } catch (error) {
       return cannot(c, error);
     }
   });
 
   app.post('/oauth/authorize', async (c) => {
-    const form = stringsOf(await c.req.parseBody());
+    const body = await c.req.parseBody({ all: true });
+    const form = stringsOf(body);
     let request;
     try {
       request = await oauth.start(form);
@@ -107,11 +120,20 @@ export function agentRoutes(app: Hono<Env>, parts: Parts, addressOf: (c: Context
       return cannot(c, error);
     }
     if (form.decision === 'deny') return c.redirect(oauth.denied(request), 302);
+    if (request.scope === ROOMS && form.ticket !== undefined) {
+      const account = oauth.chooser(request, form.ticket);
+      if (!account) return c.html(view(form, request, { error: 'That took too long; sign in again' }), 401);
+      const mine = connections.choices(account, request.client.id).spaces.map((space) => space.id);
+      const chosen = [body.space].flat().filter((id): id is string => typeof id === 'string' && mine.includes(id));
+      if (!chosen.length) return c.html(choose(form, request, account, 'Choose at least one space'), 400);
+      return c.redirect(oauth.grant(request, account, chosen), 302);
+    }
     try {
       const account = await accounts.verifyPassword({ email: form.email, password: form.password }, addressOf(c));
+      if (request.scope === ROOMS) return c.html(choose(form, request, account));
       return c.redirect(oauth.grant(request, account), 302);
     } catch (error) {
-      if (error instanceof Refused) return c.html(view(form, request.client.name, { email: form.email, error: error.message }), error.status === 429 ? 429 : 401);
+      if (error instanceof Refused) return c.html(view(form, request, { email: form.email, error: error.message }), error.status === 429 ? 429 : 401);
       throw error;
     }
   });
@@ -170,7 +192,7 @@ export function agentRoutes(app: Hono<Env>, parts: Parts, addressOf: (c: Context
       chat: row.chat,
       at: row.at,
       // Another app's words are said to be so: they are no person's.
-      author: row.webhook ? `${row.webhook.name} (webhook)` : (names.get(row.author) ?? 'Someone'),
+      author: row.webhook ? `${row.webhook.name} (${row.webhook.app ? 'app' : 'webhook'})` : (names.get(row.author) ?? 'Someone'),
       agent: row.agentName,
       // A call's message has no words of its own: it is said as a line (design/calls.md 9).
       text: row.call ? callLine(row.call, (id) => names.get(id) ?? 'Someone') : row.body,

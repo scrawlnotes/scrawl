@@ -6,6 +6,7 @@ import { Face, namesOf, others, shortDay, timeOf, titleOf } from './ChatFaces';
 import { clock } from './chatMedia';
 import { isAudio, isImage, isVideo, NotifyBanner } from './ChatParts';
 import { InfoBody, type InfoTab, MediaThumb, useChatInfo } from './ChatRooms';
+import { PhoneRoomConnections } from './Connections';
 import { PhoneWebhooks } from './Webhooks';
 import { alertsElsewhere, CHIPS, chosen, fits, listed, loadChip, loadSpace, saveChip, saveSpace, type SpaceChoice, spaceChoices, spaceHues, spaceLetters, type Where, within } from './chatFilter';
 import { isNewRoom } from './chatOpened';
@@ -445,7 +446,12 @@ function InfoPage({ server, chat, menu, say, onPart, onLeft, onClose }: {
           {row('audio', t('chat.voiceTab'), count(info.voice.length), () => onPart('voice'))}
           {row('link', t('chat.links'), count(info.links.length), () => onPart('links'))}
         </div>
-        {info.hooks.list && <div className="mb-group">{row('webhook', t('chat.webhooks'), String(info.hooks.list.length), () => onPart('webhooks'))}</div>}
+        {(!!info.apps.list?.length || info.hooks.list) && (
+          <div className="mb-group">
+            {!!info.apps.list?.length && row('plug', t('chat.connections'), String(info.apps.list.filter((each) => each.added).length || t('chat.connectionsNone')), () => onPart('connections'))}
+            {info.hooks.list && row('webhook', t('chat.webhooks'), String(info.hooks.list.length), () => onPart('webhooks'))}
+          </div>
+        )}
         <div className="mb-group">
           <button type="button" className="mb-fr" disabled={info.exporting} onClick={() => void info.exportIt()}>
             <Icon name="download" />
@@ -484,7 +490,7 @@ function InfoPage({ server, chat, menu, say, onPart, onLeft, onClose }: {
   );
 }
 
-/** A part of a conversation's Info as a page: its people, its photos and videos, files, recordings, links, its webhooks, or About. */
+/** A part of a conversation's Info as a page: its people, its photos and videos, files, recordings, links, its apps, its webhooks, or About. */
 export function PhoneChatPart({ url, chat: id, tab, say, onJump, addingHook, onAddingHook }: {
   url: string;
   chat: string;
@@ -513,6 +519,7 @@ function PartPage({ server, chat, tab, say, onJump, addingHook, onAddingHook }: 
 }) {
   const info = useChatInfo({ server, chat, say, onLeft: () => undefined, onClose: () => undefined });
   if (tab === 'webhooks') return <PhoneWebhooks server={server} chat={chat} hooks={info.hooks} nameOf={namesOf(server)} say={say} adding={addingHook} onAdding={onAddingHook} />;
+  if (tab === 'connections') return <PhoneRoomConnections server={server} chat={chat} apps={info.apps} say={say} />;
   return (
     <div className="chp-part">
       <InfoBody server={server} chat={chat} tab={tab} info={info} nameOf={namesOf(server)} say={say} onJump={onJump} phone />
@@ -522,4 +529,4 @@ function PartPage({ server, chat, tab, say, onJump, addingHook, onAddingHook }: 
 
 /** What a part of Info is called, as its page's title. */
 export const partName = (tab: InfoTab) =>
-  ({ about: t('chat.settings'), people: t('chat.people'), media: t('chat.media'), files: t('chat.files'), voice: t('chat.voiceTab'), links: t('chat.links'), webhooks: t('chat.webhooks'), settings: t('chat.settings') })[tab];
+  ({ about: t('chat.settings'), people: t('chat.people'), media: t('chat.media'), files: t('chat.files'), voice: t('chat.voiceTab'), links: t('chat.links'), connections: t('chat.connections'), webhooks: t('chat.webhooks'), settings: t('chat.settings') })[tab];

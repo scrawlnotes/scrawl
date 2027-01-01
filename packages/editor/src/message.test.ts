@@ -35,6 +35,12 @@ describe('a message as HTML', () => {
     expect(long).toContain('Show all 20 lines');
   });
 
+  it('draws a table in a box of its own, its columns aligned as written', () => {
+    const html = messageHtml('**Sales**\n\n| Region | Net |\n| --- | ---: |\n| <b>Ege</b> | 12 |\n\n2 more rows');
+    expect(html).toContain('<div class="msg-tb"><table><thead><tr><th>Region</th><th class="r">Net</th></tr></thead><tbody><tr><td>&lt;b&gt;Ege&lt;/b&gt;</td><td class="r">12</td></tr></tbody></table></div>');
+    expect(html).toContain('2 more rows');
+  });
+
   it('makes a note, a task or a card a chip that opens it, and a message’s address a link in the app', () => {
     const chip = messageHtml('[SCR-41 Agent guide](scrawl:item/card/sp-acme/Roadmap.board.json?id=c1 "Roadmap · Review")');
     expect(chip).toContain('<button type="button" class="msg-chip" data-href="scrawl:item/card/sp-acme/Roadmap.board.json?id=c1" data-kind="card">');

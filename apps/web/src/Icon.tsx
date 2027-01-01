@@ -412,6 +412,8 @@ const shapes = {
     </>
   ),
   /** A box with its lid: a room archived; with an arrow out of it, unarchived. */
+  // An app let into a space, which posts in its rooms.
+  plug: <path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5" />,
   // A message with what comes into it: another app writing in a room.
   webhook: (
     <>

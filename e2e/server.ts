@@ -51,6 +51,31 @@ export async function makeManager(space: string, name: string): Promise<void> {
 
 const form = (fields: Record<string, string>) => ({ method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(fields).toString(), redirect: 'manual' as const });
 
+/** An app that posts in rooms (design/chat.md 36), registered with a logo: the address its "Add" opens, and the key it gets from where the page sends the person back. */
+export async function roomsApp(name: string, logo: string) {
+  const redirect = 'http://localhost:65000/callback';
+  const registered = (await (await fetch(`${SERVER}/oauth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: name, redirect_uris: [redirect], logo_uri: logo }) })).json()) as { client_id: string };
+  const verifier = randomBytes(32).toString('base64url');
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+  const params = { client_id: registered.client_id, redirect_uri: redirect, response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256', state: 'e2e', scope: 'rooms' };
+  return {
+    page: `${SERVER}/oauth/authorize?${new URLSearchParams(params).toString()}`,
+    back: redirect,
+    connect: async (url: string) => {
+      const code = new URL(url).searchParams.get('code')!;
+      const { access_token: key } = (await (await fetch(`${SERVER}/oauth/token`, form({ grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirect, client_id: registered.client_id }))).json()) as { access_token: string };
+      const ask = async (path: string, init: RequestInit = {}) => fetch(`${SERVER}/app/v1${path}`, { ...init, headers: { authorization: `Bearer ${key}` } });
+      return {
+        rooms: async () => (await (await ask('/rooms')).json()) as { id: string; name: string; kind: string }[],
+        post: async (room: string, text: string, file?: { name: string; type: string; bytes: Uint8Array<ArrayBuffer>; width?: number; height?: number }) => {
+          const files = file ? [{ hash: ((await (await ask('/files', { method: 'POST', body: file.bytes })).json()) as { hash: string }).hash, name: file.name, type: file.type, width: file.width, height: file.height }] : [];
+          return (await ask(`/rooms/${room}/messages`, { method: 'POST', body: JSON.stringify({ text, files }) })).status;
+        },
+      };
+    },
+  };
+}
+
 /**
  * An agent of a person on the test server, as Claude connects: it registers, the person signs in on the
  * server's page and allows it, and its code becomes a token. Gives a caller of the server's MCP tools.

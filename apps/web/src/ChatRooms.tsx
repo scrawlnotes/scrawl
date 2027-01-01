@@ -12,6 +12,7 @@ import { observeVisible } from './Files';
 import { Icon } from './Icon';
 import { ActionSheet } from './sheets';
 import { saveFile } from './storage';
+import { RoomConnectionsCard, useRoomConnections } from './Connections';
 import { useWebhooks, WebhooksCard } from './Webhooks';
 
 // Rooms (design/chat.md, 2 and 8.1; design/mockups.html, Messaging): New room, Browse rooms and
@@ -378,7 +379,7 @@ export function NewMessageDialog({ server, onDone, onClose }: { server: ChatServ
   );
 }
 
-export type InfoTab = 'about' | 'people' | 'media' | 'files' | 'voice' | 'links' | 'webhooks' | 'settings';
+export type InfoTab = 'about' | 'people' | 'media' | 'files' | 'voice' | 'links' | 'connections' | 'webhooks' | 'settings';
 
 const NOTIFY: ChatNotify[] = ['all', 'mentions', 'off'];
 
@@ -458,6 +459,7 @@ export function useChatInfo({ server, chat, say, onLeft, onClose }: { server: Ch
   const [asking, setAsking] = useState<'leave' | 'archive' | 'delete' | null>(null);
   const [exporting, setExporting] = useState(false);
   const hooks = useWebhooks(server, chat);
+  const apps = useRoomConnections(server, chat);
   useEffect(() => {
     let live = true;
     one.shared(chat.id).then(
@@ -525,6 +527,7 @@ export function useChatInfo({ server, chat, say, onLeft, onClose }: { server: Ch
   return {
     shared,
     hooks,
+    apps,
     media: shared?.files.filter((each) => isImage(each.file) || isVideo(each.file)) ?? [],
     files: shared?.files.filter((each) => !isImage(each.file) && !isVideo(each.file) && !isAudio(each.file)) ?? [],
     voice: shared?.files.filter((each) => isAudio(each.file)) ?? [],
@@ -631,7 +634,7 @@ export function InfoBody({ server, chat, tab, info, nameOf, say, onJump, phone =
  * name large, what it tells this person as a button under them, then tabs. About holds cards: its name
  * and topic, each with Edit for whoever may change them, who opened it, Leave room, Export; a direct
  * message's About has Export and Hide conversation. People, what was shared in it, each going to its
- * message; and Settings, for whoever opened the room and its space's managers: its webhooks, public or
+ * message; and Settings, for whoever opened the room and its space's managers: its apps and webhooks, public or
  * private, Archive room for everyone and Delete this room. The general room's has only its webhooks.
  */
 export function ChatInfoDialog({ server, chat, tab: first, nameOf, menu, onJump, onLeft, say, onClose }: {
@@ -821,7 +824,7 @@ function InfoAbout({ chat, info, nameOf, onEdit }: { chat: ChatInfo; info: ChatI
 }
 
 /**
- * Info's Settings, for whoever opened the room and its space's managers: its webhooks; public or private, asked
+ * Info's Settings, for whoever opened the room and its space's managers: a private room's apps; its webhooks; public or private, asked
  * first; Archive room for everyone, or Unarchive room; Delete this room, asked first with a box to tick.
  */
 function InfoSettings({ server, chat, info, nameOf, say }: { server: ChatServer; chat: ChatInfo; info: ChatInfoState; nameOf: (id: string) => string; say: (text: string) => void }) {
@@ -837,6 +840,7 @@ function InfoSettings({ server, chat, info, nameOf, say }: { server: ChatServer;
   return (
     <>
       {chat.archived !== null && <ArchivedNote at={chat.archived} />}
+      {!!info.apps.list?.length && <RoomConnectionsCard server={server} chat={chat} apps={info.apps} say={say} />}
       {info.hooks.list && <WebhooksCard server={server} chat={chat} hooks={info.hooks} nameOf={nameOf} say={say} />}
       {info.canArchive && (
         <div className="ci-card">

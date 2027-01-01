@@ -3488,6 +3488,33 @@ p { margin: 0; max-width: 68ch; }
 .mb-form p.wh-p { margin: 10px 14px 14px; color: var(--m-faint); font-size: 13.5px; line-height: 1.45; }
 .mb-form .mb-fr.wh-copy { justify-content: center; color: var(--m-accent); font-weight: 600; }
 .mock .mb-form .mb-fr.wh-copy svg { color: var(--m-accent); }
+/* an app added to a space (Jan 1, a draft): its own mark in the square; a table in a message scrolls in itself */
+.ch-f.xap { border-radius: 8px; background: #13254a; color: #e3b75a; }
+.mock .ch-f.xap svg { width: 68%; height: 68%; stroke: currentColor; stroke-linecap: round; fill: none; }
+.ch-tb { max-width: 620px; margin: 6px 0; overflow-x: auto; border: 1px solid var(--m-line); border-radius: 8px; }
+.ch-tb table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.ch-tb :is(th, td) { padding: 5px 12px; text-align: left; white-space: nowrap; }
+.ch-tb th { background: var(--m-side); color: var(--m-dim); font-weight: 600; }
+.ch-tb tr + tr td, .ch-tb tbody td { border-top: 1px solid var(--m-line); }
+.ch-tb .r { text-align: right; }
+.mock svg.xap-pic { display: block; width: 460px; max-width: 100%; height: auto; fill: #5b6472; stroke: none; margin: 6px 0 3px; border: 1px solid var(--m-line); border-radius: 8px; background: #fff; }
+.xap-two { display: flex; flex-direction: column; gap: 2px; margin: 4px 0; }
+.xap-sps { display: flex; flex-direction: column; width: 100%; min-width: 380px; margin-top: 6px; overflow: hidden; border: 1px solid var(--m-line); border-radius: 9px; background: var(--m-side); text-align: left; }
+.xap-sps .s { display: flex; align-items: center; gap: 11px; padding: 9px 13px; }
+.xap-sps .s + .s { border-top: 1px solid var(--m-line); }
+.xap-sps b { flex: 1; color: var(--m-fg); font-weight: 500; }
+.xap-sps small { color: var(--m-dim); font-size: 12px; }
+.xap-sps .bx { display: grid; place-items: center; flex: none; width: 16px; height: 16px; box-sizing: border-box; border: 1.5px solid var(--m-faint); border-radius: 4px; }
+.xap-sps .bx.on { border: 0; background: var(--m-accent); color: var(--m-on-accent); }
+.mock .xap-sps .bx svg { width: 12px; height: 12px; stroke-width: 3; }
+.jn .xap-mk { display: flex; align-items: center; gap: 12px; color: var(--m-faint); }
+.jn .xap-mk .ch-f { width: 44px; height: 44px; border-radius: 11px; }
+.jn .jn-acts.xap { width: 100%; margin-top: 8px; }
+.st-li .ch-f.xap { width: 18px; height: 18px; border-radius: 5px; }
+.mb-row .ch-f.xap, .mb-acts .hd .ch-f.xap { display: grid; flex: none; width: 34px; height: 34px; border-radius: 9px; }
+.mock .chp-msgs svg.xap-pic { width: 290px; }
+.xap-web { display: flex; flex-direction: column; align-items: center; height: 100%; box-sizing: border-box; padding: 54px 22px 20px; }
+.xap-web .xap-sps { min-width: 0; }
 .ci-ask small.hint { display: block; margin-top: 6px; color: var(--m-faint); font-size: 12px; }
 /* Deleting a space (Dec 3, a draft): its name is typed before Delete space works. */
 .sd-ask .lb { display: block; margin: 0 0 8px; color: var(--m-dim); font-size: 13px; }
@@ -6678,6 +6705,17 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-chview="whgeneral">Webhook: general</button>
         <button type="button" data-chview="chphone14">Telefon: webhook</button>
         <button type="button" data-chview="chphone15">Telefon: webhook ekleme ve silme</button>
+        <button type="button" data-chview="xapsign">Uygulama: giriş</button>
+        <button type="button" data-chview="xapspaces">Uygulama: space seçimi</button>
+        <button type="button" data-chview="xapnone">Uygulama: Manager değilsen</button>
+        <button type="button" data-chview="xapdash">Uygulama: dashboard mesajı</button>
+        <button type="button" data-chview="xaptable">Uygulama: tablo ve uyarı</button>
+        <button type="button" data-chview="xapspace">Uygulama: space’in sayfası</button>
+        <button type="button" data-chview="xapremove">Uygulama: çıkarma</button>
+        <button type="button" data-chview="xaproom">Uygulama: private room, eklenmemiş</button>
+        <button type="button" data-chview="xaproomon">Uygulama: private room, eklenmiş</button>
+        <button type="button" data-chview="chphone16">Telefon: uygulama</button>
+        <button type="button" data-chview="chphone17">Telefon: uygulama ekleme</button>
       </span>
     </div>
     <div class="scroller"><div class="mock dir-a"></div></div>
@@ -15718,8 +15756,8 @@ p { margin: 0; max-width: 68ch; }
   var CH_HASH = '<span class="hs">#</span>';
   /** A message: a face, a name and the time over the first one; the same person's next ones under it, without. */
   function chM(o) {
-    var name = o.wh ? o.wh + '<span class="of"> · Webhook</span>' : o.ag ? 'Claude Code (Laptop)<span class="of"> · Kaan</span>' : CH_P[o.who].name;
-    return '<div class="ch-m' + (o.cont ? ' cont' : '') + (o.hover ? ' hover' : '') + '">' + (o.cont ? '<span class="tm">' + o.t + '</span>' : o.wh ? whF(o.wh) : chF(o.who, { ag: o.ag })) +
+    var name = o.ap ? XAP_NAME + '<span class="of"> · App</span>' : o.wh ? o.wh + '<span class="of"> · Webhook</span>' : o.ag ? 'Claude Code (Laptop)<span class="of"> · Kaan</span>' : CH_P[o.who].name;
+    return '<div class="ch-m' + (o.cont ? ' cont' : '') + (o.hover ? ' hover' : '') + '">' + (o.cont ? '<span class="tm">' + o.t + '</span>' : o.ap ? xapF() : o.wh ? whF(o.wh) : chF(o.who, { ag: o.ag })) +
       '<div class="bx">' + (o.cont ? '' : '<div class="hd"><b>' + name + '</b><span class="t">' + o.t + '</span></div>') +
       (o.fw ? '<div class="ch-fw">' + CI.fwd + o.fw + '</div>' : '') + (o.q ? '<div class="ch-q"><b>' + CH_P[o.q[0]].name + '</b><span>' + o.q[1] + '</span></div>' : '') +
       (o.body ? '<div class="bd' + (o.fold ? ' fold' : '') + '">' + o.body + (o.edited ? '<span class="ch-ed">(edited)</span>' : '') + '</div>' + (o.fold ? '<span class="ch-more">Show more</span>' : '') : '') + (o.extra || '') +
@@ -16636,14 +16674,119 @@ p { margin: 0; max-width: 68ch; }
     ].join('');
   }
 
+  // Jan 1, a draft: an app added once to the spaces a manager chooses, as an app is added to Slack. It
+  // signs in by the server's own page, sees the rooms' names and posts in them under its name and mark;
+  // it reads no messages. A space's public rooms are open to it at once, a private one only after
+  // someone who can change that room adds it there. Its message is Markdown with a table, and files.
+  var XAP_NAME = 'Acme Reports';
+  function xapF(sz) { return '<span class="ch-f xap' + (sz ? ' ' + sz : '') + '"><svg viewBox="0 0 64 64"><path d="M17 50V33M32 50V14M47 50V25" stroke-width="8"/></svg></span>'; }
+  function xapTable(head, rows) {
+    function cell(tag) { return function (v, i) { return '<' + tag + (i >= head.length - 3 ? ' class="r"' : '') + '>' + v + '</' + tag + '>'; }; }
+    return '<div class="ch-tb"><table><thead><tr>' + head.map(cell('th')).join('') + '</tr></thead><tbody>' + rows.map(function (r) { return '<tr>' + r.map(cell('td')).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+  }
+  // The dashboard's charts in one picture, as the app drew them: on its own white ground in either theme.
+  function xapPic() {
+    var bar = [62, 70, 58, 84, 91, 40, 33], days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    var side = [['Power tools', 96], ['Hand tools', 74], ['Paint', 52], ['Lighting', 41], ['Garden', 23]];
+    return '<svg class="xap-pic" viewBox="0 0 460 210" font-family="system-ui, sans-serif" font-size="9" fill="#5b6472"><g fill="#1d2430" font-size="11" font-weight="600"><text x="16" y="22">Net sales by day</text><text x="246" y="22">By category</text></g>' +
+      bar.map(function (h, i) { return '<rect x="' + (18 + i * 29) + '" y="' + (176 - h * 1.5) + '" width="19" height="' + h * 1.5 + '" rx="2" fill="#2f6fc4"/><text x="' + (27.5 + i * 29) + '" y="190" text-anchor="middle">' + days[i] + '</text>'; }).join('') +
+      '<path d="M14 176.5H222" stroke="#d6dae1"/>' +
+      side.map(function (r, i) { return '<text x="302" y="' + (53 + i * 29) + '" text-anchor="end">' + r[0] + '</text><rect x="308" y="' + (43 + i * 29) + '" width="' + r[1] * 1.15 + '" height="14" rx="2" fill="#1f9d83"/><text x="' + (314 + r[1] * 1.15) + '" y="' + (53 + i * 29) + '">$' + Math.round(r[1] * .65) + 'K</text>'; }).join('') + '</svg>';
+  }
+  var XAP_LINK = '<span class="lk">Open in ' + XAP_NAME + '</span>';
+  var XAP_DASH = { ap: true, t: '9:00', body: '<b>Sales, last week</b><br>December 21 to 27 · refreshed at 8:59<div class="xap-two"><span><b>$184,200</b> net sales · 6% more than the week before</span><span><b>1,214</b> orders · 2% more</span><span><b>$151.70</b> average order · 4% more</span></div>2 tables are in the PDF. ' + XAP_LINK,
+    extra: xapPic() + chFile('Sales, last week.pdf', '212 KB · PDF') };
+  var XAP_STOCK = { ap: true, t: '8:00', body: '<b>Items below reorder level</b><br>Refreshed at 7:59' +
+    xapTable(['Item', 'Warehouse', 'In stock', 'Reorder at', 'Missing'], [['Cordless drill 18V', 'Ankara', 4, 40, 36], ['Angle grinder 125 mm', 'Ankara', 7, 35, 28], ['Wall paint, white 15 L', 'Bursa', 12, 60, 48], ['LED panel 60×60', 'İzmir', 3, 50, 47], ['Hammer drill bit set', 'Bursa', 9, 45, 36],
+      ['Silicone, clear 280 ml', 'Ankara', 22, 120, 98], ['Work gloves, size 9', 'İzmir', 31, 150, 119], ['Extension cable 25 m', 'Bursa', 5, 30, 25], ['Garden hose 50 m', 'İzmir', 2, 20, 18], ['Spirit level 60 cm', 'Ankara', 6, 25, 19]]) + '32 more rows are in the Excel file.',
+    extra: chFile('Items below reorder level.xlsx', '18 KB · Excel') };
+  var XAP_ALERT = { ap: true, t: '10:30', body: '<b>Returns are higher than usual</b><br>87 returns yesterday; a day usually has 30 to 45.<br><b>Why</b><br>52 of the 87 are one product, Cordless drill 18V, sold in last week’s campaign. 41 of them say “battery does not charge”.<br><span class="lk">Ask more in ' + XAP_NAME + '</span>' };
+  function xapMsgs(list) { return '<div class="ch-day">Today</div>' + list; }
+  function xapDash() { return xapMsgs(chM(XAP_DASH) + chM({ who: 'E', t: '9:12', body: 'Friday was the campaign. Shall we run it again this week?', rx: [['👍', 2, true]] })); }
+  function xapTab() { return xapMsgs(chM(XAP_STOCK) + chM({ who: 'M', t: '8:20', body: 'I’ll order the drills and the panels this morning.' }) + chM(XAP_ALERT)); }
+  function xapApp(msgs) {
+    return chApp(10, chCrowdList('sales', { chip: 'All', spchip: true, chips: ['All', 'Unread'], recent: 10, fold: ['Game Development', 'Klinitra', 'OZBI'], away: { Scrawl: [{ id: 'sales', name: 'sales' }] } }),
+      chConv(chHead({ lead: CH_HASH, name: 'sales', sub: 'Numbers, campaigns and stock', ppl: 7 }), msgs, { typing: '', ph: 'Message #sales' }), '#sales · 7 people');
+  }
+  // The server's page, in the browser: sign in, then the spaces this person manages.
+  var XAP_ICONS = '<span class="xap-mk">' + xapF() + '</span>';
+  var XAP_SAYS = XAP_NAME + ' posts messages in rooms under its own name. It sees the rooms’ names, not what is written in them.';
+  var XAP_SIGN = XAP_ICONS + '<h1>Add ' + XAP_NAME + ' to your rooms?</h1><p>' + XAP_SAYS + '</p><div class="jn-form"><label>Email<span class="field filled">kaan@outlook.com</span></label>' +
+    '<label>Password<span class="field filled srv-pw">••••••••••<span class="caret"></span></span></label><div class="jn-acts"><span class="jn-copy">Cancel</span><span class="jn-btn">Continue</span></div></div>';
+  function xapPick(list, note) {
+    return XAP_ICONS + '<h1>Which spaces can ' + XAP_NAME + ' post in?</h1><p>It can post in all their public rooms. A private room is open to it once it is added there, in the room’s Info.</p>' +
+      '<div class="xap-sps">' + list.map(function (x) { return '<div class="s"><span class="bx' + (x[2] ? ' on' : '') + '">' + (x[2] ? ICON.check : '') + '</span><b>' + x[0] + '</b><small>' + x[1] + '</small></div>'; }).join('') + '</div>' +
+      (note ? '<p class="jn-small" style="margin-top:2px">' + note + '</p>' : '') + '<div class="jn-acts xap"><span class="jn-copy">Cancel</span><span class="jn-btn">Add ' + XAP_NAME + '</span></div>';
+  }
+  var XAP_SPACES = [['Game Development', '3 rooms · 5 people'], ['OZBI', '6 rooms · 4 people'], ['Scrawl', '7 rooms · 9 people', true]];
+  var XAP_OTHERS = 'You are in Klinitra too; its managers can add ' + XAP_NAME + ' there.';
+  var XAP_NONE = XAP_ICONS + '<h1>Only a manager can add ' + XAP_NAME + '</h1><p>You manage none of the spaces you are in. Ask a manager to add it: Mert Kaya in Scrawl, Selin Koç in Klinitra.</p><div class="jn-acts"><span class="jn-copy">Back to ' + XAP_NAME + '</span></div>';
+  function xapWeb(body) {
+    return '<div class="br"><div class="br-bar"><span class="dots"><i></i><i></i><i></i></span><span class="url">' + SRV_HOST + '/oauth/authorize?client_id=…</span></div>' +
+      '<div class="br-page"><div class="jn"><span class="jn-mark">' + ICON.server + 'Scrawl server</span>' + body + '</div><div class="jn-foot">' + SRV_HOST + ' · Scrawl server 0.2</div></div></div>';
+  }
+  var XAP_WEBS = ['xapsign', 'xapspaces', 'xapnone'];
+  CH_VIEWS.xapsign = function () { return xapWeb(XAP_SIGN); };
+  CH_VIEWS.xapspaces = function () { return xapWeb(xapPick(XAP_SPACES, XAP_OTHERS)); };
+  CH_VIEWS.xapnone = function () { return xapWeb(XAP_NONE); };
+  CH_VIEWS.xapdash = function () { return xapApp(xapDash()); };
+  CH_VIEWS.xaptable = function () { return xapApp(xapTab()); };
+  // The space's page, for its managers: Connections under People, only once there is one. Drawn scrolled to its foot.
+  function xapSpace(menu, over) {
+    var apps = '<div class="st-acts srv-people"><span class="st-label">Connections</span></div><p class="st-note">They post in the public rooms of Scrawl, and in the private ones they were added to. They read no messages.</p>' +
+      '<div class="st-list"><div class="st-li one' + (menu ? ' menu' : '') + '">' + xapF() + '<span class="nm"><b>' + XAP_NAME + '</b><small>Added by Kaan Arslan</small></span><span class="r">Last message today at 9:00</span><span class="more">···</span>' +
+      (menu ? '<div class="cmenu"><span class="red">Remove from Scrawl</span></div>' : '') + '</div></div>';
+    var foot = '<div class="st-acts"><span class="st-btn">Remove from this device</span></div>';
+    return spNoteView('spaceslist') + srvSettings(srvSpacePage('owner').replace(/Acme/g, 'Scrawl').replace(/<div class="st-space tight">.*?(?=<div class="st-acts srv-people">)/, '').replace(foot, apps + foot), over);
+  }
+  CH_VIEWS.xapspace = function () { return xapSpace(true); };
+  CH_VIEWS.xapremove = function () {
+    return xapSpace(false, ciAsk('<h2>Remove ' + XAP_NAME + ' from Scrawl?</h2><p>It can no longer post in any room of this space. What it wrote stays.</p><div class="ft"><span class="st-btn">Cancel</span><span class="st-btn del">Remove</span></div>'));
+  };
+  // A private room's Settings: a card of the apps its space has, each with Add or Remove.
+  var XAP_ABOUT = 'The apps of this space post in its public rooms. Here they post only once added.';
+  function xapRoom(on) {
+    return whApp('founders', 'Money and plans', 3, '<div class="ch-day">Today</div>' + chM({ who: 'M', t: '11:52', body: 'Two investor intros came in. Can we have last month’s numbers here?' }), ciInfo('settings',
+      '<div class="ci-card"><div class="wh-h"><span class="tx"><b>Connections</b><p>' + XAP_ABOUT + '</p></span></div><div class="wh-r">' + xapF() + '<span class="tx"><b>' + XAP_NAME + '</b><small>' + (on ? 'Added by Kaan Arslan today' : 'Not in this room') + '</small></span><span class="st-btn">' + (on ? 'Remove' : 'Add') + '</span></div></div>' +
+      whCard([]) + ciSettings(false), { name: 'founders', ppl: 3 })).replace('<span class="hs">#</span><b>founders', CI.lock + '<b>founders');
+  }
+  CH_VIEWS.xaproom = function () { return xapRoom(false); };
+  CH_VIEWS.xaproomon = function () { return xapRoom(true); };
+  function chPhone16() {
+    function room(msgs) { return chpRoom({ title: '# sales', sub: '7 people', msgs: msgs, cmp: chpPill('Message #sales') }); }
+    var page = sdPhonePage('Scrawl', mbSrvPerson({ ini: 'K', name: 'Kaan Arslan', mail: 'kaan@outlook.com' }, 'Manager', true) + mbSrvPerson({ ini: 'M', name: 'Mert Kaya', mail: 'mert@acme.example' }, ''), true)
+      .replace(/<\/p><\/div><\/div>$/, '</p><div class="mb-sec">Connections</div><div class="mb-row">' + xapF() + '<span class="tx"><b>' + XAP_NAME + '</b><small>Last message today at 9:00</small></span>' + MB_CHEV + '</div></div></div>');
+    var acts = MB_DIM + '<div class="mb-acts"><div class="mb-card"><div class="hd">' + xapF() + '<span><b>' + XAP_NAME + '</b><small>Added by Kaan Arslan on January 1</small></span></div><span class="a red">Remove from Scrawl</span></div><div class="mb-card"><span class="a cancel">Cancel</span></div></div>';
+    return [
+      mbPhone('Room’da: uygulamanın adı ve simgesi, grafikler tek resim', room(xapDash())),
+      mbPhone('Tablo mesajın içinde yana kayar', room(xapMsgs(chM(XAP_STOCK)))),
+      mbPhone('Space’in sayfası: People’ın altında Connections', page, mbTabsSx('browse')),
+      mbPhone('Satıra dokununca', page, mbTabsSx('browse') + acts)
+    ].join('');
+  }
+  function chPhone17() {
+    function web(body) { return mbPage('', '<div class="xap-web"><div class="jn"><span class="jn-mark">' + ICON.server + 'Scrawl server</span>' + body + '</div><div class="jn-foot">' + SRV_HOST + '</div></div>'); }
+    function fr(icon, label, val, red) { return '<div class="mb-fr' + (red ? ' red' : '') + '">' + icon + '<span class="fl">' + label + '</span>' + (val !== undefined ? '<span class="val">' + val + '</span>' + MB_CHEV : '') + '</div>'; }
+    var info = mbPage(mbNav('founders', []), '<div class="chp-info"><div class="mb-group">' + fr(ICON.file, 'Files', '4') + fr(CI.mic, 'Voice', '0') + fr(ICON.link, 'Links', '2') + '</div>' +
+      '<div class="mb-group">' + fr(ICON.plug || ICON.agent, 'Connections', 'None') + fr(WH_ICON, 'Webhooks', '0') + '</div><div class="mb-group">' + fr(CI.dl, 'Export…') + fr(CI_ARCH, 'Archive room') + '</div>' +
+      '<div class="mb-group">' + fr('', 'Leave room', undefined, true) + fr('', 'Delete room', undefined, true) + '</div></div>');
+    var apps = mbPage(mbNav('founders', [], 'Connections'), '<div class="wh-list"><p>' + XAP_ABOUT + '</p><div class="mb-group"><div class="mb-frow">' + xapF() + '<span class="tx"><b>' + XAP_NAME + '</b><small>Not in this room</small></span><span style="color:var(--m-accent);font-weight:600">Add</span></div></div></div>');
+    return [
+      mbPhone('Tarayıcıda: giriş', web(XAP_SIGN)),
+      mbPhone('Space seçimi', web(xapPick(XAP_SPACES, XAP_OTHERS))),
+      mbPhone('Private room’un sayfası: Connections satırı', info),
+      mbPhone('Connections: Add', apps)
+    ].join('');
+  }
+
   function renderCh(section, view) {
     var mock = section.querySelector('.mock');
     mock.dataset.mode = document.documentElement.dataset.theme || 'dark';
     if (/^chphone\d*$/.test(view)) {
       mock.className = 'mock dir-a phones mbs chm four';
-      mock.innerHTML = { chphone: chPhone, chphone2: chPhone2, chphone3: chPhone3, chphone4: chPhone4, chphone5: chPhone5, chphone6: chPhone6, chphone7: chPhone7, chphone8: chPhone8, chphone9: chPhone9, chphone10: chPhone10, chphone11: chPhone11, chphone12: chPhone12, chphone13: chPhone13, chphone14: chPhone14, chphone15: chPhone15 }[view]();
+      mock.innerHTML = { chphone: chPhone, chphone2: chPhone2, chphone3: chPhone3, chphone4: chPhone4, chphone5: chPhone5, chphone6: chPhone6, chphone7: chPhone7, chphone8: chPhone8, chphone9: chPhone9, chphone10: chPhone10, chphone11: chPhone11, chphone12: chPhone12, chphone13: chPhone13, chphone14: chPhone14, chphone15: chPhone15, chphone16: chPhone16, chphone17: chPhone17 }[view]();
     } else {
-      mock.className = 'mock dir-a wider chm';
+      mock.className = XAP_WEBS.indexOf(view) >= 0 ? 'mock dir-a srv-web' : 'mock dir-a wider chm';
       mock.innerHTML = CH_VIEWS[view]();
     }
     section.querySelectorAll('.brief [data-chview]').forEach(function (b) {

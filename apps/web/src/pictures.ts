@@ -116,7 +116,15 @@ const subscribe = (listener: () => void) => {
 
 /** The address of someone's picture to show, once it is read; null without one, and until then. */
 export function usePicture(id: string | undefined): string | null {
-  const source = useSyncExternalStore(subscribe, () => (id ? (sourcesNow().get(id) ?? null) : null));
+  return useRead(useSyncExternalStore(subscribe, () => (id ? (sourcesNow().get(id) ?? null) : null)));
+}
+
+/** The same for the logo of an app that posts in rooms (design/chat.md 36), on its server. */
+export function useAppLogo(url: string, id: string): string | null {
+  return useRead({ key: `app ${url} ${id}`, read: () => serverAccount(url).connectionPicture(id) });
+}
+
+function useRead(source: Source | null): string | null {
   const [shown, setShown] = useState<{ key: string; url: string } | null>(null);
   useEffect(() => {
     if (!source) return;

@@ -9,6 +9,7 @@ import type { Access } from './access';
 import { type Account, type Accounts, Refused } from './auth';
 import { type Blobs, TooLarge } from './blobs';
 import type { Calls } from './calls';
+import type { Connections } from './connections';
 import type { Meetings } from './meetings';
 import type { Guests, GuestSocket } from './guests';
 import { type Config, MIN_SYNC_LEVEL, VERSION } from './config';
@@ -42,6 +43,7 @@ export interface Parts {
   invites: Invites;
   deviceCodes: DeviceCodes;
   oauth: OAuth;
+  connections: Connections;
   chats: Chats;
   push: Push;
   wakes: Wakes;
@@ -88,7 +90,7 @@ function pathIn(c: Context, space: string, under = 'files'): string {
 const unquote = (tag: string) => tag.trim().replace(/^W\//, '').replace(/^"|"$/g, '');
 
 export function createApp(parts: Parts) {
-  const { config, blobs, files, access, accounts, spaces, live, invites, deviceCodes, oauth, chats, push, calls, meetings, guests, updates, minSyncLevel = MIN_SYNC_LEVEL } = parts;
+  const { config, blobs, files, access, accounts, spaces, live, invites, deviceCodes, oauth, connections, chats, push, calls, meetings, guests, updates, minSyncLevel = MIN_SYNC_LEVEL } = parts;
   const app = new Hono<Env>();
 
   app.use(
@@ -145,6 +147,45 @@ export function createApp(parts: Parts) {
     async (c) => {
       chats.webhookMessage(c.req.param('key'), (await json(c)).text);
       return c.text('ok');
+    },
+  );
+
+  // ---------- an app let into a space (design/chat.md 36): its own key opens this and nothing else ----------
+
+  const appOf = (c: Context) => connections.byKey(/^Bearer (.+)$/.exec(c.req.header('Authorization') ?? '')?.[1]?.trim() ?? '');
+  app.get('/app/v1/connection', (c) => {
+    const { id, name } = appOf(c);
+    return c.json({ name, spaces: connections.spacesOf(id) });
+  });
+  app.delete('/app/v1/connection', (c) => {
+    connections.leave(appOf(c).id);
+    return c.body(null, 204);
+  });
+  app.get('/app/v1/rooms', (c) => c.json(chats.appRooms(appOf(c).id)));
+  app.post('/app/v1/files', async (c) => {
+    const { id } = appOf(c);
+    const taken = await blobs.take(c.req.raw.body, config.maxFileBytes);
+    try {
+      return c.json(chats.appUpload(id, taken));
+    } finally {
+      rmSync(taken.temp, { force: true });
+    }
+  });
+  app.post(
+    '/app/v1/rooms/:id/messages',
+    async (c, next) => {
+      appOf(c);
+      await next();
+    },
+    bodyLimit({
+      maxSize: 256 * 1024,
+      onError: () => {
+        throw new Refused(413, 'too-long', 'This message is too large');
+      },
+    }),
+    async (c) => {
+      const message = chats.appMessage(appOf(c), c.req.param('id'), await json(c));
+      return c.json({ id: message.id });
     },
   );
 
@@ -494,6 +535,13 @@ export function createApp(parts: Parts) {
     else spaces.check(c.req.param('id'), c.get('account').id);
     await next();
   });
+
+  // The apps let into it (design/chat.md 36): everyone in it sees them, its managers take one out.
+  app.get('/api/v1/spaces/:id/connections', (c) => c.json(connections.ofSpace(c.req.param('id'))));
+  app.delete('/api/v1/spaces/:id/connections/:connection', (c) => {
+    connections.remove(c.get('account'), c.req.param('id'), c.req.param('connection'));
+    return c.body(null, 204);
+  });
   const actor = (c: Context<Env>) => ({ account: c.get('account').id, device: c.get('device') });
   // A device of a version too old to sync here does nothing: its turn stops at the listing, before
   // it writes (design/sync-gate.md 3.3). Reading a file stays open; it undoes nothing.
@@ -742,6 +790,24 @@ export function createApp(parts: Parts) {
   app.delete('/api/v1/chat/:id/webhooks/:webhook', (c) => {
     chats.removeWebhook(me(c), c.req.param('id'), c.req.param('webhook'));
     return c.body(null, 204);
+  });
+  // The apps of a private room's space, which post here once added (design/chat.md 36); in a public one they already do.
+  app.get('/api/v1/chat/:id/connections', (c) => {
+    const room = chats.hookRoom(me(c), c.req.param('id'));
+    return c.json(room.kind === 'private' ? connections.ofRoom(room) : []);
+  });
+  app.post('/api/v1/chat/:id/connections', async (c) => {
+    connections.addToRoom(me(c), chats.hookRoom(me(c), c.req.param('id')), (await json(c)).connection);
+    return c.body(null, 204);
+  });
+  app.delete('/api/v1/chat/:id/connections/:connection', (c) => {
+    connections.removeFromRoom(chats.hookRoom(me(c), c.req.param('id')), c.req.param('connection'));
+    return c.body(null, 204);
+  });
+  app.get('/api/v1/connections/:id/picture', (c) => {
+    const picture = connections.picture(c.req.param('id'));
+    // It came with the registration and never changes.
+    return c.body(picture.data as Uint8Array<ArrayBuffer>, 200, { 'Content-Type': picture.type, 'Cache-Control': 'private, max-age=31536000, immutable' });
   });
   app.post('/api/v1/chat/:id/join', (c) => c.json(chats.join(me(c), c.req.param('id'))));
   app.post('/api/v1/chat/:id/members', async (c) => c.json(chats.add(me(c), c.req.param('id'), (await json(c)).accounts)));

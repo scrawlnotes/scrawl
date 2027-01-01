@@ -3,6 +3,7 @@ import { heardAccess } from './access';
 import { AccessWindow } from './AccessWindow';
 import { Face, PictureOr } from './ChatFaces';
 import { oneDrive } from './cloud';
+import { SpaceConnections } from './Connections';
 import { locale, type MessageKey, t } from '@scrawlnotes/i18n';
 import { Fragment, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmDialog, ContextMenu, Dialog, type MenuItem } from './dialogs';
@@ -26,7 +27,7 @@ import { dueLabel } from './Tasks';
 // computer in Settings, on a phone as pages and sheets. No mail is sent: links go by hand.
 
 /** A space on a server as its people and its invite link need it: its name and where it is. */
-type ServerSpaceRef = Pick<SpaceView, 'name' | 'source'>;
+export type ServerSpaceRef = Pick<SpaceView, 'name' | 'source'>;
 
 /** A space of the server's page, for its people: one the owner or an admin is not in is on no device. */
 const refOf = (server: KnownServer, space: { id: string; name: string }): ServerSpaceRef => ({
@@ -786,6 +787,7 @@ export function ServerMembers({ space, me, title }: { space: ServerSpaceRef; me:
         />
       )}
       {inviting && <InviteDialog space={space} onClose={() => setInviting(false)} />}
+      <SpaceConnections space={space} manages={s.manages} />
     </>
   );
 }
@@ -856,6 +858,7 @@ export function PhoneServerMembers({ space, me, title }: { space: ServerSpaceRef
         />
       )}
       {inviting && <PhoneInviteSheet space={space} onClose={() => setInviting(false)} />}
+      <SpaceConnections space={space} manages={s.manages} phone />
     </>
   );
 }

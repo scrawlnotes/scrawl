@@ -100,40 +100,91 @@ export function meetingPage(options: { host: string; version: string; found: Mee
   return page(host, options.version, body);
 }
 
-/** What the sign-in page needs: who asks, and the request to carry through the form. */
-export interface AuthorizeView {
+/** What every page of a sign-in needs: who asks, and the request to carry through the form. */
+interface SignInView {
   host: string;
   version: string;
   /** The client as it names itself: "Claude", "ChatGPT". */
   client: string;
+  /** The logo it registered with, a picture in its address. */
+  logo?: string;
   /** The request's parameters, carried as hidden fields. */
   fields: { [name: string]: string };
+}
+
+export interface AuthorizeView extends SignInView {
+  /** It asks only to post in rooms (design/chat.md 36), not to use the account. */
+  rooms?: boolean;
   /** The email typed last time, when the password was not right. */
   email?: string;
   error?: string;
 }
 
+const hiddenOf = (fields: { [name: string]: string }) =>
+  Object.entries(fields)
+    .map(([name, value]) => `<input type="hidden" name="${escape(name)}" value="${escape(value)}">`)
+    .join('\n      ');
+const logoOf = (view: SignInView) => (view.logo ? `<img class="logo" src="${escape(view.logo)}" alt="">` : '');
+
 /**
  * The page an agent's sign-in opens: the person lets a client use their account here, with their
  * email and password, or does not. Nothing is kept between visits; each connection asks again.
+ * An app that only posts in rooms says so, and goes on to the spaces (spacesPage).
  */
 export function authorizePage(view: AuthorizeView): string {
   const host = escape(view.host);
   const client = escape(view.client);
-  const hidden = Object.entries(view.fields)
-    .map(([name, value]) => `<input type="hidden" name="${escape(name)}" value="${escape(value)}">`)
-    .join('\n      ');
-  const body = `<h1>Let ${client} use your Scrawl account?</h1>
-      <p>${client} will see and change the spaces you are in on ${host}, as you would. Sign in to allow it.</p>
+  const body = `${
+    view.rooms
+      ? `${logoOf(view)}<h1>Add ${client} to your rooms?</h1>
+      <p>${client} posts messages in rooms under its own name. It sees the rooms’ names, not what is written in them.</p>`
+      : `<h1>Let ${client} use your Scrawl account?</h1>
+      <p>${client} will see and change the spaces you are in on ${host}, as you would. Sign in to allow it.</p>`
+  }
       <form method="post" action="/oauth/authorize">
-      ${hidden}
+      ${hiddenOf(view.fields)}
       <label>Email<input type="email" name="email" value="${escape(view.email ?? '')}" autocomplete="username" required autofocus></label>
       <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
       ${view.error ? `<p class="error">${escape(view.error)}</p>` : ''}
-      <div class="buttons"><button type="submit" class="primary" name="decision" value="allow">Allow</button><button type="submit" name="decision" value="deny" formnovalidate>Cancel</button></div>
+      <div class="buttons"><button type="submit" class="primary" name="decision" value="allow">${view.rooms ? 'Continue' : 'Allow'}</button><button type="submit" name="decision" value="deny" formnovalidate>Cancel</button></div>
       </form>`;
   return page(host, view.version, body);
 }
+
+/** After the sign-in, the spaces an app may post in: those the person manages, the ones it is in ticked. `ticket` says who signed in. */
+export function spacesPage(view: SignInView & { spaces: { id: string; name: string; rooms: number; people: number; on: boolean }[]; others: string[]; ticket: string; error?: string }): string {
+  const client = escape(view.client);
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const rows = view.spaces.map(
+    (space) => `<label><input type="checkbox" name="space" value="${escape(space.id)}"${space.on || view.spaces.length === 1 ? ' checked' : ''}><b>${escape(space.name)}</b><small>${count(space.rooms, 'room', 'rooms')} · ${count(space.people, 'person', 'people')}</small></label>`,
+  );
+  const body = `${logoOf(view)}<h1>Which spaces can ${client} post in?</h1>
+      <p>It can post in all their public rooms. A private room is open to it once it is added there, in the room’s Info.</p>
+      <form method="post" action="/oauth/authorize" class="wide">
+      ${hiddenOf(view.fields)}
+      <input type="hidden" name="ticket" value="${escape(view.ticket)}">
+      <div class="spaces">${rows.join('')}</div>
+      ${view.others.length ? `<p class="note">You are in ${escape(listed(view.others))} too; ${view.others.length === 1 ? 'its' : 'their'} managers can add ${client} there.</p>` : ''}
+      ${view.error ? `<p class="error">${escape(view.error)}</p>` : ''}
+      <div class="buttons"><button type="submit" class="primary" name="decision" value="allow">Add ${client}</button><button type="submit" name="decision" value="deny">Cancel</button></div>
+      </form>`;
+  return page(escape(view.host), view.version, body);
+}
+
+/** Someone who manages none of their spaces cannot let an app in: whom they ask, and the way back to the app. */
+export function noSpacePage(view: SignInView & { others: { name: string; manager: string }[] }): string {
+  const client = escape(view.client);
+  const ask = view.others.filter((each) => each.manager).map((each) => `${each.manager} in ${each.name}`);
+  const body = `${logoOf(view)}<h1>Only a manager can add ${client}</h1>
+      <p>${view.others.length ? `You manage none of the spaces you are in.${ask.length ? ` Ask a manager to add it: ${escape(ask.join(', '))}.` : ''}` : 'You are in no shared space on this server.'}</p>
+      <form method="post" action="/oauth/authorize">
+      ${hiddenOf(view.fields)}
+      <div class="buttons"><button type="submit" name="decision" value="deny">Back to ${client}</button></div>
+      </form>`;
+  return page(escape(view.host), view.version, body);
+}
+
+const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? ''));
 
 /** A sign-in that cannot go on: the client or its address is not right, so there is nowhere to send the person back to. */
 export function oauthErrorPage(options: { host: string; version: string; message: string }): string {
@@ -182,6 +233,16 @@ input { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; ba
 button.primary { padding: 8px 22px; border: none; background: var(--accent); color: var(--on-accent); font-weight: 600; }
 button.primary:hover { color: var(--on-accent); opacity: 0.92; }
 p.error { color: #c0392b; font-size: 13.5px; }
+/* An app that posts in rooms: its logo, and the spaces to choose. */
+.logo { width: 44px; height: 44px; margin-top: 8px; border-radius: 11px; }
+form.wide { max-width: 420px; }
+.spaces { overflow: hidden; border: 1px solid color-mix(in srgb, var(--dim) 35%, transparent); border-radius: 9px; }
+.spaces label { flex-direction: row; align-items: center; gap: 11px; padding: 10px 13px; cursor: pointer; }
+.spaces label + label { border-top: 1px solid color-mix(in srgb, var(--dim) 25%, transparent); }
+.spaces input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.spaces b { flex: 1; color: var(--fg); font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
+.spaces small { flex: none; font-size: 12.5px; }
+p.note { font-size: 13.5px; text-align: center; }
 </style>
 </head>
 <body>

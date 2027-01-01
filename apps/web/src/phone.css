@@ -11550,6 +11550,17 @@ body > .mb-lifted {
   color: var(--sl-faint);
 }
 
+.wh-list .wh-r .cn-act {
+  flex: none;
+  padding: 8px 4px 8px 12px;
+  color: var(--sl-accent);
+  font-weight: 600;
+}
+
+.wh-list .wh-r .cn-act.red {
+  color: var(--sl-p1);
+}
+
 .wh-list .mb-fr.add,
 .mb-sheet .mb-fr.wh-copy {
   color: var(--sl-accent);

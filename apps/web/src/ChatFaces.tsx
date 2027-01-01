@@ -5,7 +5,7 @@ import type { ChatServer } from './chatStore';
 import { isPhone } from './device';
 import { hueOf } from './hue';
 import { Icon } from './Icon';
-import { usePicture } from './pictures';
+import { useAppLogo, usePicture } from './pictures';
 import { clockTime } from './text';
 
 // What Chat's windows show of people and conversations alike: a face in its colour with its dot,
@@ -46,11 +46,21 @@ export const others = (chat: ChatInfo, me: string) => chat.members.filter((perso
 
 export { hueOf };
 
-/** A person's round face with their initial; an agent's is a square (design/chat.md, 9). */
-export function Face({ id, name, size = 'md', online = false, agent = false, webhook = false }: { id: string; name: string; size?: 'sm' | 'xs' | 'md' | 'lg' | 'xl'; online?: boolean; agent?: boolean; webhook?: boolean }) {
+/** An app that posts in rooms under its own name (design/chat.md 36), and the server its logo is on. */
+export interface AppFace {
+  url: string;
+  id: string;
+  picture: boolean;
+}
+
+/** The app that wrote a message, for its face; undefined for a person's and for a webhook's, which has no logo. */
+export const appOf = (message: Pick<ChatMessage, 'webhook'>, url: string): AppFace | undefined => message.webhook?.app && { url, ...message.webhook.app };
+
+/** A person's round face with their initial; an agent's is a square (design/chat.md, 9), and an app's, with its logo. */
+export function Face({ id, name, size = 'md', online = false, agent = false, webhook = false, app }: { id: string; name: string; size?: 'sm' | 'xs' | 'md' | 'lg' | 'xl'; online?: boolean; agent?: boolean; webhook?: boolean; app?: AppFace }) {
   return (
-    <span className={`ch-face ${size} ${agent ? 'ag' : webhook ? 'wh' : `h${hueOf(id)}`}`} aria-hidden="true">
-      <PictureOr id={agent || webhook ? undefined : id}>{faceText(name)}</PictureOr>
+    <span className={`ch-face ${size} ${agent ? 'ag' : webhook || app ? 'wh' : `h${hueOf(id)}`}`} aria-hidden="true">
+      {app?.picture ? <AppLogo app={app}>{faceText(name)}</AppLogo> : <PictureOr id={agent || webhook || app ? undefined : id}>{faceText(name)}</PictureOr>}
       {online && <i />}
     </span>
   );
@@ -66,6 +76,11 @@ export function faceText(name: string | null | undefined): ReactNode {
 /** A person's picture, filling the round it is in, once it is read; what is given, their initial, until then and without one. */
 export function PictureOr({ id, children }: { id: string | undefined; children: ReactNode }) {
   const shown = usePicture(id);
+  return shown ? <img className="face-pic" src={shown} alt="" loading="lazy" decoding="async" /> : <>{children}</>;
+}
+
+function AppLogo({ app, children }: { app: AppFace; children: ReactNode }) {
+  const shown = useAppLogo(app.url, app.id);
   return shown ? <img className="face-pic" src={shown} alt="" loading="lazy" decoding="async" /> : <>{children}</>;
 }
 

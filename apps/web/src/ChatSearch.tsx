@@ -1,7 +1,7 @@
 import type { ChatFile } from '@scrawlnotes/core';
 import { type MessageKey, t } from '@scrawlnotes/i18n';
 import { type MouseEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
-import { Face, titleOf } from './ChatFaces';
+import { appOf, Face, titleOf } from './ChatFaces';
 import { isImage, isVideo, useFileUrl } from './ChatParts';
 import { authorOf, DATES, HAS, type Hit, type HitFilters, hitLines, type HitState, searchable, useMessageSearch, whenOf, whereOf } from './messageSearch';
 import { type ChatServer, useChat } from './chatStore';
@@ -130,7 +130,7 @@ function HitRow({ hit, query, me, on, onOpen, onHover, className }: { hit: Hit; 
   const picture = hit.message.files.find((file) => isImage(file) || isVideo(file));
   return (
     <button type="button" className={on ? `${className} hot` : className} data-href={hit.href} onClick={onOpen} onMouseMove={onHover}>
-      <Face id={hit.message.author} name={authorOf(hit)} size="md" webhook={!!hit.message.webhook} />
+      <Face id={hit.message.author} name={authorOf(hit)} size="md" webhook={!!hit.message.webhook} app={appOf(hit.message, hit.url)} />
       <span className="bd">
         <HitBody hit={hit} query={query} me={me} />
       </span>

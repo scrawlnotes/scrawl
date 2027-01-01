@@ -32,7 +32,7 @@ import { MentionList, useMentions } from './Mentions';
 import { useWakeable, wakeableKnown } from './wakeable';
 import { Icon, type IconName } from './Icon';
 import { isGround, useGround, useRightClick } from './rightClick';
-import { Face, leadOf, messageTo, namesOf, others, shortDay, timeOf, titleOf, untilOf, writerOf } from './ChatFaces';
+import { appOf, Face, leadOf, messageTo, namesOf, others, shortDay, timeOf, titleOf, untilOf, writerOf } from './ChatFaces';
 import { BrowseRoomsDialog, ChatInfoDialog, conversationMenu, type InfoTab, NewMessageDialog, NewRoomDialog, spacesOf } from './ChatRooms';
 import { ChatResults } from './ChatSearch';
 import { alertsElsewhere, type Chip, chosen, fits, loadChip, loadFolded, loadSpace, saveChip, saveFolded, saveSpace, spaceChoices, type Where, within } from './chatFilter';
@@ -1392,7 +1392,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
         <ForwardDialog
           server={server}
           message={forwarding}
-          face={<Face id={forwarding.author} name={writerOf(forwarding, nameOf)} size="sm" webhook={!!forwarding.webhook} />}
+          face={<Face id={forwarding.author} name={writerOf(forwarding, nameOf)} size="sm" webhook={!!forwarding.webhook} app={appOf(forwarding, server.url)} />}
           from={
             <>
               <b>{writerOf(forwarding, nameOf)}</b> · {where} · {timeOf(forwarding.at)}
@@ -1509,14 +1509,14 @@ const MessageRow = memo(function MessageRow(props: {
           <Icon name="reply" />
         </span>
       )}
-      {cont ? <span className="tm" title={fullTime(message.at)}>{timeOf(message.at)}</span> : <Face id={message.agent ?? message.guest?.id ?? message.author} name={agent ?? message.guest?.name ?? name} agent={!!agent} webhook={!!message.webhook} />}
+      {cont ? <span className="tm" title={fullTime(message.at)}>{timeOf(message.at)}</span> : <Face id={message.agent ?? message.guest?.id ?? message.author} name={agent ?? message.guest?.name ?? name} agent={!!agent} webhook={!!message.webhook} app={appOf(message, props.url)} />}
       <div className="bx">
         {!cont && (
           <div className="hd">
             <b>
               {agent ?? name}
               {agent && <span className="of"> · {name}</span>}
-              {message.webhook && <span className="of"> · {t('chat.webhook')}</span>}
+              {message.webhook && <span className="of"> · {t(message.webhook.app ? 'chat.app' : 'chat.webhook')}</span>}
             </b>
             <span className="t" title={fullTime(message.at)}>{timeOf(message.at)}</span>
           </div>

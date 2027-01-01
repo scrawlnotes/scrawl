@@ -3713,6 +3713,17 @@ export const en = {
   'chat.removeWebhook': 'Remove webhook',
   'chat.removeWebhookTitle': 'Remove {name}?',
   'chat.removeWebhookText': 'Its address stops working at once. What it wrote stays in {room}.',
+  // Apps let into a space (design/chat.md 36).
+  'chat.app': 'App',
+  'chat.connections': 'Connections',
+  'chat.connectionsAbout': 'The apps of this space post in its public rooms. Here they post only once added.',
+  'chat.connectionsNone': 'None',
+  'chat.connectionNotHere': 'Not in this room',
+  'chat.connectionToday': 'Added by {name} today',
+  'chat.connectionOn': 'Added by {name} on {day}',
+  'chat.addNamed': 'Add {name}',
+  'server.connectionsAbout': 'They post in the public rooms of {space}, and in the private ones they were added to. They read no messages.',
+  'server.connectionRemoveText': 'It can no longer post in any room of this space. What it wrote stays.',
   // On a phone (design/chat.md, 8.2).
   'chat.photoLibrary': 'Photo library',
   'chat.camera': 'Camera',

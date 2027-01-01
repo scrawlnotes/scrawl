@@ -21217,6 +21217,46 @@ button.ch-q {
   }
 }
 
+/* a message's table: wider than the conversation, it scrolls in itself (design/chat.md 36) */
+.ch-m .bd .msg-tb {
+  width: fit-content;
+  max-width: min(100%, 720px);
+  margin: 6px 0;
+  overflow-x: auto;
+  border: 1px solid var(--sl-line);
+  border-radius: 8px;
+}
+
+.ch-m .bd .msg-tb table {
+  border-collapse: collapse;
+  font-size: 0.93em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ch-m .bd .msg-tb :is(th, td) {
+  padding: 5px 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.ch-m .bd .msg-tb th {
+  background: var(--sl-side);
+  color: var(--sl-dim);
+  font-weight: 600;
+}
+
+.ch-m .bd .msg-tb td {
+  border-top: 1px solid var(--sl-line);
+}
+
+.ch-m .bd .msg-tb .r {
+  text-align: right;
+}
+
+.ch-m .bd .msg-tb .c {
+  text-align: center;
+}
+
 /* a message's code: its language and Copy over it, folded past fifteen lines */
 .ch-m .bd .msg-codebox {
   position: relative;

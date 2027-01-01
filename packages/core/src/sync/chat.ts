@@ -52,8 +52,11 @@ export interface ChatMessage {
   preview?: LinkPreview;
   /** A meeting's guest wrote it (design/calls.md 12.5): their name; author is whoever let them in. */
   guest?: { id: string; name: string };
-  /** Another app wrote it through a room's webhook (design/chat.md 35): the webhook's name; author is whoever added it. */
-  webhook?: { id: string; name: string };
+  /**
+   * Another app wrote it through a room's webhook (design/chat.md 35): the webhook's name; author is whoever added it.
+   * `app` when the app was let into the space instead (36): its id, and whether it has a logo.
+   */
+  webhook?: { id: string; name: string; app?: { id: string; picture: boolean } };
   /** A call's one message (design/calls.md 2.6): the call as it now is; its body is empty. */
   call?: CallState;
   at: number;
@@ -207,6 +210,14 @@ export interface ChatWebhook {
   addedAt: number;
   /** When its last message came. */
   usedAt: number | null;
+}
+
+/** An app let into a space (design/chat.md 36), as a private room of it sees it: who added it to the room and when, null while it is not in it. */
+export interface RoomConnection {
+  id: string;
+  name: string;
+  picture: boolean;
+  added: { by: string; at: number } | null;
 }
 
 /** What changed after a cursor: every conversation someone is in as it now is, and the messages new or changed. */
@@ -396,6 +407,21 @@ export class ChatClient {
 
   async removeWebhook(chat: string, webhook: string): Promise<void> {
     const response = await this.client.request(`/chat/${encodeURIComponent(chat)}/webhooks/${encodeURIComponent(webhook)}`, { method: 'DELETE' });
+    if (!response.ok) throw await errorOf(response);
+  }
+
+  /** The apps a private room's space has, which post in it once added; refused to whoever cannot change the room. */
+  connections(chat: string): Promise<RoomConnection[]> {
+    return this.client.json(`/chat/${encodeURIComponent(chat)}/connections`);
+  }
+
+  async addConnection(chat: string, connection: string): Promise<void> {
+    const response = await this.client.request(`/chat/${encodeURIComponent(chat)}/connections`, json('POST', { connection }));
+    if (!response.ok) throw await errorOf(response);
+  }
+
+  async removeConnection(chat: string, connection: string): Promise<void> {
+    const response = await this.client.request(`/chat/${encodeURIComponent(chat)}/connections/${encodeURIComponent(connection)}`, { method: 'DELETE' });
     if (!response.ok) throw await errorOf(response);
   }
 
@@ -702,9 +728,13 @@ export function readableText(body: string, lists = true): string {
     .trim();
 }
 
+/** A table's rows as words, a dot between the cells, and no line under its head. */
+const tablesAsWords = (body: string) =>
+  body.replace(/^[ \t]*\|(.+)\|[ \t]*$/gm, (_, row: string) => (/^[\s:|-]+$/.test(row) ? '' : row.split(/(?<!\\)\|/).map((cell) => cell.trim()).filter(Boolean).join(' · ')));
+
 /** A message as plain text, for a quote, a list's line and a notification: as it reads, lines run together. */
 export function plainText(body: string): string {
-  return readableText(body, false).replace(/\s+/g, ' ').trim();
+  return readableText(tablesAsWords(body), false).replace(/\s+/g, ' ').trim();
 }
 
 /** How long a person's messages run on under one face. */

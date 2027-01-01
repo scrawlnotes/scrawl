@@ -801,6 +801,19 @@ class OneServer {
     return this.client.removeWebhook(chat, webhook);
   }
 
+  /** The apps a private room's space has (design/chat.md 36). */
+  connections(chat: string) {
+    return this.client.connections(chat);
+  }
+
+  addConnection(chat: string, connection: string) {
+    return this.client.addConnection(chat, connection);
+  }
+
+  removeConnection(chat: string, connection: string) {
+    return this.client.removeConnection(chat, connection);
+  }
+
   /** A conversation's export, its days and times as this device has them. */
   exportZip(chat: string) {
     return this.client.export(chat, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');

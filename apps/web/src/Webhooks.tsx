@@ -40,8 +40,8 @@ export function useWebhooks(server: ChatServer, chat: ChatInfo) {
 
 export type WebhooksState = ReturnType<typeof useWebhooks>;
 
-/** When a webhook last wrote: today at 14:32, on Dec 29, or not yet. */
-function lastOf({ usedAt }: ChatWebhook): string {
+/** When a webhook, or an app let into a space, last wrote: today at 14:32, on Dec 29, or not yet. */
+export function lastOf({ usedAt }: Pick<ChatWebhook, 'usedAt'>): string {
   if (usedAt === null) return t('chat.hookNoMessages');
   const today = new Date(usedAt).toDateString() === new Date().toDateString();
   return today ? t('chat.hookLastToday', { time: timeOf(usedAt) }) : t('chat.hookLastOn', { day: shortDay(usedAt) });

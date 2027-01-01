@@ -360,6 +360,19 @@ export interface ServerMember {
   picture?: string | null;
 }
 
+/** An app that posts in a space's rooms (design/chat.md 36), as the space's page lists it. */
+export interface SpaceConnection {
+  id: string;
+  name: string;
+  /** Whether it has a logo, read by connectionPicture. */
+  picture: boolean;
+  /** Who let it in, by name. */
+  addedBy: string;
+  addedAt: number;
+  /** When it last posted in the space. */
+  usedAt: number | null;
+}
+
 /** A link a server made: an invite into a space, or one for a new password. */
 export interface ServerLink {
   link: string;
@@ -599,6 +612,24 @@ export class ServerAccount {
   async removeMember(space: string, account: string): Promise<void> {
     const response = await this.client.request(`/spaces/${encodeURIComponent(space)}/members/${encodeURIComponent(account)}`, { method: 'DELETE' });
     if (!response.ok) throw await errorOf(response);
+  }
+
+  /** The apps that post in a space's rooms (design/chat.md 36). */
+  connections(space: string): Promise<SpaceConnection[]> {
+    return this.client.json(`/spaces/${encodeURIComponent(space)}/connections`);
+  }
+
+  /** Takes an app out of a space; its managers do. */
+  async removeConnection(space: string, connection: string): Promise<void> {
+    const response = await this.client.request(`/spaces/${encodeURIComponent(space)}/connections/${encodeURIComponent(connection)}`, { method: 'DELETE' });
+    if (!response.ok) throw await errorOf(response);
+  }
+
+  /** An app's logo, one that says it has one. */
+  async connectionPicture(connection: string): Promise<Blob> {
+    const response = await this.client.request(`/connections/${encodeURIComponent(connection)}/picture`);
+    if (!response.ok) throw await errorOf(response);
+    return response.blob();
   }
 
   /** Deletes a space for everyone in it, for good; its managers do (design/spaces.md 10). */

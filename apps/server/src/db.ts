@@ -502,6 +502,37 @@ const MIGRATIONS: string[] = [
   CREATE INDEX webhooks_chat ON webhooks (chat_id);
   ALTER TABLE messages ADD COLUMN webhook_id TEXT;
   `,
+  // Apps that post in rooms under their own name (design/chat.md 36): one connection for each client
+  // that registered, its key's digest only; the spaces it was let into and the private rooms it was
+  // added to. It writes as a webhook does, by a row without a key in each room, so that its name and
+  // everything that tells another app's words from a person's work as they do for a webhook's. A code
+  // on its way to the app keeps the spaces chosen on the page; a logo comes with the registration.
+  `
+  ALTER TABLE oauth_clients ADD COLUMN logo TEXT;
+  ALTER TABLE oauth_codes ADD COLUMN spaces TEXT;
+  CREATE TABLE connections (
+    id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL UNIQUE REFERENCES oauth_clients (id),
+    key_hash TEXT UNIQUE,
+    added_at INTEGER NOT NULL
+  );
+  CREATE TABLE connection_spaces (
+    connection_id TEXT NOT NULL REFERENCES connections (id),
+    space_id TEXT NOT NULL REFERENCES spaces (id),
+    added_by TEXT NOT NULL REFERENCES accounts (id),
+    added_at INTEGER NOT NULL,
+    PRIMARY KEY (connection_id, space_id)
+  );
+  CREATE TABLE connection_rooms (
+    connection_id TEXT NOT NULL REFERENCES connections (id),
+    chat_id TEXT NOT NULL REFERENCES chats (id),
+    added_by TEXT NOT NULL REFERENCES accounts (id),
+    added_at INTEGER NOT NULL,
+    PRIMARY KEY (connection_id, chat_id)
+  );
+  ALTER TABLE webhooks ADD COLUMN connection_id TEXT REFERENCES connections (id);
+  CREATE UNIQUE INDEX webhooks_connection ON webhooks (connection_id, chat_id) WHERE connection_id IS NOT NULL;
+  `,
 ];
 
 export function openDb(file: string): Db {

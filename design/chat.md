@@ -92,7 +92,7 @@ Chat sekmesi bütün sunucuları birlikte gösterir: önce her sunucunun space'l
 ### 3.1 Yazmak
 
 - Mesaj markdown'dır: kalın, italik, üstü çizili, kod, kod bloğu, link, liste, alıntı. Kod bloğunun dili seçilir; renklenir ve kopyalanır.
-- Yazma kutusu kart yorumlarının editörüdür. Live preview ve "yazılan yazıldığı gibi kalır" kuralı burada da geçerlidir. Biçim çubuğu Aa düğmesiyle açılır. Notlardaki `/` menüsü yoktur (7 Kasım): mesaj başlık, tablo, callout ve çizgi göstermez; liste, alıntı ve kod Aa'da ve +'da. Telefonda cümle büyük harfle başlar.
+- Yazma kutusu kart yorumlarının editörüdür. Live preview ve "yazılan yazıldığı gibi kalır" kuralı burada da geçerlidir. Biçim çubuğu Aa düğmesiyle açılır. Notlardaki `/` menüsü yoktur (7 Kasım): mesaj başlık, callout ve çizgi göstermez; markdown tablosu tablo olarak çizilir (1 Ocak 2027, 36), kutuda yazıldığı gibi durur; liste, alıntı ve kod Aa'da ve +'da. Telefonda cümle büyük harfle başlar.
 - Masaüstünde Enter gönderir, Shift+Enter alt satıra geçer; kod bloğunda Enter alt satıra geçer. Telefonda Enter alt satıra geçer, Send düğmesi gönderir. Arayüzde kısayol anlatılmaz.
 - Yazılıp gönderilmeyen metin konuşmada taslak olarak kalır, bu cihazda. Listede konuşmanın altında "Draft" yazar.
 - Yalnız emojiden oluşan mesaj (en çok üç emoji) büyük çizilir; yazının içindeki emoji yazı boyundadır.
@@ -943,3 +943,43 @@ Cevap Slack'inki gibi düz `ok`'tur. Ötekiler: adres yok ya da silinmiş 404, r
 - **Yollar:** `GET`/`POST /api/v1/chat/:id/webhooks`, `DELETE …/:webhook`, dışarıya `POST /hook/:key`.
 - **Eski istemci ve sunucu:** eski masaüstü mesajı ekleyenin adıyla gösterir. Eski sunucuda liste gelmez, kart ve satır görünmez.
 - **Testler:** `chat.test.ts` (sunucu ve core), `i-chat.spec.ts`.
+
+## 36. Connections: uygulama odalara kendi adıyla yazar (1 Ocak 2027)
+
+Webhook (35) tek odaya yalnız metin yazar ve adresi elle kopyalanır. Zamanlanmış raporunu ve uyarısını gönderen bir uygulamaya yetmez: odaları listeden seçmesi, grafik ve dosya göndermesi, anahtar kopyalatmaması gerekir. Slack'teki uygulamalar gibi: uygulama bir kez eklenir, sonra her public room'a yazar. Taslak (1 Ocak'ta onaylandı): `design/mockups.html`, Mesajlaşma, **xap** ile başlayan dokuz ekran, telefon **chphone16** ve **chphone17**.
+
+### Kararlar
+
+- **Kim ekler:** uygulamadaki "Add to Scrawl" sunucunun izin sayfasını açar. Kişi girer, Manager'ı olduğu space'lerden seçer. Yönettiği space yoksa sayfa kimden isteyeceğini söyler. Scrawl'da uygulama tanımlanmaz, anahtar kopyalanmaz.
+- **Ne görür:** space'in public room'larının adı ve kişi sayısı. Mesajları okuyamaz, kişilerin listesini ve notları görmez.
+- **Private room:** uygulama o room'da eklenene kadar room'un adını da görmez. Info › Settings'te ekleyip çıkaran, room'u açan ve space'in Manager'larıdır.
+- **Nerede:** space'in sayfasında People'ın altında Connections (bir uygulama eklenince görünür), private room'un Info › Settings'inde Connections kartı, telefonda ikisinin sayfası. Ad "Apps" değildir: "New app" hazır uygulama şablonlarını açar.
+- **Mesaj:** uygulamanın adı ve logosuyla, yanında "· App". Metin, tablo, resim ve dosya taşır. Düzenlenmez; silme, tepki, cevap ve bildirim webhook'taki gibidir.
+- **Tablo:** mesajda markdown tablosu artık tablo olarak çizilir, geniş olan kendi içinde yana kayar. 7 Kasım'daki "mesajda tablo yoktur" kararını değiştirir; yazma kutusu aynı kalır.
+- **Çıkarma:** space'in Manager'ı space'in sayfasından ya da uygulamanın kendisi. Uygulama o space'in hiçbir room'una yazamaz; yazdıkları kalır.
+- **Kapsam dışı:** mesaj okuyan ya da cevap veren bot, düğme, mesajı sonradan değiştirme.
+
+### Uygulama nasıl bağlanır
+
+1. Uygulama kendini kaydeder: `POST /oauth/register`, `client_name`, `redirect_uris` ve istenirse `logo_uri` (yalnız `data:image/png`, `jpeg` ya da `webp`, en çok 64 KB; sunucu dışarıdan resim almaz).
+2. Kişiyi `/oauth/authorize`'a gönderir: `scope=rooms`, PKCE (S256). Adresleri `/.well-known/oauth-authorization-server` söyler.
+3. Dönen kodu `/oauth/token`'da anahtara çevirir. Anahtarın süresi yoktur ve yenilenmez; yalnız aşağıdaki kapıyı açar, `/api/v1` ve `/mcp` onu tanımaz.
+
+| İstek | Ne yapar |
+| --- | --- |
+| `GET /app/v1/connection` | adı ve eklendiği space'ler |
+| `GET /app/v1/rooms` | yazabildiği room'lar: `id`, `name`, `kind`, `space`, `people` |
+| `POST /app/v1/files` | gövdesi dosyanın kendisidir; `hash` döner |
+| `POST /app/v1/rooms/:id/messages` | `{"text": "…", "files": [{"hash", "name", "type", "width", "height"}]}` |
+| `DELETE /app/v1/connection` | uygulamayı bütün space'lerden çıkarır |
+
+Cevaplar webhook'unkiyle aynıdır: çıkarılmış uygulama 401, yazamadığı room 404, arşivdeki 410, çok sık 429.
+
+### Teknik
+
+- **Bağlantı istemci başınadır** (`connections.client_id`). Aynı istemciyle yeniden izin vermek anahtarı değiştirir ve yalnız izin verenin yönettiği space'leri yeniden seçer; ötekilerin Manager'larının eklediği kalır. Kimliği bir adres olan istemci (CIMD) `rooms` isteyemez: aynı adresi kullanan herkes tek bağlantı olurdu.
+- **Tablolar:** `connections` (anahtarın yalnız özeti), `connection_spaces`, `connection_rooms` (private room'lar). Son space'ten çıkınca anahtar kapanır, satır kalır: eski mesajların adı ve logosu oradan gelir.
+- **Mesaj** bir webhook'unki gibi durur: uygulamanın her room'da anahtarsız bir `webhooks` satırı vardır (`connection_id`). Ad, okunmamış sayısı, bildirim, arama, dışa aktarma ve hesap silme 35'teki gibi çalışır. İstemci farkı `webhook.app`'ten bilir.
+- **Yollar:** `GET`/`DELETE /api/v1/spaces/:id/connections`, `GET`/`POST`/`DELETE /api/v1/chat/:id/connections`, `GET /api/v1/connections/:id/picture`.
+- **Eski istemci ve sunucu:** eski istemci mesajı "· Webhook" diye ve logosuz gösterir. Eski sunucuda liste gelmez, Connections görünmez.
+- **Testler:** `connections.test.ts`, `message.test.ts`, `i-chat.spec.ts`.

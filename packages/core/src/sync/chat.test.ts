@@ -69,6 +69,9 @@ describe('a message as plain text', () => {
     expect(plainText('**Pushed** `0.2.21` to [Coolify](https://coolify.io), _see_ [@Mert](scrawl:person/m)')).toBe('Pushed 0.2.21 to Coolify, see @Mert');
     expect(plainText('> quoted\n- one\n- two\n\n```ts\nconst a = 1;\n```')).toBe('quoted one two const a = 1;');
     expect(plainText('2 \\* 3')).toBe('2 * 3');
+    // A table's cells with a dot between them, without the line under its head.
+    expect(plainText('**Sales**\n\n| Region | Net |\n| --- | ---: |\n| Ege | 12 |\n| a \\| b | 3 |\n\n2 more')).toBe('Sales Region · Net Ege · 12 a | b · 3 2 more');
+    expect(plainText('a | b')).toBe('a | b');
   });
 
   it('as Copy message puts it: its lines and lists kept', () => {
