@@ -12,6 +12,7 @@ test('a link to a conversation, an invite or a meeting opens in the app, and not
   expect(appLink(`${home}/?chat=x&accept=c1`)).toEqual({ kind: 'chat', href: 'x', accept: 'c1' });
   expect(appLink(`${home}/?join=${encodeURIComponent('https://a.test/join/abc')}`)).toEqual({ kind: 'join', link: 'https://a.test/join/abc' });
   expect(appLink(`${home}/meet#a.test/abc`)).toEqual({ kind: 'meet', hash: '#a.test/abc' });
+  expect(appLink('https://app.scrawlwork.com/meet#a.test/abc')).toEqual({ kind: 'meet', hash: '#a.test/abc' });
   // A code from another device, and what a computer's browser opens the desktop app with.
   expect(appLink(`${home}/#device=a.test/x1`)).toEqual({ kind: 'join', link: `${home}/#device=a.test/x1` });
   expect(appLink('scrawl://open#device=a.test/x1')).toEqual({ kind: 'join', link: 'scrawl://open#device=a.test/x1' });

@@ -1,6 +1,6 @@
 import { type Env, handle } from './signin';
 
-// The one Worker at app.scrawlnotes.com: the sign-ins, and the addresses that are not a file of the app (wrangler.jsonc).
+// The one Worker at app.scrawlwork.com and app.scrawlnotes.com: the sign-ins, and the addresses that are not a file of the app (wrangler.jsonc).
 
 interface Host extends Env {
   /** The app's built files. */

@@ -72,7 +72,7 @@ targets:
         com.apple.security.application-groups: [group.app.scrawlnotes]
         keychain-access-groups: [$(AppIdentifierPrefix)app.scrawlnotes]
         # Links to a conversation, a meeting and an invite open the app (public/.well-known, design/mobile.md 2.4).
-        com.apple.developer.associated-domains: [applinks:app.scrawlnotes.com]
+        com.apple.developer.associated-domains: [applinks:app.scrawlnotes.com, applinks:app.scrawlwork.com]
     scheme:
       environmentVariables:
         RUST_BACKTRACE: full

@@ -48,6 +48,13 @@ describe('the Google sign-in Worker', () => {
     expect(await response.json()).toEqual({ error: 'invalid_grant' });
   });
 
+  it('answers the new address too, coming back to it', async () => {
+    const { sent, send } = google();
+    const response = await handle(post('/google/token', { code: 'c', code_verifier: 'v' }, 'https://app.scrawlwork.com'), env, send);
+    expect(sent[0].form.redirect_uri).toBe('https://app.scrawlwork.com/');
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('https://app.scrawlwork.com');
+  });
+
   it('answers the development page too, and no other', async () => {
     const { sent, send } = google();
     await handle(post('/google/token', { code: 'c', code_verifier: 'v' }, 'http://localhost:5173'), env, send);

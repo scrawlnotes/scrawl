@@ -1,4 +1,4 @@
-// The web app on Cloudflare, at app.scrawlnotes.com: its built files, and every address that is not
+// The web app on Cloudflare, at app.scrawlwork.com and, until all have moved, app.scrawlnotes.com: its built files, and every address that is not
 // a file opens the app. The Worker runs only for /google/* and /microsoft/*, and for what is not a
 // file (worker/index.ts): it adds the web client's secret to Google's and to OneDrive's sign-in
 // (worker/signin.ts, design/cloud.md 10.6 and 2.4); the secrets are set with `wrangler secret put GOOGLE_CLIENT_SECRET` and
@@ -20,8 +20,11 @@
   },
   // It keeps no logs: the keys pass through it.
   "observability": { "enabled": false },
-  "routes": [{ "pattern": "app.scrawlnotes.com", "custom_domain": true }],
-  // One address only: the sign-in comes back to it, and the browser keeps the notes for it.
+  "routes": [
+    { "pattern": "app.scrawlwork.com", "custom_domain": true },
+    { "pattern": "app.scrawlnotes.com", "custom_domain": true }
+  ],
+  // No other address: the sign-in comes back to these, and the browser keeps the notes for each apart.
   "workers_dev": false,
   // Wrangler tells Cloudflare nothing about how it is used.
   "send_metrics": false

@@ -1,4 +1,4 @@
-// The sign-ins at app.scrawlnotes.com, run for /google/* and /microsoft/* (worker/index.ts).
+// The sign-ins at app.scrawlwork.com and app.scrawlnotes.com, run for /google/* and /microsoft/* (worker/index.ts).
 // A browser gets no lasting sign-in without a web client's secret, which a page may not hold: this
 // adds it, turns the sign-in's code into a key (/…/token) and renews the key (/…/refresh). Google's
 // lasts as long as the app is used; Microsoft's 90 days, renewed with each use, where a page's own
@@ -13,7 +13,7 @@ export interface Env {
 }
 
 /** The pages that may ask; the sign-in comes back to each one's own address, as registered. */
-const ORIGINS = ['https://app.scrawlnotes.com', 'http://localhost:5173'];
+const ORIGINS = ['https://app.scrawlwork.com', 'https://app.scrawlnotes.com', 'http://localhost:5173'];
 
 interface Provider {
   token: string;

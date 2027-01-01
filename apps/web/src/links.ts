@@ -9,6 +9,8 @@ import { openClicked } from './notificationClicks';
 
 /** Scrawl on the web, for links made in an app. */
 export const APP_HOME = 'https://app.scrawlnotes.com';
+/** The addresses whose links open in the app: the new one too, which links take once it is everywhere. */
+const HOMES = [APP_HOME, 'https://app.scrawlwork.com'];
 
 export type AppLink = { kind: 'chat'; href: string; accept?: string } | { kind: 'join'; link: string } | { kind: 'meet'; hash: string };
 
@@ -20,7 +22,7 @@ export function appLink(address: string): AppLink | null {
   } catch {
     return null;
   }
-  if (url.protocol === 'scrawl:' ? url.host !== 'open' : url.origin !== APP_HOME) return null;
+  if (url.protocol === 'scrawl:' ? url.host !== 'open' : !HOMES.includes(url.origin)) return null;
   if (url.hash.startsWith('#device=')) return { kind: 'join', link: address };
   if (url.pathname === '/meet' && url.hash.length > 1) return { kind: 'meet', hash: url.hash };
   if (url.pathname !== '/' && url.pathname !== '') return null;
