@@ -1,10 +1,10 @@
-// Scrawl moved to scrawlwork.com (design/mockups.html, Scrawl taşındı). A browser keeps the notes
-// of each address apart, so at the one before whoever has something in it sees a strip with the new
-// address, and whoever has nothing goes there at once. All of this goes with the old address.
+// Scrawl moved to scrawlwork.com. A browser keeps the notes of each address apart, so at the one
+// before whoever has something in it stays, and whoever has nothing goes to the new one at once.
+// All of this goes with the old address.
 // The page's first script reads it (main.tsx), so it brings nothing else along.
 
 const OLD_HOME = 'https://app.scrawlnotes.com';
-export const NEW_HOME = 'https://app.scrawlwork.com';
+const NEW_HOME = 'https://app.scrawlwork.com';
 
 const onHomeScreen = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
 

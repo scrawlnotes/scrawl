@@ -9,7 +9,6 @@ import { HomeSteps } from './dialogs';
 import { Icon, type IconName } from './Icon';
 import { ConnectServerSheet, ConnectStep, serverFailure } from './ServerConnect';
 import { APP_HOME } from './links';
-import { NEW_HOME } from './moved';
 import { clearAddress, doneWithLink, hostOf, keepSignIn, type KnownServer, knownServers, serverAccount, serverKey } from './servers';
 import { Sheet } from './sheets';
 import { isTauri } from './storage';
@@ -64,23 +63,6 @@ export function ConnectStrip({ onWay, onOneDrive, onClose }: { onWay: (way?: 'jo
       <button type="button" className="st-btn narrow" onClick={() => onWay()}>
         {t('connect.more')}
       </button>
-      <button type="button" className="x" aria-label={t('connect.hide')} title={t('connect.hide')} onClick={onClose}>
-        <Icon name="close" />
-      </button>
-    </div>
-  );
-}
-
-/** At the address before (moved.ts), in the other strips' place: the new one, and that what is not synced stays. */
-export function MovedStrip({ local, onClose }: { local: boolean; onClose: () => void }) {
-  return (
-    <div className="jo-strip mv" role="region" aria-label={t('moved.title')}>
-      <Icon name="globe" />
-      <b>{t('moved.title')}</b>
-      <small>{t(local ? 'moved.local' : 'moved.synced')}</small>
-      <a className="st-btn go" href={NEW_HOME} target="_blank" rel="noopener">
-        {t('moved.open')}
-      </a>
       <button type="button" className="x" aria-label={t('connect.hide')} title={t('connect.hide')} onClick={onClose}>
         <Icon name="close" />
       </button>

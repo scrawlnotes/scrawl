@@ -274,7 +274,7 @@ import { askOnce, restartIntoUpdate, useUpdateView } from './desktopUpdate';
 import { SyncStatus, syncWord, trayText } from './SyncViews';
 import { startTray, trayStatus } from './tray';
 import { startWatching } from './watch';
-import { ConnectDevice, type ConnectAt, ConnectStrip, connectStripClosed, closeConnectStrip, MovedStrip } from './ConnectDevice';
+import { ConnectDevice, type ConnectAt, ConnectStrip, connectStripClosed, closeConnectStrip } from './ConnectDevice';
 import { ConnectServerDialog, ConnectServerSheet } from './ServerConnect';
 import { BootGoes, LoadingView, Spin, stillOpening } from './Loading';
 import { AppView, PhoneAppHome } from './AppView';
@@ -298,6 +298,7 @@ import { type ChatLinks, type ChipState, ChatView } from './Chat';
 import { store as chatStore, useChat } from './chatStore';
 import { closeSteps, useHome } from './homeScreen';
 import { onNotificationClick, startNotifications } from './notify';
+import { closeForNotice } from './sheets';
 import { callSnapshot } from './calls/room';
 import { callLabel, callPeople, startCalls, useCallsPick } from './calls/callStore';
 import { CallsView } from './calls/Calls';
@@ -900,10 +901,8 @@ export function App() {
   const servers = useKnownServers();
   const [stripClosed, setStripClosed] = useState(connectStripClosed);
   const alone = ready && sync.available && sync.all.length === 0 && spaces.length === 0 && servers.length === 0 && !keptConnection();
-  // At the address before, the strip with the new one is in its place until the app opens again;
-  // whoever has nothing here goes there under the boot screen, looked at once, as the app opens.
-  const notesLeft = () => !sync.all.find((one) => one.space === null)?.connection && !session.nothingWritten();
-  const [moved, setMoved] = useState(atOldHome);
+  // At the address before, whoever has nothing here goes to the new one under the boot screen,
+  // looked at once, as the app opens.
   const [leaving, setLeaving] = useState(atOldHome);
   useEffect(() => {
     if (!leaving || !ready || reading.size > 0) return;
@@ -2322,8 +2321,12 @@ export function App() {
   useEffect(() => {
     session.openScrawl = (href) => openScrawl.current(href);
     // A notification clicked opens Chat at its message, or the card or the task it is of; an agent that stopped watching, Settings › Agents.
-    const stop = onNotificationClick((href) =>
-      href === 'scrawl:today'
+    const stop = onNotificationClick((href) => {
+      if (phone) {
+        closeForNotice();
+        setDialog(null);
+      }
+      return href === 'scrawl:today'
         ? openToday.current()
         : href === 'scrawl:agents'
           ? setDialog({ kind: 'settings', section: 'agents' })
@@ -2331,8 +2334,8 @@ export function App() {
             ? undefined
             : href.startsWith('scrawl:item/')
             ? setNoticeGoTo({ href, until: Date.now() + NOTICE_WAIT_MS })
-            : openScrawl.current(href, true),
-    );
+            : openScrawl.current(href, true);
+    });
     return () => {
       session.openScrawl = null;
       stop();
@@ -4144,8 +4147,7 @@ export function App() {
             onSignIn={signInFor}
             syncWord={syncWord(sync)}
             syncAsked={syncAsked}
-            moved={moved ? { local: notesLeft(), hide: () => setMoved(false) } : null}
-            connect={alone ? { strip: !stripClosed && !atOldHome, open: () => setDialog({ kind: 'connect' }), hide: hideStrip } : null}
+            connect={alone ? { strip: !stripClosed, open: () => setDialog({ kind: 'connect' }), hide: hideStrip } : null}
             labelsAsked={phone ? labelsOpen : null}
             onLabelsShown={() => setLabelsOpen(null)}
             onSyncShown={() => setSyncAsked(false)}
@@ -4537,8 +4539,7 @@ export function App() {
         />
         <div className="drawer-backdrop" onClick={() => setDrawer(false)} />
         <main className="main">
-          {moved && <MovedStrip local={notesLeft()} onClose={() => setMoved(false)} />}
-          {alone && !stripClosed && !atOldHome && <ConnectStrip onWay={(way) => setDialog({ kind: 'connect', ...(way && { way }) })} onOneDrive={() => setDialog({ kind: 'syncOneDrive' })} onClose={hideStrip} />}
+          {alone && !stripClosed && <ConnectStrip onWay={(way) => setDialog({ kind: 'connect', ...(way && { way }) })} onOneDrive={() => setDialog({ kind: 'syncOneDrive' })} onClose={hideStrip} />}
           <div
             ref={tabBar}
             className="tabs"
@@ -4836,7 +4837,7 @@ export function App() {
       {home.steps && (
         <HomeStepsDialog
           // Safari's notes stay in Safari: the personal space with something in it and not synced.
-          notesLeft={notesLeft()}
+          notesLeft={!sync.all.find((one) => one.space === null)?.connection && !session.nothingWritten()}
           onSync={() => {
             closeSteps();
             if (phone) setSyncAsked(true);

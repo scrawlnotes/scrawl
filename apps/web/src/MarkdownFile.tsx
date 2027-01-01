@@ -5,6 +5,7 @@ import { isPhone } from './device';
 import { Dialog } from './dialogs';
 import { Icon } from './Icon';
 import { type MarkdownFile, setMarkdownWindow } from './markdownFiles';
+import { useClosedByNotice } from './sheets';
 import { downloadBlob, saveFile } from './storage';
 
 // A Markdown file attached somewhere, read in the app as a note reads (design/calendar-and-menus.html,
@@ -24,6 +25,7 @@ function Shown({ file, onClose }: { file: MarkdownFile; onClose: () => void }) {
   const [got, setGot] = useState<{ blob: Blob; text: string } | 'failed' | null>(null);
   const [tried, setTried] = useState(0);
   const host = useRef<HTMLDivElement>(null);
+  useClosedByNotice(onClose);
   useEffect(() => {
     let live = true;
     setGot(null);

@@ -7,7 +7,7 @@ import { onIos } from '../device';
 import type { MenuItem } from '../dialogs';
 import { hueOf } from '../hue';
 import { Icon } from '../Icon';
-import { Sheet } from '../sheets';
+import { Sheet, useClosedByNotice } from '../sheets';
 import { backToCall, declineCall, flipCamera, type InCall, joinCall, leaveCall, showCallChat, toggleCamera, toggleMic, useCalls } from './callStore';
 import { Knock, People, ringingOf, unreadIn } from './CallView';
 import { clockOf, Stage, useNow } from './stage';
@@ -36,6 +36,7 @@ export function PhoneCall({ menu, links, onFollow, onPorts }: { menu: (event: Mo
   const [said, setSaid] = useState(() => !onIos() || iosSaid());
   // Asked for (a call started or joined, the strip tapped): on screen.
   useEffect(() => setDown(false), [shown]);
+  useClosedByNotice(() => setDown(true));
   // What a link in the call's chat opens is a page under the call: the call is put away, its strip over that page.
   const over = useMemo<ChatLinks>(() => ({ ...links, open: (href) => (links.stateOf(href) === 'here' && setDown(true), links.open(href)) }), [links]);
   const gotIt = () => {

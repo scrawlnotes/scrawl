@@ -9,7 +9,7 @@ import type { SpaceView } from './session';
 import type { Connection } from './sync';
 import { deleteWords, type FirstPlace, type PersonalPlace, type PlaceSteps, type SettingsValues, SpaceWords, useAddSpace, useSyncPersonal } from './Settings';
 import { lineOf, OwnAppSheet, PhoneFolderSheet } from './PhoneSync';
-import { ActionSheet, Sheet, SheetClose, suppressClick, useActsPlace } from './sheets';
+import { ActionSheet, Sheet, SheetClose, suppressClick, useActsPlace, useClosedByNotice } from './sheets';
 import { CloudIcon, personalPlace, placeWords, providerName, ResyncIcon, ServerIcon, shortOf, sourcePlace } from './SyncViews';
 import { ConnectServerSheet, signInWords } from './ServerConnect';
 import { PhoneServerMembers, ROLE_WORD, ServerOut, useSpaceManage } from './ServerPeople';
@@ -771,6 +771,7 @@ export function RemoveSpaceSheet({ space, leave, onRemove, onClose }: { space: S
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const place = useActsPlace();
+  useClosedByNotice(onClose);
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => event.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);

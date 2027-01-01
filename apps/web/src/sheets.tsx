@@ -115,6 +115,21 @@ export function useOneDim(dim: RefObject<HTMLElement | null>) {
   }, [dim]);
 }
 
+/** What closes each thing open over a phone's pages, the lowest first. */
+const over = new Set<() => void>();
+/** What is open over a phone's pages goes as a notification is tapped: what it opens comes on screen, not under it. */
+export function useClosedByNotice(onClose: () => void) {
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useEffect(() => {
+    const close = () => latest.current();
+    over.add(close);
+    return () => void over.delete(close);
+  }, []);
+}
+/** A notification tapped: each closes as its own × does, the top one first. */
+export const closeForNotice = () => [...over].reverse().forEach((close) => close());
+
 /** How long a quick add sheet says what it added last. */
 const ADDED_MS = 4000;
 
@@ -271,6 +286,7 @@ export function Sheet({ label, className, onClose, onEscape = onClose, onKeyDown
   const touch = useRef<{ y: number; height: number; pull: number | null; speed: Speed } | null>(null);
   useLeaving(back, panel);
   useOneDim(dim);
+  useClosedByNotice(onClose);
 
   /** The sheet `pull` pixels down, the page under it lighter as it goes; `ease` animates it there. */
   const place = (pull: number, height: number, ease?: { ms: number; easing: string }) => {
@@ -478,6 +494,7 @@ export function ActionSheet({ head, items: all, onClose }: { head?: MenuHead; it
   const panel = useRef<HTMLDivElement>(null);
   useLeaving(back, panel);
   useOneDim(back);
+  useClosedByNotice(onClose);
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => event.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -557,6 +574,7 @@ export function AskSheet({ title, message, action, danger = true, onConfirm, onC
   const panel = useRef<HTMLDivElement>(null);
   useLeaving(back, panel);
   useOneDim(back);
+  useClosedByNotice(onClose);
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => event.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);

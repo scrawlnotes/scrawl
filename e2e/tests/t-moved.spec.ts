@@ -27,8 +27,6 @@ async function oldAddress(page: Page) {
   await page.route(`${NEW}/**`, (route) => route.fulfill({ contentType: 'text/html', body: `<h1>${COMING}</h1>` }));
 }
 
-const strip = (page: Page, phone: boolean) => page.getByText(phone ? 'Scrawl moved to scrawlwork.com' : 'Scrawl has moved to scrawlwork.com');
-
 test('at the address before, a device with nothing on it goes to the new one with its link', async ({ page }) => {
   await oldAddress(page);
   const code = '/#device=notes.example.com/aB-_9';
@@ -41,7 +39,7 @@ test('at the address before, a device with nothing on it goes to the new one wit
   expect(page.url()).toBe(`${NEW}/meet#notes.example.com/abc`);
 });
 
-test('at the address before, whoever wrote something sees one strip, and whoever wrote nothing goes', async ({ page }, info) => {
+test('at the address before, whoever wrote something stays, and whoever wrote nothing goes', async ({ page }, info) => {
   const phone = info.project.name === 'phone';
   await oldAddress(page);
   // The app was open here once, with nothing written.
@@ -57,21 +55,11 @@ test('at the address before, whoever wrote something sees one strip, and whoever
     Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
   });
   await page.goto(OLD);
-  await expect(strip(page, phone)).toBeVisible({ timeout: 30_000 });
   await createNote(page, phone, 'Stays here');
   await page.evaluate(() => sessionStorage.setItem('browser', '1'));
 
   await page.goto(`${OLD}/?again`);
-  await expect(strip(page, phone)).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(phone ? 'Notes not synced stay here' : 'Notes not synced stay in this browser, at this address.')).toBeVisible();
-  await expect(page.getByText(/Your notes are only on this/)).toHaveCount(0);
+  await expect(page.getByText(/Your notes are only on this/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/scrawlwork\.com/)).toHaveCount(0);
   await expect(page.getByText('Add to Home Screen')).toHaveCount(0);
-  const open = page.getByRole('link', { name: phone ? /^Scrawl moved/ : 'Open new address' });
-  await expect(open).toHaveAttribute('href', NEW);
-
-  // Closed for now; there again the next time the app opens.
-  await page.getByRole('button', { name: 'Hide this' }).click();
-  await expect(strip(page, phone)).toHaveCount(0);
-  await page.reload();
-  await expect(strip(page, phone)).toBeVisible({ timeout: 30_000 });
 });

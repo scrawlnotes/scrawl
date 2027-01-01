@@ -13,7 +13,7 @@ import { serverFailure } from './ServerConnect';
 import { ChangePassword, SignInEmail, signInNote, useSignIn } from './ServerSignIn';
 import { hostOf, type KnownServer, knownServers, noteRole, serverAccount, useKnownServers, useServerUpdates } from './servers';
 import type { SpaceView } from './session';
-import { ActionSheet, overAll, Sheet, useActsPlace, useLeaving, useOneDim } from './sheets';
+import { ActionSheet, overAll, Sheet, useActsPlace, useClosedByNotice, useLeaving, useOneDim } from './sheets';
 import { inChosenFolder } from './storage';
 import type { SyncService, SyncSnapshot } from './sync';
 import { ServerIcon } from './SyncViews';
@@ -668,6 +668,7 @@ export function SignOutSheet(props: SignOutProps) {
   const panel = useRef<HTMLDivElement>(null);
   useLeaving(back, panel);
   useOneDim(back);
+  useClosedByNotice(onClose);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);

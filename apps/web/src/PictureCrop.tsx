@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { isPhone } from './device';
 import { Dialog } from './dialogs';
 import type { PictureCut } from './pictures';
+import { useClosedByNotice } from './sheets';
 
 // Move and Scale, as a profile picture is chosen elsewhere: the image picked under a round window,
 // moved by dragging and made larger by two fingers, the wheel or the slider; the window is never
@@ -23,6 +24,7 @@ interface Place {
 
 export function PictureCrop({ image, onCancel, onDone }: { image: Blob; onCancel: () => void; onDone: (cut: PictureCut) => void }) {
   const phone = isPhone();
+  useClosedByNotice(onCancel);
   const [url, setUrl] = useState<string | null>(null);
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const stage = useRef<HTMLDivElement>(null);
