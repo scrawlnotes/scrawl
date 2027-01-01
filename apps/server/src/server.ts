@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { serverLink } from '@scrawlnotes/core';
 import { Access } from './access';
 import { createApp } from './app';
 import { Accounts } from './auth';
@@ -97,6 +98,7 @@ export function makeServer(
     push.sent(chat, message);
     wakes.sent(chat, message);
   };
+  chats.onReport = (account, { title, body, message }) => push.notice(account, { title, body, href: serverLink(config.url), tag: `report:${message}`, space: '', item: message });
   chats.onReacted = (chat, message, by, emoji) => push.reacted(chat, message, by, emoji);
   // Voice and video calls (design/calls.md); those left going when the server stopped are over.
   const calls = new Calls(db, chats, live, push, options.callServer ?? null, `${config.url.replace(/^http/, 'ws')}/api/v1/calls`, now, options.later);

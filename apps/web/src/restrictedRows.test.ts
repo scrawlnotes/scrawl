@@ -4,6 +4,7 @@ import { restrictedRows } from './ServerPeople';
 // The page's windows and what they bring need a browser as they load; the rows need none of them.
 vi.mock('./AccessWindow', () => ({}));
 vi.mock('./dialogs', () => ({}));
+vi.mock('./Moderation', () => ({}));
 vi.mock('./SyncViews', () => ({}));
 vi.mock('./Tasks', () => ({}));
 vi.hoisted(() => {

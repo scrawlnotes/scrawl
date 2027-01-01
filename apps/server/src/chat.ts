@@ -180,6 +180,43 @@ interface MessageRow {
   call_id: string | null;
   guest_id: string | null;
   webhook_id: string | null;
+  /** Who blocked its author as it was written, in a direct message of two: it is not there for them. */
+  kept_from: string | null;
+}
+
+/** Someone a person blocked (design/chat.md 37). */
+export interface Blocked {
+  id: string;
+  name: string;
+}
+
+/** A reported message, as the owner and the admins read it: a copy, and everyone who reported it. */
+export interface Report {
+  message: string;
+  /** Who wrote it; null for an app's or a guest's, who is no one on the server. */
+  author: string | null;
+  authorName: string;
+  /** The room, `#dev`, or the meeting; null in a direct message. */
+  place: string | null;
+  body: string;
+  files: ChatFile[];
+  at: number;
+  /** It is deleted since. */
+  deleted: boolean;
+  by: { id: string; name: string; reason: string; note: string }[];
+}
+
+interface ReportRow {
+  message_id: string;
+  author_id: string | null;
+  author_name: string;
+  place: string | null;
+  body: string;
+  files: string;
+  sent_at: number;
+  reported_by: string;
+  reason: string;
+  note: string;
 }
 
 interface FileRow {
@@ -271,6 +308,19 @@ function notMeeting(chat: { meeting_id: string | null }) {
 }
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 const marks = (count: number) => Array.from({ length: count }, () => '?').join(', ');
+
+/** The words not allowed there may be at most. */
+const MAX_WORDS = 500;
+/** Why a message is reported, and how its notification says it. */
+const REASONS: { [reason: string]: string } = { harassment: 'Harassment or bullying', spam: 'Spam', content: 'Sexual or violent content', other: 'Something else' };
+/** In a query of messages: not those held back from this account (kept_from). */
+const SHOWN = '(kept_from IS NULL OR kept_from <> ?)';
+/** Written by its author, or an agent of theirs: not by an app or a meeting's guest in their name. */
+const personal = (message: MessageRow) => message.webhook_id === null && message.guest_id === null;
+/** Only the owner and the admins look at reports and write the words not allowed. */
+const handles = (by: Account) => {
+  if (by.role === 'member') throw new Refused(403, 'not-allowed', 'Only the owner and admins do this');
+};
 
 /** A room's name as written, without the # people type before it. */
 function roomName(value: unknown): string {
@@ -366,18 +416,19 @@ export class Chats {
    * for theirs, and the messages of those they are in that are new or changed since, in the order
    * they changed. Without a cursor, the conversations alone: their messages come a page at a time.
    */
-  changes(account: string, cursor: number | null): { chats: ChatInfo[]; joinable: ChatInfo[]; messages: Message[]; cursor: number; full?: true; more?: true } {
+  changes(account: string, cursor: number | null): { chats: ChatInfo[]; joinable: ChatInfo[]; blocked: Blocked[]; messages: Message[]; cursor: number; full?: true; more?: true } {
     const upTo = this.cursor();
     const chats = this.list(account);
     const joinable = this.joinable(account);
-    if (cursor === null || !Number.isFinite(cursor)) return { chats, joinable, messages: [], cursor: upTo, full: true };
+    const blocked = this.blocked(account);
+    if (cursor === null || !Number.isFinite(cursor)) return { chats, joinable, blocked, messages: [], cursor: upTo, full: true };
     const ids = chats.filter((chat) => chat.joined).map((chat) => chat.id);
     const rows = ids.length
-      ? (this.db.prepare(`SELECT * FROM messages WHERE rev > ? AND rev <= ? AND chat_id IN (${marks(ids.length)}) ORDER BY rev LIMIT ?`).all(cursor, upTo, ...ids, CHANGES_PAGE + 1) as unknown as MessageRow[])
+      ? (this.db.prepare(`SELECT * FROM messages WHERE rev > ? AND rev <= ? AND chat_id IN (${marks(ids.length)}) AND ${SHOWN} ORDER BY rev LIMIT ?`).all(cursor, upTo, ...ids, account, CHANGES_PAGE + 1) as unknown as MessageRow[])
       : [];
     const more = rows.length > CHANGES_PAGE;
     const page = rows.slice(0, CHANGES_PAGE);
-    return { chats, joinable, messages: this.messagesOf(page), cursor: more ? page.at(-1)!.rev : upTo, ...(more && { more: true as const }) };
+    return { chats, joinable, blocked, messages: this.messagesOf(page), cursor: more ? page.at(-1)!.rev : upTo, ...(more && { more: true as const }) };
   }
 
   /**
@@ -388,11 +439,11 @@ export class Chats {
   messages(account: string, id: string, query: { before?: number; after?: number; around?: string; limit?: number }): { messages: Message[]; older: boolean; newer: boolean } {
     const chat = this.see(id, account);
     const limit = Math.min(MAX_PAGE, Math.max(1, Math.floor(query.limit ?? PAGE)));
-    const before = (seq: number, count: number) => (this.db.prepare('SELECT * FROM messages WHERE chat_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?').all(chat.id, seq, count) as unknown as MessageRow[]).reverse();
-    const after = (seq: number, count: number) => this.db.prepare('SELECT * FROM messages WHERE chat_id = ? AND seq > ? ORDER BY seq LIMIT ?').all(chat.id, seq, count) as unknown as MessageRow[];
+    const before = (seq: number, count: number) => (this.db.prepare(`SELECT * FROM messages WHERE chat_id = ? AND seq < ? AND ${SHOWN} ORDER BY seq DESC LIMIT ?`).all(chat.id, seq, account, count) as unknown as MessageRow[]).reverse();
+    const after = (seq: number, count: number) => this.db.prepare(`SELECT * FROM messages WHERE chat_id = ? AND seq > ? AND ${SHOWN} ORDER BY seq LIMIT ?`).all(chat.id, seq, account, count) as unknown as MessageRow[];
     let rows: MessageRow[];
     if (query.around !== undefined) {
-      const at = this.db.prepare('SELECT seq FROM messages WHERE id = ? AND chat_id = ?').get(query.around, chat.id) as { seq: number } | undefined;
+      const at = this.db.prepare(`SELECT seq FROM messages WHERE id = ? AND chat_id = ? AND ${SHOWN}`).get(query.around, chat.id, account) as { seq: number } | undefined;
       if (!at) throw new Refused(404, 'no-message', 'No such message in this conversation');
       const older = before(at.seq, Math.floor(limit / 2));
       rows = [...older, ...after(at.seq - 1, limit - older.length)];
@@ -404,10 +455,11 @@ export class Chats {
     // A deleted message keeps its place, so the numbers have no gaps.
     const first = rows[0]?.seq;
     const last = rows.at(-1)?.seq;
+    const end = this.lastSeq(chat, account);
     return {
       messages: this.messagesOf(rows),
       older: first !== undefined ? first > 1 : query.after !== undefined && query.after > 0 && chat.last_seq > 0,
-      newer: last !== undefined ? last < chat.last_seq : query.before !== undefined && query.before <= chat.last_seq,
+      newer: last !== undefined ? last < end : query.before !== undefined && query.before <= end,
     };
   }
 
@@ -548,6 +600,11 @@ export class Chats {
       this.db.prepare('DELETE FROM reactions WHERE account_id = ?').run(by.id);
       for (const id of reacted) this.db.prepare('UPDATE messages SET rev = ? WHERE id = ?').run(this.nextRev(), id);
       this.db.prepare('DELETE FROM chat_uploads WHERE account_id = ?').run(by.id);
+      for (const { files } of this.db.prepare('SELECT files FROM reports WHERE author_id = ?').all(by.id) as { files: string }[]) {
+        hashes.push(...(JSON.parse(files) as ChatFile[]).flatMap((file) => [file.hash, file.thumb, file.play].filter((each): each is string => !!each)));
+      }
+      this.db.prepare('DELETE FROM reports WHERE author_id = ?').run(by.id);
+      this.db.prepare('DELETE FROM blocks WHERE account_id = ?1 OR blocked_id = ?1').run(by.id);
       this.db.prepare('UPDATE chat_members SET left_at = ?, rev = ? WHERE account_id = ? AND left_at IS NULL').run(this.now(), this.nextRev(), by.id);
       for (const { id: space } of this.db.prepare('SELECT id FROM spaces WHERE personal_of = ?').all(by.id) as { id: string }[]) {
         hashes.push(
@@ -599,6 +656,7 @@ export class Chats {
          UNION ALL SELECT 1 FROM chat_uploads WHERE hash = ?1
          UNION ALL SELECT 1 FROM entries WHERE hash = ?1
          UNION ALL SELECT 1 FROM versions WHERE hash = ?1
+         UNION ALL SELECT 1 FROM reports WHERE instr(files, ?1) > 0
          LIMIT 1`,
       )
       .get(hash);
@@ -717,6 +775,8 @@ export class Chats {
       const rev = this.nextRev();
       this.db.prepare("INSERT INTO chats (id, kind, direct_key, created_by, created_at, rev) VALUES (?, 'direct', ?, ?, ?, ?)").run(id, key, by.id, this.now(), rev);
       for (const person of [by.id, ...ids]) this.enter(id, person, by.id, rev);
+      // Someone who blocked them hears nothing of it: it is not in their list.
+      if (ids.length === 1 && this.blocks(ids[0]!, by.id)) this.db.prepare('UPDATE chat_members SET hidden = 1 WHERE chat_id = ? AND account_id = ?').run(id, ids[0]!);
       return this.row(id);
     });
     this.changed(chat);
@@ -798,6 +858,7 @@ export class Chats {
       };
     }
     if (body.length > MAX_BODY) throw new Refused(422, 'too-long', `A message has ${MAX_BODY} characters at most`);
+    this.checkWords(body);
     if (!body.trim() && !files.length) throw new Refused(400, 'empty', 'A message has something in it');
     const replyTo = typeof input.replyTo === 'string' ? input.replyTo : null;
     if (replyTo !== null && this.messageRow(replyTo)?.chat_id !== chat.id) throw new Refused(404, 'no-message', 'No such message to reply to in this conversation');
@@ -806,13 +867,14 @@ export class Chats {
     const mentions = this.mentionsIn(body, chat, by.id);
     const roomMention = chat.kind !== 'direct' && ROOM_LINK.test(body);
     const link = this.links ? previewLink(linksIn(body)) : null;
+    const keptFrom = this.keptFrom(chat, by.id);
     const row = transaction(this.db, () => {
       const rev = this.nextRev();
       const seq = (this.db.prepare('SELECT last_seq FROM chats WHERE id = ?').get(chat.id) as { last_seq: number }).last_seq + 1;
       this.db.prepare('UPDATE chats SET last_seq = ? WHERE id = ?').run(seq, chat.id);
       this.db
-        .prepare('INSERT INTO messages (id, chat_id, seq, author_id, agent_id, body, mentions_room, reply_to, forward_of, forward_from, created_at, rev, preview_url, preview_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(messageId, chat.id, seq, by.id, agent, body, roomMention ? 1 : 0, replyTo, forward?.of ?? null, forward?.from ?? null, this.now(), rev, link, link ? 'looking' : null);
+        .prepare('INSERT INTO messages (id, chat_id, seq, author_id, agent_id, body, mentions_room, reply_to, forward_of, forward_from, created_at, rev, preview_url, preview_state, kept_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(messageId, chat.id, seq, by.id, agent, body, roomMention ? 1 : 0, replyTo, forward?.of ?? null, forward?.from ?? null, this.now(), rev, link, link ? 'looking' : null, keptFrom);
       this.writeFiles(messageId, files);
       this.writeMentions(messageId, mentions);
       this.index(messageId);
@@ -820,7 +882,7 @@ export class Chats {
       // (design/chat.md, 9). A hidden direct message comes back to everyone in it.
       this.enter(chat.id, by.id, by.id, rev);
       if (agent === null) this.db.prepare('UPDATE chat_members SET read_seq = MAX(read_seq, ?), rev = ? WHERE chat_id = ? AND account_id = ?').run(seq, rev, chat.id, by.id);
-      if (chat.kind === 'direct') this.db.prepare('UPDATE chat_members SET hidden = 0, rev = ? WHERE chat_id = ? AND hidden = 1').run(rev, chat.id);
+      if (chat.kind === 'direct') this.db.prepare('UPDATE chat_members SET hidden = 0, rev = ? WHERE chat_id = ? AND hidden = 1 AND account_id IS NOT ?').run(rev, chat.id, keptFrom);
       return this.messageRow(messageId)!;
     });
     const told = this.told(chat, row);
@@ -840,6 +902,7 @@ export class Chats {
     if (!chat?.meeting_id) throw new Refused(404, 'no-chat', 'No such conversation');
     if (body.length > MAX_BODY) throw new Refused(422, 'too-long', `A message has ${MAX_BODY} characters at most`);
     if (!body.trim()) throw new Refused(400, 'empty', 'A message has something in it');
+    this.checkWords(body);
     const row = transaction(this.db, () => {
       const rev = this.nextRev();
       const seq = (this.db.prepare('SELECT last_seq FROM chats WHERE id = ?').get(chat.id) as { last_seq: number }).last_seq + 1;
@@ -991,6 +1054,7 @@ export class Chats {
     if (chat.archived_at !== null) throw new Refused(410, 'archived', 'This room is archived');
     const body = typeof input.body === 'string' ? input.body : '';
     if (body.length > MAX_BODY) throw new Refused(422, 'too-long', `A message has ${MAX_BODY} characters at most`);
+    this.checkWords(body);
     if (!body.trim() && !this.filesOf([message.id]).get(message.id)?.length) throw new Refused(400, 'empty', 'A message has something in it; delete it instead');
     const mentions = this.mentionsIn(body, chat, message.author_id);
     const roomMention = chat.kind !== 'direct' && ROOM_LINK.test(body);
@@ -998,7 +1062,7 @@ export class Chats {
     const link = this.links ? previewLink(linksIn(body)) : message.preview_url;
     const relink = link !== message.preview_url;
     const row = transaction(this.db, () => {
-      this.db.prepare('UPDATE messages SET body = ?, mentions_room = ?, edited_at = ?, rev = ? WHERE id = ?').run(body, roomMention ? 1 : 0, this.now(), this.nextRev(), message.id);
+      this.db.prepare('UPDATE messages SET body = ?, mentions_room = ?, edited_at = ?, rev = ?, kept_from = COALESCE(kept_from, ?) WHERE id = ?').run(body, roomMention ? 1 : 0, this.now(), this.nextRev(), this.keptFrom(chat, by.id), message.id);
       if (relink) this.db.prepare('UPDATE messages SET preview_url = ?, preview = NULL, preview_image = NULL, preview_state = ? WHERE id = ?').run(link, link ? 'looking' : null, message.id);
       this.db.prepare('DELETE FROM mentions WHERE message_id = ?').run(message.id);
       this.writeMentions(message.id, mentions);
@@ -1033,6 +1097,10 @@ export class Chats {
     const manager = chat.kind !== 'direct' && chat.space_id !== null && this.spaces.manages(chat.space_id, by);
     this.notCall(message);
     if (message.author_id !== by.id && !manager) throw new Refused(403, 'not-yours', 'You delete your own messages');
+    return this.erase(chat, message);
+  }
+
+  private erase(chat: ChatRow, message: MessageRow): Message {
     if (message.deleted_at !== null) return this.messagesOf([message])[0]!;
     const row = transaction(this.db, () => {
       this.db.prepare("UPDATE messages SET body = '', mentions_room = 0, deleted_at = ?, rev = ?, preview_url = NULL, preview = NULL, preview_image = NULL, preview_state = NULL WHERE id = ?").run(this.now(), this.nextRev(), message.id);
@@ -1041,6 +1109,170 @@ export class Chats {
       return this.messageRow(message.id)!;
     });
     return this.told(chat, row);
+  }
+
+  // ---------- report and block (design/chat.md 37) ----------
+
+  /** Whether someone blocked another. */
+  blocks(account: string, other: string): boolean {
+    return !!this.db.prepare('SELECT 1 FROM blocks WHERE account_id = ? AND blocked_id = ?').get(account, other);
+  }
+
+  /** Whom someone blocked, the latest first. */
+  blocked(account: string): Blocked[] {
+    const rows = this.db.prepare('SELECT blocked_id FROM blocks WHERE account_id = ? ORDER BY at DESC, rowid DESC').all(account) as { blocked_id: string }[];
+    return rows.map((row) => ({ id: row.blocked_id, name: this.nameOf(row.blocked_id) }));
+  }
+
+  /** Blocks someone, or unblocks them; the person's other devices hear it, whom they blocked does not. */
+  block(by: Account, other: string, on: boolean): Blocked[] {
+    if (on) {
+      if (other === by.id) throw new Refused(400, 'yourself', 'You cannot block yourself');
+      if (!this.db.prepare('SELECT 1 FROM accounts WHERE id = ?').get(other)) throw new Refused(404, 'no-account', 'No such person on this server');
+      this.db.prepare('INSERT INTO blocks (account_id, blocked_id, at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING').run(by.id, other, this.now());
+    } else this.db.prepare('DELETE FROM blocks WHERE account_id = ? AND blocked_id = ?').run(by.id, other);
+    this.tell([by.id], { type: 'chat', cursor: this.cursor() });
+    return this.blocked(by.id);
+  }
+
+  /** Whom a message written now is held back from: the other of a direct message of two, who blocked whoever writes. */
+  private keptFrom(chat: ChatRow, author: string): string | null {
+    if (chat.kind !== 'direct' || chat.agent_id) return null;
+    const others = this.listeners(chat).filter((each) => each !== author);
+    return others.length === 1 && this.blocks(others[0]!, author) ? others[0]! : null;
+  }
+
+  /** Whom a message was held back from as it was written, if anyone. */
+  heldBackFrom(messageId: string): string | null {
+    return this.messageRow(messageId)?.kept_from ?? null;
+  }
+
+  /** The place of the last message someone sees in a conversation. */
+  private lastSeq(chat: ChatRow, account: string): number {
+    if (chat.kind !== 'direct') return chat.last_seq;
+    return (this.db.prepare(`SELECT COALESCE(MAX(seq), 0) AS seq FROM messages WHERE chat_id = ? AND ${SHOWN}`).get(chat.id, account) as { seq: number }).seq;
+  }
+
+  /** The words a message may not have, as the owner or an admin wrote them. */
+  words(): string[] {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = 'chat_words'").get() as { value: string } | undefined;
+    return row ? (JSON.parse(row.value) as string[]) : [];
+  }
+
+  setWords(by: Account, input: unknown): string[] {
+    handles(by);
+    if (!Array.isArray(input) || input.length > MAX_WORDS || input.some((each) => typeof each !== 'string' || each.length > 100)) throw new Refused(400, 'bad-words', `Words are a list of ${MAX_WORDS} at most`);
+    const words = [...new Map((input as string[]).map((each) => each.trim().replace(/\s+/g, ' ')).filter((each) => /[\p{L}\p{N}]/u.test(each)).map((each) => [fold(each), each])).values()];
+    this.db.prepare("INSERT INTO meta (key, value) VALUES ('chat_words', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(JSON.stringify(words));
+    return words;
+  }
+
+  /** Refuses what has a word not allowed, naming it: a whole word, in either case, with or without its accents. */
+  private checkWords(body: string) {
+    const words = this.words();
+    if (!words.length) return;
+    const said = fold(textOf(body)).replace(/\s+/g, ' ');
+    const found = words.find((word) => new RegExp(`(?<![\\p{L}\\p{N}])${fold(word).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'u').test(said));
+    if (found) throw new Refused(422, 'word', `“${found}” is not allowed on this server`);
+  }
+
+  /** Who hears of a report: the owner and the admins, but not one of them it is about; the owner when no one else is left. */
+  private handlers(about: string | null): { id: string; name: string }[] {
+    const all = this.db.prepare("SELECT id, name, email, role FROM accounts WHERE role IN ('owner', 'admin') AND disabled_at IS NULL ORDER BY role = 'admin', name").all() as { id: string; name: string; email: string; role: string }[];
+    const others = all.filter((each) => each.id !== about);
+    return (others.length ? others : all).map((each) => ({ id: each.id, name: each.name || each.email }));
+  }
+
+  private reportable(by: Account, messageId: string): { message: MessageRow; chat: ChatRow } {
+    const message = this.found(messageId);
+    const chat = this.see(message.chat_id, by.id);
+    if (message.kept_from === by.id) throw new Refused(404, 'no-message', 'No such message');
+    this.notCall(message);
+    if (message.author_id === by.id && personal(message)) throw new Refused(400, 'yours', 'You report what others wrote');
+    if (message.deleted_at !== null) throw new Refused(410, 'deleted', 'This message was deleted');
+    return { message, chat };
+  }
+
+  /** Who a report of this message would go to, for the window that sends it. */
+  reportTo(by: Account, messageId: string): { id: string; name: string }[] {
+    const { message } = this.reportable(by, messageId);
+    return this.handlers(personal(message) ? message.author_id : null);
+  }
+
+  /** Reports a message with a copy of it; the same person's second report of it takes the first's place. Tells those it goes to. */
+  report(by: Account, messageId: string, input: { reason?: unknown; note?: unknown }) {
+    const { message, chat } = this.reportable(by, messageId);
+    const reason = REASONS[String(input.reason)];
+    if (!reason) throw new Refused(400, 'bad-reason', 'A report says why');
+    const author = personal(message) ? message.author_id : null;
+    const guest = message.guest_id && (this.db.prepare('SELECT name FROM guests WHERE id = ?').get(message.guest_id) as { name: string } | undefined)?.name;
+    const name = this.webhookName(message.webhook_id) ?? (guest || this.nameOf(message.author_id));
+    const place = chat.kind === 'direct' ? null : chat.meeting_id ? chat.name : [`#${chat.name}`, this.spaceName(chat)].filter(Boolean).join(' · ');
+    const again = this.db.prepare('SELECT 1 FROM reports WHERE message_id = ? AND reported_by = ?').get(message.id, by.id);
+    this.takeTurn(by.id);
+    this.db
+      .prepare(
+        `INSERT INTO reports (id, message_id, author_id, author_name, place, body, files, sent_at, reported_by, reason, note, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (message_id, reported_by) DO UPDATE SET body = excluded.body, files = excluded.files, reason = excluded.reason, note = excluded.note, at = excluded.at`,
+      )
+      .run(newId(), message.id, author, name, place, message.body, JSON.stringify(this.filesOf([message.id]).get(message.id) ?? []), message.created_at, by.id, String(input.reason), text(input.note, 1000).trim(), this.now());
+    if (again) return;
+    const body = `${name} in ${place ?? 'a direct message'} · ${reason}`;
+    for (const each of this.handlers(author)) if (each.id !== by.id) this.onReport?.(each.id, { title: `${this.nameOf(by.id)} reported a message`, body, message: message.id });
+  }
+
+  /** Tells someone who looks at reports of a new one: the notifications' part. */
+  onReport: ((account: string, notice: { title: string; body: string; message: string }) => void) | null = null;
+
+  /** The reports open, a message once with everyone who reported it, the latest first; none for who does not look at them. */
+  private reportsFor(account: string): Report[] {
+    const rows = this.db.prepare('SELECT r.*, m.deleted_at IS NOT NULL OR m.id IS NULL AS gone FROM reports r LEFT JOIN messages m ON m.id = r.message_id ORDER BY r.at DESC, r.rowid DESC').all() as unknown as (ReportRow & { gone: number })[];
+    const out = new Map<string, Report>();
+    for (const row of rows) {
+      if (!this.handlers(row.author_id).some((each) => each.id === account)) continue;
+      const report = out.get(row.message_id) ?? {
+        message: row.message_id,
+        author: row.author_id,
+        authorName: row.author_name,
+        place: row.place,
+        body: row.body,
+        files: JSON.parse(row.files) as ChatFile[],
+        at: row.sent_at,
+        deleted: row.gone === 1,
+        by: [],
+      };
+      report.by.push({ id: row.reported_by, name: this.nameOf(row.reported_by) || 'Someone', reason: row.reason, note: row.note });
+      out.set(row.message_id, report);
+    }
+    return [...out.values()];
+  }
+
+  reports(by: Account): Report[] {
+    handles(by);
+    return this.reportsFor(by.id);
+  }
+
+  /** A reported message this person may act on; one about themselves is not there for them. */
+  private reported(by: Account, messageId: string) {
+    if (!this.reports(by).some((each) => each.message === messageId)) throw new Refused(404, 'no-report', 'No such report');
+  }
+
+  /** Deletes a reported message wherever it is, in a direct message too; the report stays until it is closed. */
+  removeReported(by: Account, messageId: string) {
+    this.reported(by, messageId);
+    const message = this.messageRow(messageId);
+    if (message) this.erase(this.row(message.chat_id), message);
+  }
+
+  /** Closes a message's reports: its copy goes, and a file nothing else has leaves the disk. */
+  closeReport(by: Account, messageId: string) {
+    this.reported(by, messageId);
+    const files = (this.db.prepare('SELECT files FROM reports WHERE message_id = ?').all(messageId) as { files: string }[]).flatMap((row) => JSON.parse(row.files) as ChatFile[]);
+    const gone = transaction(this.db, () => {
+      this.db.prepare('DELETE FROM reports WHERE message_id = ?').run(messageId);
+      return this.unused(files.flatMap((file) => [file.hash, file.thumb, file.play].filter((each): each is string => !!each)));
+    });
+    for (const hash of gone) this.blobs.remove(hash);
   }
 
   /** Puts a reaction on a message, or takes it off. */
@@ -1093,7 +1325,7 @@ export class Chats {
     const key = `${account} ${id}`;
     if (this.now() - (this.typed.get(key) ?? 0) < TYPING_MS) return [];
     this.typed.set(key, this.now());
-    return this.listeners(chat).filter((each) => each !== account);
+    return this.listeners(chat).filter((each) => each !== account && !this.blocks(each, account));
   }
 
   // ---------- files ----------
@@ -1105,11 +1337,11 @@ export class Chats {
   shared(account: string, id: string): Shared {
     const chat = this.see(id, account);
     const files = this.db
-      .prepare('SELECT f.*, m.author_id, m.created_at FROM message_files f JOIN messages m ON m.id = f.message_id WHERE m.chat_id = ? AND m.deleted_at IS NULL ORDER BY m.seq DESC, f.n LIMIT ?')
-      .all(chat.id, MAX_SHARED) as unknown as (FileRow & { author_id: string; created_at: number })[];
+      .prepare('SELECT f.*, m.author_id, m.created_at FROM message_files f JOIN messages m ON m.id = f.message_id WHERE m.chat_id = ? AND m.deleted_at IS NULL AND (m.kept_from IS NULL OR m.kept_from <> ?) ORDER BY m.seq DESC, f.n LIMIT ?')
+      .all(chat.id, account, MAX_SHARED) as unknown as (FileRow & { author_id: string; created_at: number })[];
     const written = this.db
-      .prepare("SELECT id, author_id, webhook_id, created_at, body FROM messages WHERE chat_id = ? AND deleted_at IS NULL AND (body LIKE '%http://%' OR body LIKE '%https://%') ORDER BY seq DESC LIMIT ?")
-      .all(chat.id, MAX_SHARED) as { id: string; author_id: string; webhook_id: string | null; created_at: number; body: string }[];
+      .prepare("SELECT id, author_id, webhook_id, created_at, body FROM messages WHERE chat_id = ? AND deleted_at IS NULL AND (body LIKE '%http://%' OR body LIKE '%https://%') AND (kept_from IS NULL OR kept_from <> ?) ORDER BY seq DESC LIMIT ?")
+      .all(chat.id, account, MAX_SHARED) as { id: string; author_id: string; webhook_id: string | null; created_at: number; body: string }[];
     const links: Shared['links'] = [];
     for (const row of written) {
       for (const link of linksIn(row.body)) links.push({ message: row.id, author: row.author_id, ...(row.webhook_id && { webhook: this.webhookName(row.webhook_id)! }), at: row.created_at, ...link });
@@ -1129,7 +1361,7 @@ export class Chats {
     // A meeting's chat by the meeting's name; a room's with its #.
     const title = chat.kind === 'direct' ? this.listeners(chat).filter((each) => each !== account).map((each) => this.nameOf(each)).join(', ') : chat.meeting_id ? chat.name : `#${chat.name}`;
     const kept = new Map<string, ExportEntry>();
-    const entries = transcriptOf(this.db, chat, title, timeZone, { folder: '_attachments', link: '_attachments', kept });
+    const entries = transcriptOf(this.db, chat, title, timeZone, { folder: '_attachments', link: '_attachments', kept }, account);
     return { name: safeName(chat.kind === 'direct' ? title : chat.name) || 'conversation', entries: [...entries, ...kept.values()] };
   }
 
@@ -1138,10 +1370,10 @@ export class Chats {
     const chat = this.see(id, account);
     const limit = Math.min(MAX_PAGE, Math.max(1, Math.floor(query.limit)));
     if (query.since !== undefined) {
-      const rows = this.db.prepare('SELECT * FROM messages WHERE chat_id = ? AND created_at >= ? ORDER BY seq LIMIT ?').all(chat.id, query.since, limit + 1) as unknown as MessageRow[];
+      const rows = this.db.prepare(`SELECT * FROM messages WHERE chat_id = ? AND created_at >= ? AND ${SHOWN} ORDER BY seq LIMIT ?`).all(chat.id, query.since, account, limit + 1) as unknown as MessageRow[];
       return { messages: this.messagesOf(rows.slice(0, limit)), more: rows.length > limit };
     }
-    const rows = this.db.prepare('SELECT * FROM messages WHERE chat_id = ? ORDER BY seq DESC LIMIT ?').all(chat.id, limit + 1) as unknown as MessageRow[];
+    const rows = this.db.prepare(`SELECT * FROM messages WHERE chat_id = ? AND ${SHOWN} ORDER BY seq DESC LIMIT ?`).all(chat.id, account, limit + 1) as unknown as MessageRow[];
     return { messages: this.messagesOf(rows.slice(0, limit).reverse()), more: rows.length > limit };
   }
 
@@ -1158,8 +1390,8 @@ export class Chats {
     const words = queryWords(query.q ?? '').filter((word) => /[\p{L}\p{N}]/u.test(word));
     const has = query.has && HAS[query.has] ? query.has : undefined;
     if (!words.length && !query.from && !has) return { messages: [], chats: [], next: null };
-    const where = ['m.deleted_at IS NULL'];
-    const args: (string | number)[] = [];
+    const where = ['m.deleted_at IS NULL', '(m.kept_from IS NULL OR m.kept_from <> ?)'];
+    const args: (string | number)[] = [account];
     if (words.length) {
       where.push('m.rowid IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?)');
       args.push(words.map((word) => `"${word.replace(/"/g, '""')}"*`).join(' AND '));
@@ -1314,7 +1546,7 @@ export class Chats {
    */
   reactionAlertFor(messageId: string, by: string, emoji: string): string | null {
     const row = this.messageRow(messageId);
-    if (!row || row.deleted_at !== null || row.agent_id !== null || row.webhook_id !== null || row.author_id === by) return null;
+    if (!row || row.deleted_at !== null || row.agent_id !== null || row.webhook_id !== null || row.author_id === by || this.blocks(row.author_id, by)) return null;
     const chat = this.row(row.chat_id);
     if (chat.archived_at !== null || !this.listeners(chat).includes(row.author_id)) return null;
     if (!this.db.prepare('SELECT 1 FROM reactions WHERE message_id = ? AND account_id = ? AND emoji = ?').get(row.id, by, emoji)) return null;
@@ -1347,6 +1579,7 @@ export class Chats {
       // Their own message tells no one of it, but their agent's that mentions them does (design/agent-wake.md 2), and every one in their direct message with it (14).
       // A webhook's tells whoever added it as it tells anyone (design/chat.md 35).
       if (account === row.author_id && row.webhook_id === null && !(row.agent_id !== null && (mentioned.has(account) || chat.agent_id !== null))) continue;
+      if (row.kept_from === account || (personal(row) && this.blocks(account, row.author_id))) continue;
       const me = this.member(chat.id, account);
       if (chat.kind === 'public' && !chat.general && !this.isIn(chat, account)) continue;
       if ((me?.read_seq ?? 0) >= row.seq) continue;
@@ -1455,7 +1688,12 @@ export class Chats {
       // A link's picture is its message's, as its files are.
       const cards = this.db.prepare('SELECT chat_id, preview FROM messages WHERE preview_image = ? AND deleted_at IS NULL').all(hash) as { chat_id: string; preview: string }[];
       const card = cards.find((row) => this.sees(row.chat_id, account));
-      if (!card) throw new Refused(404, 'no-file', 'No such file');
+      if (!card) {
+        // A reported message's, for those who look at reports.
+        const reported = this.reportsFor(account).flatMap((report) => report.files).find((each) => each.hash === hash || each.thumb === hash);
+        if (!reported) throw new Refused(404, 'no-file', 'No such file');
+        return { hash, size: this.blobs.sizeOf(hash), type: reported.hash === hash ? reported.type : '', name: reported.hash === hash ? reported.name : '' };
+      }
       return { hash, size: this.blobs.sizeOf(hash), type: (JSON.parse(card.preview) as LinkPreview).image?.type ?? '', name: '' };
     }
     const whole = seen && seen.hash === hash;
@@ -1525,14 +1763,15 @@ export class Chats {
   callMessage(by: Account, id: string, call: string): string {
     const chat = this.row(id);
     const messageId = randomBytes(9).toString('base64url');
+    const keptFrom = this.keptFrom(chat, by.id);
     const row = transaction(this.db, () => {
       const rev = this.nextRev();
       const seq = (this.db.prepare('SELECT last_seq FROM chats WHERE id = ?').get(chat.id) as { last_seq: number }).last_seq + 1;
       this.db.prepare('UPDATE chats SET last_seq = ? WHERE id = ?').run(seq, chat.id);
-      this.db.prepare('INSERT INTO messages (id, chat_id, seq, author_id, created_at, rev, call_id) VALUES (?, ?, ?, ?, ?, ?, ?)').run(messageId, chat.id, seq, by.id, this.now(), rev, call);
+      this.db.prepare('INSERT INTO messages (id, chat_id, seq, author_id, created_at, rev, call_id, kept_from) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(messageId, chat.id, seq, by.id, this.now(), rev, call, keptFrom);
       this.enter(chat.id, by.id, by.id, rev);
       this.db.prepare('UPDATE chat_members SET read_seq = MAX(read_seq, ?), rev = ? WHERE chat_id = ? AND account_id = ?').run(seq, rev, chat.id, by.id);
-      if (chat.kind === 'direct') this.db.prepare('UPDATE chat_members SET hidden = 0, rev = ? WHERE chat_id = ? AND hidden = 1').run(rev, chat.id);
+      if (chat.kind === 'direct') this.db.prepare('UPDATE chat_members SET hidden = 0, rev = ? WHERE chat_id = ? AND hidden = 1 AND account_id IS NOT ?').run(rev, chat.id, keptFrom);
       return this.messageRow(messageId)!;
     });
     this.told(chat, row);
@@ -1666,6 +1905,7 @@ export class Chats {
       const others = this.listeners(chat).filter((each) => each !== account);
       const here = others.filter((each) => this.db.prepare('SELECT 1 FROM accounts WHERE id = ? AND disabled_at IS NULL').get(each));
       if (!here.length) throw new Refused(410, 'gone', 'They are no longer on this server');
+      if (others.length === 1 && this.blocks(account, others[0]!)) throw new Refused(409, 'blocked', 'You blocked them; unblock them to write to them');
     }
   }
 
@@ -1774,7 +2014,11 @@ export class Chats {
   /** A message as it now is, told to everyone in its conversation. */
   private told(chat: ChatRow, row: MessageRow, reacted?: { by: string; emoji: string }): Message {
     const message = this.messagesOf([row])[0]!;
-    this.tell(this.listeners(chat), { type: 'message', chat: chat.id, message, ...(reacted && { reacted }) });
+    const people = this.listeners(chat).filter((each) => each !== row.kept_from);
+    // A reaction by someone they blocked is on the message, and tells them nothing.
+    const quiet = reacted ? people.filter((each) => this.blocks(each, reacted.by)) : [];
+    this.tell(people.filter((each) => !quiet.includes(each)), { type: 'message', chat: chat.id, message, ...(reacted && { reacted }) });
+    if (quiet.length) this.tell(quiet, { type: 'message', chat: chat.id, message });
     if (chat.meeting_id) this.onMeetingMessage?.(chat.id, message);
     return message;
   }
@@ -1888,9 +2132,11 @@ export class Chats {
         this.db
           .prepare(
             `SELECT COUNT(*) AS n FROM messages m WHERE m.chat_id = ? AND m.seq > ? AND m.deleted_at IS NULL AND m.call_id IS NULL
-               AND (m.author_id <> ? OR m.webhook_id IS NOT NULL OR ${agentTells}) ${extra}`,
+               AND (m.author_id <> ? OR m.webhook_id IS NOT NULL OR ${agentTells})
+               AND (m.kept_from IS NULL OR m.kept_from <> ?)
+               AND (m.webhook_id IS NOT NULL OR m.guest_id IS NOT NULL OR m.author_id NOT IN (SELECT blocked_id FROM blocks WHERE account_id = ?)) ${extra}`,
           )
-          .get(chat.id, readSeq, account, ...(chat.agent_id ? [] : [account]), ...args) as { n: number }
+          .get(chat.id, readSeq, account, ...(chat.agent_id ? [] : [account]), account, account, ...args) as { n: number }
       ).n;
     // A meeting's conversation is never unread (design/calls.md 3.7).
     const unread = joined && !chat.meeting_id ? count('') : 0;
@@ -1900,7 +2146,7 @@ export class Chats {
         : notify === 'all'
           ? unread
           : count('AND (m.mentions_room = 1 OR EXISTS (SELECT 1 FROM mentions x WHERE x.message_id = m.id AND x.account_id = ?))', account);
-    const lastRow = this.db.prepare('SELECT * FROM messages WHERE chat_id = ? ORDER BY seq DESC LIMIT 1').get(chat.id) as unknown as MessageRow | undefined;
+    const lastRow = this.db.prepare(`SELECT * FROM messages WHERE chat_id = ? AND ${SHOWN} ORDER BY seq DESC LIMIT 1`).get(chat.id, account) as unknown as MessageRow | undefined;
     let reads: ChatInfo['reads'] = null;
     if (chat.kind === 'direct') {
       const rows = this.db.prepare('SELECT account_id, read_seq FROM chat_members WHERE chat_id = ? AND account_id <> ?').all(chat.id, account) as { account_id: string; read_seq: number }[];
@@ -1919,7 +2165,8 @@ export class Chats {
       archived: chat.archived_at,
       members: people.map((person) => ({ id: person.id, name: person.name || person.email, ...(person.picture && { picture: person.picture }) })),
       gone: people.filter((person) => person.disabled_at !== null).map((person) => person.id),
-      lastSeq: chat.last_seq,
+      // Without those held back from them: what they have not read ends at the last they see.
+      lastSeq: this.lastSeq(chat, account),
       last: lastRow ? this.messagesOf([lastRow])[0]! : null,
       joined,
       readSeq,
@@ -1957,9 +2204,9 @@ export function callLine(call: CallState, nameOf: (id: string) => string): strin
   return `Call · ${span(call.endedAt - (call.answeredAt ?? call.startedAt))} · ${call.joined.map(nameOf).join(', ')}`;
 }
 
-export function transcriptOf(db: Db, chat: { id: string; topic: string }, title: string, timeZone: string, attachments: { folder: string; link: string; kept: Map<string, ExportEntry> }): ExportEntry[] {
+export function transcriptOf(db: Db, chat: { id: string; topic: string }, title: string, timeZone: string, attachments: { folder: string; link: string; kept: Map<string, ExportEntry> }, reader = ''): ExportEntry[] {
   const zone = validZone(timeZone);
-  const rows = db.prepare('SELECT * FROM messages WHERE chat_id = ? ORDER BY seq').all(chat.id) as unknown as MessageRow[];
+  const rows = db.prepare(`SELECT * FROM messages WHERE chat_id = ? AND ${SHOWN} ORDER BY seq`).all(chat.id, reader) as unknown as MessageRow[];
   const calls = callStates(db, rows.map((row) => row.call_id).filter((each): each is string => each !== null));
   const names = new Map<string, string>();
   const nameOf = (account: string) => {

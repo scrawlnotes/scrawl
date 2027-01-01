@@ -1,6 +1,7 @@
 import {
   applyChatChanges,
   type CallEvent,
+  type ChatBlocked,
   ChatClient,
   type ChatEvent,
   type ChatFile,
@@ -45,6 +46,8 @@ export interface Pending {
   at: number;
   /** Why the server would not take it; unset while it waits to be sent. */
   failed?: string;
+  /** The server's words for it, for a word not allowed there. */
+  why?: string;
 }
 
 /** A file of a message written here, on its way to the server: how far it went, then what it is there. */
@@ -129,6 +132,10 @@ export interface ChatServer {
   ready: boolean;
   /** By message, how waking the person's agents it mentions goes (design/agent-wake.md 13); not kept: gone when the page opens again. */
   woken: { [message: string]: { [agent: string]: Woke } };
+  /** Whom this person blocked there; null on a server from before Report and Block. */
+  blocked: ChatBlocked[] | null;
+  /** When a message was last reported to this person, who runs the server; what shows the reports asks for them again. */
+  reported: number;
 }
 
 /** The line under a message for one agent it woke: its state, and for `again` when it is tried again. */
@@ -163,6 +170,7 @@ interface Kept extends ChatKept {
   maxFileMb?: number | null;
   push?: boolean;
   calls?: boolean;
+  blocked?: ChatBlocked[] | null;
 }
 
 const DB = 'scrawl-chat';
@@ -296,7 +304,7 @@ class OneServer {
     private unconfirmed = false,
   ) {
     this.client = new ChatClient({ url, token: () => serverKey(url) });
-    this.state = { url, me, chats: [], joinable: [], messages: {}, older: {}, pending: [], typing: {}, active: [], maxFileMb, visiting: null, push, calls, ready: false, woken: {} };
+    this.state = { url, me, chats: [], joinable: [], messages: {}, older: {}, pending: [], typing: {}, active: [], maxFileMb, visiting: null, push, calls, ready: false, woken: {}, blocked: null, reported: 0 };
   }
 
   async start() {
@@ -306,7 +314,7 @@ class OneServer {
       for (const chat of kept.chats) this.latest.set(chat.id, chat.lastSeq);
       // A picture's address does not outlive the page: it is made again from the file kept on the device.
       const pending = kept.pending.filter((each) => !each.failed).map((each) => (each.uploads ? { ...each, uploads: each.uploads.map(({ preview: _, ...upload }) => upload) } : each));
-      this.set({ chats: kept.chats, joinable: kept.joinable ?? [], messages: kept.messages, pending });
+      this.set({ chats: kept.chats, joinable: kept.joinable ?? [], messages: kept.messages, pending, blocked: kept.blocked ?? null });
       for (const each of pending) for (const upload of each.uploads ?? []) if (!upload.file && isPicture(upload.type)) void this.unsent(upload.key).then((blob) => blob && this.changeUpload(each.id, upload.key, { preview: URL.createObjectURL(blob) }));
     }
     this.live = new ServerLive({
@@ -375,7 +383,7 @@ class OneServer {
   private save() {
     const messages: Kept['messages'] = {};
     for (const [chat, list] of Object.entries(this.state.messages)) messages[chat] = list.slice(-KEEP);
-    void writeKept({ url: this.url, me: this.state.me, chats: this.state.chats, joinable: this.state.joinable, messages, cursor: this.cursor, pending: this.state.pending, maxFileMb: this.state.maxFileMb, push: this.state.push, calls: this.state.calls });
+    void writeKept({ url: this.url, me: this.state.me, chats: this.state.chats, joinable: this.state.joinable, messages, cursor: this.cursor, pending: this.state.pending, maxFileMb: this.state.maxFileMb, push: this.state.push, calls: this.state.calls, blocked: this.state.blocked });
   }
 
   /**
@@ -405,7 +413,7 @@ class OneServer {
             const visiting = gone ? null : (now ?? was);
             const kept = applyChatChanges({ chats: this.state.chats, messages: this.state.messages, cursor: this.cursor }, changes, visiting?.id);
             this.cursor = kept.cursor;
-            this.set({ chats: kept.chats, joinable: kept.joinable, messages: kept.messages, visiting });
+            this.set({ chats: kept.chats, joinable: kept.joinable, messages: kept.messages, visiting, blocked: changes.blocked ?? null });
             // Its new messages do not come by themselves, as those of one's own conversations do.
             if (now && now.lastSeq > (kept.messages[now.id]?.at(-1)?.seq ?? 0)) void this.load(now.id);
             this.came.push(...changes.messages);
@@ -459,7 +467,10 @@ class OneServer {
       void this.turn();
       if (event.reacted) store.onReacted?.(this.url, event.message, event.reacted);
     } else if (event.type === 'chat') void this.turn();
-    else if (event.type === 'notice') store.onNotice?.(this.url, event);
+    else if (event.type === 'notice') {
+      if (event.tag.startsWith('report:')) this.set({ reported: Date.now() }, false);
+      store.onNotice?.(this.url, event);
+    }
     else if (event.type === 'opened') store.onOpened?.(this.url, event);
     else if (event.type === 'ring' || event.type === 'ring-stop' || event.type === 'call') store.onCall?.(this.url, event);
     else if (event.type === 'meetings') store.onMeetings?.(this.url);
@@ -652,7 +663,7 @@ class OneServer {
             break;
           }
           const why = error instanceof ServerError ? error.code || 'server' : 'server';
-          this.set({ pending: this.state.pending.map((each) => (each.id === pending.id ? { ...each, failed: why } : each)) });
+          this.set({ pending: this.state.pending.map((each) => (each.id === pending.id ? { ...each, failed: why, why: wordRefused(error) ?? undefined } : each)) });
         }
       }
     } finally {
@@ -705,6 +716,12 @@ class OneServer {
 
   async react(message: string, emoji: string, on: boolean) {
     this.put([await this.client.react(message, emoji, on)]);
+  }
+
+  /** Blocks someone, or unblocks them (design/chat.md 37); what they could not reach meanwhile does not come. */
+  async block(account: string, on: boolean) {
+    this.set({ blocked: await this.client.block(account, on) });
+    void this.turn();
   }
 
   // ---------- rooms (design/chat.md, 2 and 8.1) ----------
@@ -943,6 +960,15 @@ class OneServer {
     return typed;
   }
 }
+
+/** Written by its author or an agent of theirs, not by an app or a meeting's guest in their name. */
+export const personal = (message: Pick<ChatMessage, 'webhook' | 'guest'>) => !message.webhook && !message.guest;
+
+/** Whether someone this person blocked wrote a message. */
+export const fromBlocked = (server: ChatServer, message: ChatMessage) => personal(message) && !!server.blocked?.some((each) => each.id === message.author);
+
+/** What the server says of a message with a word not allowed there; null for any other refusal. */
+export const wordRefused = (error: unknown) => (error instanceof ServerError && error.code === 'word' ? error.message : null);
 
 /** A picture the page can show as it is. */
 const isPicture = (type: string) => type.startsWith('image/') && type !== 'image/svg+xml';

@@ -533,6 +533,34 @@ const MIGRATIONS: string[] = [
   ALTER TABLE webhooks ADD COLUMN connection_id TEXT REFERENCES connections (id);
   CREATE UNIQUE INDEX webhooks_connection ON webhooks (connection_id, chat_id) WHERE connection_id IS NOT NULL;
   `,
+  // Report and Block (design/chat.md 37). Whom someone blocked; a message of theirs in the direct
+  // message of the two keeps from whom it was held back, for good. A report keeps a copy of the one
+  // message, its files by their digests, until the owner or an admin closes it.
+  `
+  CREATE TABLE blocks (
+    account_id TEXT NOT NULL,
+    blocked_id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (account_id, blocked_id)
+  );
+  CREATE INDEX blocks_blocked ON blocks (blocked_id);
+  ALTER TABLE messages ADD COLUMN kept_from TEXT;
+  CREATE TABLE reports (
+    id TEXT PRIMARY KEY,
+    message_id TEXT NOT NULL,
+    author_id TEXT,
+    author_name TEXT NOT NULL,
+    place TEXT,
+    body TEXT NOT NULL,
+    files TEXT NOT NULL,
+    sent_at INTEGER NOT NULL,
+    reported_by TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    note TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    UNIQUE (message_id, reported_by)
+  );
+  `,
 ];
 
 export function openDb(file: string): Db {

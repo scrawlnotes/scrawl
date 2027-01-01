@@ -46,3 +46,9 @@ An agent reaches the server at `https://<your server>/mcp`; **Settings › Agent
 ## People
 
 The Owner and the Admins see the server's accounts, give a link to reset a password, and take an account off the server. Only the Owner changes roles.
+
+## Reports
+
+A message someone reports comes to the server's page in **Settings › Spaces**, and the Owner and the Admins are notified. There you can delete the message, remove whoever wrote it from the server, or close the report; its copy is deleted as you close it.
+
+**Words not allowed**, under it, is empty until you write some. A message with one of them is not sent, and whoever wrote it is told which word it was. Messages from webhooks and connected apps are not checked.

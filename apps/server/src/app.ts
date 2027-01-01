@@ -461,6 +461,19 @@ export function createApp(parts: Parts) {
     calls.recheck();
     return c.body(null, 204);
   });
+  // Whom someone blocked, and the reports and the words not allowed, for the owner and admins (design/chat.md 37).
+  app.put('/api/v1/me/blocks/:id', (c) => c.json(chats.block(c.get('account'), c.req.param('id'), true)));
+  app.delete('/api/v1/me/blocks/:id', (c) => c.json(chats.block(c.get('account'), c.req.param('id'), false)));
+  app.get('/api/v1/server/reports', (c) => c.json({ reports: chats.reports(c.get('account')), words: chats.words() }));
+  app.delete('/api/v1/server/reports/:message', (c) => {
+    chats.closeReport(c.get('account'), c.req.param('message'));
+    return c.body(null, 204);
+  });
+  app.delete('/api/v1/server/reports/:message/message', (c) => {
+    chats.removeReported(c.get('account'), c.req.param('message'));
+    return c.body(null, 204);
+  });
+  app.put('/api/v1/server/words', async (c) => c.json(chats.setWords(c.get('account'), (await json(c)).words)));
   app.post('/api/v1/accounts/:id/reset', (c) => c.json(invites.reset(c.req.param('id'), c.get('account'))));
   // Every shared space and who is in it, for the owner and admins.
   app.get('/api/v1/shared-spaces', (c) => c.json(spaces.shared(c.get('account'))));
@@ -732,6 +745,12 @@ export function createApp(parts: Parts) {
   app.patch('/api/v1/chat/messages/:message', async (c) => c.json(chats.edit(me(c), c.req.param('message'), await json(c))));
   app.delete('/api/v1/chat/messages/:message', (c) => c.json(chats.remove(me(c), c.req.param('message'))));
   app.delete('/api/v1/chat/messages/:message/preview', (c) => c.json(chats.removePreview(me(c), c.req.param('message'))));
+  // Who a report of it goes to, and the report (design/chat.md 37).
+  app.get('/api/v1/chat/messages/:message/report', (c) => c.json(chats.reportTo(me(c), c.req.param('message'))));
+  app.post('/api/v1/chat/messages/:message/report', async (c) => {
+    chats.report(me(c), c.req.param('message'), await json(c));
+    return c.body(null, 204);
+  });
   app.put('/api/v1/chat/messages/:message/reactions/:emoji', (c) => c.json(chats.react(me(c), c.req.param('message'), c.req.param('emoji'), true)));
   app.delete('/api/v1/chat/messages/:message/reactions/:emoji', (c) => c.json(chats.react(me(c), c.req.param('message'), c.req.param('emoji'), false)));
 

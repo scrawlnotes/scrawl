@@ -2,6 +2,14 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.63
+
+Report a message, and block someone.
+
+- Report… in a message's menu sends it, with your reason and a copy, to the server's Owner and Admins. They see it on the server's page in Settings › Spaces.
+- Block, in the settings of a direct message, stops someone's messages and calls from reaching you; what they write in rooms stays closed until you open it.
+- The Owner and the Admins can write words not allowed on their server: a message with one is not sent, and says which word it was.
+
 ## 0.1.62
 
 Calendar says when it is still reading, and a notification opens what it is of in front.

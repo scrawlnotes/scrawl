@@ -22772,6 +22772,160 @@ button.ppl:hover {
   color: var(--sl-dim);
 }
 
+/* Report and Block (design/chat.md 37): the window that reports a message */
+.rb-dlg .ch-m {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--sl-line);
+  border-radius: 8px;
+  background: var(--sl-bg);
+}
+
+:is(.rb-dlg, .rb-sheet) .ch-m {
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+.rb-dlg .rb-why {
+  display: flex;
+  flex-direction: column;
+}
+
+.rb-dlg .ch-m .bd p {
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+}
+
+.rb-dlg :is(.rb-why label, .check) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 30px;
+  margin: 0;
+  color: var(--sl-fg);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.rb-why input,
+.rb-dlg .check input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--sl-accent);
+}
+
+.rb-dlg .ch-topic {
+  margin: 0;
+  font-size: 13px;
+}
+
+.rb-dlg p.rb-to {
+  margin: 0;
+  color: var(--sl-dim);
+  font-size: 12.5px;
+}
+
+.rb-hint {
+  display: block;
+  margin-top: 6px;
+  color: var(--sl-faint);
+  font-size: 12px;
+}
+
+/* what someone blocked wrote in a room, closed */
+.rb-hid {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 20px 7px 66px;
+  color: var(--sl-faint);
+  font-size: 12.5px;
+}
+
+.rb-hid button {
+  min-height: 28px;
+  color: var(--sl-accent);
+  font-weight: 600;
+}
+
+.rb-bar span {
+  flex: 1;
+  min-width: 0;
+}
+
+/* on a server's page, the messages reported */
+.rb-rep {
+  padding: 12px 14px;
+  border: 1px solid var(--sl-line);
+  border-radius: 8px;
+  background: var(--sl-side);
+}
+
+.rb-rep + .rb-rep {
+  margin-top: 8px;
+}
+
+.rb-rep .h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.rb-rep .h b {
+  font-weight: 600;
+}
+
+.rb-rep .h small {
+  margin-left: auto;
+  color: var(--sl-faint);
+  font-size: 11.5px;
+}
+
+.rb-rep .q {
+  max-height: 40vh;
+  margin: 7px 0;
+  padding: 7px 10px;
+  overflow-y: auto;
+  border-left: 3px solid var(--sl-line);
+  background: var(--sl-bg);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.rb-rep .by {
+  color: var(--sl-dim);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.rb-rep .ac {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.rb-rep .ac small {
+  color: var(--sl-faint);
+}
+
+.rb-rep .ac .red {
+  color: var(--sl-p1);
+}
+
+.rb-none {
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed var(--sl-line);
+  border-radius: 8px;
+  color: var(--sl-faint);
+  font-size: 12.5px;
+}
+
 /* New room, Browse rooms, New message */
 .dialog.ch-room-dlg {
   width: min(460px, calc(100vw - 32px));

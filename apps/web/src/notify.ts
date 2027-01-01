@@ -5,7 +5,7 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useSyncExternalStore } from 'react';
 import { clock } from './chatMedia';
-import { type ChatServer, store } from './chatStore';
+import { type ChatServer, fromBlocked, store } from './chatStore';
 import { onIos, standalone } from './device';
 import { takeClicks } from './notificationClicks';
 import { isDesktop, isIosApp } from './storage';
@@ -326,7 +326,7 @@ function heardNew(url: string, message: ChatMessage): boolean {
   const tells = () => {
     const server = store.read().servers.find((each) => each.url === url);
     const chat = server?.chats.find((each) => each.id === message.chat);
-    if (!server || !chat || !tellsMe(message, server.me, chat) || message.deleted) return null;
+    if (!server || !chat || !tellsMe(message, server.me, chat) || message.deleted || fromBlocked(server, message)) return null;
     // A room's call started tells as a message does, though it is never unread: with All messages, not muted (design/calls.md 2.3). A direct message's rings instead.
     const quiet = message.call ? chat.kind === 'direct' || chat.notify !== 'all' || (chat.mutedUntil ?? 0) > Date.now() : chat.alerts === 0;
     if (!chat.joined || quiet || chat.readSeq >= message.seq || store.onScreen(url, chat.id)) return null;
@@ -585,8 +585,8 @@ export function onNotificationClick(open: (href: string) => void): () => void {
 }
 
 const clicked = (href: string) => {
-  // A message, a card or a task a notice is of, Today for the morning's, Settings › Agents for an agent that stopped watching, a meeting's window.
-  if (!href.startsWith('scrawl:chat/') && !href.startsWith('scrawl:item/') && !href.startsWith('scrawl:meeting/') && href !== 'scrawl:today' && href !== 'scrawl:agents') return;
+  // A message, a card or a task a notice is of, Today for the morning's, Settings › Agents for an agent that stopped watching, a meeting's window, a server's page for a message reported.
+  if (!href.startsWith('scrawl:chat/') && !href.startsWith('scrawl:item/') && !href.startsWith('scrawl:meeting/') && !href.startsWith('scrawl:server/') && href !== 'scrawl:today' && href !== 'scrawl:agents') return;
   if (opens.size === 0) openedAt = href;
   for (const open of opens) open(href);
 };

@@ -93,6 +93,12 @@ const shapes = {
       <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
     </>
   ),
+  block: (
+    <>
+      <circle cx="12" cy="12" r="8" />
+      <path d="M6.4 6.4l11.2 11.2" />
+    </>
+  ),
   flag: (
     <>
       <path d="M6 21V4" />

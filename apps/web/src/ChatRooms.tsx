@@ -3,7 +3,7 @@ import { locale, t } from '@scrawlnotes/i18n';
 import { type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AudioPlayer, FileRow, isAudio, isImage, isVideo, Lightbox, NotifyBell, useFileUrl } from './ChatParts';
-import { Face, leadOf, shortDay, titleOf } from './ChatFaces';
+import { Face, leadOf, others, shortDay, titleOf } from './ChatFaces';
 import { clock } from './chatMedia';
 import { type ChatServer, store } from './chatStore';
 import { isPhone, pageBox, pageWindow } from './device';
@@ -13,6 +13,7 @@ import { Icon } from './Icon';
 import { ActionSheet } from './sheets';
 import { saveFile } from './storage';
 import { RoomConnectionsCard, useRoomConnections } from './Connections';
+import { BlockAsk, blockedIn } from './Moderation';
 import { useWebhooks, WebhooksCard } from './Webhooks';
 
 // Rooms (design/chat.md, 2 and 8.1; design/mockups.html, Messaging): New room, Browse rooms and
@@ -456,7 +457,10 @@ function monthOf(at: number): string {
 export function useChatInfo({ server, chat, say, onLeft, onClose }: { server: ChatServer; chat: ChatInfo; say: (text: string) => void; onLeft: () => void; onClose: () => void }) {
   const one = store.server(server.url)!;
   const [shared, setShared] = useState<ChatShared | null>(null);
-  const [asking, setAsking] = useState<'leave' | 'archive' | 'delete' | null>(null);
+  const [asking, setAsking] = useState<'leave' | 'archive' | 'delete' | 'block' | null>(null);
+  const people = chat.kind === 'direct' && !chat.agent ? others(chat, server.me) : [];
+  /** Who Block is for: the other of a direct message of two, not blocked already. */
+  const blockable = people.length === 1 && server.blocked && !blockedIn(server, chat) ? people[0]! : null;
   const [exporting, setExporting] = useState(false);
   const hooks = useWebhooks(server, chat);
   const apps = useRoomConnections(server, chat);
@@ -542,11 +546,15 @@ export function useChatInfo({ server, chat, say, onLeft, onClose }: { server: Ch
     /** Delete room asks first; on a computer a box is ticked before it works. */
     askDelete: () => setAsking('delete'),
     notifyItems,
+    blockable,
+    /** Block asks first. */
+    askBlock: () => setAsking('block'),
     canLeave: chat.kind !== 'direct' && chat.joined && !chat.general,
     /** Archived and deleted by whoever changes it: who opened it and its space's managers; never the general room. */
     canArchive: chat.kind !== 'direct' && !chat.general && chat.manage === true,
     asking: (
       <>
+        {asking === 'block' && blockable && <BlockAsk url={server.url} person={blockable} say={say} onClose={() => setAsking(null)} />}
         {asking === 'leave' && (
           <ConfirmDialog title={t('chat.leaveTitle', { name: `#${chat.name}` })} message={t('chat.leaveText')} action={t('chat.leaveRoom')} danger onConfirm={() => void leave()} onClose={() => setAsking(null)} />
         )}
@@ -784,6 +792,7 @@ function InfoAbout({ chat, info, nameOf, onEdit }: { chat: ChatInfo; info: ChatI
         {exportCard}
         <div className="ci-card">
           <ActRow icon={<Icon name="eyeOff" />} label={t('chat.hideConversation')} sub={t('chat.hideAbout')} onClick={() => void info.hide()} />
+          {info.blockable && <ActRow icon={<Icon name="block" />} label={t('block.dots', { name: info.blockable.name.split(/\s+/)[0]! })} sub={t('block.about')} red onClick={info.askBlock} />}
         </div>
       </>
     );

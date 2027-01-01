@@ -27,6 +27,12 @@ Every message notifies you, in a direct message and in the rooms you are in. Eac
 
 The search box in Chat looks through every conversation. **Search** finds messages too, under **Messages**.
 
+## Report and block
+
+**Report…** in the menu of a message you hold sends it, with your reason and a copy, to the server's Owner and Admins. They see only that message, not the rest of the conversation, and whoever wrote it is not told.
+
+**Block**, in the Info of your direct message with someone, stops their messages and calls from reaching you. In rooms, what they write stays closed until you press **Show**. They are not told, and your tasks, cards and notes together stay as they are. What they wrote to you while blocked does not come later either. **Unblock** is in the direct message and on the server's page in **Settings › Spaces**.
+
 ## Webhooks
 
 A webhook lets another app write in a room: your tests when they finish, a deploy, a monitor. Open the room's **Info**, then **Webhooks** and **+**, give it a name, and copy its address. The address is shown once; whoever has it can write in the room, so keep it like a password.

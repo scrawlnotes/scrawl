@@ -5496,6 +5496,45 @@ p { margin: 0; max-width: 68ch; }
 .hs-warn .lk { display: block; margin-top: 4px; color: var(--m-accent); font-weight: 600; }
 /* Join once (Jan 1, a draft): the strip over the tabs while nothing syncs, Join your team with a
    new person and one with an account apart, and Add a device with its code. */
+.dir[data-dir="reportblock"] { margin-top: 56px; }
+/* Report and Block (Jan 1, a draft). */
+.cmenu.rb-mm { top: auto; left: 360px; bottom: calc(100% - 6px); }
+.rb-dlg .ch-m { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--m-line); border-radius: 8px; background: var(--m-bg); }
+.rb-why { display: flex; flex-direction: column; margin: 0 0 12px; }
+.rb-why span { display: flex; align-items: center; gap: 9px; min-height: 30px; font-size: 13px; }
+.rb-why i { flex: none; width: 15px; height: 15px; box-sizing: border-box; border: 1.5px solid var(--m-faint); border-radius: 50%; }
+.rb-why .on i { border: 5px solid var(--m-accent); }
+.mdlg.rb-dlg .field { height: auto; min-height: 36px; margin-bottom: 14px; border: 1px solid var(--m-line); font-size: 13px; }
+.rb-dlg p.rb-to { margin: 14px 0 0; color: var(--m-dim); font-size: 12.5px; }
+.rb-dlg .ck .bx.no { border: 1.5px solid var(--m-faint); background: none; }
+.rb-hid { display: flex; align-items: center; gap: 8px; padding: 7px 20px 7px 66px; color: var(--m-faint); font-size: 12.5px; }
+.rb-hid .lk, .rb-bar .lk { color: var(--m-accent); font-weight: 600; }
+.chp-msgs .rb-hid { padding: 10px 14px 10px 62px; font-size: 14.5px; }
+.rb-bar { display: flex; flex: none; align-items: center; gap: 12px; margin: 0 16px 16px; padding: 11px 14px; border: 1px solid var(--m-line); border-radius: 9px; background: var(--m-side); color: var(--m-dim); }
+.rb-bar > span:first-child { flex: 1; min-width: 0; white-space: normal; }
+.rb-bar.ph { margin: 0; padding: 12px 16px 32px; border-width: 1px 0 0; border-radius: 0; font-size: 15px; line-height: 1.35; }
+.rb-rep { padding: 12px 14px; border: 1px solid var(--m-line); border-radius: 8px; background: var(--m-side); }
+.rb-rep + .rb-rep { margin-top: 8px; }
+.rb-rep .h { display: flex; align-items: baseline; gap: 8px; }
+.rb-rep .h b { font-weight: 600; }
+.rb-rep .h small { margin-left: auto; color: var(--m-faint); font-size: 11.5px; }
+.rb-rep .q { margin: 7px 0; padding: 7px 10px; border-left: 3px solid var(--m-line); background: var(--m-bg); }
+.rb-rep .by { color: var(--m-dim); font-size: 12.5px; }
+.rb-rep .ac { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.rb-rep .st-btn.red, .rb-mrep .red { color: var(--m-p1); }
+.rb-none { padding: 14px; border: 1px dashed var(--m-line); border-radius: 8px; color: var(--m-faint); font-size: 12.5px; }
+.rb-mrep { margin: 0 16px 12px; overflow: hidden; border-radius: 12px; background: var(--m-side); font-size: 16px; }
+.rb-mrep .rb-rep { border: 0; border-radius: 0; }
+.rb-mrep .rb-rep .h small, .rb-mrep .rb-rep .by { font-size: 13.5px; }
+.rb-mrep .a { display: flex; align-items: center; min-height: 46px; padding: 0 14px; border-top: 1px solid var(--m-line); }
+.rb-msheet .rb-why { margin: 0; }
+.rb-msheet .rb-why span { min-height: 46px; padding: 0 14px; font-size: 16px; }
+.rb-msheet .rb-why span + span { border-top: 1px solid var(--m-line); }
+.rb-msheet .rb-why i { width: 20px; height: 20px; margin-left: auto; order: 2; }
+.rb-msheet .rb-why .on i { border-width: 6px; }
+.rb-msheet .mb-group + .mb-group { margin-top: 12px; }
+.rb-msheet .ch-m { grid-template-columns: 36px minmax(0, 1fr); padding: 4px 16px 12px; font-size: 15.5px; }
+.rb-msheet .ch-m > .ch-f { width: 36px; height: 36px; }
 .dir[data-dir="joinonce"] { margin-top: 56px; }
 .jo-strip { display: flex; align-items: center; gap: 8px; flex: none; min-height: 42px; padding: 5px 8px 5px 14px; box-sizing: border-box; border-bottom: 1px solid color-mix(in srgb, var(--m-accent) 45%, var(--m-line)); background: color-mix(in srgb, var(--m-accent) 10%, var(--m-bg)); }
 .mock .jo-strip > svg { flex: none; width: 17px; height: 17px; color: var(--m-accent); }
@@ -6060,6 +6099,34 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-sview="srvemail">Server, old email</button>
         <button type="button" data-sview="srvpass">Change password</button>
         <button type="button" data-sview="psrv4">Phone sign-ins</button>
+      </span>
+    </div>
+    <div class="scroller"><div class="mock dir-a"></div></div>
+  </section>
+
+  <section class="dir" data-dir="reportblock">
+    <div class="brief">
+      <div>
+        <span class="letter">ŞİKÂYET VE ENGELLEME · TASLAK</span>
+        <h2>Report ve Block</h2>
+        <p>Başkasının mesajının menüsünde <b>Report…</b> var: neden seçilir, istenirse bir not yazılır ve aynı pencerede kişi engellenebilir. Şikâyet, sunucunun Owner ve Admin'lerine bildirim olarak gider; sunucunun sayfasında durur, mesajı silerler, kişiyi çıkarırlar ya da kapatırlar. <b>Block</b> kişinin direct mesajının Info'sunda ve Report penceresindedir: yazdıkları ve aramaları artık gelmez, odalardaki mesajları kapalı durur, kendisine söylenmez. Görevler, kartlar ve notlar değişmez. Engellenenler sunucunun sayfasından açılır.</p>
+        <ul class="traits"><li>web, masaüstü ve telefonda aynı</li><li>şikâyet edilene söylenmez</li><li>yöneticiye yalnız o mesaj gider</li><li>engel yalnız sohbette ve aramada</li><li>Unblock her zaman</li></ul>
+      </div>
+      <span class="pick" role="group" aria-label="Report ve Block görünümü">
+        <button type="button" data-rbview="rbmenu">Mesajın menüsü</button>
+        <button type="button" data-rbview="rbreport">Report penceresi</button>
+        <button type="button" data-rbview="rbblock">Info: Block</button>
+        <button type="button" data-rbview="rbask">Block sorar</button>
+        <button type="button" data-rbview="rbroom">Engelden sonra: oda</button>
+        <button type="button" data-rbview="rbdm">Engelden sonra: direct</button>
+        <button type="button" data-rbview="rbnone">Yönetici: şikâyet yok</button>
+        <button type="button" data-rbview="rbone">Yönetici: bir şikâyet</button>
+        <button type="button" data-rbview="rbmany">Yönetici: birkaç şikâyet</button>
+        <button type="button" data-rbview="rbmine">Üye: engelledikleri</button>
+        <button type="button" data-rbview="rbwords">Yasak kelime</button>
+        <button type="button" data-rbview="rbphone1">Telefon: Report</button>
+        <button type="button" data-rbview="rbphone2">Telefon: Block</button>
+        <button type="button" data-rbview="rbphone3">Telefon: yönetici</button>
       </span>
     </div>
     <div class="scroller"><div class="mock dir-a"></div></div>
@@ -24156,6 +24223,139 @@ p { margin: 0; max-width: 68ch; }
     if (b) renderJo(sectionJo, b.dataset.joview);
   });
   renderJo(sectionJo, 'jostrip');
+
+  // Report and Block (Jan 1, a draft): a message is reported to the server's owner and admins; someone
+  // blocked no longer reaches this person by message or call, and what they say in rooms is closed.
+  var RB_BAD = 'Nobody asked you. You are useless here, stay out of it.';
+  var RB_WHY = ['Harassment or bullying', 'Spam', 'Sexual or violent content', 'Something else'];
+  var RB_TO = 'It goes to Kaan and Elif, who run this server, with a copy of this message. Deniz is not told.';
+  function rbWhy() { return '<div class="rb-why">' + RB_WHY.map(function (w, i) { return '<span' + (i ? '' : ' class="on"') + '><i></i>' + w + '</span>'; }).join('') + '</div>'; }
+  function rbMsgs(menu, blocked) {
+    var hid = '<div class="rb-hid">A message from Deniz, whom you blocked <span class="lk">Show</span></div>';
+    return '<div class="ch-day">Today</div>' + chM({ who: 'M', t: '11:20', body: 'I think the export should ask for a date range first.' }) +
+      (blocked ? hid : chM({ who: 'D', t: '11:24', body: RB_BAD, hover: menu, over: menu ? '<div class="cmenu rb-mm"><span>Copy message</span><span>Copy as Markdown</span><i></i><span>To task</span><span>To card</span><i></i><span class="hot">Report…</span></div>' : '' })) +
+      chM({ who: 'E', t: '11:31', body: 'Let’s keep it friendly. Mert, a date range sounds right to me.' }) + (blocked ? hid.replace('A message', '2 messages') : '');
+  }
+  function rbRoom(menu, blocked, over) { return chApp(3, chList('dev'), chConv(CH_DEV_HEAD, rbMsgs(menu, blocked), {}), '#dev · 6 people', over); }
+  var RB_DLG = '<div class="ovl center"><div class="mdlg ci-ask rb-dlg"><h2>Report this message</h2>' + chM({ who: 'D', t: '11:24', body: RB_BAD }) + rbWhy() +
+    '<div class="field" style="color: var(--m-faint)">Add a note (optional)</div>' +
+    '<div class="ck"><span class="bx no"></span>Block Deniz too</div><p class="rb-to">' + RB_TO + '</p>' +
+    '<div class="ft"><span class="st-btn">Cancel</span><span class="st-btn go">Send report</span></div></div></div>';
+  var RB_BLOCK_TEXT = 'Deniz’s messages and calls no longer reach you, and what they say in rooms stays closed until you open it. They are not told. Tasks, cards and notes stay as they are.';
+  var RB_ASK = ciAsk('<h2>Block Deniz Aydın?</h2><p>' + RB_BLOCK_TEXT + '</p><div class="ft"><span class="st-btn">Cancel</span><span class="st-btn del">Block</span></div>');
+  var RB_STOP = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/></svg>';
+  function rbDm(blocked, over) {
+    var msgs = '<div class="ch-day">Today</div>' + chM({ who: 'D', t: '11:40', body: 'Why did you change my card?' }) + chM({ who: 'K', t: '11:42', body: 'It was due yesterday, I moved it to next week.' });
+    return chApp(3, chList('dev').replace(/ class="ch-c on"/, ' class="ch-c"'), chConv(chHead({ lead: chF('D', { sz: 'md', on: !blocked }), name: 'Deniz Aydın', sub: blocked ? 'Blocked' : 'Active', active: !blocked }), msgs,
+      blocked ? { cmp: '<div class="rb-bar"><span>You blocked Deniz. What they write here does not reach you.</span><span class="st-btn">Unblock</span></div>' } : { ph: 'Message Deniz Aydın' }), 'Deniz Aydın', over);
+  }
+  function rbInfo(over) {
+    return ciInfo('about', ciExport('conversation') + '<div class="ci-card">' + ciAct(ICON.eye, 'Hide conversation', false, 'It leaves the list; New message brings it back.') +
+      ciAct(RB_STOP, 'Block Deniz…', true, 'Their messages and calls no longer reach you.') + '</div>', { dm: true, name: 'Deniz Aydın', over: over }).replace(chF('ER', { sz: 'md', on: true }), chF('D', { sz: 'md', on: true }));
+  }
+  var RB_REPORTS = [
+    { who: 'Deniz Aydın', at: 'in #dev · today 11:24', q: RB_BAD, by: 'Mert Kaya', why: 'Harassment or bullying', note: 'Second time this week.' },
+    { who: 'Can Öztürk', at: 'in #general · today 9:02', q: 'FREE gift cards, click before tonight: bit.example/gift', by: 'Selin Koç and Nil Ateş', why: 'Spam' },
+    { who: 'Burak Şahin', at: 'in a direct message · yesterday', q: 'A photo, party.jpg', by: 'Selin Koç', why: 'Something else', note: 'I did not want this shared.' }
+  ];
+  function rbBody(r) {
+    return '<div class="h"><b>' + r.who + '</b><small>' + r.at + '</small></div><div class="q">' + r.q + '</div><div class="by">' + r.why + ' · reported by ' + r.by + (r.note ? '<br>“' + r.note + '”' : '') + '</div>';
+  }
+  function rbRep(r) { return '<div class="rb-rep">' + rbBody(r) + '<div class="ac"><span class="st-btn red">Delete message</span><span class="st-btn red">Remove ' + r.who.split(' ')[0] + ' from server…</span><span class="st-btn" style="margin-left: auto">Close report</span></div></div>'; }
+  var RB_HEAD = function (role) {
+    return '<span class="st-back">' + ICON.chevl + 'Spaces</span><div class="st-space tight srv"><div class="top">' + ICON.server + '<b>' + SRV_HOST + '</b><small>' + role + '</small></div>' +
+      '<div class="st-row"><span class="fl">Account</span><span class="path plain">' + (role === 'You are its owner' ? 'kaan@outlook.com' : 'mert@acme.example') + '</span><span class="btn">Sign out on this device…</span></div></div>';
+  };
+  function rbBlocked(names) {
+    return '<span class="st-label">People you blocked</span>' + (names.length ? '<div class="st-list">' + names.map(function (k) { return spLi({ who: k, name: CH_P[k].name, sub: 'Their messages and calls do not reach you', r: '<span class="st-btn">Unblock</span>' }); }).join('') + '</div>' : '');
+  }
+  function rbServer(n) {
+    return RB_HEAD('You are its owner') +
+      '<span class="st-label">Reports' + (n ? ' · ' + n : '') + '</span>' +
+      (n ? '<div>' + RB_REPORTS.slice(0, n).map(rbRep).join('') + '</div>' : '<div class="rb-none">Nothing reported. A message someone reports comes here, and you and the admins are notified.</div>') +
+      '<span class="st-label">Words not allowed</span><div class="st-list">' + spLi({ icon: 'chat', name: n ? '4 words' : 'None', sub: 'A message with one of them is not sent', r: '<span class="st-btn">Edit…</span>' }).replace('undefined', CI.chat) + '</div>';
+  }
+  function rbSet(body) { return spNoteView('spaceslist') + srvSettings(body, '', false); }
+  var RB_VIEWS = {
+    rbmenu: function () { return rbRoom(true); },
+    rbreport: function () { return rbRoom(false, false, RB_DLG); },
+    rbblock: function () { return rbDm(false, rbInfo()); },
+    rbask: function () { return rbDm(false, rbInfo(RB_ASK)); },
+    rbroom: function () { return rbRoom(false, true); },
+    rbdm: function () { return rbDm(true); },
+    rbnone: function () { return rbSet(rbServer(0)); },
+    rbone: function () { return rbSet(rbServer(1)); },
+    rbmany: function () { return rbSet(rbServer(3)); },
+    rbmine: function () { return rbSet(RB_HEAD('You are a member') + '<span class="st-label">Spaces</span><div class="st-list">' + spLi({ icon: 'space', name: 'Acme', sub: 'On this device' }) + '</div>' + rbBlocked(['D', 'C'])); },
+    rbwords: function () {
+      return rbSet(rbServer(1)).replace(/<\/div>$/, '') + ciAsk('<h2>Words not allowed</h2><p>A message with one of these is not sent, and whoever wrote it is told which word it was. Messages already sent stay.</p>' +
+        '<div class="field" style="height: auto; min-height: 84px; color: var(--m-fg); align-items: flex-start; padding: 9px 11px">idiot, moron, gift card, casino<span class="caret" style="margin-left: 0"></span></div><small class="hint">Separate them with commas. Whole words only.</small>' +
+        '<div class="ft"><span class="st-btn">Cancel</span><span class="st-btn go">Save</span></div>') + '</div>';
+    }
+  };
+  function rbToast(text) { return '<div class="mb-toast">' + text + '</div>'; }
+  function rbMRoom(blocked) { return chpConv(chpWith({ msgs: rbMsgs(false, blocked).replace(/<div class="rb-hid">2 messages.*$/, '') })); }
+  function rbMHold() {
+    function a(icon, label, red) { return '<div class="r' + (red ? ' red' : '') + '"><span>' + label + '</span>' + icon + '</div>'; }
+    return MB_DIM + '<div class="chp-hold"><div class="chp-rxbar">' + ['👍', '❤️', '😂', '🎉', '👀', '✅'].map(function (e) { return '<span>' + e + '</span>'; }).join('') + '<span class="more">' + ICON.plus + '</span></div>' +
+      '<div class="chp-lift">' + chM({ who: 'D', t: '11:24', body: RB_BAD }) + '</div><div class="chp-acts">' + a(CI.reply, 'Reply') + a(CI.fwd, 'Forward') + a(CI.copy, 'Copy message') + a(ICON.tasks, 'To task') + a(ICON.board, 'To card') + a(ICON.warn, 'Report…') + '</div></div>';
+  }
+  function rbMSheet() {
+    return MB_DIM + '<div class="mb-sheet large rb-msheet"><span class="grab"></span><div class="mb-sh three"><span class="cancel">Cancel</span><b>Report</b><span class="ok">Send</span></div>' + chM({ who: 'D', t: '11:24', body: RB_BAD }) +
+      '<div class="mb-form"><div class="mb-group">' + rbWhy() + '</div><div class="mb-group"><div class="mb-fr"><span class="in none">Add a note (optional)</span></div></div>' +
+      '<div class="mb-group"><div class="mb-fr"><span class="in">Block Deniz too</span><span class="mb-sw"></span></div></div></div><p class="mb-p">' + RB_TO + '</p></div>';
+  }
+  function rbMInfo() {
+    function fr(icon, label, val, red) { return '<div class="mb-fr' + (red ? ' red' : '') + '">' + icon + '<span class="fl">' + label + '</span>' + (val !== undefined ? '<span class="val">' + val + '</span>' + MB_CHEV : '') + '</div>'; }
+    return mbPage(mbNav('Deniz', []), '<div class="chp-ih">' + chF('D', { sz: 'lg' }) + '<b>Deniz Aydın</b><small>Active</small></div><div class="chp-info"><div class="mb-group">' + fr(CI.bell, 'Notifications', 'All messages') + '</div>' +
+      '<div class="mb-group">' + fr(ICON.file, 'Files', '1') + fr(CI.mic, 'Voice', '0') + fr(ICON.link, 'Links', '2') + '</div><div class="mb-group">' + fr(CI.dl, 'Export…', '') + fr(ICON.eye, 'Hide conversation') + '</div>' +
+      '<div class="mb-group">' + fr('', 'Block Deniz', undefined, true) + '</div></div>');
+  }
+  function rbMDm() {
+    return chpConv({ title: 'Deniz Aydın', sub: 'Blocked', msgs: '<div class="ch-day">Today</div>' + chM({ who: 'D', t: '11:40', body: 'Why did you change my card?' }) + chM({ who: 'K', t: '11:42', body: 'It was due yesterday, I moved it to next week.' }),
+      cmp: '<div class="rb-bar ph"><span>You blocked Deniz. What they write here does not reach you.</span><span class="lk">Unblock</span></div>' });
+  }
+  function rbMServer(n, role) {
+    return mbPage(mbNav('Spaces') + mbHead(SRV_HOST, role || 'You are its owner'),
+      (role ? '<div class="mb-sec">Spaces</div>' + mbRow({ icon: 'space', label: 'Acme', sub: 'On this phone', chev: false }) + '<div class="mb-sec">People you blocked</div><div class="mb-form"><div class="mb-group">' +
+        ['D', 'C'].map(function (k) { return '<div class="mb-fr">' + chF(k, { sz: 'md' }) + '<span class="in">' + CH_P[k].name + '</span><span class="val" style="color: var(--m-accent)">Unblock</span></div>'; }).join('') + '</div></div>'
+      : '<div class="mb-sec">Reports</div>' + (n ? RB_REPORTS.slice(0, n).map(function (r) {
+          return '<div class="rb-mrep"><div class="rb-rep">' + rbBody(r) + '</div><div class="a red">Delete message</div><div class="a red">Remove ' + r.who.split(' ')[0] + ' from server…</div><div class="a">Close report</div></div>';
+        }).join('') : '<p class="mb-p">Nothing reported. A message someone reports comes here, and you and the admins are notified.</p>') +
+        '<div class="mb-sec">Words not allowed</div>' + mbRow({ icon: 'pen', label: n ? '4 words' : 'None', sub: 'A message with one of them is not sent' })));
+  }
+  function rbMLock() {
+    return '<div class="mb-page chp-ls"><div class="lt">11:26</div><div class="ld">Friday, January 1</div><div class="fill"></div>' +
+      '<div class="chp-nt"><div class="ap"><span class="ch-lg">S</span>SCRAWL<small>now</small></div><b>Mert Kaya reported a message</b><p>Deniz Aydın in #dev · Harassment or bullying</p></div></div>';
+  }
+  var RB_PHONES = {
+    rbphone1: function () {
+      return mbPhone('Mesaja basılı tutunca: Report…', rbMRoom(), rbMHold()) + mbPhone('Neden, istenirse not ve Block', rbMRoom(), rbMSheet()) +
+        mbPhone('Gönderince', rbMRoom(), rbToast('Report sent')) + mbPhone('Block da seçildiyse: mesajları kapalı', rbMRoom(true), rbToast('Report sent, Deniz blocked'));
+    },
+    rbphone2: function () {
+      return mbPhone('Direct mesajın sayfası', rbMInfo()) +
+        mbPhone('Block sorar', rbMInfo(), MB_DIM + '<div class="mb-acts"><div class="mb-card"><div class="ask"><b>Block Deniz Aydın?</b><small>' + RB_BLOCK_TEXT + '</small></div><span class="a red center">Block</span></div><div class="mb-card"><span class="a cancel">Cancel</span></div></div>') +
+        mbPhone('Engelden sonra', rbMDm()) + mbPhone('Settings › Spaces › sunucu', rbMServer(0, 'You are a member'), hsTabs('settings', true));
+    },
+    rbphone3: function () {
+      return mbPhone('Owner ve Admin’e bildirim', rbMLock()) + mbPhone('Dokununca: sunucunun sayfası', rbMServer(1), hsTabs('settings', true)) +
+        mbPhone('Birkaç şikâyet', rbMServer(3), hsTabs('settings', true)) + mbPhone('Şikâyet yokken', rbMServer(0), hsTabs('settings', true));
+    }
+  };
+  function renderRb(section, view) {
+    var mock = section.querySelector('.mock');
+    mock.dataset.mode = document.documentElement.dataset.theme || 'dark';
+    mock.className = RB_PHONES[view] ? 'mock dir-a phones mbs chm four' : /^rb(none|one|many|mine|words)$/.test(view) ? 'mock dir-a' : 'mock dir-a wider chm';
+    mock.innerHTML = (RB_PHONES[view] || RB_VIEWS[view])();
+    section.querySelectorAll('.brief [data-rbview]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.rbview === view)); });
+  }
+  var sectionRb = document.querySelector('.dir[data-dir="reportblock"]');
+  sectionRb.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-rbview]');
+    if (b) renderRb(sectionRb, b.dataset.rbview);
+  });
+  renderRb(sectionRb, 'rbmenu');
 
   document.querySelectorAll('.controls [data-mode]').forEach(function (b) {
     b.addEventListener('click', function () { setMode(b.dataset.mode); });

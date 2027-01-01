@@ -867,3 +867,21 @@ describe('a call as a line', () => {
     expect(callLine({ ...meeting, endedAt: at + 32 * 60_000, in: [] }, names)).toBe('Meeting · 32 min · 3 people');
   });
 });
+
+describe('someone blocked (design/chat.md 37)', () => {
+  it('calls on as if no one answered, and whoever blocked them hears nothing and finds no missed call', async () => {
+    const s = await start();
+    const dm = (await s.call(s.mert, 'POST', '/chat/direct', { people: [ELIF] })).body;
+    await s.call(s.elif, 'PUT', `/me/blocks/${MERT}`);
+    const { call } = (await s.call(s.mert, 'POST', `/chat/${dm.id}/calls`, {})).body;
+    expect(call.rung).toEqual([ELIF]);
+    await s.hook({ event: 'participant_joined', room: { name: call.id }, participant: { identity: MERT } });
+    for (const { run } of s.waits.filter((wait) => wait.ms === RING_AGAIN_MS)) run();
+    ringRunsOut(s);
+    expect(s.heard(ELIF)).toEqual([]);
+    expect(s.pushes).toEqual([]);
+    expect(s.events(ELIF).filter((event) => event.type === 'message')).toEqual([]);
+    expect((await s.call(s.elif, 'GET', '/calls')).body.calls).toEqual([]);
+    expect((await s.call(s.mert, 'GET', '/calls')).body.calls).toHaveLength(1);
+  });
+});

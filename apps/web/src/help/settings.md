@@ -53,3 +53,5 @@ What Scrawl did on this device, such as opening and syncing, with its warnings a
 ## About
 
 The version, what is new in it, and its updates.
+
+A question, or something wrong? Write to [scrawl-support@googlegroups.com](mailto:scrawl-support@googlegroups.com).

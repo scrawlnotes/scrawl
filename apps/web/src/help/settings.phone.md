@@ -45,3 +45,5 @@ What Scrawl did on this phone, such as opening and syncing, with its warnings an
 ## About
 
 The version, and what is new in it.
+
+A question, or something wrong? Write to [scrawl-support@googlegroups.com](mailto:scrawl-support@googlegroups.com).

@@ -250,7 +250,7 @@ export interface PhoneProps {
   onClose: (id: string) => void;
   onCreate: (folder: string) => void;
   /** What the settings show and change; `open` asks for their page, at a section if one is given. */
-  settings: { values: SettingsValues; open: { section?: Section } | null; onShown: () => void };
+  settings: { values: SettingsValues; open: { section?: Section; server?: string } | null; onShown: () => void };
   onNewFolder: (name: string, parent: string, access?: AccessList) => Promise<string | null>;
   /** The menu of something open, or of a filter, as an action sheet; `page` when it comes from its page's ···. */
   onItemMenu: (id: string, page?: boolean) => void;
@@ -1168,7 +1168,8 @@ export function Phone(props: PhoneProps) {
   useEffect(() => {
     if (!settingsAsked) return;
     onShown();
-    const { section } = settingsAsked;
+    const { section, server } = settingsAsked;
+    if (server) return void ((top.kind !== 'server' || top.url !== server) && push({ kind: 'server', url: server }));
     if (section ? top.kind === 'section' && top.section === section : top.kind === 'settings') return;
     push(section ? { kind: 'section', section } : { kind: 'settings' });
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -11,7 +11,7 @@ import { PhoneWebhooks } from './Webhooks';
 import { alertsElsewhere, CHIPS, chosen, fits, listed, loadChip, loadSpace, saveChip, saveSpace, type SpaceChoice, spaceChoices, spaceHues, spaceLetters, type Where, within } from './chatFilter';
 import { isNewRoom } from './chatOpened';
 import { notWrittenTo, teammatesOf } from './ChatStart';
-import { type ChatServer, draftOf, store, useChat } from './chatStore';
+import { type ChatServer, draftOf, fromBlocked, store, useChat } from './chatStore';
 import type { MenuItem } from './dialogs';
 import { Icon } from './Icon';
 import { useHold } from './Phone';
@@ -187,6 +187,8 @@ export function PhoneChatList({ onOpen, onMenu, onSearch, onWrite, onInvite }: {
         ? `${t('chat.openedByName', { name: nameOf(chat.createdBy) })} · ${t('count.people', { count: chat.members.length })}`
       : !last
         ? chat.topic || null
+        : !solo && fromBlocked(server, last)
+          ? t('block.quote')
         : last.author === server.me && !last.agent && !last.webhook
           ? t('chat.youLine', { text: whatOf(last) })
           : solo
@@ -470,6 +472,13 @@ function InfoPage({ server, chat, menu, say, onPart, onLeft, onClose }: {
             </button>
           )}
         </div>
+        {info.blockable && (
+          <div className="mb-group">
+            <button type="button" className="mb-fr red" onClick={info.askBlock}>
+              <span className="fl">{t('block.person', { name: info.blockable.name.split(/\s+/)[0]! })}</span>
+            </button>
+          </div>
+        )}
         {(info.canLeave || info.canArchive) && (
           <div className="mb-group">
             {info.canLeave && (

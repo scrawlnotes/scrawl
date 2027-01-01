@@ -13067,3 +13067,83 @@ body:has(.mb-ag .ag-to) > .opt-list button {
 .mb-ag .ag-watch {
   border-radius: 12px;
 }
+
+/* Report and Block (design/chat.md 37) */
+.rb-sheet .ch-m {
+  padding: 4px 16px 12px;
+}
+
+.rb-sheet .mb-group + .mb-group {
+  margin-top: 12px;
+}
+
+.rb-sheet .rb-why input {
+  order: 2;
+  width: 20px;
+  height: 20px;
+}
+
+.mb .rb-hid {
+  padding: 4px 14px 4px 62px;
+  font-size: 14.5px;
+}
+
+.mb .rb-hid button {
+  min-height: 44px;
+}
+
+.mb .rb-bar {
+  margin: 0;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: var(--sl-side);
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.mb .rb-bar .st-btn {
+  min-height: 44px;
+  font-size: 15px;
+}
+
+.rb-reps.phone {
+  margin: 0 16px 12px;
+}
+
+.rb-rep.phone {
+  padding: 12px 0 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  font-size: 16px;
+}
+
+.rb-rep.phone > :not(.ac) {
+  margin-right: 14px;
+  margin-left: 14px;
+}
+
+.rb-rep.phone :is(.h small, .by) {
+  font-size: 13.5px;
+}
+
+.rb-rep.phone .ac {
+  display: block;
+}
+
+.rb-rep.phone .ac > * {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border-top: 1px solid var(--sl-line);
+  text-align: left;
+}
+
+.mb-fr .rb-un {
+  min-height: 44px;
+  color: var(--sl-accent);
+}

@@ -198,8 +198,9 @@ export class Calls {
     const message = this.chats.callMessage(by, chat, id);
     this.db.prepare('UPDATE calls SET message_id = ? WHERE id = ?').run(message, id);
     if (ring.length) {
-      this.live.tell(ring, { type: 'ring', call: id, chat, from: by.id, video } satisfies CallEvent);
-      for (const account of ring) void this.push.ring(account, { call: id, chat, title: this.nameOf(by.id), video });
+      const loud = this.loud(ring, by.id);
+      this.live.tell(loud, { type: 'ring', call: id, chat, from: by.id, video } satisfies CallEvent);
+      for (const account of loud) void this.push.ring(account, { call: id, chat, title: this.nameOf(by.id), video });
       this.ringAgain(id, RING_MS - RING_AGAIN_MS);
     } else if (!meeting) this.push.sent(chat, message);
     const timer = this.later(() => this.timeUp(id), RING_MS);
@@ -253,10 +254,11 @@ export class Calls {
       .prepare(
         `SELECT c.id, c.chat_id, h.name, h.kind, m.deleted_at FROM calls c JOIN chats h ON h.id = c.chat_id LEFT JOIN meetings m ON m.id = c.meeting_id
          WHERE c.ended_at IS NOT NULL AND c.started_at < ?
+           AND NOT EXISTS (SELECT 1 FROM messages k WHERE k.id = c.message_id AND k.kept_from = ?)
            AND (c.started_by = ? OR m.created_by = ? OR c.id IN (SELECT call_id FROM call_people WHERE identity = ?))
          ORDER BY c.started_at DESC, c.id DESC`,
       )
-      .iterate(Number.isFinite(before) ? before : Number.MAX_SAFE_INTEGER, by.id, by.id, by.id) as Iterable<{ id: string; chat_id: string; name: string; kind: string; deleted_at: number | null }>;
+      .iterate(Number.isFinite(before) ? before : Number.MAX_SAFE_INTEGER, by.id, by.id, by.id, by.id) as Iterable<{ id: string; chat_id: string; name: string; kind: string; deleted_at: number | null }>;
     const seen = new Map<string, boolean>();
     const found: { id: string; name: string; kind: string; deleted_at: number | null }[] = [];
     for (const row of rows) {
@@ -324,6 +326,11 @@ export class Calls {
 
   // ---------- inside ----------
 
+  /** Of those a call rings, the ones it rings out loud: for whoever calls it rings someone who blocked them too, and no one answers (design/chat.md 37). */
+  private loud(ring: string[], by: string): string[] {
+    return ring.filter((account) => !this.chats.blocks(account, by));
+  }
+
   private came(call: CallRow, who: string) {
     if (call.ended_at !== null || !this.mayBeIn(call, who)) {
       void this.server?.removeParticipant(call.id, who);
@@ -365,7 +372,7 @@ export class Calls {
     if (!call || call.ended_at !== null) return;
     const ringing = this.ringing(id);
     if (!this.inside(id).length || (call.answered_at === null && ringing.length)) this.end(id);
-    else if (ringing.length) this.live.tell(ringing, { type: 'ring-stop', call: id, why: 'missed' } satisfies CallEvent);
+    else if (ringing.length) this.live.tell(this.loud(ringing, call.started_by), { type: 'ring-stop', call: id, why: 'missed' } satisfies CallEvent);
   }
 
   /**
@@ -379,7 +386,7 @@ export class Calls {
       if (!call || call.ended_at !== null) return;
       const picked = this.picked.get(id);
       const ringing = this.ringing(id).filter((each) => !picked?.has(each));
-      for (const account of ringing) void this.push.ring(account, { call: id, chat: call.chat_id, title: this.nameOf(call.started_by), video: call.video === 1 }, Math.ceil(left / 1000));
+      for (const account of this.loud(ringing, call.started_by)) void this.push.ring(account, { call: id, chat: call.chat_id, title: this.nameOf(call.started_by), video: call.video === 1 }, Math.ceil(left / 1000));
       if (ringing.length && left > RING_AGAIN_MS) this.ringAgain(id, left - RING_AGAIN_MS);
     }, RING_AGAIN_MS);
     (timer as { unref?: () => void }).unref?.();
@@ -393,7 +400,7 @@ export class Calls {
     const ringing = this.ringing(id);
     this.close(id);
     const missed = call.answered_at === null && ringing.length > 0;
-    if (ringing.length) this.live.tell(ringing, { type: 'ring-stop', call: id, why: missed ? 'missed' : 'ended' } satisfies CallEvent);
+    if (ringing.length) this.live.tell(this.loud(ringing, call.started_by), { type: 'ring-stop', call: id, why: missed ? 'missed' : 'ended' } satisfies CallEvent);
     void this.server?.deleteRoom(id);
     if (missed && call.message_id) this.push.sent(call.chat_id, call.message_id);
   }
@@ -419,7 +426,8 @@ export class Calls {
     if (!call) return;
     if (call.message_id) this.chats.callChanged(call.message_id);
     const state = this.state(id);
-    const people = this.chats.callPeople(call.chat_id)?.people;
+    const kept = call.message_id && this.chats.heldBackFrom(call.message_id);
+    const people = this.chats.callPeople(call.chat_id)?.people.filter((each) => each !== kept);
     if (people) this.live.tell(people, { type: 'call', call: state } satisfies CallEvent);
     this.onChanged?.(state);
   }

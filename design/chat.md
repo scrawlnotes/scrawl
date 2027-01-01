@@ -983,3 +983,25 @@ Cevaplar webhook'unkiyle aynıdır: çıkarılmış uygulama 401, yazamadığı 
 - **Yollar:** `GET`/`DELETE /api/v1/spaces/:id/connections`, `GET`/`POST`/`DELETE /api/v1/chat/:id/connections`, `GET /api/v1/connections/:id/picture`.
 - **Eski istemci ve sunucu:** eski istemci mesajı "· Webhook" diye ve logosuz gösterir. Eski sunucuda liste gelmez, Connections görünmez.
 - **Testler:** `connections.test.ts`, `message.test.ts`, `i-chat.spec.ts`.
+
+## 37. Report ve Block (1 Ocak 2027)
+
+Apple, insanların yazıştığı uygulamada şikâyet, engelleme, süzme ve görünür bir iletişim adresi ister (`design/mobile.md` 2.9). Taslak ve beş karar 1 Ocak'ta onaylandı: `design/mockups.html`, **Report ve Block**.
+
+### Kararlar
+
+- **Block:** engellenen kişi hiçbir şey görmez. Mesajı ona gönderilmiş görünür ama engelleyene ulaşmaz; araması engelleyende çalmaz. Görev, kart ve notlar değişmez.
+- **Direct mesaj:** engelleyen oraya yazamaz ve arayamaz; kutunun yerinde Unblock vardır. O sırada yazılanlar Unblock'tan sonra da gelmez.
+- **Room'da:** engellenenin mesajı kapalı durur, art arda gelenler tek satırdır, Show açar. Okunmamış sayısına ve bildirime girmez. Üç ve daha çok kişilik direct de room gibidir.
+- **Report:** sunucunun Owner'ına ve Admin'lerine gider, yalnız o mesajın kopyasıyla; konuşmanın geri kalanı açılmaz. Yazan kişi haber almaz; kendisi Admin'se şikâyet ona gitmez ve listesinde görünmez. Ondan başka kimse yoksa Owner'a gider ve pencere bunu söyler.
+- **Sunucunun sayfasında:** Delete message, Remove from server…, Close report. Kapanınca kopya silinir.
+- **Words not allowed:** Owner ya da Admin yazar, boş gelir. İçinde o kelime geçen mesaj gönderilmez, yazana hangisi olduğu söylenir, Edit metni kutuya geri koyar. Tam kelime, büyük küçük harf ve aksan ayırmadan; gönderilmiş mesajlar kalır. Webhook ve uygulama mesajlarına bakılmaz.
+
+### Teknik
+
+- **Tablolar:** `blocks`, `reports` (bir kişi bir mesajı bir kez; ikincisi öncekinin yerine geçer), `messages.kept_from` (iki kişilik direct'te kimden saklandığı). Kelimeler `meta`'da `chat_words`.
+- **Okuma:** saklanan mesaj engelleyenin bütün okumalarından çıkar (sayfa, arama, dosyalar, dışa aktarma, sayılar). Room'daki mesaj gelir, istemci kapatır.
+- **Yollar:** `PUT`/`DELETE /api/v1/me/blocks/:id`; `GET`/`POST /api/v1/chat/messages/:id/report`; `GET /api/v1/server/reports`, `DELETE /api/v1/server/reports/:message`, `DELETE /api/v1/server/reports/:message/message`; `PUT /api/v1/server/words`. Değişikliklerle birlikte `blocked` listesi gelir.
+- **Bildirim:** `scrawl:server/<adres>` sunucunun sayfasını açar.
+- **Eski istemci ve sunucu:** eski istemci room'daki mesajı kapatmaz. Eski sunucuda `blocked` gelmez, Report ve Block görünmez.
+- **Testler:** `chat.test.ts`, `calls.test.ts`, `v-report-block.spec.ts`.

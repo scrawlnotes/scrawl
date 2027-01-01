@@ -24,7 +24,7 @@ import { type CSSProperties, type DragEvent, Fragment, type KeyboardEvent, memo,
 import { createPortal } from 'react-dom';
 import { clock, measure, Recording } from './chatMedia';
 import { Attachments, copyImage, ForwardDialog, type Going, isImage, LinkCard, NotifyBanner, NotifyBell, RecorderBar, saveChatFile, Tray, Uploads } from './ChatParts';
-import { canOpen, type ChatServer, type ChatSnapshot, draftOf, keepDraft, keepOpen, lastOpen, type Pending, store, type Woke } from './chatStore';
+import { canOpen, type ChatServer, type ChatSnapshot, draftOf, fromBlocked, keepDraft, keepOpen, lastOpen, type Pending, store, wordRefused, type Woke } from './chatStore';
 import { ConfirmDialog, type MenuItem, selectionIn } from './dialogs';
 import { isChunkError, reportChunkError } from './LazyBoundary';
 import { agentChoices } from './mentionChoices';
@@ -47,6 +47,7 @@ import { isPhone, onIos, pageBox, pageWindow } from './device';
 import { backFromEdge, haptic } from './motion';
 import { CallButtons, CallCard, callIn } from './calls/CallParts';
 import { ringFromNotice } from './calls/callStore';
+import { BlockedBar, blockedIn, ClosedRun, ReportDialog } from './Moderation';
 
 // Chat (design/chat.md, 8.1; design/mockups.html, Messaging): one tab, the conversations of every
 // server on its left, each server's rooms under their spaces and then the direct messages; the
@@ -704,6 +705,11 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
   }, []);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [reporting, setReporting] = useState<ChatMessage | null>(null);
+  // In a room, the messages of someone blocked that were opened here, by their ids.
+  const [opened, setOpened] = useState<string[]>([]);
+  // Made anew as a message not sent goes back in the box to write in.
+  const [rewritten, setRewritten] = useState(0);
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
   const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
   // The Info window, at a tab; and a room read without being in it, joined.
@@ -966,6 +972,8 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
    */
   const jump = async (id: string, smooth = true) => {
     jumping.current = true;
+    // One of someone blocked, asked for, is opened.
+    setOpened((now) => (now.includes(id) ? now : [...now, id]));
     try {
       await aim(id, smooth);
     } finally {
@@ -1069,9 +1077,18 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
     const task = made(message);
     items.push({ label: t('chat.toTask'), icon: 'tasks', apart: true, run: () => links.toTask(task.title, task.description, task.from) });
     items.push({ label: t('chat.toCard'), icon: 'board', run: () => links.toCard(task.title, task.description, task.from) });
+    if (server.blocked && !(message.author === server.me && !message.webhook && !message.guest)) items.push({ label: t('report.dots'), icon: 'flag', apart: true, run: () => setReporting(message) });
     // Whoever wrote it deletes it; in a room, the space's managers too, which the server says.
     items.push({ label: t('chat.delete'), icon: 'trash', danger: true, apart: true, run: () => setDeleting(message) });
     return items;
+  };
+  /** A message the server would not take for a word in it, back in the box to write in, before what is there. */
+  const rewrite = (pending: Pending) => {
+    const draft = draftOf(server.url, chat.id);
+    keepDraft(server.url, chat.id, draft.trim() ? `${pending.body}\n\n${draft}` : pending.body);
+    if (pending.replyTo) setReplyTo(messages.find((each) => each.id === pending.replyTo) ?? null);
+    one?.discard(pending.id);
+    setRewritten((now) => now + 1);
   };
   const react = (message: ChatMessage, emoji: string) => {
     const had = message.reactions.some((each) => each.emoji === emoji && each.people.includes(server.me));
@@ -1095,16 +1112,22 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
     if (!mine(message)) break;
     lastOfMine.push(message);
   }
+  // The New line is over the first that is new to them; what someone blocked wrote is not.
+  const firstNew = newFrom === null ? undefined : messages.find((message) => message.seq >= newFrom && !fromBlocked(server, message));
+  const firstNewId = firstNew && tellsMe(firstNew, server.me, chat) ? firstNew.id : undefined;
   const seenAt = otherRead ? lastOfMine.find((message) => message.seq <= otherRead)?.id : undefined;
 
   const typing = Object.entries(server.typing[chat.id] ?? {})
     .filter(([account, until]) => account !== server.me && until > Date.now())
     .map(([account]) => nameOf(account).split(/\s+/)[0]!);
   const people = others(chat, server.me);
-  const otherActive = chat.kind === 'direct' && people.length === 1 && server.active.includes(people[0]!.id);
+  const otherActive = chat.kind === 'direct' && people.length === 1 && !blockedIn(server, chat) && server.active.includes(people[0]!.id);
   const goneAll = chat.kind === 'direct' && people.length > 0 && people.every((person) => chat.gone.includes(person.id));
   // A meeting's conversation: its call starts from the meeting; it has no settings of its own nor tells (design/calls.md 3.7).
-  const callable = !chat.agent && !chat.meeting && server.calls && (chat.kind === 'direct' ? chat.joined && !goneAll : chat.archived === null);
+  const blocked = blockedIn(server, chat);
+  // In a direct message of two what was said before stays as it was; in others what someone blocked writes is closed.
+  const closed = (message: ChatMessage) => !blocked && !message.call && !message.deleted && fromBlocked(server, message) && !opened.includes(message.id);
+  const callable = !blocked && !chat.agent && !chat.meeting && server.calls && (chat.kind === 'direct' ? chat.joined && !goneAll : chat.archived === null);
 
   // A direct message with an agent of theirs that does not answer has, for the box to write in, where to set it up (design/agent-wake.md 14).
   const answering = useWakeable(server.url);
@@ -1162,7 +1185,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
           ) : (
           <button type="button" className="chp-mid" onClick={phone.onInfo}>
             <b>{chat.kind === 'private' ? titleOf(chat, server.me) : chat.kind === 'direct' ? titleOf(chat, server.me) : `# ${chat.name}`}</b>
-            <small className={otherActive ? 'act' : ''}>{chat.agent ? t('chat.yourAgent') : chat.kind === 'direct' ? (otherActive ? t('chat.active') : people.length > 1 ? t('count.people', { count: chat.members.length }) : '') : [chat.spaceName, !chat.general && t('count.people', { count: chat.members.length })].filter(Boolean).join(' · ')}</small>
+            <small className={otherActive ? 'act' : ''}>{chat.agent ? t('chat.yourAgent') : blocked ? t('block.blocked') : chat.kind === 'direct' ? (otherActive ? t('chat.active') : people.length > 1 ? t('count.people', { count: chat.members.length }) : '') : [chat.spaceName, !chat.general && t('count.people', { count: chat.members.length })].filter(Boolean).join(' · ')}</small>
           </button>
           )}
           {callable && !phone.title && <CallButtons server={server} chat={chat} phone />}
@@ -1187,7 +1210,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
         {lead}
         <b>{titleOf(chat, server.me)}</b>
         {chat.spaceName && <span className="at">· {chat.spaceName}</span>}
-        {chat.agent ? <span className="tp">{t('chat.yourAgent')}</span> : chat.kind === 'direct' ? otherActive && <span className="tp act">{t('chat.active')}</span> : chat.topic && <span className="tp">{chat.topic}</span>}
+        {chat.agent ? <span className="tp">{t('chat.yourAgent')}</span> : blocked ? <span className="tp">{t('block.blocked')}</span> : chat.kind === 'direct' ? otherActive && <span className="tp act">{t('chat.active')}</span> : chat.topic && <span className="tp">{chat.topic}</span>}
         <span className="acts">
           {callable && <CallButtons server={server} chat={chat} />}
           {chat.kind !== 'direct' && !chat.general && !chat.meeting && (
@@ -1277,7 +1300,23 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
                 );
               const before = i > 0 ? group.told[i - 1]!.message : undefined;
               const day = i === 0;
-              const isNew = newFrom !== null && message.seq === newFrom && tellsMe(message, server.me, chat);
+              const isNew = message.id === firstNewId;
+              if (closed(message)) {
+                const joins = (at: number) => {
+                  const each = group.told[at];
+                  return !!each && !each.room && each.message.author === message.author && closed(each.message);
+                };
+                // A run of them is one line, at its first.
+                if (joins(i - 1)) return null;
+                let past = i + 1;
+                while (joins(past)) past++;
+                const run = group.told.slice(i, past).map((each) => each.message!.id);
+                return (
+                  <div key={message.id} className="ch-item">
+                    <ClosedRun count={run.length} name={nameOf(message.author)} onShow={() => setOpened([...opened, ...run])} />
+                  </div>
+                );
+              }
               return (
                 <div key={message.id} className="ch-item">
                   {isNew && (
@@ -1289,6 +1328,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
                     message={message}
                     cont={!day && !isNew && continues(before, message)}
                     quoted={message.replyTo ? messages.find((each) => each.id === message.replyTo!.id) : undefined}
+                    quoteClosed={!blocked && !!message.replyTo && !message.replyTo.webhook && !!server.blocked?.some((each) => each.id === message.replyTo!.author) && !opened.includes(message.replyTo.id)}
                     nameOf={nameOf}
                     me={server.me}
                     editing={editing === message.id ? { server, chat } : null}
@@ -1296,7 +1336,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
                     flash={flash === message.id}
                     onEdit={async (body) => {
                       setEditing(null);
-                      if (body.trim() && body !== message.body) await one?.edit(message.id, body).catch(() => undefined);
+                      if (body.trim() && body !== message.body) await one?.edit(message.id, body).catch((error: unknown) => wordRefused(error) && links.say(wordRefused(error)!));
                     }}
                     onCancelEdit={() => setEditing(null)}
                     onReply={() => setReplyTo(message)}
@@ -1331,7 +1371,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
           </section>
         ))}
         {end === messages.length && pending.map((each) => (
-          <PendingRow key={each.id} url={server.url} pending={each} me={server.me} nameOf={nameOf} after={messages.at(-1)} replied={each.replyTo ? messages.find((message) => message.id === each.replyTo) : undefined} phone={!!phone} />
+          <PendingRow key={each.id} url={server.url} pending={each} me={server.me} nameOf={nameOf} after={messages.at(-1)} replied={each.replyTo ? messages.find((message) => message.id === each.replyTo) : undefined} phone={!!phone} onRewrite={() => rewrite(each)} />
         ))}
       </div>
       <div className="ch-typing">{typing.length === 0 ? '' : typing.length === 1 ? t('chat.typingOne', { name: typing[0]! }) : typing.length === 2 ? t('chat.typingTwo', { a: typing[0]!, b: typing[1]! }) : t('chat.typingMany')}</div>
@@ -1346,6 +1386,8 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
         </div>
       ) : goneAll ? (
         <p className="ch-closed">{t('chat.goneNote', { name: titleOf(chat, server.me) })}</p>
+      ) : blocked ? (
+        <BlockedBar url={server.url} person={{ id: blocked.id, name: titleOf(chat, server.me) }} say={links.say} />
       ) : deaf ? (
         <p className="ch-closed agent">
           {t('chat.agentNoAnswer', { name: chat.agent!.name })}{' '}
@@ -1356,7 +1398,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
         </p>
       ) : (
         <Composer
-          key={`${server.url} ${chat.id}`}
+          key={`${server.url} ${chat.id} ${rewritten}`}
           server={server}
           chat={chat}
           replyTo={replyTo}
@@ -1388,6 +1430,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
         />
       )}
       {reacted && <ReactedSheet reactions={(messages.find((each) => each.id === reacted.id) ?? reacted).reactions} me={server.me} nameOf={nameOf} onClose={() => setReacted(null)} />}
+      {reporting && <ReportDialog server={server} message={reporting} nameOf={nameOf} say={links.say} onClose={() => setReporting(null)} />}
       {forwarding && (
         <ForwardDialog
           server={server}
@@ -1451,6 +1494,8 @@ const MessageRow = memo(function MessageRow(props: {
   cont: boolean;
   /** The message it answers, when it is here: its quote shows it as it now is, changed or deleted. */
   quoted: ChatMessage | undefined;
+  /** What it answers is of someone blocked, and closed: its quote says so, not its words. */
+  quoteClosed: boolean;
   nameOf: (id: string) => string;
   me: string;
   /** While the message is changed: the conversation, whose people its @ offers. */
@@ -1530,7 +1575,7 @@ const MessageRow = memo(function MessageRow(props: {
         {quote && (
           <button type="button" className="ch-q" onClick={() => props.onJump(quote.id)}>
             <b>{quote.deleted ? '' : (quote.webhook ?? nameOf(quote.author))}</b>
-            <span>{quote.deleted ? t('chat.quoteDeleted') : quoteText(quote.text, quote.file)}</span>
+            <span>{quote.deleted ? t('chat.quoteDeleted') : props.quoteClosed ? t('block.quote') : quoteText(quote.text, quote.file)}</span>
           </button>
         )}
         {message.call ? (
@@ -1871,7 +1916,7 @@ function onBodyClick(event: MouseEvent, onLink: (href: string) => void) {
 }
 
 /** A message written here that has not gone yet: soft while it goes; one not taken says so, with Retry and Delete. */
-function PendingRow({ url, pending, me, nameOf, after, replied, phone }: { url: string; pending: Pending; me: string; nameOf: (id: string) => string; after: ChatMessage | undefined; replied: ChatMessage | undefined; phone: boolean }) {
+function PendingRow({ url, pending, me, nameOf, after, replied, phone, onRewrite }: { url: string; pending: Pending; me: string; nameOf: (id: string) => string; after: ChatMessage | undefined; replied: ChatMessage | undefined; phone: boolean; onRewrite: () => void }) {
   const one = store.server(url);
   const cont = !!after && after.author === me && !after.agent && !after.guest && !after.webhook && pending.at - after.at < 5 * 60_000;
   const html = useMemo(() => messageHtml(pending.body), [pending.body]);
@@ -1913,9 +1958,17 @@ function PendingRow({ url, pending, me, nameOf, after, replied, phone }: { url: 
           <div className="ch-fail">
             <Icon name="warn" />
             {t('chat.notSent')}
-            <button type="button" onClick={() => one?.retry(pending.id)}>
-              {t('chat.retry')}
-            </button>
+            {pending.why && ` · ${pending.why}`}
+            {/* Sent again as it is, it is refused again: its words go back in the box. */}
+            {pending.why && !pending.files?.length && !pending.uploads?.length ? (
+              <button type="button" onClick={onRewrite}>
+                {t('chat.edit')}
+              </button>
+            ) : (
+              <button type="button" onClick={() => one?.retry(pending.id)}>
+                {t('chat.retry')}
+              </button>
+            )}
             <button type="button" onClick={() => one?.discard(pending.id)}>
               {t('chat.discard')}
             </button>

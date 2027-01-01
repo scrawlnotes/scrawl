@@ -1141,3 +1141,124 @@ describe('links', () => {
     expect(s.server.db.prepare("SELECT COUNT(*) AS n FROM messages WHERE preview_state IS NOT NULL").get()).toEqual({ n: 0 });
   });
 });
+
+describe('report and block (design/chat.md 37)', () => {
+  it('holds back what someone blocked writes in the direct message, for good, and tells them nothing of it', async () => {
+    const s = await start();
+    const dm = (await s.call(s.mert, 'POST', '/chat/direct', { people: [ELIF] })).body;
+    const before = await s.say(s.mert, dm.id, 'before');
+    const from = (await s.call(s.elif, 'GET', '/chat')).body.cursor;
+    expect((await s.call(s.elif, 'PUT', `/me/blocks/${MERT}`)).body).toEqual([{ id: MERT, name: 'Mert' }]);
+
+    const kept = await s.say(s.mert, dm.id, 'you there? https://example.com/bad');
+    expect(kept.body).toContain('you there');
+    // Hidden by who blocked, it does not come back for it.
+    await s.call(s.elif, 'PATCH', `/chat/${dm.id}/me`, { hidden: true });
+    await s.say(s.mert, dm.id, 'still here');
+    const changes = (await s.call(s.elif, 'GET', `/chat/changes?cursor=${from}`)).body;
+    expect(changes.messages).toEqual([]);
+    expect(changes.blocked).toEqual([{ id: MERT, name: 'Mert' }]);
+    expect(changes.chats.find((chat: { id: string }) => chat.id === dm.id)).toMatchObject({ hidden: true, unread: 0, lastSeq: 1, last: { id: before.id } });
+    const seen = async (token: string) => (await s.call(token, 'GET', `/chat/${dm.id}/messages`)).body;
+    expect(await seen(s.elif)).toMatchObject({ messages: [{ id: before.id }], newer: false });
+    expect((await seen(s.mert)).messages).toHaveLength(3);
+    // Nor by any other way in.
+    expect((await s.call(s.elif, 'GET', '/chat/search?q=there')).body.messages).toEqual([]);
+    expect((await s.call(s.elif, 'GET', `/chat/${dm.id}/shared`)).body.links).toEqual([]);
+    expect((await s.call(s.elif, 'GET', `/chat/${dm.id}/messages?around=${kept.id}`)).status).toBe(404);
+    expect(s.server.chats.recent(ELIF, dm.id, { limit: 10 }).messages.map((each) => each.id)).toEqual([before.id]);
+    expect(s.server.chats.exportOf(ELIF, dm.id, 'UTC').entries.map((each) => each.text).join()).not.toContain('you there');
+    expect(s.server.chats.alertsFor(kept.id)).toEqual([]);
+    expect(s.server.chats.typing(MERT, dm.id)).toEqual([]);
+    // Whoever blocked does not write there either; whoever is blocked is told nothing.
+    expect((await s.call(s.elif, 'POST', `/chat/${dm.id}/messages`, { id: s.id(), body: 'hi' })).body.error.code).toBe('blocked');
+    const mine = (await s.list(s.mert)).find((chat) => chat.id === dm.id)!;
+    expect(mine).toMatchObject({ lastSeq: 3, reads: { [ELIF]: 0 } });
+    expect((await s.call(s.mert, 'GET', '/chat')).body.blocked).toEqual([]);
+
+    // Unblocked, what comes next comes; what was held back stays so.
+    expect((await s.call(s.elif, 'DELETE', `/me/blocks/${MERT}`)).body).toEqual([]);
+    const after = await s.say(s.mert, dm.id, 'after');
+    expect((await seen(s.elif)).messages.map((each: { id: string }) => each.id)).toEqual([before.id, after.id]);
+    expect(s.server.chats.alertsFor(after.id).map((each) => each.account)).toEqual([ELIF]);
+    expect((await s.call(s.elif, 'PUT', `/me/blocks/${ELIF}`)).body.error.code).toBe('yourself');
+  });
+
+  it('keeps a new direct message by someone blocked out of the list, and their words in a room from telling', async () => {
+    const s = await start();
+    await s.call(s.elif, 'PUT', `/me/blocks/${MERT}`);
+    const dm = (await s.call(s.mert, 'POST', '/chat/direct', { people: [ELIF] })).body;
+    await s.say(s.mert, dm.id, 'hello');
+    expect((await s.list(s.elif)).find((chat) => chat.id === dm.id)).toMatchObject({ hidden: true, last: null, unread: 0 });
+
+    const dev = await s.room(s.kaan, 'dev', 'private', [MERT, ELIF]);
+    const said = await s.say(s.mert, dev.id, `[@Elif](scrawl:person/${ELIF}) look`);
+    // It is in the room, closed by the app, and neither tells nor counts.
+    expect((await s.call(s.elif, 'GET', `/chat/${dev.id}/messages`)).body.messages.map((each: { id: string }) => each.id)).toEqual([said.id]);
+    expect(s.server.chats.alertsFor(said.id).map((each) => each.account)).toEqual([KAAN]);
+    expect((await s.list(s.elif)).find((chat) => chat.id === dev.id)).toMatchObject({ unread: 0, alerts: 0 });
+    expect((await s.list(s.kaan)).find((chat) => chat.id === dev.id)).toMatchObject({ unread: 1 });
+    const mine = await s.say(s.elif, dev.id, 'morning');
+    await s.call(s.mert, 'PUT', `/chat/messages/${mine.id}/reactions/${encodeURIComponent('👍')}`);
+    expect(s.server.chats.reactionAlertFor(mine.id, MERT, '👍')).toBeNull();
+  });
+
+  it('gives a report with its copy to the owner and admins alone, who delete the message and close it', async () => {
+    const s = await start();
+    const told: [string, string, string][] = [];
+    s.server.chats.onReport = (account, { title, body }) => told.push([account, title, body]);
+    const dm = (await s.call(s.mert, 'POST', '/chat/direct', { people: [ELIF] })).body;
+    const file = (await s.call(s.mert, 'POST', '/chat/files', new TextEncoder().encode('a photo'))).body;
+    const bad = await s.say(s.mert, dm.id, 'stay out of it', { files: [{ hash: file.hash, name: 'party.jpg', type: 'image/jpeg' }] });
+    await s.say(s.mert, dm.id, 'not reported');
+    const report = (token: string, id: string, input: object) => s.call(token, 'POST', `/chat/messages/${id}/report`, input);
+
+    expect((await s.call(s.elif, 'GET', `/chat/messages/${bad.id}/report`)).body).toEqual([{ id: KAAN, name: 'Kaan Arslan' }]);
+    expect((await s.call(s.kaan, 'GET', `/chat/files/${file.hash}`)).status).toBe(404);
+    expect((await report(s.elif, bad.id, { reason: 'because' })).body.error.code).toBe('bad-reason');
+    expect((await report(s.mert, bad.id, { reason: 'spam' })).body.error.code).toBe('yours');
+    // Someone not in the conversation does not reach it.
+    expect((await report(s.deniz, bad.id, { reason: 'spam' })).status).toBe(404);
+    expect((await report(s.elif, bad.id, { reason: 'harassment', note: ' Second time ' })).status).toBe(204);
+    // Said again, it is the same report, and tells no one again.
+    await report(s.elif, bad.id, { reason: 'harassment', note: 'Third time' });
+    expect(told).toEqual([[KAAN, 'Elif reported a message', 'Mert in a direct message · Harassment or bullying']]);
+
+    const reports = async (token: string) => s.call(token, 'GET', '/server/reports');
+    expect((await reports(s.elif)).status).toBe(403);
+    const shown = (await reports(s.kaan)).body.reports;
+    expect(shown).toMatchObject([{ message: bad.id, author: MERT, authorName: 'Mert', place: null, body: 'stay out of it', files: [{ name: 'party.jpg' }], deleted: false, by: [{ id: ELIF, name: 'Elif', reason: 'harassment', note: 'Third time' }] }]);
+    // The copy alone: its file opens, the conversation does not.
+    expect((await s.call(s.kaan, 'GET', `/chat/files/${file.hash}`)).status).toBe(200);
+    expect((await s.call(s.kaan, 'GET', `/chat/${dm.id}/messages`)).status).toBe(404);
+
+    // An admin who is reported neither hears of it nor finds it.
+    await s.call(s.kaan, 'PATCH', `/accounts/${MERT}`, { role: 'admin' });
+    expect((await reports(s.mert)).body.reports).toEqual([]);
+    expect((await s.call(s.mert, 'DELETE', `/server/reports/${bad.id}`)).status).toBe(404);
+
+    expect((await s.call(s.elif, 'DELETE', `/server/reports/${bad.id}/message`)).status).toBe(403);
+    expect((await s.call(s.kaan, 'DELETE', `/server/reports/${bad.id}/message`)).status).toBe(204);
+    expect((await s.call(s.elif, 'GET', `/chat/${dm.id}/messages`)).body.messages[0]).toMatchObject({ id: bad.id, body: '', deleted: expect.any(Number) });
+    expect((await reports(s.kaan)).body.reports).toMatchObject([{ body: 'stay out of it', deleted: true }]);
+    expect((await s.call(s.kaan, 'DELETE', `/server/reports/${bad.id}`)).status).toBe(204);
+    expect((await reports(s.kaan)).body.reports).toEqual([]);
+    expect((await s.call(s.kaan, 'GET', `/chat/files/${file.hash}`)).status).toBe(404);
+  });
+
+  it('does not send a message with a word not allowed, and says which', async () => {
+    const s = await start();
+    const general = await s.general(s.mert);
+    const first = await s.say(s.mert, general.id, 'aptal');
+    expect((await s.call(s.mert, 'PUT', '/server/words', { words: ['x'] })).status).toBe(403);
+    expect((await s.call(s.kaan, 'PUT', '/server/words', { words: [' Aptal ', 'aptal', 'gift  card', '', '!'] })).body).toEqual(['aptal', 'gift card']);
+    const send = async (body: string) => (await s.call(s.mert, 'POST', `/chat/${general.id}/messages`, { id: s.id(), body })).body.error;
+    expect(await send('Çok APTAL!')).toEqual({ code: 'word', message: '“aptal” is not allowed on this server' });
+    expect((await send('a **gift\ncard** for you'))?.code).toBe('word');
+    expect(await send('aptalca giftcard')).toBeUndefined();
+    const fine = await s.say(s.mert, general.id, 'fine');
+    expect((await s.call(s.mert, 'PATCH', `/chat/messages/${fine.id}`, { body: 'aptal' })).body.error.code).toBe('word');
+    // What was sent before stays.
+    expect((await s.call(s.mert, 'GET', `/chat/${general.id}/messages`)).body.messages[0]).toMatchObject({ id: first.id, body: 'aptal' });
+  });
+});

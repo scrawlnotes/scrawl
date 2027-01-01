@@ -354,7 +354,7 @@ type OpenDialog =
   | { kind: 'renameFilter'; filter: TaskFilter }
   // What a new filter or a label's view picks, saved as a filter by a name; `from` is its tab.
   | { kind: 'saveFilter'; choices: FilterChoices; from: string }
-  | { kind: 'settings'; section?: SettingsSection; space?: string | null; adding?: boolean }
+  | { kind: 'settings'; section?: SettingsSection; space?: string | null; adding?: boolean; /** A server's page, by its address. */ server?: string }
   /** Connecting this device (design/join-once.md): the ways in, or one of them; with a link it was opened with, what the link is for. */
   | ({ kind: 'connect'; back?: SettingsSection } & ConnectAt)
   // Sync with OneDrive, chosen there.
@@ -2336,6 +2336,8 @@ export function App() {
     // Chat at its message, or the card or the task it is of; an agent that stopped watching, Settings › Agents.
     if (href === 'scrawl:today') openToday.current();
     else if (href === 'scrawl:agents') setDialog({ kind: 'settings', section: 'agents' });
+    // A message reported to this person, who runs the server: its page.
+    else if (href.startsWith('scrawl:server/')) setDialog({ kind: 'settings', section: 'spaces', server: decodeURIComponent(href.slice('scrawl:server/'.length)) });
     else if (openMeetingLink(href)) return;
     else if (href.startsWith('scrawl:item/')) setNoticeGoTo({ href, until: Date.now() + NOTICE_WAIT_MS });
     else openScrawl.current(href, true);
@@ -4054,6 +4056,7 @@ export function App() {
     onChangeSpaceFolder: isDesktop ? (id, ask) => void changeSpaceFolder(id, ask) : undefined,
     initialSpace: dialog?.kind === 'settings' ? dialog.space : undefined,
     initialAdding: dialog?.kind === 'settings' && !!dialog.adding,
+    initialServer: dialog?.kind === 'settings' ? dialog.server : undefined,
     addingAs: sync.adding,
     folder,
     defaultFolder,
@@ -4170,7 +4173,7 @@ export function App() {
             onCreate={(folder) => setDialog({ kind: 'new', folder })}
             settings={{
               values: settingsValues,
-              open: dialog?.kind === 'settings' ? { section: dialog.section } : null,
+              open: dialog?.kind === 'settings' ? { section: dialog.section, server: dialog.server } : null,
               onShown: () => setDialog(null),
             }}
             onNewFolder={(name, parent, access) => session.newFolder(name, parent, access ?? undefined)}
@@ -4911,6 +4914,8 @@ export function App() {
       {dialog?.kind === 'settings' && !phone && (
         <Settings
           {...settingsValues}
+          // Opened at another server's page while it is open, it opens there.
+          key={dialog.server}
           initial={dialog.section}
           onShown={(section) => setDialog((current) => (current?.kind === 'settings' ? { ...current, section } : current))}
           onClose={closeDialog}

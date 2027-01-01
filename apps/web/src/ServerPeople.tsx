@@ -4,6 +4,7 @@ import { AccessWindow } from './AccessWindow';
 import { Face, PictureOr } from './ChatFaces';
 import { oneDrive } from './cloud';
 import { SpaceConnections } from './Connections';
+import { PeopleBlocked, ServerReports } from './Moderation';
 import { locale, type MessageKey, t } from '@scrawlnotes/i18n';
 import { Fragment, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmDialog, ContextMenu, Dialog, type MenuItem } from './dialogs';
@@ -1060,6 +1061,9 @@ function ServerRestricted({ p, url, phone }: { p: ReturnType<typeof useServerPag
 /** Whether this person may act on someone on the server: the owner on everyone else, an admin on its members. */
 const reaches = (p: ReturnType<typeof useServerPage>, person: ServerPerson) => person.id !== p.me?.id && (p.role === 'owner' || (p.role === 'admin' && person.role === 'member'));
 
+/** Someone on the server whom this person may take off it, by their id: for a report of what they wrote. */
+const removable = (p: ReturnType<typeof useServerPage>, id: string) => p.people?.find((person) => person.id === id && person.role !== 'owner' && reaches(p, person));
+
 /** What the owner or an admin does to someone on the server: make an admin (the owner), a link for a new password, take them off. */
 function personItems(p: ReturnType<typeof useServerPage>, person: ServerPerson, onLink: () => void, onRemove: () => void): MenuItem[] {
   const items: MenuItem[] = [];
@@ -1255,7 +1259,9 @@ export function ServerPage({ server, mine, openAt, onDevice, onAdd, onBack, onSi
           <span>{p.error}</span>
         </p>
       )}
+      {p.role !== 'member' && <ServerReports url={server.url} canRemove={(id) => !!removable(p, id)} onRemove={(id) => setRemoving(removable(p, id) ?? null)} />}
       <ServerSpaces p={p} onDevice={onDevice} onAdd={onAdd} opened={openAt} />
+      <PeopleBlocked url={server.url} />
       {p.role !== 'member' && p.people && p.people.length > 0 && (
         <>
           <span className="st-label">{t('server.peopleOn')}</span>
@@ -1408,6 +1414,7 @@ export function PhoneServerPage({ server, mine, onDevice, onSignOut, onDeleted, 
         </p>
       )}
       {p.error && <p className="mb-p err">{p.error}</p>}
+      {p.role !== 'member' && <ServerReports url={server.url} phone canRemove={(id) => !!removable(p, id)} onRemove={(id) => setRemoving(removable(p, id) ?? null)} />}
       {p.listed && p.listed.length > 0 && (
         <>
           <div className="mb-sec">
@@ -1492,6 +1499,7 @@ export function PhoneServerPage({ server, mine, onDevice, onSignOut, onDeleted, 
           <p className="mb-p">{t('server.peopleAbout')}</p>
         </>
       )}
+      <PeopleBlocked url={server.url} phone />
       <ServerRestricted p={p} url={server.url} phone />
       <div className="mb-form">
         <div className="mb-group">

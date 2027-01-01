@@ -122,7 +122,8 @@ Kendi hesabını silmek (12 Aralık, kullanıcının kararı: mesajlar silinir):
 Apple, insanların içerik paylaştığı uygulamada dört şey ister (App Review 1.2, 29 Aralık'ta okundu); metinde ekip içi mesajlaşma için istisna yok: uygunsuz içeriği süzmek, şikâyet edilebilmesi ve zamanında karşılık verilmesi, rahatsız eden kişiyi engellemek, görünür bir iletişim adresi.
 
 - Mesajın menüsünde Report, kişide Block (29 Aralık, kullanıcı onayladı). Şikâyet sunucunun Owner ve Admin'ine gider.
-- Süzmenin nasıl olacağı ve iletişim adresinin yeri bu işin tasarımında sorulur; mockup önce çizilir.
+- Süzme, sunucunun Owner ya da Admin'inin yazdığı Words not allowed listesidir; boş gelir (1 Ocak'ta onaylandı, `design/chat.md` 37). Apple'ın boş listeyi yeterli sayacağı kesin değil.
+- İletişim adresi Help'te, Settings sayfasının About bölümünde.
 - 3. dilimden önce biter, çünkü ilk başvuru 3. dilimin sonundadır (10).
 
 ## 3. Aramalar

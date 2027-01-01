@@ -2,7 +2,7 @@ import { type ChatFile, type ChatInfo, type ChatMessage, type ChatNotify, type L
 import { t } from '@scrawlnotes/i18n';
 import { type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { clock, kindText, MAX_RECORDING_S, Recording, sizeText } from './chatMedia';
-import { type ChatServer, store, type Upload } from './chatStore';
+import { type ChatServer, store, type Upload, wordRefused } from './chatStore';
 import { Dialog } from './dialogs';
 import { untilOf } from './ChatFaces';
 import { Icon } from './Icon';
@@ -823,7 +823,7 @@ export function ForwardDialog({ server, message, face, from, titleOf, leadOf, on
   const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState('');
   const [going, setGoing] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState('');
   // Where it can go: what is open to write in, not archived, not a direct message with only those gone.
   const chats = server.chats
     .filter((chat) => (chat.kind === 'direct' || chat.joined) && chat.archived === null && !chat.meeting)
@@ -834,12 +834,12 @@ export function ForwardDialog({ server, message, face, from, titleOf, leadOf, on
   const forward = async () => {
     if (!picked.length || going) return;
     setGoing(true);
-    setFailed(false);
+    setFailed('');
     try {
       await store.server(server.url)?.forward(message.id, picked, note);
       onDone(picked.length);
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setFailed(wordRefused(error) ?? t('chat.forwardFailed'));
       setGoing(false);
     }
   };
@@ -883,7 +883,7 @@ export function ForwardDialog({ server, message, face, from, titleOf, leadOf, on
       </div>
       <p className="choices-label">{t('chat.addMessage')}</p>
       <input value={note} aria-label={t('chat.addMessage')} onChange={(event) => setNote(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && (event.preventDefault(), void forward())} />
-      {failed && <p className="ch-fail-note">{t('chat.forwardFailed')}</p>}
+      {failed && <p className="ch-fail-note">{failed}</p>}
       <div className="dialog-actions">
         <span className="count">{picked.length ? t('chat.picked', { count: picked.length }) : ''}</span>
         <button type="button" onClick={onClose}>

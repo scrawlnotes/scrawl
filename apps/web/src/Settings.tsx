@@ -106,6 +106,8 @@ export interface SettingsValues {
   onChangeSpaceFolder?: (id: string, ask: AskOneDrive) => void;
   /** The space whose page Spaces opens on: an id, null for the personal space, undefined for the list. */
   initialSpace?: string | null;
+  /** A server's page Spaces opens at, by its address: a message reported there. */
+  initialServer?: string;
   /** Back from signing in to add a space: Spaces opens with Add space, its folder to be chosen in this account. */
   addingAs?: Connection['account'] | null;
   /** Desktop: the folder the notes are in. Null in the browser. */
@@ -1297,14 +1299,14 @@ function ProfilePicture({ me }: { me: Me | null }) {
  * the sidebar's order, Add space under them. Each row opens the space's page: a shared space's has
  * its name, its folder, its sync, its people and the way out of this device.
  */
-function Spaces(values: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'spaceName' | 'onRenameSpace' | 'spaces' | 'onRenameSpaceById' | 'onAddSpace' | 'onRemoveSpace' | 'onMoveSpace' | 'onPersonActive' | 'onSection' | 'onHelp' | 'onChangeSpaceFolder' | 'initialSpace' | 'addingAs' | 'initialAdding' | 'folder' | 'defaultFolder' | 'onChangeFolder' | 'onUseDefaultFolder' | 'sync' | 'syncService'>) {
+function Spaces(values: Pick<SettingsValues, 'me' | 'onSaveProfile' | 'spaceName' | 'onRenameSpace' | 'spaces' | 'onRenameSpaceById' | 'onAddSpace' | 'onRemoveSpace' | 'onMoveSpace' | 'onPersonActive' | 'onSection' | 'onHelp' | 'onChangeSpaceFolder' | 'initialSpace' | 'addingAs' | 'initialAdding' | 'initialServer' | 'folder' | 'defaultFolder' | 'onChangeFolder' | 'onUseDefaultFolder' | 'sync' | 'syncService'>) {
   const { spaces, onMoveSpace, onRemoveSpace, initialSpace, addingAs, sync, syncService } = values;
   // The page open: a space by its id, null for the personal space, undefined for the list.
   const [page, setPage] = useState<string | null | undefined>(initialSpace);
   // Asked for from Agents, Add space is open.
   const [adding, setAdding] = useState(() => !!addingAs || !!values.initialAdding);
   // A server's page, by its address.
-  const [serverPage, setServerPage] = useState<string | null>(null);
+  const [serverPage, setServerPage] = useState<string | null>(values.initialServer ?? null);
   // Signing out of it asks about its spaces here.
   const [signingOut, setSigningOut] = useState(false);
   // A space the server's page opens at, its people shown: one just opened there for others.

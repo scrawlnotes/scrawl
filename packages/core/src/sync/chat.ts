@@ -225,10 +225,36 @@ export interface ChatChanges {
   chats: ChatInfo[];
   /** The public rooms of their spaces they are not in (design/chat.md 33); a server from before says nothing. */
   joinable?: ChatInfo[];
+  /** Whom the person blocked; a server from before says nothing. */
+  blocked?: ChatBlocked[];
   messages: ChatMessage[];
   cursor: number;
   full?: true;
   more?: true;
+}
+
+/** Someone a person blocked (design/chat.md 37). */
+export interface ChatBlocked {
+  id: string;
+  name: string;
+}
+
+/** Why a message is reported. */
+export type ReportReason = 'harassment' | 'spam' | 'content' | 'other';
+
+/** A reported message, for the owner and the admins: a copy, and everyone who reported it. */
+export interface ChatReport {
+  message: string;
+  /** Who wrote it; null for an app's or a guest's. */
+  author: string | null;
+  authorName: string;
+  /** The room, `#dev`, or the meeting; null in a direct message. */
+  place: string | null;
+  body: string;
+  files: ChatFile[];
+  at: number;
+  deleted: boolean;
+  by: { id: string; name: string; reason: ReportReason; note: string }[];
 }
 
 export interface ChatPage {
@@ -363,6 +389,43 @@ export class ChatClient {
   /** Takes a link's card off a message of one's own; the link stays. */
   removePreview(message: string): Promise<ChatMessage> {
     return this.client.json(`/chat/messages/${encodeURIComponent(message)}/preview`, { method: 'DELETE' });
+  }
+
+  /** Who a report of this message goes to. */
+  reportTo(message: string): Promise<{ id: string; name: string }[]> {
+    return this.client.json(`/chat/messages/${encodeURIComponent(message)}/report`);
+  }
+
+  /** Reports a message to those who run the server. */
+  async report(message: string, input: { reason: ReportReason; note: string }): Promise<void> {
+    const response = await this.client.request(`/chat/messages/${encodeURIComponent(message)}/report`, json('POST', input));
+    if (!response.ok) throw await errorOf(response);
+  }
+
+  /** Blocks someone, or unblocks them; everyone blocked comes back. */
+  block(account: string, on: boolean): Promise<ChatBlocked[]> {
+    return this.client.json(`/me/blocks/${encodeURIComponent(account)}`, { method: on ? 'PUT' : 'DELETE' });
+  }
+
+  /** The reports open and the words not allowed, for the owner and the admins. */
+  reports(): Promise<{ reports: ChatReport[]; words: string[] }> {
+    return this.client.json('/server/reports');
+  }
+
+  /** Closes a message's reports, their copy with them. */
+  async closeReport(message: string): Promise<void> {
+    const response = await this.client.request(`/server/reports/${encodeURIComponent(message)}`, { method: 'DELETE' });
+    if (!response.ok) throw await errorOf(response);
+  }
+
+  /** Deletes a reported message, in a conversation this person is not in too. */
+  async removeReported(message: string): Promise<void> {
+    const response = await this.client.request(`/server/reports/${encodeURIComponent(message)}/message`, { method: 'DELETE' });
+    if (!response.ok) throw await errorOf(response);
+  }
+
+  setWords(words: string[]): Promise<string[]> {
+    return this.client.json('/server/words', json('PUT', { words }));
   }
 
   react(message: string, emoji: string, on: boolean): Promise<ChatMessage> {
@@ -697,6 +760,9 @@ export function parseMeetingLink(href: string): { server: string; meeting: strin
     return null;
   }
 }
+
+/** A server's page in Settings, as a report's notification opens it: `scrawl:server/<server>`. */
+export const serverLink = (server: string) => `scrawl:server/${encodeURIComponent(server)}`;
 
 /** The message an address points at, or the conversation with `message` empty; null for any other address. */
 export function parseChatLink(href: string): { server: string; chat: string; message: string } | null {

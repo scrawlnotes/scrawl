@@ -5,6 +5,9 @@ export { FakeGraph } from './fake-graph';
 export { sha256 } from './hash';
 export {
   applyChatChanges,
+  type ChatBlocked,
+  type ChatReport,
+  type ReportReason,
   type ChatChanges,
   ChatClient,
   type ChatEvent,
@@ -37,6 +40,7 @@ export {
   type ChatWebhook,
   type RoomConnection,
   chatLink,
+  serverLink,
   tellsMe,
   continues,
   itemChip,
