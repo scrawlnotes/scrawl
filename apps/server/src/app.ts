@@ -324,7 +324,8 @@ export function createApp(parts: Parts) {
         else waiting.push(data);
       },
       onClose() {
-        upstream?.terminate();
+        // Closed, not cut: what the device said last, that it leaves, may still wait to go, and without it LiveKit has them in the call 20 seconds more.
+        upstream?.close();
       },
     };
   });

@@ -1,5 +1,6 @@
 import { createHash, createHmac } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
+import type { IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -457,20 +458,17 @@ describe('LiveKit', () => {
 });
 
 describe('the signal', () => {
-  it('passes a call’s signal through to LiveKit on this computer, frames as they are', async () => {
-    const upstream = new WebSocketServer({ host: '127.0.0.1', port: 7880 });
+  /** The server on a port of its own, and a LiveKit to pass to, which answers each connection as `answer` does; null where something else has LiveKit's port. */
+  async function passing(answer: (socket: WebSocket, request: IncomingMessage) => void) {
+    // Compression as LiveKit takes it.
+    const upstream = new WebSocketServer({ host: '127.0.0.1', port: 7880, perMessageDeflate: { serverNoContextTakeover: true, clientNoContextTakeover: true } });
     const listening = await new Promise<boolean>((resolve) => {
       upstream.once('listening', () => resolve(true));
       upstream.once('error', () => resolve(false));
     });
-    // Something else has LiveKit's port on this computer: this test has nowhere to listen.
-    if (!listening) return;
+    if (!listening) return null;
     closers.push(() => new Promise<void>((resolve) => upstream.close(() => resolve())));
-    const asked: string[] = [];
-    upstream.on('connection', (socket, request) => {
-      asked.push(`${request.url ?? ''} ${request.headers.authorization ?? '-'}`);
-      socket.on('message', (data, binary) => socket.send(binary ? Buffer.concat([Buffer.from([0]), data as Buffer]) : `echo ${String(data)}`));
-    });
+    upstream.on('connection', answer);
     const s = await start();
     const sockets = new WebSocketServer({ noServer: true });
     const http = serve({ fetch: s.server.app.fetch, port: 0, websocket: { server: sockets } });
@@ -479,7 +477,17 @@ describe('the signal', () => {
       for (const each of sockets.clients) each.terminate();
       return new Promise<void>((resolve) => http.close(() => resolve()));
     });
-    const port = (http.address() as AddressInfo).port;
+    return { s, upstream, port: (http.address() as AddressInfo).port };
+  }
+
+  it('passes a call’s signal through to LiveKit on this computer, frames as they are', async () => {
+    const asked: string[] = [];
+    const through = await passing((socket, request) => {
+      asked.push(`${request.url ?? ''} ${request.headers.authorization ?? '-'}`);
+      socket.on('message', (data, binary) => socket.send(binary ? Buffer.concat([Buffer.from([0]), data as Buffer]) : `echo ${String(data)}`));
+    });
+    if (!through) return;
+    const { s, upstream, port } = through;
     const client = new WebSocket(`ws://127.0.0.1:${port}/api/v1/calls/rtc?access_token=abc&protocol=16`);
     const got: (string | number[])[] = [];
     client.on('message', (data, binary) => got.push(binary ? [...(data as Buffer)] : String(data)));
@@ -500,6 +508,24 @@ describe('the signal', () => {
     // Calls off: no signal.
     s.livekit!.up = false;
     expect((await s.server.app.request(`${URL}/api/v1/calls/rtc/validate?access_token=abc`)).status).toBe(503);
+  });
+
+  it('a device that says it leaves and closes at once is heard by LiveKit, also right behind a long message', async () => {
+    const got: string[] = [];
+    const closed = vi.fn();
+    const through = await passing((socket) => {
+      socket.on('message', (data) => got.push(String(data).slice(0, 6)));
+      socket.on('close', closed);
+    });
+    if (!through) return;
+    const client = new WebSocket(`ws://127.0.0.1:${through.port}/api/v1/calls/rtc?access_token=abc`);
+    await new Promise((resolve) => client.once('open', resolve));
+    // Long enough that it is still being compressed on its way to LiveKit as the device closes.
+    client.send(`answer ${'a=candidate '.repeat(200_000)}`);
+    client.send('leave');
+    client.close();
+    await vi.waitFor(() => expect(closed).toHaveBeenCalled());
+    expect(got).toEqual(['answer', 'leave']);
   });
 });
 
