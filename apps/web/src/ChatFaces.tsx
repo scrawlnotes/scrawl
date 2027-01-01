@@ -17,6 +17,17 @@ export function shortDay(at: number): string {
   return day.toLocaleDateString(locale(), { month: 'short', day: 'numeric', ...(day.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
 }
 
+/** A day as what was said on it is under: Today, Yesterday, its weekday within a week. */
+export function dayOf(at: number): string {
+  const day = new Date(at);
+  const today = new Date();
+  const days = Math.round((new Date(today.toDateString()).getTime() - new Date(day.toDateString()).getTime()) / 86_400_000);
+  if (days === 0) return t('chat.today');
+  if (days === 1) return t('chat.yesterday');
+  if (days < 7) return day.toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' });
+  return day.toLocaleDateString(locale(), { month: 'short', day: 'numeric', ...(day.getFullYear() !== today.getFullYear() && { year: 'numeric' }) });
+}
+
 /** Someone's name in a conversation, from the people the server named; Someone when it named them nowhere. */
 export function namesOf(server: ChatServer): (id: string) => string {
   const names = new Map<string, string>();

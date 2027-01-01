@@ -31,8 +31,9 @@ import { agentChoices } from './mentionChoices';
 import { MentionList, useMentions } from './Mentions';
 import { useWakeable, wakeableKnown } from './wakeable';
 import { Icon, type IconName } from './Icon';
+import { type Photo, type PhotoAct, PhonePhotos, photosOf } from './PhonePhotos';
 import { isGround, useGround, useRightClick } from './rightClick';
-import { appOf, Face, leadOf, messageTo, namesOf, others, shortDay, timeOf, titleOf, untilOf, writerOf } from './ChatFaces';
+import { appOf, dayOf, Face, leadOf, messageTo, namesOf, others, shortDay, timeOf, titleOf, untilOf, writerOf } from './ChatFaces';
 import { BrowseRoomsDialog, ChatInfoDialog, conversationMenu, type InfoTab, NewMessageDialog, NewRoomDialog, spacesOf } from './ChatRooms';
 import { ChatResults } from './ChatSearch';
 import { alertsElsewhere, type Chip, chosen, fits, loadChip, loadFolded, loadSpace, saveChip, saveFolded, saveSpace, spaceChoices, type Where, within } from './chatFilter';
@@ -137,16 +138,6 @@ function daysOf(told: Told[]): { key: string; told: Told[] }[] {
 /** A message's day and time in full, as its time shows when the pointer is on it: Tuesday, November 11, 2026, 11:05 PM. */
 function fullTime(at: number): string {
   return new Date(at).toLocaleString(locale(), { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
-
-function dayOf(at: number): string {
-  const day = new Date(at);
-  const today = new Date();
-  const days = Math.round((new Date(today.toDateString()).getTime() - new Date(day.toDateString()).getTime()) / 86_400_000);
-  if (days === 0) return t('chat.today');
-  if (days === 1) return t('chat.yesterday');
-  if (days < 7) return day.toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' });
-  return day.toLocaleDateString(locale(), { month: 'short', day: 'numeric', ...(day.getFullYear() !== today.getFullYear() && { year: 'numeric' }) });
 }
 
 /** What a quote of a message says: its words, or what kind of file it is. */
@@ -665,12 +656,15 @@ export interface PhoneMode {
 }
 
 /** One conversation: its head, its messages with the days between them and the line before what is new, and the box to write in. */
+/** When a photo's Reply or Forward, chosen in Info, was last done here. */
+let actedAt = 0;
+
 export function Conversation({ server, chat, menu, links, target, settingsAt, onFollow, onList, onSearch, onGround, phone, inCall }: {
   server: ChatServer;
   chat: ChatInfo;
   menu: Props['menu'];
   links: ChatLinks;
-  target: { message: string; at: number } | null;
+  target: { message: string; at: number; act?: PhotoAct } | null;
   /** When its Settings were asked for from the list's menu: they open. */
   settingsAt?: number;
   /** The magnifier over it: the search opens in it. */
@@ -733,6 +727,8 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
   /** On a phone: the message whose reactions are shown with who put them on. */
   const [reacted, setReacted] = useState<ChatMessage | null>(null);
   const [lifted, setLifted] = useState<{ message: ChatMessage; html: string; top: number; image?: ChatFile } | null>(null);
+  // On a phone, a photo opened: its message's at first, then all of the conversation's around it.
+  const [photos, setPhotos] = useState<{ of: string; at: number; list: Photo[] } | null>(null);
   // Files dragged over the conversation go in the box to write in.
   const [dropping, setDropping] = useState(false);
   const addFiles = useRef<((files: File[]) => void) | null>(null);
@@ -786,6 +782,11 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
       aiming.current = false;
       placed.current = true;
     });
+    // Once: the page keeps its target, and is drawn anew as one comes back to it.
+    if (target.act && target.act !== 'show' && target.at > actedAt) {
+      actedAt = target.at;
+      void actOn(target.act, target.message);
+    }
   }, [target?.at]);
 
   // Opened at the New line, it is kept there as the box takes its size (an app still laying itself out), until
@@ -1052,6 +1053,31 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
   const imageAt = (message: ChatMessage, target: EventTarget | null) => {
     const hash = target instanceof Element ? target.closest<HTMLElement>('[data-hash]')?.dataset.hash : undefined;
     return message.files.find((file) => isImage(file) && file.hash === hash);
+  };
+  const openPhotos = async (message: ChatMessage, at: number) => {
+    const whoOf = (id: string, author: string) => {
+      const from = messages.find((each) => each.id === id);
+      return from?.guest?.name ?? (from?.agent ? from.agentName || t('chat.agent') : from ? writerOf(from, nameOf) : nameOf(author));
+    };
+    const who = whoOf(message.id, message.author);
+    setPhotos({ of: message.id, at, list: message.files.filter(isImage).map((file) => ({ file, message: message.id, who, at: message.at })) });
+    const shared = await one?.client.shared(chat.id).catch(() => null);
+    if (!shared) return;
+    // In others' company what someone blocked wrote is closed, and so are its photos.
+    const list = photosOf(
+      shared.files.filter((each) => blocked || opened.includes(each.message) || !server.blocked?.some((person) => person.id === each.author)),
+      (each) => whoOf(each.message, each.author),
+    );
+    // The server gives the latest shared: one older than those stays among its own message's.
+    if (list.some((each) => each.message === message.id)) setPhotos((now) => now && { ...now, list });
+  };
+  /** What a photo's buttons do with the message it came in, which may be older than those here. */
+  const actOn = async (act: PhotoAct, id: string) => {
+    if (act === 'show') return jump(id);
+    const message = messages.find((each) => each.id === id) ?? (await one?.client.messages(chat.id, { around: id, limit: 1 }).catch(() => null))?.messages.find((each) => each.id === id);
+    if (!message || message.deleted) return;
+    if (act === 'reply') setReplyTo(message);
+    else setForwarding(message);
   };
   /** A message's one photo: held anywhere on it, a phone offers it too. */
   const onlyImage = (message: ChatMessage) => {
@@ -1357,6 +1383,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
                       onHold: (row: HTMLElement, target: EventTarget | null) =>
                         target instanceof Element && target.closest('.ch-rx button') ? setReacted(message) : !message.deleted && setLifted({ message, html: row.outerHTML, top: row.getBoundingClientRect().top, image: imageAt(message, target) ?? onlyImage(message) }),
                       onSwipe: () => !message.deleted && setReplyTo(message),
+                      onPhoto: (index: number) => void openPhotos(message, index),
                     })}
                   />
                   {phone && message.id === seenAt && <div className="ch-seen">{t('chat.seen')}</div>}
@@ -1429,6 +1456,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
           onClose={() => setLifted(null)}
         />
       )}
+      {photos && <PhonePhotos url={server.url} photos={photos.list} at={photos.at} answers={chat.archived === null && chat.joined && !goneAll && !blocked && !deaf} onClose={() => setPhotos(null)} onAct={(act, id) => void actOn(act, id)} />}
       {reacted && <ReactedSheet reactions={(messages.find((each) => each.id === reacted.id) ?? reacted).reactions} me={server.me} nameOf={nameOf} onClose={() => setReacted(null)} />}
       {reporting && <ReportDialog server={server} message={reporting} nameOf={nameOf} say={links.say} onClose={() => setReporting(null)} />}
       {forwarding && (
@@ -1519,6 +1547,7 @@ const MessageRow = memo(function MessageRow(props: {
   /** On a phone: a finger resting on it lifts it; drawn to the right, it is answered. */
   onHold?: (row: HTMLElement, target: EventTarget | null) => void;
   onSwipe?: () => void;
+  onPhoto?: (index: number) => void;
 }) {
   const { message, cont, nameOf, me } = props;  const press = usePress(props.onHold, props.onSwipe);
   const quote = message.replyTo && props.quoted ? { ...message.replyTo, text: props.quoted.body, file: props.quoted.files[0]?.type ?? null, deleted: props.quoted.deleted !== null } : message.replyTo;
@@ -1592,7 +1621,7 @@ const MessageRow = memo(function MessageRow(props: {
             </>
           )
         )}
-        {!message.deleted && message.files.length > 0 && <Attachments url={props.url} files={message.files} />}
+        {!message.deleted && message.files.length > 0 && <Attachments url={props.url} files={message.files} onPhoto={props.onPhoto} />}
         {!message.deleted && !props.editing && message.preview && (
           <div onClick={(event) => onBodyClick(event, props.onLink)}>
             <LinkCard url={props.url} preview={message.preview} {...(message.author === me && !message.webhook && !props.onHold && { onRemove: props.onRemovePreview })} />

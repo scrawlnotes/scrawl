@@ -10,7 +10,7 @@ Calls in the iPhone app.
 - Someone calling you rings the iPhone as a phone call does, with Scrawl closed too. Calls with a person are in the Phone app's Recents, and can be called back from there.
 - Whoever calls hears it ring until it is answered, on every device.
 - On a phone, the list of chats says when the last thing in one was a call.
-- On a phone, a photo opened in a chat has its buttons under the clock, where they can be reached: Copy, Share and Close. Holding the photo has them too.
+- On a phone, a photo opened in a chat fills the screen, with who sent it and when. Swipe for the chat's other photos, pull down to close, tap to hide the buttons: Share, Copy, Reply and Forward. Holding the photo has them too.
 
 ## 0.1.63
 

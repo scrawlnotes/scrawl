@@ -11628,62 +11628,189 @@ body > .mb-lifted {
   flex-basis: 100%;
 }
 
-/* A photo opened on a phone takes the screen's width, as Photos does; its arrows go over it. */
-html.is-phone .ch-view {
-  padding: calc(env(safe-area-inset-top) + 48px) 0 env(safe-area-inset-bottom);
+/* A photo opened in a chat: the whole screen's, with what is over it fading to black. Under the menus (44). */
+.ch-pv {
+  position: fixed;
+  inset: 0;
+  z-index: 43;
+  overflow: hidden;
   background: #000;
+  color: #fff;
+  outline: none;
+  /* every finger on it is its own */
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  animation: mb-dim 180ms ease;
 }
 
-/* under the phone's clock, its buttons icons a finger finds */
-html.is-phone .ch-view .bar {
-  top: env(safe-area-inset-top);
-  gap: 0;
-  padding: 0 4px 0 16px;
-  font-size: 15px;
+.ch-pv .track,
+.ch-pv .cell {
+  position: absolute;
+  inset: 0;
 }
 
-html.is-phone .ch-view .bar button {
+.ch-pv .cell {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  width: 100%;
+}
+
+.ch-pv .cell > * {
+  grid-area: 1 / 1;
+}
+
+.ch-pv .cell img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.ch-pv .cell img.coming {
+  visibility: hidden;
+}
+
+.ch-pv .cell .ch-wait {
+  width: 36px;
+  height: 36px;
+  border-width: 3px;
+  border-color: rgb(255 255 255 / 0.18);
+  border-top-color: #e6e9ef;
+}
+
+.ch-pv .top,
+.ch-pv .foot {
+  position: absolute;
+  right: 0;
+  left: 0;
+  transition: opacity 180ms ease, visibility 180ms;
+}
+
+.ch-pv.bare .top,
+.ch-pv.bare .foot,
+.ch-pv.pulled .top,
+.ch-pv.pulled .foot {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.ch-pv .top {
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: calc(env(safe-area-inset-top) + 4px) 12px 28px;
+  background: linear-gradient(rgb(0 0 0 / 0.75), rgb(0 0 0 / 0.5) 55%, transparent);
+}
+
+.ch-pv .top .t {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.6);
+}
+
+.ch-pv .top b {
+  display: block;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ch-pv .top small {
+  color: #dfe2e8;
+  font-size: 13px;
+}
+
+.ch-pv .rb {
+  display: grid;
   flex: none;
-  justify-content: center;
+  place-items: center;
   width: 44px;
   height: 44px;
-  padding: 0;
+  border-radius: 50%;
+  background: rgb(40 44 52 / 0.72);
+  color: #fff;
 }
 
-/* larger, the photo goes under the clock too */
-html.is-phone .ch-view.zoomed .bar {
-  box-shadow: 0 calc(-1 * env(safe-area-inset-top)) rgb(8 10 14 / 0.75);
-}
-
-html.is-phone .ch-view .bar button span {
-  display: none;
-}
-
-html.is-phone .ch-view .bar .ct {
-  flex: none;
-  margin-left: 10px;
-}
-
-html.is-phone .ch-view .bar .icon {
+.ch-pv .rb .icon {
   width: 22px;
   height: 22px;
 }
 
-html.is-phone .ch-view > img {
-  border-radius: 0;
-  box-shadow: none;
+.ch-pv .foot {
+  bottom: 0;
+  padding: 36px 0 max(env(safe-area-inset-bottom), 14px);
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.6) 40%, rgb(0 0 0 / 0.8));
 }
 
-html.is-phone .ch-view .go {
-  background: rgb(0 0 0 / 0.4);
+.ch-pv .strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-bottom: 12px;
+  /* the first and the last come to the middle too */
+  padding: 2px calc(50% - 19px);
+  overflow: auto hidden;
+  scrollbar-width: none;
+  touch-action: pan-x;
 }
 
-html.is-phone .ch-view .go.prev {
-  left: 8px;
+.ch-pv .strip::-webkit-scrollbar {
+  display: none;
 }
 
-html.is-phone .ch-view .go.next {
-  right: 8px;
+.ch-pv .strip span {
+  flex: none;
+}
+
+.ch-pv .strip .ch-th {
+  width: 28px;
+  height: 40px;
+  border: 0;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.14);
+  aspect-ratio: auto;
+}
+
+.ch-pv .strip .on {
+  margin: 0 6px;
+}
+
+.ch-pv .strip .on .ch-th {
+  width: 38px;
+  box-shadow: 0 0 0 1.5px #fff;
+}
+
+.ch-pv .strip .ch-wait {
+  display: none;
+}
+
+.ch-pv .acts {
+  display: flex;
+  justify-content: space-around;
+  padding: 0 12px;
+}
+
+.ch-pv .acts button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 72px;
+  color: #fff;
+  font-size: 12px;
+}
+
+.ch-pv button:active .rb,
+.ch-pv .rb:active {
+  background: rgb(70 75 86 / 0.9);
 }
 
 .chp-part .ch-person {

@@ -8,6 +8,7 @@ import { clock } from './chatMedia';
 import { type ChatServer, store } from './chatStore';
 import { isPhone, pageBox, pageWindow } from './device';
 import { ConfirmDialog, Dialog, type MenuItem } from './dialogs';
+import { type PhotoAct, PhonePhotos, photosOf } from './PhonePhotos';
 import { observeVisible } from './Files';
 import { Icon } from './Icon';
 import { ActionSheet } from './sheets';
@@ -588,7 +589,7 @@ export function InfoBody({ server, chat, tab, info, nameOf, say, onJump, phone =
   info: ChatInfoState;
   nameOf: (id: string) => string;
   say: (text: string) => void;
-  onJump: (message: string) => void;
+  onJump: (message: string, act?: PhotoAct) => void;
   /** A phone's page: Add people… is in its bar, and a person is tapped for what can be done. */
   phone?: boolean;
 }) {
@@ -603,7 +604,7 @@ export function InfoBody({ server, chat, tab, info, nameOf, say, onJump, phone =
   if (tab === 'about') return <About server={server} chat={chat} nameOf={nameOf} say={say} />;
   if (tab === 'people') return <People server={server} chat={chat} say={say} phone={phone} />;
   if (!shared) return loading;
-  if (tab === 'media') return <Media url={server.url} items={media} onJump={onJump} />;
+  if (tab === 'media') return <Media url={server.url} items={media} nameOf={nameOf} answers={chat.archived === null && chat.joined} onJump={onJump} />;
   if (tab === 'files') {
     if (!files.length) return <p className="ch-none">{t('chat.noFiles')}</p>;
     return files.map((each, i) => (
@@ -1172,7 +1173,7 @@ function People({ server, chat, say, phone }: { server: ChatServer; chat: ChatIn
 }
 
 /** The photos and videos shared, by month, the latest first: a photo opens large, a video goes to its message. */
-export function Media({ url, items, onJump }: { url: string; items: ChatShared['files']; onJump: (message: string) => void }) {
+export function Media({ url, items, nameOf, answers, onJump }: { url: string; items: ChatShared['files']; nameOf: (id: string) => string; answers: boolean; onJump: (message: string, act?: PhotoAct) => void }) {
   const [viewing, setViewing] = useState<number | null>(null);
   const images = items.filter((each) => isImage(each.file));
   if (!items.length) return <p className="ch-none">{t('chat.noMedia')}</p>;
@@ -1200,7 +1201,17 @@ export function Media({ url, items, onJump }: { url: string; items: ChatShared['
           </div>
         </div>
       ))}
-      {viewing !== null && (
+      {viewing !== null && isPhone() && (
+        <PhonePhotos
+          url={url}
+          photos={photosOf(images, (each) => nameOf(each.author))}
+          at={photosOf(images, () => '').findIndex((each) => each.message === images[viewing]!.message && each.file === images[viewing]!.file)}
+          onClose={() => setViewing(null)}
+          answers={answers}
+          onAct={(act, message) => onJump(message, act)}
+        />
+      )}
+      {viewing !== null && !isPhone() && (
         <Lightbox
           url={url}
           images={images.map((each) => each.file)}

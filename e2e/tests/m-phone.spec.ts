@@ -899,21 +899,111 @@ test('on a phone a photo opened and a message held are over the whole screen, th
   await (await picking).setFiles({ name: 'venue.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   await app.getByRole('button', { name: 'Send', exact: true }).click();
   await app.getByRole('button', { name: 'venue.png' }).first().click({ timeout: 20_000 });
-  await expectWholeScreen(app, '.ch-view');
+  await expectWholeScreen(app, '.ch-pv');
   // Its buttons are under the clock; a finger resting on the photo has the same in a menu.
-  const view = app.locator('.ch-view');
-  for (const name of ['Copy image', 'Share', 'Download', 'Close']) expect((await view.getByRole('button', { name }).boundingBox())!.y).toBeGreaterThanOrEqual(59);
-  // A photo as tall as a screenshot starts under them.
+  const view = app.locator('.ch-pv');
+  for (const name of ['Back', 'More']) expect((await view.getByRole('button', { name }).boundingBox())!.y).toBeGreaterThanOrEqual(59);
+  const height = app.viewportSize()!.height;
+  for (const name of ['Share', 'Copy', 'Reply', 'Forward']) {
+    const button = (await view.getByRole('button', { name }).boundingBox())!;
+    expect(button.y + button.height).toBeLessThanOrEqual(height - 34);
+  }
+  // A photo as tall as a screenshot has the whole screen, under them too.
   const photo = (await view.locator('img').boundingBox())!;
-  const close = (await view.getByRole('button', { name: 'Close' }).boundingBox())!;
-  expect(close.y + close.height).toBeLessThanOrEqual(photo.y);
+  expect(photo.height).toBeGreaterThan(height * 0.95);
   await view.locator('img').dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 6, isPrimary: true, clientX: photo.x + 10, clientY: photo.y + 10 });
-  await expect(app.getByRole('menuitem')).toHaveText(['Copy image', 'Share', 'Download']);
+  await expect(app.getByRole('menuitem')).toHaveText(['Copy image', 'Share', 'Download', 'Reply', 'Forward', 'Show in chat']);
   await view.locator('img').dispatchEvent('pointerup', { pointerType: 'touch', pointerId: 6, isPrimary: true, clientX: photo.x + 10, clientY: photo.y + 10 });
   await app.waitForTimeout(300); // the click a lifted finger leaves is taken for 250 ms
   await app.getByRole('button', { name: 'Cancel' }).click();
-  await view.getByRole('button', { name: 'Close' }).click();
+  await view.getByRole('button', { name: 'Back' }).click();
   await expect(view).toHaveCount(0);
+});
+
+test('on a phone a chat’s photos go by with a finger, drawn down one closes, a tap hides its buttons, Reply answers its message', async ({ app, second, phone }) => {
+  test.skip(!phone);
+  await phoneTeam(app, second, 'Album');
+  await phoneChat(app);
+  const send = async (name: string, colour: string) => {
+    const png = await app.evaluate((colour) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 800;
+      canvas.height = 500;
+      canvas.getContext('2d')!.fillStyle = colour;
+      canvas.getContext('2d')!.fillRect(0, 0, 800, 500);
+      return canvas.toDataURL('image/png').split(',')[1]!;
+    }, colour);
+    const picking = app.waitForEvent('filechooser');
+    await app.getByRole('button', { name: 'Add', exact: true }).last().click();
+    await app.getByRole('menuitem', { name: /Photos and files|File/ }).first().click();
+    await (await picking).setFiles({ name, mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    await app.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(app.locator('.ch-m[data-id]').getByRole('button', { name })).toBeVisible({ timeout: 20_000 });
+  };
+  await send('one.png', '#357');
+  await send('two.png', '#a53');
+  await send('three.png', '#5a3');
+  const view = app.locator('.ch-pv');
+  const shown = view.locator('.cell.on img');
+  /** A finger from the photo's middle, by this much, and lifted. */
+  const draw = async (x: number, y: number) => {
+    await expect(shown).toBeVisible();
+    const box = (await shown.boundingBox())!;
+    const at = { pointerType: 'touch', pointerId: 7, isPrimary: true, clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 };
+    await shown.dispatchEvent('pointerdown', at);
+    for (let part = 1; part <= 4; part++) await shown.dispatchEvent('pointermove', { ...at, clientX: at.clientX + (x * part) / 4, clientY: at.clientY + (y * part) / 4 });
+    // It rests before it lifts: how far it went counts, not how fast.
+    await app.waitForTimeout(150);
+    await shown.dispatchEvent('pointerup', { ...at, clientX: at.clientX + x, clientY: at.clientY + y });
+  };
+  await app.getByRole('button', { name: 'two.png' }).first().click();
+  await expect(shown).toHaveAttribute('alt', 'two.png');
+  await expect(view.getByText(/^Today, /)).toBeVisible();
+  // The conversation's others, in the order they were sent; at its ends there is none.
+  await expect(view.locator('.strip .ch-th')).toHaveCount(3);
+  await draw(-200, 0);
+  await expect(shown).toHaveAttribute('alt', 'three.png');
+  await draw(-200, 0);
+  await app.waitForTimeout(400);
+  await expect(shown).toHaveAttribute('alt', 'three.png');
+  await draw(200, 0);
+  await expect(shown).toHaveAttribute('alt', 'two.png');
+  await view.locator('.strip .ch-th').first().click();
+  await expect(shown).toHaveAttribute('alt', 'one.png');
+  // A tap leaves the photo alone, another brings its buttons back; two make it larger.
+  await draw(0, 0);
+  await expect(view.getByRole('button', { name: 'Reply' })).toBeHidden();
+  await expect(shown).toBeVisible();
+  await app.waitForTimeout(300);
+  await draw(0, 0);
+  await expect(view.getByRole('button', { name: 'Reply' })).toBeVisible();
+  const fits = (await shown.boundingBox())!.width;
+  await app.waitForTimeout(300);
+  await shown.evaluate((image) => {
+    const box = image.getBoundingClientRect();
+    const at = { bubbles: true, pointerType: 'touch', pointerId: 8, isPrimary: true, clientX: box.x + 100, clientY: box.y + 50 };
+    for (const type of ['pointerdown', 'pointerup', 'pointerdown', 'pointerup']) image.dispatchEvent(new PointerEvent(type, at));
+  });
+  await expect.poll(async () => (await shown.boundingBox())!.width).toBeGreaterThan(fits * 2);
+  await view.getByRole('button', { name: 'Back' }).click();
+  // Drawn a little down it comes back, further down it closes.
+  await app.getByRole('button', { name: 'two.png' }).first().click();
+  await draw(0, 40);
+  await app.waitForTimeout(400);
+  await expect(view).toHaveCount(1);
+  await draw(0, 260);
+  await expect(view).toHaveCount(0);
+  // Reply, from a photo gone to, answers that one's message.
+  await app.getByRole('button', { name: 'two.png' }).first().click();
+  await draw(200, 0);
+  await expect(shown).toHaveAttribute('alt', 'one.png');
+  await view.getByRole('button', { name: 'Reply' }).click();
+  await expect(view).toHaveCount(0);
+  await expect(app.getByRole('group', { name: 'Replying to' })).toBeVisible();
+  // Forward opens where it goes.
+  await app.getByRole('button', { name: 'two.png' }).first().click();
+  await view.getByRole('button', { name: 'Forward' }).click();
+  await expect(app.getByRole('dialog', { name: 'Forward' })).toBeVisible();
 });
 
 test('on a phone a card’s description is written over the whole screen, Save right under the clock', async ({ app, phone }) => {

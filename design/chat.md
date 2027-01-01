@@ -1005,3 +1005,12 @@ Apple, insanların yazıştığı uygulamada şikâyet, engelleme, süzme ve gö
 - **Bildirim:** `scrawl:server/<adres>` sunucunun sayfasını açar.
 - **Eski istemci ve sunucu:** eski istemci room'daki mesajı kapatmaz. Eski sunucuda `blocked` gelmez, Report ve Block görünmez.
 - **Testler:** `chat.test.ts`, `calls.test.ts`, `v-report-block.spec.ts`.
+
+## 38. Telefonda açılan resim (1 Ocak 2027)
+
+Onaylı taslak: `design/mockups.html`, Messaging, Telefon resim. Örnek WhatsApp. Yalnız telefonda (uygulama ve tarayıcı); bilgisayardaki ekran aynı kaldı.
+
+- Resim bütün ekrandadır. Üstte geri, gönderen ve zamanı, `···`; altta sohbetin küçük resimleri, Share, Copy, Reply, Forward. Basılı tutmak da `···`'ın listesini açar; orada Show in chat de vardır.
+- Bir dokunuş yalnız düğmeleri gizler ya da geri getirir, iki dokunuş ve iki parmak büyütür. Yana kaydırınca sohbetin öteki resimleri gelir, aşağı çekince kapanır.
+- Resimler `GET /chat/:id/shared`'den, eskiden yeniye; liste gelene kadar ve son 500 dosyadan eskiyse yalnız o mesajın resimleri gezilir. Engellenen kişinin kapalı mesajlarındaki resimler gelmez.
+- Almadıklarımız: resmin altında cevap kutusu ve emoji, çizim, yıldız, silme.

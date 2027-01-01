@@ -8,10 +8,9 @@ import { untilOf } from './ChatFaces';
 import { Icon } from './Icon';
 import { isMarkdownFile, openMarkdownFile } from './markdownFiles';
 import { FIT, kept, placeOf, TAP_ZOOM, type Zoom, zoomedAt } from './photoZoom';
+import { PhonePhotos } from './PhonePhotos';
 import { askHome } from './homeScreen';
-import { haptic } from './motion';
 import { closeBanner, turnOn, useNotify } from './notify';
-import { ActionSheet, suppressClick } from './sheets';
 import { isPhone } from './device';
 import { copyPicture, isIosApp, isTauri, saveFile } from './storage';
 
@@ -74,7 +73,7 @@ export const isVideo = (file: { type: string }) => file.type.startsWith('video/'
 export const isAudio = (file: { type: string }) => file.type.startsWith('audio/');
 
 /** A message's files, each kind as it shows: photos first, in a grid of four at most. */
-export function Attachments({ url, files }: { url: string; files: ChatFile[] }) {
+export function Attachments({ url, files, onPhoto }: { url: string; files: ChatFile[]; /** A phone opens a photo among its conversation's. */ onPhoto?: (index: number) => void }) {
   const [viewing, setViewing] = useState<number | null>(null);
   const images = files.filter(isImage);
   const grid = images.slice(0, 4);
@@ -83,7 +82,7 @@ export function Attachments({ url, files }: { url: string; files: ChatFile[] }) 
       {images.length > 0 && (
         <div className={`ch-imgs n${grid.length}`}>
           {grid.map((file, i) => (
-            <ImageThumb key={`${file.hash}${i}`} url={url} file={file} one={images.length === 1} more={i === 3 ? images.length - 4 : 0} onOpen={() => setViewing(i)} />
+            <ImageThumb key={`${file.hash}${i}`} url={url} file={file} one={images.length === 1} more={i === 3 ? images.length - 4 : 0} onOpen={() => (onPhoto ? onPhoto(i) : setViewing(i))} />
           ))}
         </div>
       )}
@@ -98,7 +97,12 @@ export function Attachments({ url, files }: { url: string; files: ChatFile[] }) 
         .map((file, i) => (
           <FileRow key={`${file.hash}${i}`} url={url} file={file} />
         ))}
-      {viewing !== null && <Lightbox url={url} images={images} at={viewing} onClose={() => setViewing(null)} />}
+      {viewing !== null &&
+        (isPhone() ? (
+          <PhonePhotos url={url} photos={images.map((file) => ({ file }))} at={viewing} onClose={() => setViewing(null)} />
+        ) : (
+          <Lightbox url={url} images={images} at={viewing} onClose={() => setViewing(null)} />
+        ))}
     </div>
   );
 }
@@ -117,7 +121,7 @@ function ImageThumb({ url, file, one, more, onOpen }: { url: string; file: ChatF
 }
 
 /**
- * A photo large, over everything; the arrows go through the message's photos, or a conversation's
+ * A photo large on a computer, over everything (a phone has PhonePhotos); the arrows go through the message's photos, or a conversation's
  * in its Info window, where Show in chat goes to the message it came in.
  */
 export function Lightbox({ url, images, at, onClose, onShow }: { url: string; images: ChatFile[]; at: number; onClose: () => void; onShow?: (index: number) => void }) {
@@ -129,17 +133,11 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus(), []);
   const step = (by: number) => setIndex((index + by + images.length) % images.length);
-  const phone = isPhone();
-  // What is done with the photo: in the bar, and on a phone in the menu of a finger resting on it.
+  // What is done with the photo, in the bar.
   const acts: MenuItem[] = [
     { label: t('chat.copyImage'), icon: 'copy', run: () => void copyImage(url, file).then(() => setSaid(t('chat.copied')), () => setSaid(t('chat.imageNotCopied'))) },
-    ...(phone ? [{ label: t('files.share'), icon: 'share' as const, run: () => void shareChatFile(url, file) }] : []),
-    // The iPhone app has no downloads: the share sheet saves to Photos and Files.
-    ...(isIosApp ? [] : [{ label: t('chat.download'), icon: 'download' as const, run: () => void saveChatFile(url, file) }]),
+    { label: t('chat.download'), icon: 'download', run: () => void saveChatFile(url, file) },
   ];
-  const [menu, setMenu] = useState(false);
-  const hold = useRef<{ timer: number; fired: boolean }>({ timer: 0, fired: false });
-  useEffect(() => () => window.clearTimeout(hold.current.timer), []);
   // How a copy went, for a moment in the name's place.
   const [said, setSaid] = useState('');
   useEffect(() => {
@@ -223,19 +221,10 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
   const down = (event: ReactPointerEvent<HTMLDivElement>) => {
     event.stopPropagation();
     lastKind.current = event.pointerType;
-    // Its menu is its child, drawn over the whole screen.
-    if ((event.target as Element).closest('button') || !box.current?.contains(event.target as Node)) return;
+    if ((event.target as Element).closest('button')) return;
     if (pointers.current.size === 0) cachedPlace.current = photo.current && box.current ? placeOf(photo.current, box.current) : null;
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY, moved: false, onPhoto: event.target === photo.current });
     setHeld(true);
-    window.clearTimeout(hold.current.timer);
-    hold.current.fired = false;
-    if (phone && pointers.current.size === 1 && event.target === photo.current)
-      hold.current.timer = window.setTimeout(() => {
-        hold.current.fired = true;
-        haptic();
-        setMenu(true);
-      }, 450);
     if (pointers.current.size === 2) {
       const [a, b] = [...pointers.current.values()];
       pinch.current = { distance: Math.hypot(a!.x - b!.x, a!.y - b!.y), scale: zoomNow.current.scale };
@@ -250,7 +239,6 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
     const dx = event.clientX - was.x;
     const dy = event.clientY - was.y;
     const moved = was.moved || Math.hypot(dx, dy) > 4;
-    if (moved) window.clearTimeout(hold.current.timer);
     pointers.current.set(event.pointerId, { ...was, x: event.clientX, y: event.clientY, moved });
     if (pointers.current.size === 2 && pinch.current) {
       const [a, b] = [...pointers.current.values()];
@@ -264,14 +252,11 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
     event.stopPropagation();
     const was = pointers.current.get(event.pointerId);
     pointers.current.delete(event.pointerId);
-    window.clearTimeout(hold.current.timer);
     if (pointers.current.size < 2) pinch.current = null;
     if (pointers.current.size === 0) {
       setHeld(false);
       setZoom(zoomNow.current);
     }
-    // The touch that opened the menu ends there, and not on what is under it now.
-    if (was && hold.current.fired) return suppressClick();
     // A finger's double tap on the photo; a mouse has its double click.
     if (!was || was.moved || !was.onPhoto || event.pointerType === 'mouse' || pointers.current.size > 0) return;
     const tap = lastTap.current;
@@ -296,10 +281,7 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
       role="dialog"
       aria-label={file.name || t('chat.photo')}
       onKeyDown={onKey}
-      onContextMenu={(event) => {
-        event.stopPropagation();
-        if (phone) event.preventDefault();
-      }}
+      onContextMenu={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
       onPointerDown={down}
       onPointerMove={move}
@@ -357,7 +339,6 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
           </button>
         </>
       )}
-      {menu && <ActionSheet items={acts} onClose={() => setMenu(false)} />}
     </div>
   );
 }
@@ -575,7 +556,7 @@ export async function saveChatFile(url: string, file: ChatFile) {
 }
 
 /** A file of a message to the phone's share sheet; where there is none, it is downloaded. */
-async function shareChatFile(url: string, file: ChatFile) {
+export async function shareChatFile(url: string, file: ChatFile) {
   try {
     const blob = await store.server(url)?.fileBlob(file.hash, file.type);
     if (!blob) return;

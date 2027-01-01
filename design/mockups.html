@@ -3759,6 +3759,26 @@ p { margin: 0; max-width: 68ch; }
 .br-page.vc-full { height: 572px; min-height: 0; padding: 0; align-items: stretch; }
 .vc-full > .vc-stage { flex: 1; min-height: 0; }
 /* on a phone: the call is the whole screen */
+/* a photo opened on a phone: the whole screen's, its words and buttons over it */
+.pv { position: absolute; inset: 0; z-index: 0; background: #000; color: #fff; }
+.pv > .pic { position: absolute; inset: 0; display: flex; align-items: center; }
+.pv > .pic svg { display: block; width: 100%; height: auto; stroke: none; fill: none; }
+.pv > .pic.tall svg { height: 100%; }
+.pv .shade { position: absolute; right: 0; left: 0; height: 130px; pointer-events: none; }
+.pv .shade.t { top: 0; background: linear-gradient(rgb(0 0 0 / .8), rgb(0 0 0 / 0)); }
+.pv .shade.b { bottom: 0; height: 190px; background: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / .85)); }
+.pv .top { position: absolute; top: 50px; right: 12px; left: 12px; display: flex; align-items: center; justify-content: space-between; }
+.pv .top .t { text-align: center; text-shadow: 0 1px 3px rgb(0 0 0 / .6); }
+.pv .top b { display: block; font-size: 16px; font-weight: 600; }
+.pv .top small { font-size: 12.5px; color: #dfe2e8; }
+.pv .rb { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgb(40 44 52 / .72); }
+.mock .pv .rb svg, .mock .pv .foot svg { width: 22px; height: 22px; color: #fff; }
+.pv .strip { position: absolute; bottom: 104px; left: 0; right: 0; display: flex; justify-content: center; gap: 3px; }
+.pv .strip i { width: 26px; height: 38px; border-radius: 3px; opacity: .75; }
+.pv .strip i.on { width: 38px; margin: 0 6px; opacity: 1; box-shadow: 0 0 0 1.5px #fff; }
+.pv .foot { position: absolute; right: 16px; bottom: 34px; left: 16px; display: flex; justify-content: space-between; }
+.pv .foot span { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 72px; font-size: 11.5px; }
+.pv .foot i { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgb(40 44 52 / .72); }
 .phone.mb.vc-dark { background: #0f1115; }
 .phone.mb.vc-dark .mb-status { color: #eceef2; }
 .phone.mb.vc-dark .mb-home { background: #eceef2; }
@@ -6779,6 +6799,7 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-chview="chlink">Link</button>
         <button type="button" data-chview="chphone8">Telefon link</button>
         <button type="button" data-chview="chphone9">Telefon space</button>
+        <button type="button" data-chview="chphone18">Telefon resim</button>
         <button type="button" data-chview="chok">Kalabalık: onaylı</button>
         <button type="button" data-chview="chokspace">Kalabalık: onaylı, bir space</button>
         <button type="button" data-chview="chcrowd">Kalabalık: bugün</button>
@@ -16374,6 +16395,23 @@ p { margin: 0; max-width: 68ch; }
       '<div class="mb-searchbar">' + ICON.find + 'Search messages</div><div class="chn-spaces">' + chips + '</div>',
       '<div class="chp-scroll">' + rows + (foot || '') + '</div>');
   }
+  // A photo opened on a phone, as the phone's own photos and WhatsApp show one.
+  function chPhone18() {
+    var tall = '<svg viewBox="0 0 375 740" preserveAspectRatio="xMidYMid slice"><rect width="375" height="740" fill="#f6f4ef"/><rect width="375" height="150" fill="#2f5d8a"/><rect x="24" y="180" width="300" height="20" rx="4" fill="#333"/><rect x="24" y="212" width="220" height="20" rx="4" fill="#333"/><rect x="24" y="262" width="327" height="190" rx="10" fill="#d9e4ee"/><path d="M44 420l60-50 50 24 70-84 60 40 47-60" stroke="#2f5d8a" stroke-width="5"/>' + [480, 504, 528, 552, 600, 624, 648].map(function (y, i) { return '<rect x="24" y="' + y + '" width="' + (327 - (i * 53) % 110) + '" height="11" rx="3" fill="#aaa"/>'; }).join('') + '</svg>';
+    var wide = '<svg viewBox="0 0 375 250"><rect width="375" height="250" fill="#f2b27a"/><circle cx="265" cy="95" r="34" fill="#fff0d0"/><path d="M0 190l90-90 70 60 60-50 155 110v40H0z" fill="#7a5a78"/><path d="M0 215l130-50 245 60v25H0z" fill="#3d3350"/></svg>';
+    var strip = '<div class="strip">' + ['#58708a', '#a0705a', '#4f7f6a', '#f2b27a', '#7d6fa8', '#39586f', '#b08d57'].map(function (c, i) { return '<i' + (i === 3 ? ' class="on"' : '') + ' style="background:' + c + '"></i>'; }).join('') + '</div>';
+    function b(icon, label) { return '<span><i>' + icon + '</i>' + label + '</span>'; }
+    function over(who, when) {
+      return '<div class="shade t"></div><div class="shade b"></div><div class="top"><span class="rb">' + ICON.chevl + '</span><span class="t"><b>' + who + '</b><small>' + when + '</small></span><span class="rb">' + ICON.dots + '</span></div>' + strip +
+        '<div class="foot">' + b(ICON.share, 'Share') + b(CI.copy, 'Copy') + b(CI.reply, 'Reply') + b(CI.fwd, 'Forward') + '</div>';
+    }
+    function one(label, pic, cls, more, top) { return vcPhone(label, '', '<div class="pv"><div class="pic ' + cls + '">' + pic + '</div>' + more + '</div>' + (top || '')).replace('<div class="mb-status"', '<div class="mb-status" style="position:relative;z-index:1"'); }
+    var acts = MB_DIM + '<div class="mb-acts"><div class="mb-card"><span class="a">' + CI.copy + 'Copy image</span><span class="a">' + ICON.share + 'Share</span><span class="a">' + CI.reply + 'Reply</span><span class="a">' + CI.fwd + 'Forward</span><span class="a">' + CI.chat + 'Show in chat</span></div><div class="mb-card"><span class="a cancel">Cancel</span></div></div>';
+    return one('Uzun resim: ekranı doldurur', tall, 'tall', over('Mert Kaya', 'Today, 21:16')) +
+      one('Yatay resim: ekranın eninde', wide, '', over('Deniz Aydın', 'Yesterday, 18:40')) +
+      one('Bir kez dokununca: yalnız resim', wide, '', '') +
+      one('Basılı tutunca ya da ···', wide, '', over('Deniz Aydın', 'Yesterday, 18:40'), acts);
+  }
   function chPhone9() {
     var o = CHP_ONE;
     var all = o.founders + o.elif + o.dev + o.releases + o.design + o.mert + o.klinitra + o.game;
@@ -16902,7 +16940,7 @@ p { margin: 0; max-width: 68ch; }
     mock.dataset.mode = document.documentElement.dataset.theme || 'dark';
     if (/^chphone\d*$/.test(view)) {
       mock.className = 'mock dir-a phones mbs chm four';
-      mock.innerHTML = { chphone: chPhone, chphone2: chPhone2, chphone3: chPhone3, chphone4: chPhone4, chphone5: chPhone5, chphone6: chPhone6, chphone7: chPhone7, chphone8: chPhone8, chphone9: chPhone9, chphone10: chPhone10, chphone11: chPhone11, chphone12: chPhone12, chphone13: chPhone13, chphone14: chPhone14, chphone15: chPhone15, chphone16: chPhone16, chphone17: chPhone17 }[view]();
+      mock.innerHTML = { chphone: chPhone, chphone2: chPhone2, chphone3: chPhone3, chphone4: chPhone4, chphone5: chPhone5, chphone6: chPhone6, chphone7: chPhone7, chphone8: chPhone8, chphone9: chPhone9, chphone18: chPhone18, chphone10: chPhone10, chphone11: chPhone11, chphone12: chPhone12, chphone13: chPhone13, chphone14: chPhone14, chphone15: chPhone15, chphone16: chPhone16, chphone17: chPhone17 }[view]();
     } else {
       mock.className = XAP_WEBS.indexOf(view) >= 0 ? 'mock dir-a srv-web' : 'mock dir-a wider chm';
       mock.innerHTML = CH_VIEWS[view]();

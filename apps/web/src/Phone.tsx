@@ -5,6 +5,7 @@ import { type FormEvent, Fragment, lazy, type MouseEvent, type PointerEvent, typ
 import { createPortal, flushSync } from 'react-dom';
 import type { PhoneCalendarView } from './PhoneUpcoming';
 import { BACK_EDGE, haptic, settle, Speed } from './motion';
+import type { PhotoAct } from './PhonePhotos';
 import { Icon, type IconName } from './Icon';
 import { holdToDrag } from './touchDrag';
 import { boardOf, CALENDAR, CHAT, collectionPathOf, collectionTab, countItems, FILES, filterOf, MENTIONS, folderLabel, folderOf, iconOf, isNote, nameOf, pathOf, placeOver, seenText, spaceLabel, spaceWhere, tabOf, tasksOf, TRASH, UPCOMING } from './items';
@@ -112,7 +113,7 @@ type PageKind =
   | { kind: 'quick' }
   | { kind: 'quickNote'; path: string | null; found?: [number, number][] }
   // Chat's pages: a conversation, at a message a link asked for; its Info; a part of its Info.
-  | { kind: 'chatConv'; url: string; chat: string; target?: { message: string; at: number } }
+  | { kind: 'chatConv'; url: string; chat: string; target?: { message: string; at: number; act?: PhotoAct } }
   | { kind: 'chatInfo'; url: string; chat: string }
   | { kind: 'chatPart'; url: string; chat: string; tab: InfoTab }
   | { kind: 'chatSearch' };
@@ -1881,7 +1882,7 @@ export function Phone(props: PhoneProps) {
       const add = page.tab === 'people' && server && room && canAddPeople(server, room) ? { label: t('chat.add'), run: () => setAddingTo({ url: page.url, chat: page.chat }) } : page.tab === 'webhooks' && room?.archived === null ? { label: t('chat.addWebhook'), icon: 'plus' as const, run: () => setAddingHook(true) } : null;
       return (
         <PageFrame title={titleOf(page, of)} nav={add ? { ...nav, action: add } : nav}>
-          <PhoneChatPart url={page.url} chat={page.chat} tab={page.tab} say={props.chat.links.say} onJump={(message) => jumpChat(page.url, page.chat, message)} addingHook={addingHook} onAddingHook={setAddingHook} />
+          <PhoneChatPart url={page.url} chat={page.chat} tab={page.tab} say={props.chat.links.say} onJump={(message, act) => jumpChat(page.url, page.chat, message, act)} addingHook={addingHook} onAddingHook={setAddingHook} />
         </PageFrame>
       );
     }
@@ -2354,12 +2355,12 @@ export function Phone(props: PhoneProps) {
     openChat(link.server, link.chat, link.message);
   };
   /** From Info's parts back to the conversation, at the message. */
-  const jumpChat = (url: string, id: string, message: string) =>
+  const jumpChat = (url: string, id: string, message: string, act?: PhotoAct) =>
     setStacks((current) => {
       const at = current[place].map((page) => page.kind === 'chatConv' && page.url === url && page.chat === id).lastIndexOf(true);
       if (at < 0) return current;
       const conv = current[place][at]!;
-      return { ...current, [place]: [...current[place].slice(0, at), { ...conv, target: { message, at: Date.now() } }] };
+      return { ...current, [place]: [...current[place].slice(0, at), { ...conv, target: { message, at: Date.now(), ...(act && { act }) } }] };
     });
   // A message's link followed in a note or a task's description, a conversation opened from Calls or Browse, a notification tapped.
   const followed = useRef(0);

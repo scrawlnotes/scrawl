@@ -13,6 +13,7 @@ import { isNewRoom } from './chatOpened';
 import { notWrittenTo, teammatesOf } from './ChatStart';
 import { type ChatServer, draftOf, fromBlocked, store, useChat } from './chatStore';
 import type { MenuItem } from './dialogs';
+import type { PhotoAct } from './PhonePhotos';
 import { Icon } from './Icon';
 import { useHold } from './Phone';
 import { hostOf } from './servers';
@@ -506,7 +507,7 @@ export function PhoneChatPart({ url, chat: id, tab, say, onJump, addingHook, onA
   chat: string;
   tab: InfoTab;
   say: (text: string) => void;
-  onJump: (message: string) => void;
+  onJump: (message: string, act?: PhotoAct) => void;
   /** Webhooks: Add webhook is open, from + in the page's bar. */
   addingHook: boolean;
   onAddingHook: (on: boolean) => void;
@@ -523,7 +524,7 @@ function PartPage({ server, chat, tab, say, onJump, addingHook, onAddingHook }: 
   chat: ChatInfo;
   tab: InfoTab;
   say: (text: string) => void;
-  onJump: (message: string) => void;
+  onJump: (message: string, act?: PhotoAct) => void;
   addingHook: boolean;
   onAddingHook: (on: boolean) => void;
 }) {
