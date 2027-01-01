@@ -1,3 +1,4 @@
+import type { ChatInfo } from '@scrawlnotes/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // What Chat does on a connection that fails it: a question that did not reach the server is asked
@@ -28,6 +29,7 @@ vi.hoisted(() => {
 });
 
 const { store } = await import('./chatStore');
+const { isNewRoom } = await import('./chatOpened');
 
 const chat = (lastSeq: number) => ({ id: 'ch-1', kind: 'direct', name: '', members: [], joined: true, lastSeq, readSeq: 0, unread: lastSeq, alerts: lastSeq });
 const message = (seq: number) => ({ id: `m-${seq}`, chat: 'ch-1', seq, author: 'mert', body: `Message ${seq}`, files: [], reactions: [], mentions: [], rev: seq, at: seq });
@@ -140,5 +142,19 @@ describe('a room read without being in it', () => {
     await turn([]);
     expect(one.state.visiting).toBeNull();
     expect(seqs()).toBeUndefined();
+  });
+
+  it('is not new to someone taken out of it', async () => {
+    const room = { ...chat(1), id: 'ch-3', kind: 'public', joined: true, archived: null, createdAt: Date.now() } as unknown as ChatInfo;
+    const one = store.server(URL_)!;
+    const turn = async (chats: object[], joinable: object[]) => {
+      changes = [() => Promise.resolve(json({ chats, joinable, messages: [], cursor: 7 }))];
+      await one.turn();
+    };
+    const out = { ...room, joined: false };
+    expect(isNewRoom(URL_, out)).toBe(true);
+    await turn([chat(4), room], []);
+    await turn([chat(4)], [out]);
+    expect(isNewRoom(URL_, out)).toBe(false);
   });
 });

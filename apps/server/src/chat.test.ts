@@ -184,7 +184,7 @@ describe('rooms', () => {
     expect((await s.call(s.elif, 'GET', `/chat/${founders.id}`)).status).toBe(404);
   });
 
-  it('has someone taken out of a private room by whoever opened it and the space’s managers', async () => {
+  it('has someone taken out of a room by whoever opened it and the space’s managers', async () => {
     const s = await start();
     // Mert opens it with Elif; Kaan, who manages Acme, is brought in by Elif.
     const founders = await s.room(s.mert, 'founders', 'private', [ELIF]);
@@ -201,14 +201,36 @@ describe('rooms', () => {
     await s.call(s.mert, 'POST', `/chat/${founders.id}/members`, { accounts: [ELIF] });
     expect((await s.call(s.kaan, 'DELETE', `/chat/${founders.id}/members/${ELIF}`)).status).toBe(204);
     expect(await people()).toEqual([KAAN, MERT].sort());
-    // Not out of a public room, which anyone joins again, nor out of the general room or an archived one.
-    const design = await s.room(s.mert, 'design', 'public');
-    await s.call(s.elif, 'POST', `/chat/${design.id}/join`);
-    expect((await s.call(s.mert, 'DELETE', `/chat/${design.id}/members/${ELIF}`)).body.error.code).toBe('not-private');
+    // Not out of the general room or an archived one.
     const general = (await s.list(s.kaan)).find((chat) => chat.general)!;
     expect((await s.call(s.kaan, 'DELETE', `/chat/${general.id}/members/${MERT}`)).body.error.code).toBe('general');
     await s.call(s.mert, 'PATCH', `/chat/${founders.id}`, { archived: true });
     expect((await s.call(s.mert, 'DELETE', `/chat/${founders.id}/members/${KAAN}`)).body.error.code).toBe('archived');
+  });
+
+  it('has people brought into a public room and taken out of it as a private one’s; they start as if they joined, and still find it after', async () => {
+    const s = await start();
+    const design = await s.room(s.mert, 'design', 'public');
+    await s.say(s.mert, design.id, 'First round of icons');
+    // Only someone in it brings others, and only those in its space; a direct message takes no one.
+    expect((await s.call(s.kaan, 'POST', `/chat/${design.id}/members`, { accounts: [ELIF] })).body.error.code).toBe('not-member');
+    expect((await s.call(s.mert, 'POST', `/chat/${design.id}/members`, { accounts: [DENIZ] })).body.error.code).toBe('not-in-space');
+    const direct = (await s.call(s.mert, 'POST', '/chat/direct', { people: [ELIF] })).body;
+    expect((await s.call(s.mert, 'POST', `/chat/${direct.id}/members`, { accounts: [KAAN] })).body.error.code).toBe('direct');
+
+    await s.call(s.mert, 'POST', `/chat/${design.id}/members`, { accounts: [ELIF, KAAN] });
+    const hers = async () => (await s.list(s.elif)).find((chat) => chat.id === design.id);
+    expect(await hers()).toMatchObject({ joined: true, unread: 0 });
+    await s.say(s.mert, design.id, 'Second round');
+    expect((await hers())!.unread).toBe(1);
+
+    // Elif did not open it and manages nothing; Mert opened it, Kaan manages Acme.
+    expect((await s.call(s.elif, 'DELETE', `/chat/${design.id}/members/${KAAN}`)).body.error.code).toBe('not-allowed');
+    expect((await s.call(s.mert, 'DELETE', `/chat/${design.id}/members/${ELIF}`)).status).toBe(204);
+    expect(await hers()).toBeUndefined();
+    expect((await s.call(s.elif, 'GET', `/chat/${design.id}`)).body).toMatchObject({ joined: false });
+    expect((await s.call(s.elif, 'POST', `/chat/${design.id}/join`)).body).toMatchObject({ joined: true, unread: 0 });
+    expect((await s.call(s.kaan, 'DELETE', `/chat/${design.id}/members/${ELIF}`)).status).toBe(204);
   });
 
   it('is changed and archived by whoever opened it and the space’s managers; an archived room is read, not written', async () => {

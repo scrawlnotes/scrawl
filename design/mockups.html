@@ -6484,6 +6484,8 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-chview="ciabout">Info: About</button>
         <button type="button" data-chview="ciedit">Info: Edit</button>
         <button type="button" data-chview="cipeople">Info: People</button>
+        <button type="button" data-chview="cipub">Info: People, public</button>
+        <button type="button" data-chview="cipubask">Info: public’ten çıkarma</button>
         <button type="button" data-chview="ciset">Info: Settings</button>
         <button type="button" data-chview="cidelete">Info: Delete room</button>
         <button type="button" data-chview="ciarch">Info: arşivli</button>
@@ -15692,8 +15694,8 @@ p { margin: 0; max-width: 68ch; }
       '<div class="label">Space</div><div class="field filled ch-ff">Scrawl<span class="dd">▾</span></div>' +
       '<div class="label" style="margin-top: 10px">Name</div><div class="field filled"><span class="hs">#</span>mobile<span class="caret"></span></div>' +
       '<div class="label" style="margin-top: 10px">Topic</div><div class="field">Optional</div>' +
-      '<div class="ch-vis"><div class="o"><span class="rdo"></span><span><b>Public</b><small>Anyone in Scrawl finds it and joins.</small></span></div>' +
-      '<div class="o on"><span class="rdo"></span><span><b>Private</b><small>Only the people you add see it.</small></span></div></div>' +
+      '<div class="ch-vis"><div class="o on"><span class="rdo"></span><span><b>Public</b><small>Anyone in Scrawl finds it and joins.</small></span></div>' +
+      '<div class="o"><span class="rdo"></span><span><b>Private</b><small>Only the people you add see it.</small></span></div></div>' +
       '<div class="label" style="margin-top: 12px">People</div><div class="field ch-ppl"><span class="pc">' + chF('M', { sz: 'xs' }) + 'Mert Kaya<span class="x">×</span></span>' +
       '<span class="pc">' + chF('E', { sz: 'xs' }) + 'Elif Demir<span class="x">×</span></span><span class="hint">Add people</span></div>' +
       '<div class="foot"><span class="st-btn" style="margin-left: auto">Cancel</span><span class="st-btn go">Create</span></div></div></div>';
@@ -15977,7 +15979,7 @@ p { margin: 0; max-width: 68ch; }
         chnSheet(chnHead('Cancel', 'Create a room', 'Next'), '<div class="chn-lb">Space</div>' + spaces + '<div class="chn-lb">Name</div><div class="chn-name"><span class="hs">#</span><span>launch<span class="caret"></span></span></div>' + note)),
       mbPhone('New room 2: Public ya da Private, Create', chpListSparse(true),
         chnSheet(chnHead(ICON.chevl + 'Back', 'Visibility', 'Create'), '<div class="chn-lb"><span class="hs">#</span>launch <small>· Klinitra</small></div>' + kinds)),
-      mbPhone('New room 3: kişiler, Add ya da Skip; room açılır', chpListSparse(true),
+      mbPhone('New room 3: kişiler, public’te de; Add ya da Skip; room açılır', chpListSparse(true),
         chnSheet(chnHead('Skip', 'Add people', 'Add'), chnTo('', chnChip('M'), '') + '<div class="chn-list">' + chnR(chF('M', { sz: 'md', on: true }), 'Mert Kaya', { on: true }) + chnR(chF('E', { sz: 'md' }), 'Elif Demir', { on: false }) + '</div>')),
       mbPhone('Browse rooms: space’ler, arama, room’lar; dokununca açılır', chpListSparse(true),
         chnSheet(chnHead('Cancel', 'Browse rooms'), pills + '<div class="mb-search chn-find">' + ICON.find + 'Find a room</div><div class="chn-list">' + rooms + '</div>'))
@@ -16158,9 +16160,10 @@ p { margin: 0; max-width: 68ch; }
       chM({ who: 'ER', t: '15:52', body: 'Works on my phone too.' }) +
       chM({ who: 'K', t: '15:58', body: 'Good, we can delete this one now.' });
   }
-  function ciApp(over) {
+  function ciApp(over, pub) {
+    var name = pub ? 'mobile' : 'test2';
     return chApp(10, chCrowdList('test2', { chip: 'All', spchip: true, space: 'OZBI', chips: ['All', 'Unread'], recent: 10, fold: [] }),
-      chConv(CI_TEST2_HEAD, ciTest2(), { typing: '', ph: 'Message #test2' }), '#test2 · 3 people', over);
+      chConv(pub ? chHead({ lead: CH_HASH, name: name, ppl: 3 }) : CI_TEST2_HEAD, ciTest2(), { typing: '', ph: 'Message #' + name }), '#' + name + ' · 3 people', over);
   }
   /** A row of a card: what it is, its value under it, and Edit where it can be changed. */
   function ciRow(label, value, o) {
@@ -16184,9 +16187,9 @@ p { margin: 0; max-width: 68ch; }
     var tabs = o.dm
       ? [['about', 'About'], ['people', 'People', 2], ['media', 'Media', 5], ['files', 'Files', 1], ['voice', 'Voice', 2], ['links', 'Links', 3]]
       : [['about', 'About'], ['people', 'People', 3], ['media', 'Media', 2], ['files', 'Files', 1], ['voice', 'Voice', 0], ['links', 'Links', 0], ['settings', 'Settings']];
-    var lead = o.dm ? chF('ER', { sz: 'md', on: true }) : CI.lock;
+    var lead = o.dm ? chF('ER', { sz: 'md', on: true }) : o.pub ? CH_HASH : CI.lock;
     return '<div class="ovl center"><div class="mdlg ci">' +
-      '<div class="ci-h">' + lead + '<b>' + (o.dm ? 'Eren' : 'test2') + '</b><span class="x">' + ICON.x + '</span></div>' +
+      '<div class="ci-h">' + lead + '<b>' + (o.dm ? 'Eren' : o.pub ? 'mobile' : 'test2') + '</b><span class="x">' + ICON.x + '</span></div>' +
       '<div class="ci-btns"><span class="ci-btn">' + CI.bell + 'All messages<span class="dd">▾</span></span></div>' +
       '<div class="ci-tabs">' + tabs.map(function (t) { return '<span' + (t[0] === tab ? ' class="on"' : '') + '>' + t[1] + (t[2] !== undefined ? '<small>' + t[2] + '</small>' : '') + '</span>'; }).join('') + '</div>' +
       '<div class="ci-body' + (tab === 'people' ? ' ppl' : '') + '">' + body + '</div></div>' + (o.over || '') + '</div>';
@@ -16226,6 +16229,12 @@ p { margin: 0; max-width: 68ch; }
   CH_VIEWS.ciabout = function () { return ciApp(ciInfo('about', ciAbout())); };
   CH_VIEWS.ciedit = function () { return ciApp(ciInfo('about', ciAbout(true), { over: CI_RENAME })); };
   CH_VIEWS.cipeople = function () { return ciApp(ciInfo('people', ciPeople())); };
+  // Jan 1: a public room's people are added and taken out as a private one's; one taken out still finds it.
+  CH_VIEWS.cipub = function () { return ciApp(ciInfo('people', ciPeople(), { pub: true }), true); };
+  CH_VIEWS.cipubask = function () {
+    return ciApp(ciInfo('people', ciPeople(), { pub: true, over: ciAsk('<h2>Remove Eren from #mobile?</h2><p>They can still find it, read it and join again.</p>' +
+      '<div class="ft"><span class="st-btn">Cancel</span><span class="st-btn del">Remove</span></div>') }), true);
+  };
   CH_VIEWS.ciset = function () { return ciApp(ciInfo('settings', ciSettings(false))); };
   CH_VIEWS.cidelete = function () { return ciApp(ciInfo('settings', ciSettings(false), { over: CI_DELETE })); };
   CH_VIEWS.ciarch = function () { return ciApp(ciInfo('settings', ciSettings(true))); };

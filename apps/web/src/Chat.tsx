@@ -267,7 +267,7 @@ export function ChatView({ snapshot, menu, onStatus, links, goTo }: Props) {
 
   useEffect(() => {
     if (!shownChat || !shownServer) return onStatus(null);
-    onStatus(shownChat.kind === 'direct' ? [titleOf(shownChat, shownServer.me)] : shownChat.kind === 'public' ? [`#${shownChat.name}`] : [`#${shownChat.name}`, t('count.people', { count: shownChat.members.length })]);
+    onStatus(shownChat.kind === 'direct' ? [titleOf(shownChat, shownServer.me)] : shownChat.general ? [`#${shownChat.name}`] : [`#${shownChat.name}`, t('count.people', { count: shownChat.members.length })]);
   }, [shownChat?.id, shownChat?.name, shownChat?.members.length]);
 
   const pick = (next: Open) => {
@@ -1162,7 +1162,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
           ) : (
           <button type="button" className="chp-mid" onClick={phone.onInfo}>
             <b>{chat.kind === 'private' ? titleOf(chat, server.me) : chat.kind === 'direct' ? titleOf(chat, server.me) : `# ${chat.name}`}</b>
-            <small className={otherActive ? 'act' : ''}>{chat.agent ? t('chat.yourAgent') : chat.kind === 'direct' ? (otherActive ? t('chat.active') : people.length > 1 ? t('count.people', { count: chat.members.length }) : '') : [chat.spaceName, chat.kind === 'private' && t('count.people', { count: chat.members.length })].filter(Boolean).join(' · ')}</small>
+            <small className={otherActive ? 'act' : ''}>{chat.agent ? t('chat.yourAgent') : chat.kind === 'direct' ? (otherActive ? t('chat.active') : people.length > 1 ? t('count.people', { count: chat.members.length }) : '') : [chat.spaceName, !chat.general && t('count.people', { count: chat.members.length })].filter(Boolean).join(' · ')}</small>
           </button>
           )}
           {callable && !phone.title && <CallButtons server={server} chat={chat} phone />}
@@ -1190,7 +1190,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
         {chat.agent ? <span className="tp">{t('chat.yourAgent')}</span> : chat.kind === 'direct' ? otherActive && <span className="tp act">{t('chat.active')}</span> : chat.topic && <span className="tp">{chat.topic}</span>}
         <span className="acts">
           {callable && <CallButtons server={server} chat={chat} />}
-          {chat.kind === 'private' && !chat.meeting && (
+          {chat.kind !== 'direct' && !chat.general && !chat.meeting && (
             <button type="button" className="ppl" title={chat.members.map((person) => person.name).join(', ')} onClick={() => setInfo('people')}>
               <Icon name="people" />
               {chat.members.length}

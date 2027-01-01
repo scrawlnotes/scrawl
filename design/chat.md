@@ -65,7 +65,7 @@ Notlar, görevler, panolar ve koleksiyonlar bugünkü gibi dosya kalır; sohbet 
 ### 2.1 Room
 
 - Bir space'e aittir. Yalnız sunucudaki paylaşılan space'lerde vardır; kişisel space'te yoktur.
-- **Public:** space'in herkesi görür. Listesinde soluk durur, `general`'da açıldığı yazar (33. bölüm); katılmadan okur, Join ile katılır.
+- **Public:** space'in herkesi görür. Listesinde soluk durur, `general`'da açıldığı yazar (33. bölüm); katılmadan okur, Join ile katılır. İçindekiler başkasını da ekler (34. bölüm).
 - **Private:** yalnız üyeleri görür. Üyelerden biri başkasını ekler. Room'u açan ve space'in Manager'ları birini çıkarır; çıkarılanı içindeki biri yeniden ekler.
 - Her space'in bir `general` room'u vardır: sunucu space'i açınca oluşur, space'e katılan herkes içindedir, ondan çıkılmaz. Adı değişir, arşivlenmez.
 - Room'u space'in her üyesi açar. Adını ve konusunu, room'u açan kişi ve space'in Manager'ları değiştirir; public'i private, private'ı public de onlar yapar (general hep public). Room'u da onlar arşivler.
@@ -250,7 +250,7 @@ Mockup: `design/mockups.html`, Mesajlaşma.
   - Aynı kişinin beş dakika içindeki mesajları başlıksız, alt alta durur.
   - Mesajın üstüne gelince sağda düğmeler: React, Reply, Forward, ···. ··· menüsünde (Claude Code gibi) yazı seçiliyse önce Copy, sonra Edit, Copy message (biçimsiz, okunduğu gibi), Copy message as Markdown, To task, To card ve Delete.
   - Altta yazma kutusu: "Message #dev", +, Aa, @, emoji, mikrofon ve Send.
-- **Info penceresi** ortada açılır, Slack'in kanal ayrıntıları gibi (3 Aralık 2026, 31. bölüm): adın altında zil düğmesi; About, People (yalnız private room'da ve DM'de), Media, Files, Voice, Links ve room'u değiştirebilene Settings; About ve Settings kartlardır.
+- **Info penceresi** ortada açılır, Slack'in kanal ayrıntıları gibi (3 Aralık 2026, 31. bölüm): adın altında zil düğmesi; About, People (`general`'da yok), Media, Files, Voice, Links ve room'u değiştirebilene Settings; About ve Settings kartlardır.
 - New room, Browse rooms, New message ve Forward ortada açılan pencerelerdir.
 - 640 pikselden dar pencerede liste ve konuşma ayrı ayrı görünür, telefondaki gibi; konuşmanın başında geri oku vardır.
 
@@ -347,7 +347,7 @@ messages_fts  FTS5, içeriksiz (content=''), rowid = messages.rowid,
 | `POST /chat/direct` `{ people }` | o kişilerle DM: varsa o, yoksa yenisi |
 | `PATCH /chat/:id` `{ name, topic, kind, archived }` | açan ya da space'in Manager'ı |
 | `POST /chat/:id/join` | public room'a katılmak |
-| `POST /chat/:id/members` `{ accounts }`, `DELETE /chat/:id/members/:account` | private'a eklemek; Leave (kendin) ya da private'tan çıkarmak (açan ya da space'in Manager'ı) |
+| `POST /chat/:id/members` `{ accounts }`, `DELETE /chat/:id/members/:account` | room'a eklemek; Leave (kendin) ya da room'dan çıkarmak (açan ya da space'in Manager'ı); `general`'da ikisi de yok (34. bölüm) |
 | `PATCH /chat/:id/me` `{ notify, hidden }` | bildirim seçimi, Hide |
 | `POST /chat/:id/read` `{ seq }` | okundu; geri gitmez |
 | `POST /chat/:id/messages` `{ id, body, replyTo, files, forwardOf }` | gönder; `{ seq, rev, at }` |
@@ -559,7 +559,7 @@ Kodda netleşenler:
 
 - **Listenin başlıkları:** space başlığının + düğmesi New room… ve Browse rooms… menüsünü açar; Direct başlığınınki doğrudan New message'ı açar. Direct başlığı DM yokken de durur, yoksa ilk DM açılamazdı.
 - **Kim yönetir:** konuşmada `manage` gelir: room'u açan ve space'in Manager'ları (sunucunun sahibi ve adminleri dahil). Settings'te ad, konu ve public ya da private yalnız onlarda değişir, öbürlerinde okunur; Archive room ve private room'un People'ındaki Remove da yalnız onlarda görünür.
-- **New room:** space (birden çoksa), ad (# ile, en çok 40 karakter), konu, Public ya da Private ve private'ta People. Public room'da People yoktur (8 Kasım 2026), space'teki herkes bulup katılır. Ad alınmışsa alanın altında "Acme already has a room by this name." Açılan room hemen açılır.
+- **New room:** space (birden çoksa), ad (# ile, en çok 40 karakter), konu, Public ya da Private ve People. 8 Kasım 2026'da public'ten kalkan People 1 Ocak 2027'de geri geldi (34. bölüm). Ad alınmışsa alanın altında "Acme already has a room by this name." Açılan room hemen açılır.
 - **Kişi seçici:** ada göre bulur, seçilen çip olur; Backspace sonuncuyu çıkarır. New message'da en çok 8 kişi (sen dahil 9).
 - **Browse rooms:** space seçimi, arama, room'lar adıyla, konusuyla ve private'ta kişi sayısıyla; katılınanlarda "Joined", öbür public'lerde Join. Arşivliler altta Archived başlığında. Satıra tıklamak room'u açar.
 - **Katılmadan okumak:** listede yalnız açıkken, italik durur. Yazma kutusunun yerinde "You are reading #design." ve Join. Okundu sayılmaz. Başka konuşma açılınca bırakılır.
@@ -850,9 +850,9 @@ Kaan bir room'u silmek istedi; yalnız Archive vardı. Slack'te kanalın ayarlar
 ### 31.2 Bilgisayarda Info
 
 - **Baş:** room'un işareti (# ya da kilit) ve adı büyük, ×. Altında zil bir düğmedir: şu anki seçim yazar (`All messages ▾`, `Muted until …`), tıklayınca seçenekler altında açılır; Esc yalnız seçenekleri kapatır. Arşivli room'da ve katılmadan okunan room'da zil yoktur. Eski alt çubuk kalktı.
-- **Sekmeler:** About · People (public room'da yok) · Media · Files · Voice · Links · Settings. Settings yalnız room'u değiştirebilende, `general`'da hiç yok.
+- **Sekmeler:** About · People (`general`'da yok; 34. bölüm) · Media · Files · Voice · Links · Settings. Settings yalnız room'u değiştirebilende, `general`'da hiç yok.
 - **About:** koyu zeminde kartlar. Room name ve Edit; Topic ve Edit, Created by (açan, gün, space; `general`'da "Everyone in … is in this room."), kırmızı Leave room; Export this room ve Export…. Edit satırın tamamıdır; küçük bir pencere açar (Rename room ya da Edit topic, Cancel ve Save), reddedilen ad pencerede yazar. Değiştiremeyen Edit görmez; konu yoksa "No topic". Arşivli room'u değiştiremeyen About'un başında arşiv notunu görür.
-- **People:** Find people kutusu, Add people satırı (private room'da), kişiler büyük yüzle; Remove, üstüne gelinen satırda düğmedir.
+- **People:** Find people kutusu, Add people satırı, kişiler büyük yüzle; Remove, üstüne gelinen satırda düğmedir.
 - **Settings:** Change to a public room ya da Change to a private room (bugünkü gibi sorar), kırmızı Archive room for everyone, kırmızı Delete this room. Arşivliyken başta "Archived on … It is read, not written." notu, Unarchive room ve Delete this room.
 - **DM:** Settings yok. About'ta Export this conversation ve Hide conversation ("It leaves the list; New message brings it back.").
 
@@ -900,3 +900,16 @@ Bir arkadaşı space'te iki public room açmış, Kaan görememişti: room yaln�
 - **Core ve store:** `applyChatChanges(kept, changes, reading)` okunan room'un mesajlarını tutar. Okunan room'un yeni mesajları, tekrar açılınca ve Join'de baştan istenir (`load`); public olmaktan çıkan room kapanır.
 - **Web:** `chatOpened.ts` (nokta, `general`'ın satırları), `Chat.tsx`, `PhoneChat.tsx`, `Phone.tsx`.
 - **Testler:** `chat.test.ts` (sunucu ve core), `chatOpened.test.ts`, `chatStore.test.ts`, `i-chat.spec.ts` (bilgisayar ve telefon).
+
+## 34. Public room'a da kişi eklenir (1 Ocak 2027)
+
+Public room'lara da kişi eklemek istendi. 8 Kasım'da public'in üyesi yok denip People kaldırılmıştı; artık ekleme ve çıkarma private'taki gibidir. Taslak: `design/mockups.html`, Mesajlaşma › **New room**, **Info: People, public**, **Info: public'ten çıkarma**, **Telefon oda** (New room 3).
+
+- **Ekleme:** New room'da Public'te de People vardır, telefonda Create'ten sonra Add people gelir. Room'un başında ve Info › People'da Add people durur. Ekleyen room'un içindedir, eklenen space'tedir.
+- **Kişi sayısı:** room'un başlığında, telefonda adının altında, bilgisayarda alt çubukta ve Browse rooms'ta public'te de yazar.
+- **Eski mesajlar:** public'e eklenen, Join'deki gibi başlar: önce yazılanlar okunmuş sayılır. Private'ta değişmedi, geçmiş okunmamış gelir.
+- **Çıkarma:** room'u açan ve space'in Manager'ları. Sorusu: "They can still find it, read it and join again." Çıkarılanda room soluk olur, noktası yoktur.
+- **Haber yok:** eklenene ayrıca bildirim gitmez, private'ta da gitmez. Sonraki mesajlar room'un bildirim seçimine uyar.
+- **Aynı kalan:** herkes bulur, katılmadan okur, Join ile katılır. `general`'da herkes zaten vardır: People, ekleme ve çıkarma yoktur.
+
+**Teknik:** `chat.ts` `add` ve `leave` public'i de alır, `startRead` Join ile ortaktır; veritabanı değişmez. Eski sunucuda public'e sonradan ekleme ve çıkarma "It could not be changed" der. Testler: `chat.test.ts`, `chatStore.test.ts`, `i-chat.spec.ts`.

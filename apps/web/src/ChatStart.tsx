@@ -45,7 +45,7 @@ const listOf = (names: string[]) => new Intl.ListFormat(locale(), { type: 'conju
 /**
  * The start of a conversation, over its first message: a room's mark or the other's face, its name,
  * what it is, when it was opened, and what to do first: Invite people to its space from a general
- * room, Add people to a private room, Add a topic where there is none, for those who change the room.
+ * room, Add people to any other, Add a topic where there is none, for those who change the room.
  */
 export function ChatIntro({ server, chat, phone = false, onInvite, onTopic, onAddPeople }: {
   server: ChatServer;
@@ -101,7 +101,7 @@ export function ChatIntro({ server, chat, phone = false, onInvite, onTopic, onAd
       const space = chat.space;
       acts.push({ icon: 'people', label: phone ? t('chat.invitePeople') : t('chat.invitePeopleTo', { space: chat.spaceName }), run: () => onInvite(space) });
     }
-    if (open && chat.kind === 'private' && chat.joined) acts.push({ icon: 'people', label: t('chat.addPeople'), run: onAddPeople });
+    if (open && !chat.general && chat.joined) acts.push({ icon: 'people', label: t('chat.addPeople'), run: onAddPeople });
     if (open && chat.manage && !chat.topic) acts.push({ icon: 'pen', label: t('chat.addTopic'), run: onTopic });
   }
   return (

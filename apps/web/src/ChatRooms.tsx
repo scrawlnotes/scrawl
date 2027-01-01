@@ -183,7 +183,7 @@ export function NewRoomDialog({ server, space, onDone, onClose }: { server: Chat
     setBusy(true);
     setFailed(null);
     try {
-      onDone(await store.server(server.url)!.openRoom({ space: chosen.id, name: name.trim(), topic: topic.trim(), kind, members: kind === 'private' ? people : [] }));
+      onDone(await store.server(server.url)!.openRoom({ space: chosen.id, name: name.trim(), topic: topic.trim(), kind, members: people }));
     } catch (error) {
       const code = error instanceof ServerError ? error.code : '';
       setFailed(code === 'name-taken' ? t('chat.nameTaken', { space: chosen.name }) : code === 'bad-name' ? t('chat.badName') : t('chat.notMade'));
@@ -224,12 +224,8 @@ export function NewRoomDialog({ server, space, onDone, onClose }: { server: Chat
           </button>
         ))}
       </div>
-      {kind === 'private' && (
-        <>
-          <p className="choices-label">{t('chat.people')}</p>
-          <PeoplePicker people={(chosen?.people ?? []).filter((person) => person.id !== server.me)} picked={people} onChange={setPeople} placeholder={t('chat.addPeople')} active={server.active} />
-        </>
-      )}
+      <p className="choices-label">{t('chat.people')}</p>
+      <PeoplePicker people={(chosen?.people ?? []).filter((person) => person.id !== server.me)} picked={people} onChange={setPeople} placeholder={t('chat.addPeople')} active={server.active} />
       <div className="dialog-actions">
         <button type="button" onClick={onClose}>
           {t('dialog.cancel')}
@@ -292,7 +288,7 @@ export function BrowseRoomsDialog({ server, space, onOpen, onNewRoom, onClose }:
         {leadOf(room, server)}
         <span className="tx">
           <b>{room.name}</b>
-          <small>{[room.kind === 'private' && t('count.people', { count: room.members.length }), room.topic].filter(Boolean).join(' · ')}</small>
+          <small>{[!room.general && t('count.people', { count: room.members.length }), room.topic].filter(Boolean).join(' · ')}</small>
         </span>
       </button>
       {room.archived === null && (room.joined ? <span className="in">{t('chat.joined')}</span> : room.kind === 'public' && (
@@ -655,15 +651,15 @@ export function ChatInfoDialog({ server, chat, tab: first, nameOf, menu, onJump,
   const count = (n: number) => (info.shared ? <small>{n}</small> : null);
   const tabs: { id: InfoTab; label: string; n?: ReactNode }[] = [
     { id: 'about' as const, label: t('chat.about') },
-    // A public room has no People: anyone in its space can join and read it.
-    ...(chat.kind === 'public' ? [] : [{ id: 'people' as const, label: t('chat.people'), n: <small>{chat.members.length}</small> }]),
+    // The general room has no People: everyone in its space is in it.
+    ...(chat.general ? [] : [{ id: 'people' as const, label: t('chat.people'), n: <small>{chat.members.length}</small> }]),
     { id: 'media', label: t('chat.media'), n: count(info.media.length) },
     { id: 'files', label: t('chat.files'), n: count(info.files.length) },
     { id: 'voice', label: t('chat.voiceTab'), n: count(info.voice.length) },
     { id: 'links', label: t('chat.links'), n: count(info.links.length) },
     ...(info.canArchive ? [{ id: 'settings' as const, label: t('chat.settings') }] : []),
   ];
-  // A tab that went, People made public or Settings no longer this person's, leaves About in its place.
+  // A tab that went, Settings no longer this person's, leaves About in its place.
   const shown = tabs.some((each) => each.id === tab) ? tab : 'about';
   return (
     <>
@@ -1029,12 +1025,12 @@ function About({ server, chat, nameOf, say }: { server: ChatServer; chat: ChatIn
   );
 }
 
-/** Whether people of its space can be added to a conversation here: a private room one is in, not archived. */
+/** Whether people of its space can be added to a conversation here: a room one is in, not archived nor general. */
 export const canAddPeople = (server: ChatServer, chat: ChatInfo) =>
-  chat.kind === 'private' && chat.joined && chat.archived === null && spacesOf(server).some((each) => each.id === chat.space);
+  chat.kind !== 'direct' && !chat.general && chat.joined && chat.archived === null && spacesOf(server).some((each) => each.id === chat.space);
 
 /**
- * Who is in it, with who uses Scrawl now; in a private room, Add people… from its space (a phone's is
+ * Who is in it, with who uses Scrawl now; in a room, Add people… from its space (a phone's is
  * in its page's bar), and Remove by whoever opened it and its space's managers: on a computer on the
  * row under the pointer, on a phone from the person tapped. It asks first.
  */
@@ -1049,7 +1045,7 @@ function People({ server, chat, say, phone }: { server: ChatServer; chat: ChatIn
   const sought = find.trim().toLocaleLowerCase(locale());
   const shown = sought ? chat.members.filter((person) => person.name.toLocaleLowerCase(locale()).includes(sought)) : chat.members;
   const canAdd = !phone && canAddPeople(server, chat);
-  const canRemove = (person: ChatPerson) => chat.kind === 'private' && chat.manage === true && chat.archived === null && person.id !== server.me;
+  const canRemove = (person: ChatPerson) => !chat.general && chat.manage === true && chat.archived === null && person.id !== server.me;
   const room = `#${chat.name}`;
   const remove = async (person: ChatPerson) => {
     setRemoving(null);
@@ -1145,7 +1141,7 @@ function People({ server, chat, say, phone }: { server: ChatServer; chat: ChatIn
       {removing && (
         <ConfirmDialog
           title={t('chat.removeTitle', { person: removing.name, name: room })}
-          message={t('chat.removeText')}
+          message={t(chat.kind === 'public' ? 'chat.removeTextPublic' : 'chat.removeText')}
           action={t('chat.remove')}
           danger
           onConfirm={() => void remove(removing)}

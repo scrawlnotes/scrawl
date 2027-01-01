@@ -395,7 +395,7 @@ export class Chats {
 
   // ---------- rooms and direct messages ----------
 
-  /** A new room in a space, by anyone in it; whoever opens it is in it, with those they bring into a private one. */
+  /** A new room in a space, by anyone in it; whoever opens it is in it, with those they bring. */
   openRoom(by: Account, input: { space?: unknown; name?: unknown; topic?: unknown; kind?: unknown; members?: unknown }): ChatInfo {
     const space = typeof input.space === 'string' ? input.space : '';
     this.spaces.check(space, by.id);
@@ -592,18 +592,17 @@ export class Chats {
     if (!chat.general && !this.isIn(chat, by.id)) {
       transaction(this.db, () => {
         this.enter(chat.id, by.id, by.id, this.nextRev());
-        // What was written before is not new to them: only what comes after counts.
-        this.db.prepare('UPDATE chat_members SET read_seq = ? WHERE chat_id = ? AND account_id = ?').run(chat.last_seq, chat.id, by.id);
+        this.startRead(chat, by.id);
       });
       this.changed(chat);
     }
     return this.info(chat, by.id);
   }
 
-  /** Brings people of the space into a private room, by someone in it. */
+  /** Brings people of the space into a room, by someone in it; a public one they could join too, and start in the same way. */
   add(by: Account, id: string, accounts: unknown): ChatInfo {
     const chat = this.see(id, by.id);
-    if (chat.kind !== 'private') throw new Refused(400, 'not-private', 'People are brought into a private room; a public one they join');
+    if (chat.kind === 'direct') throw new Refused(400, 'direct', 'No one is added to a direct message');
     notMeeting(chat);
     if (!this.isIn(chat, by.id)) throw new Refused(403, 'not-member', 'You are not in this room');
     if (chat.archived_at !== null) throw new Refused(410, 'archived', 'This room is archived');
@@ -611,7 +610,10 @@ export class Chats {
     if (people.length) {
       transaction(this.db, () => {
         const rev = this.nextRev();
-        for (const person of people) this.enter(chat.id, person, by.id, rev);
+        for (const person of people) {
+          this.enter(chat.id, person, by.id, rev);
+          if (chat.kind === 'public') this.startRead(chat, person);
+        }
       });
       this.changed(chat);
     }
@@ -619,9 +621,9 @@ export class Chats {
   }
 
   /**
-   * Leaves a room, or takes someone out of a private one: whoever opened it and its space's managers
-   * do. No one leaves the general room, nor a direct message, which is hidden instead; a public room
-   * anyone in its space joins again, so no one is taken out of it.
+   * Leaves a room, or takes someone out of it: whoever opened it and its space's managers do. No one
+   * leaves the general room, nor a direct message, which is hidden instead. Someone taken out of a
+   * public room still sees it, and may join it again.
    */
   leave(by: Account, id: string, account: string) {
     const chat = this.see(id, by.id);
@@ -629,7 +631,6 @@ export class Chats {
     notMeeting(chat);
     if (chat.general) throw new Refused(409, 'general', 'Everyone in a space is in its general room');
     if (account !== by.id) {
-      if (chat.kind !== 'private') throw new Refused(400, 'not-private', 'People are taken out of a private room; a public one they leave');
       if (chat.created_by !== by.id && !this.spaces.manages(chat.space_id!, by)) throw new Refused(403, 'not-allowed', 'Only whoever opened the room and the managers of its space take people out');
       if (chat.archived_at !== null) throw new Refused(410, 'archived', 'This room is archived');
     }
@@ -1452,6 +1453,11 @@ export class Chats {
          ON CONFLICT (chat_id, account_id) DO UPDATE SET left_at = NULL, rev = excluded.rev, joined_at = CASE WHEN chat_members.left_at IS NULL THEN chat_members.joined_at ELSE excluded.joined_at END`,
       )
       .run(chat, account, by, this.now(), rev);
+  }
+
+  /** What was written in a public room before someone came into it is not new to them: only what comes after counts. */
+  private startRead(chat: ChatRow, account: string) {
+    this.db.prepare('UPDATE chat_members SET read_seq = ? WHERE chat_id = ? AND account_id = ?').run(chat.last_seq, chat.id, account);
   }
 
   private inSpace(space: string, account: string): boolean {

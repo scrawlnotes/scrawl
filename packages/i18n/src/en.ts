@@ -3565,6 +3565,7 @@ export const en = {
   'chat.removeFrom': 'Remove from {name}',
   'chat.removeTitle': 'Remove {person} from {name}?',
   'chat.removeText': 'They will no longer see it. Anyone in it can add them back.',
+  'chat.removeTextPublic': 'They can still find it, read it and join again.',
   'chat.archiveRoom': 'Archive room',
   'chat.unarchiveRoom': 'Unarchive room',
   'chat.archiveTitle': 'Archive {name}?',

@@ -262,6 +262,8 @@ async function newRoom(page: Page, phone: boolean, name: string) {
     await sheet.getByRole('textbox', { name: 'Name' }).fill(name);
     await sheet.getByRole('button', { name: 'Next' }).click();
     await sheet.getByRole('button', { name: 'Create' }).click();
+    // The space's owner could be added.
+    await page.getByRole('button', { name: 'Skip' }).click();
     return expect(sheet).toHaveCount(0);
   }
   await page.getByRole('button', { name: 'Chat', exact: true }).click();
@@ -314,6 +316,62 @@ test('a private room’s people: everyone in the space is offered, over the wind
   await app.keyboard.press('Escape');
   await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+test('a public room’s people are added as it is opened and after, and taken out by whoever opened it', async ({ app, phone }) => {
+  const space = await spaceWithInvite('Rooms');
+  await joinByLink(await invite(space.id), person('Ben'));
+  await joinByLink(await invite(space.id), person('Cem'));
+  await joinSpace(app, space.link, person('Ada'), phone);
+  if (phone) {
+    await newRoom(app, phone, 'mobile');
+    await expect(app.locator('.chp-mid')).toContainText('1 person');
+    await app.getByRole('button', { name: 'Info', exact: true }).click();
+    await app.getByRole('button', { name: /^People/ }).click();
+    await app.getByRole('button', { name: 'Add', exact: true }).click();
+    const sheet = app.getByRole('dialog', { name: 'Add people' });
+    for (const name of ['Ben', 'Cem']) await sheet.getByText(name, { exact: true }).click();
+    await app.screenshot({ path: 'results/public-people-phone-add.png' });
+    await sheet.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+  } else {
+    await app.getByRole('button', { name: 'Chat', exact: true }).click();
+    await app.locator('.gadd[aria-label="Add"]').first().click();
+    await app.getByRole('menuitem', { name: 'New room…' }).click();
+    const dialog = app.getByRole('dialog', { name: 'New room' });
+    await dialog.locator('.ch-name input').fill('mobile');
+    await expect(dialog.getByRole('radio', { name: /Public/ })).toBeChecked();
+    await dialog.getByRole('textbox', { name: 'Add people' }).click();
+    await app.getByRole('option', { name: 'Ben' }).click();
+    await app.keyboard.press('Escape');
+    await app.screenshot({ path: 'results/public-people-new.png' });
+    await dialog.getByRole('button', { name: 'Create' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(app.locator('.ch-head .ppl')).toHaveText('2');
+    await app.locator('.ch-intro').getByRole('button', { name: 'Add people' }).click();
+    const info = app.getByRole('dialog', { name: 'mobile' });
+    await info.getByRole('button', { name: 'Add people' }).click();
+    await info.getByRole('textbox', { name: 'Add people' }).click();
+    await app.getByRole('option', { name: 'Cem' }).click();
+    await app.keyboard.press('Escape');
+    await info.getByRole('button', { name: 'Add', exact: true }).click();
+  }
+  const people = app.locator('.ch-person');
+  await expect(people).toHaveCount(3);
+  await app.screenshot({ path: `results/public-people${phone ? '-phone' : ''}.png` });
+
+  const cem = people.filter({ hasText: 'Cem' });
+  if (phone) {
+    await cem.click();
+    await app.getByRole('menuitem', { name: 'Remove from #mobile' }).click();
+  } else {
+    await cem.hover();
+    await cem.getByRole('button', { name: 'Remove' }).click();
+  }
+  await expect(app.getByText('They can still find it, read it and join again.')).toBeVisible();
+  await app.screenshot({ path: `results/public-people-remove${phone ? '-phone' : ''}.png` });
+  await app.getByRole('button', { name: 'Remove', exact: true }).last().click();
+  await expect(people).toHaveCount(2);
 });
 
 test('a room’s Info is cards: Rename room and Edit topic in a window, Settings deletes it after a box is ticked', async ({ app, phone }) => {

@@ -395,6 +395,8 @@ class OneServer {
           let more = true;
           while (more) {
             const changes = await this.ask();
+            // A public room this person was taken out of, or left on another device, is not new to them.
+            for (const room of changes.joinable ?? []) if (this.state.chats.some((each) => each.id === room.id)) seeRoom(this.url, room.id);
             const was = this.state.visiting;
             const now = was && changes.joinable?.find((each) => each.id === was.id);
             // Deleted, archived or made private while it was read: it is not there to read any more.
@@ -747,7 +749,7 @@ class OneServer {
     if (this.state.visiting?.id === chat) this.set({ visiting: null });
   }
 
-  /** Takes someone out of a private room: whoever opened it and its space's managers do. */
+  /** Takes someone out of a room: whoever opened it and its space's managers do. */
   takeOut(chat: string, account: string) {
     return this.made(this.client.leave(chat, account));
   }

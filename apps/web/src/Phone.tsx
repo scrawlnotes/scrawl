@@ -1862,7 +1862,7 @@ export function Phone(props: PhoneProps) {
       );
     }
     if (page.kind === 'chatPart') {
-      // People has Add in its bar, as Slack's Members: a private room's space's people.
+      // People has Add in its bar, as Slack's Members: the people of the room's space.
       const server = chat.servers.find((each) => each.url === page.url);
       const room = server?.chats.find((each) => each.id === page.chat);
       const add = page.tab === 'people' && server && room && canAddPeople(server, room) ? { label: t('chat.add'), run: () => setAddingTo({ url: page.url, chat: page.chat }) } : null;
