@@ -71,17 +71,17 @@ Bugün Connect a server… Add space'in üstünde ayrı bir pencere açar; kurul
 
 ### 2.7 Personal moved
 
-Kişisel space başka bir cihazda taşındıysa bu cihaz eski yerle sync'i durdurur. Durum çubuğunda sarı "Personal moved", telefonda Sync satırında uyarı işaretiyle "Moved". Kişisel space'in sayfasında ve sync sayfasında açıklama: "<Cihaz> moved it to <yer> on <gün>, and syncing here stopped." ve Move this device too (telefonda Move this phone too). Düğme 2.4'teki pencereyi yeni yer ve oradaki space seçili açar; bu cihaz o hesapta değilse önce giriş adımı gelir. Not: "What is on this device and not there yet goes with it." Eski kopyanın kutusu burada yoktur; o karar taşıyan cihazındı.
+Kişisel space başka bir cihazda taşındıysa bu cihaz eski yerle sync'i durdurur. Durum çubuğunda sarı "Personal moved", telefonda Sync satırında uyarı işaretiyle "Moved". Kişisel space'in sayfasında ve sync sayfasında açıklama: "<Cihaz> moved it to <yer> on <gün>, and syncing here stopped." ve Move this device too (telefonda Move this phone too). Düğme 2.4'teki pencereyi yeni yer ve oradaki space seçili açar; bu cihaz o hesapta değilse önce giriş adımı gelir. Not: "What is on this device and not there yet goes with it." Eski kopyanın kutusu burada yoktur; o karar taşıyan cihazındı. Taşındıktan sonra eski yere ilk kez bağlanan cihaz da aynı ekranı görür, hiçbir şey inmeden. Yanındaki Stop syncing… ile bırakıp aynı yere yeniden bağlanan cihaz orayı bilerek seçmiştir, bir daha durdurulmaz.
 
 ## 3. Veri
 
 ### 3.1 Cihazda
 
-Kişisel space'in bağlantısı bugünkü gibi `scrawl.sync`'tedir (`Connection`): `provider` `'onedrive' | 'server'`. Sunucuda `folder.id` space'in id'si, `server` adresi. `since`: cihazın bu yere ne zamandan beri bağlı olduğu; izlerken izlenen işaretin zamanı. Taşınınca yeni bağlantı eskisinin yerine yazılır, eski yerin sync durumu (`.scrawl/sync-state.json`, `.scrawl/sync-base`) silinir; yeni yerde ilk tur iki tarafı birleştirir.
+Kişisel space'in bağlantısı bugünkü gibi `scrawl.sync`'tedir (`Connection`): `provider` `'onedrive' | 'server'`. Sunucuda `folder.id` space'in id'si, `server` adresi. `since`: bu yere bağlanırken cihazın bildiği son taşımanın zamanı; izlerken izlenen işaretin zamanı. Cihaza söylenen ya da cihazın kendi yaptığı son taşıma `scrawl.syncMoveTold`'da durur, hiç yoksa `since` 0'dır ve yerdeki her işaret sayılır (1 Ocak 2027: önce bağlanma anıydı; taşındıktan sonra kurulan bir cihaz eski klasöre bağlanınca işareti atlayıp eski kopyayla sync oluyordu). Taşınınca yeni bağlantı eskisinin yerine yazılır, eski yerin sync durumu (`.scrawl/sync-state.json`, `.scrawl/sync-base`) silinir; yeni yerde ilk tur iki tarafı birleştirir.
 
 ### 3.2 Taşındı işareti: `.scrawl/moved/<zaman>.json`
 
-Eski yere yazılır, her taşımada yeni bir dosya, adı taşındığı an (milisaniye). Böylece bir işaretin üstüne yazılmaz, aynı yere geri taşınınca eskisiyle yenisi karışmaz. İşaretler sync'lenmez (`isSynced` dışında); motor onları turdan önce okur:
+Eski yere yazılır, her taşımada yeni bir dosya, adı taşındığı an (milisaniye). Böylece bir işaretin üstüne yazılmaz, aynı yere geri taşınınca eskisiyle yenisi karışmaz. Geri taşınan yerdeki eski işaretleri taşıyan cihaz ilk turdan sonra siler (`clearMarks`), yoksa oraya yeni bağlanan cihaz başka yere gönderilirdi. İşaretler sync'lenmez (`isSynced` dışında); motor onları turdan önce okur:
 
 ```json
 {

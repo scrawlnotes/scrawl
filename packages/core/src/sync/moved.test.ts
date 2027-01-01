@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MemoryFs, type VaultFs } from '../fs';
 import { type SyncDevice, syncOnce } from './engine';
-import { clearLeftPlace, type MovedMark, movedPath, parseMoved, serializeMoved } from './moved';
+import { clearLeftPlace, clearMarks, type MovedMark, movedPath, parseMoved, serializeMoved } from './moved';
 import { MemoryRemote, RemoteMoved } from './remote';
 
 // A personal space that moved on another device (design/spaces.md 3.2): its mark in the old place
@@ -56,6 +56,15 @@ describe('a personal space that moved', () => {
     await run(phone, remote, SINCE);
     expect(await phone.readText('Home/Plans.md')).toBe('Paint the hall\n');
     expect((await phone.list('.scrawl')).map((entry) => entry.path)).not.toContain('.scrawl/moved');
+  });
+
+  it('takes the marks away from a place it moved back to, and nothing else', async () => {
+    const { remote, phone } = await synced();
+    await remote.write(movedPath(MARK.at), new Blob([serializeMoved(MARK)]), null);
+    await clearMarks(remote);
+    expect(remote.paths().filter((path) => path.startsWith('.scrawl/moved'))).toEqual([]);
+    expect(await remote.text('Home/Groceries.md')).toBe('Milk\n');
+    expect(await refusal(run(phone, remote, 0))).toBeNull();
   });
 
   it('looks for no mark in a shared space', async () => {

@@ -242,6 +242,9 @@ export function SyncRow({ sync, service, onFirst, onPlace, onStop, onFollow }: S
           <button type="button" className="st-btn go" onClick={onFollow}>
             {t('personal.follow')}
           </button>
+          <button type="button" className="st-btn stop" onClick={onStop}>
+            {t('personal.stopDots')}
+          </button>
         </span>
       </div>,
     );

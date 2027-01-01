@@ -1,6 +1,7 @@
 import {
   changedHere,
   clearLeftPlace,
+  clearMarks,
   foldersNest,
   inSpace,
   localPath,
@@ -62,6 +63,8 @@ const RECOUNT_MS = 3000;
 const CONNECTION = 'scrawl.sync';
 /** The place the personal space left, its copy there to be deleted once the new place has had a turn. */
 const CLEAR = 'scrawl.syncClear';
+/** When the newest move of the personal space this device was told of, or made, was: a place left before it is connected to on purpose. */
+const TOLD = 'scrawl.syncMoveTold';
 const DEVICE = 'scrawl.device';
 /** What the engine and the adapter keep of a connection, all on the device. */
 const STATE_FILES = ['.scrawl/sync-state.json', '.scrawl/sync-base'];
@@ -92,11 +95,13 @@ export interface Connection {
   /** On a server: its address. */
   server?: string;
   /**
-   * The personal space: since when this device syncs with this place, in milliseconds. A mark of
-   * the space moving away left before it is of a move this device followed or chose past; one
-   * left after it stops the turn. Kept without it, every mark counts.
+   * The personal space: the move this device knew of when it connected to this place, by when it
+   * was made, in milliseconds. A mark of the space moving away left by then is of a move this
+   * device followed or chose past; one left after it stops the turn. Kept without it, every mark counts.
    */
   since?: number;
+  /** The personal space moved here from this device: the marks it once left here go after the first turn. */
+  arrived?: boolean;
 }
 
 /** Where a connection leads, as a mark or the list of spaces says it. */
@@ -757,7 +762,10 @@ export class SyncService {
       });
       unit.missed = false;
       // The personal space's first turn in a new place went through: the copy it left goes now, asked for.
-      if (unit.space === null) void this.clearLeft();
+      if (unit.space === null) {
+        void this.clearLeft();
+        if (connection?.arrived) void this.clearOwnMarks(connection);
+      }
     } catch (error) {
       window.clearTimeout(timer);
       if (unit.gone || unit.connection !== connection) return;
@@ -775,7 +783,10 @@ export class SyncService {
       else if (error instanceof RemoteSignedOut) this.change(unit, { phase: 'signedOut', why: this.signedOutWhy(unit, false, error.notYet), turn, lastDone });
       else if (error instanceof RemoteFolderGone) this.change(unit, { phase: 'folderGone', why: error.removed ? 'removed' : null, turn, lastDone });
       // Moved on another device: nothing was done, and no turn goes until this device follows.
-      else if (error instanceof RemoteMoved) this.change(unit, { phase: 'moved', moved: error.mark, turn, lastDone });
+      else if (error instanceof RemoteMoved) {
+        write(TOLD, Math.max(read<number>(TOLD) ?? 0, error.mark.at));
+        this.change(unit, { phase: 'moved', moved: error.mark, turn, lastDone });
+      }
       // A newer version synced it: nothing was done, and no turn goes until this one is updated.
       else if (error instanceof RemoteNeedsNewer) this.change(unit, { phase: 'update', why: error.level === null ? 'server' : null, turn, lastDone });
       else this.change(unit, { phase: 'failed', error: error instanceof Error ? error.message : String(error), turn, lastDone });
@@ -876,7 +887,7 @@ export class SyncService {
    * Connects the personal space to a folder of the drive and starts its first turn: what is in
    * both is put together, nothing lost. Whatever was kept of an earlier connection goes first.
    */
-  /** `since`: following a move made on another device, when it was made; else now. */
+  /** `since`: following a move made on another device, when it was made; else the last one this device was told of. */
   async connect(account: Connection['account'], folder: Connection['folder'], since?: number) {
     // The stand-in drive forgets everything on reload, so its connection is not kept either.
     await this.attach({ provider: 'onedrive', vault: vaultKey(), account, folder, ...(since !== undefined && { since }) }, !oneDrive().fake);
@@ -921,7 +932,8 @@ export class SyncService {
     const mark: MovedMark = { to: sourceOf(to), by: this.snapshot.device.name, at };
     await this.storeFor(unit).write(movedPath(at), new Blob([serializeMoved(mark)]), null);
     write(CLEAR, deleteLeft ? from : null);
-    await this.attach({ ...to, vault: vaultKey(), since: at }, to.provider === 'server' || !oneDrive().fake);
+    write(TOLD, at);
+    await this.attach({ ...to, vault: vaultKey(), since: at, arrived: true }, to.provider === 'server' || !oneDrive().fake);
   }
 
   /** One more turn of a space after the one running, which must go through: else a failure saying so, with the place by name. */
@@ -943,9 +955,7 @@ export class SyncService {
     if (!left || this.clearing) return;
     this.clearing = true;
     try {
-      // A store of its own: what the drive's store keeps of a folder is not the new place's to hold.
-      const store = left.server ? serverRemote(left.server, left.folder.id) : oneDrive().remote(left.folder.id, new MemoryFs(), left.folder.drive);
-      await clearLeftPlace(store);
+      await clearLeftPlace(this.storeAt(left));
       write(CLEAR, null);
     } catch {
       // Unreached now: it goes on after the next turn.
@@ -956,11 +966,27 @@ export class SyncService {
 
   private clearing = false;
 
+  /** Takes away the marks the personal space once left in the place it has moved back to: after the first turn, as until then the place may hold less than the devices stopped by them. */
+  private async clearOwnMarks(connection: Connection) {
+    try {
+      await clearMarks(this.storeAt(connection));
+      delete connection.arrived;
+      if (keptConnection()?.folder.id === connection.folder.id) write(CONNECTION, connection);
+    } catch {
+      // Unreached now: it goes on after the next turn.
+    }
+  }
+
+  /** A store of its own for a place: what the drive's store keeps of a folder is not the synced space's to hold. */
+  private storeAt(place: Connection): RemoteStore {
+    return place.server ? serverRemote(place.server, place.folder.id) : oneDrive().remote(place.folder.id, new MemoryFs(), place.folder.drive);
+  }
+
   private async attach(connection: Connection, keep: boolean) {
     const vault = this.vault;
     if (!vault) return;
     await this.forgetState(vault);
-    connection = { ...connection, since: connection.since ?? Date.now() };
+    connection = { ...connection, since: connection.since ?? read<number>(TOLD) ?? 0 };
     if (keep) write(CONNECTION, connection);
     const old = this.units.get(PERSONAL);
     if (old) old.gone = true;

@@ -57,7 +57,7 @@ export {
   withMentions,
   withMessages,
 } from './chat';
-export { clearLeftPlace, MOVED_DIR, type MovedMark, movedAt, movedPath, parseMoved, serializeMoved } from './moved';
+export { clearLeftPlace, clearMarks, MOVED_DIR, type MovedMark, movedAt, movedPath, parseMoved, serializeMoved } from './moved';
 export { type Merged, mergeFile, mergeKindOf, mergeText } from './merge-files';
 export { canonical } from './merge-records';
 export { GRAPH, GraphError, type GraphOptions, OneDriveAccount, type OneDriveFolder, OneDriveRemote, oneDriveTakes } from './onedrive';

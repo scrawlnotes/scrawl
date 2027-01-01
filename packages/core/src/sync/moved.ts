@@ -49,6 +49,12 @@ export async function clearLeftPlace(store: RemoteStore): Promise<void> {
   }
 }
 
+/** Takes away the marks left in a place the personal space has moved back to: it is there again, and a device connecting to it is not sent on. */
+export async function clearMarks(store: RemoteStore): Promise<void> {
+  const listing = await store.changes(null);
+  for (const entry of listing.changed) if (entry.kind === 'file' && movedAt(entry.path) !== null) await store.remove(entry.path, entry.tag);
+}
+
 /** A mark as it was written; null when it is not one. */
 export function parseMoved(text: string): MovedMark | null {
   try {
