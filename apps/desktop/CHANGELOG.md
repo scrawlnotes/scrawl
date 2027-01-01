@@ -2,6 +2,13 @@
 
 The desktop app's versions. The notes of each go on its GitHub release and into the app's update.
 
+## 0.1.61
+
+Notifications in the iPhone app.
+
+- Messages, mentions, cards and tasks notify you with Scrawl closed, and a tap opens what each is of.
+- A message's notification has Reply and Mark as read. Those of one conversation come together.
+
 ## 0.1.60
 
 Calendar says it is reading your calendars, rather than that a day is empty.

@@ -1,8 +1,9 @@
 //! What is the iPhone's own (design/mobile.md): the folder the app shares with its extensions,
-//! Apple's sign-in window, the link that starts the app, and the phone's light tap.
+//! Apple's sign-in window, the link that starts the app, the phone's light tap, and its notifications.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
+use std::ptr::NonNull;
 use std::sync::OnceLock;
 
 use block2::RcBlock;
@@ -140,4 +141,45 @@ pub fn haptic(app: tauri::AppHandle) {
             let _: () = msg_send![&tap, impactOccurred];
         }
     });
+}
+
+/// The app's side of notifications, in Swift (gen/apple/Push/ScrawlPush.swift): found by its name,
+/// as only the app has it and not this library.
+fn notifications() -> Option<&'static AnyClass> {
+    AnyClass::get(c"ScrawlPush")
+}
+
+/// Listens for taps on notifications, which open their place as a link does. Called once the app is
+/// built and before it runs: a tap can start it.
+pub fn start_notifications(app: &tauri::AppHandle) {
+    let Some(push) = notifications() else { return };
+    let app = app.clone();
+    let opened = RcBlock::new(move |link: NonNull<NSString>| {
+        // SAFETY: a string, alive for the call.
+        crate::links::opened(&app, [unsafe { link.as_ref() }.to_string()]);
+    });
+    // SAFETY: `+start:` takes this block and keeps a copy of it.
+    let _: () = unsafe { msg_send![push, start: &*opened] };
+}
+
+/// Asks the phone about its notifications, as notify.ts has it: `what`, with its input and its answer as JSON.
+#[tauri::command]
+pub async fn notifications_ask(what: String, input: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
+    let (tell, mut told) = tauri::async_runtime::channel::<Result<String, String>>(1);
+    {
+        let push = notifications().ok_or("No notifications here")?;
+        let done = RcBlock::new(move |answer: *mut NSString, error: *mut NSString| {
+            // SAFETY: one of the two is a string, alive for the call.
+            let outcome = match unsafe { (answer.as_ref(), error.as_ref()) } {
+                (Some(answer), _) => Ok(answer.to_string()),
+                (None, error) => Err(error.map(|error| error.to_string()).unwrap_or_default()),
+            };
+            let _ = tell.try_send(outcome);
+        });
+        let input = NSString::from_str(&input.unwrap_or_default().to_string());
+        // SAFETY: `+ask:input:done:` takes two strings and this block, goes to the main thread itself and calls it once.
+        let _: () = unsafe { msg_send![push, ask: &*NSString::from_str(&what), input: &*input, done: &*done] };
+    }
+    let answer = told.recv().await.ok_or("No answer")??;
+    serde_json::from_str(&answer).map_err(|e| e.to_string())
 }

@@ -727,6 +727,8 @@ pub fn run() {
             links::links_take,
             #[cfg(target_os = "ios")]
             mobile::haptic,
+            #[cfg(target_os = "ios")]
+            mobile::notifications_ask,
             cloud::token_request,
             cloud::secret_get,
             cloud::secret_set,
@@ -771,6 +773,8 @@ pub fn run() {
         .expect("error while running Scrawl");
     #[cfg(target_os = "ios")]
     mobile::keep_starting_link();
+    #[cfg(target_os = "ios")]
+    mobile::start_notifications(app.handle());
     app.run(|_app, event| match event {
             #[cfg(desktop)]
             tauri::RunEvent::ExitRequested { .. } => update::on_exit(_app),

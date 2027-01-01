@@ -79,6 +79,12 @@ the machine only; its key is made on the first start and kept in `/data/livekit-
 LiveKit warns at start when the machine's UDP buffer is small; for large meetings raise it on the
 machine with `sysctl -w net.core.rmem_max=5000000` (and the same line in `/etc/sysctl.conf`).
 
+## Notifications
+
+A browser's notifications go through its maker's push service, the iPhone app's through Scrawl's relay,
+`push.scrawlwork.com`, and Apple. The server seals them first: neither can read them. There is nothing
+to set up; the machine only has to reach those addresses.
+
 ## Agents
 
 Claude, ChatGPT, Gemini, Claude Code, Codex, Cursor and Antigravity reach a space on this server at `https://<your server>/mcp` (MCP, Streamable HTTP). Each person signs in with their own account on the server's own page; the agent then sees and changes the spaces that person is in, as they would, and every change carries the agent's and the person's names. The app's Settings › Agents gives each of these steps with the values to copy.

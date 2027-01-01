@@ -1,0 +1,20 @@
+// The iPhone app's notifications on their way to Apple, at push.scrawlwork.com (design/mobile.md 4.2).
+// Apple's key is a secret, set with `wrangler secret put APNS_KEY`, never written here.
+// Published with `pnpm --filter @scrawlnotes/push run release`.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "scrawl-push",
+  "compatibility_date": "2026-10-09",
+  "main": "./src/index.ts",
+  "vars": {
+    "APNS_KEY_ID": "5AYJNZGZGA",
+    "APNS_TEAM_ID": "ZDTWBUUYUS"
+  },
+  // Only Apple's sign-in, shared by the Worker's copies: Apple refuses one renewed more often than every 20 minutes.
+  "kv_namespaces": [{ "binding": "KEPT" }],
+  // It keeps no logs: the phones' addresses pass through it.
+  "observability": { "enabled": false },
+  "routes": [{ "pattern": "push.scrawlwork.com", "custom_domain": true }],
+  "workers_dev": false,
+  "send_metrics": false
+}

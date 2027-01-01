@@ -42,7 +42,7 @@ import { type Hit, type HitFilters, useMessageSearch } from './messageSearch';
 import { hostOf } from './servers';
 import { Sheet, suppressClick } from './sheets';
 import { ITEM_DRAG_TYPE } from './Sidebar';
-import { clipboardFilesOnDesktop, isDesktop, isTauri, openUrlOnDesktop } from './storage';
+import { clipboardFilesOnDesktop, inFront, isDesktop, isTauri, openUrlOnDesktop } from './storage';
 import { isPhone, onIos, pageBox, pageWindow } from './device';
 import { backFromEdge, haptic } from './motion';
 import { CallButtons, CallCard, callIn } from './calls/CallParts';
@@ -857,7 +857,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
   // What is on screen at the end, with the window in front, is read.
   const readNow = () => {
     const box = scroller.current;
-    if (!box || !lastSeq || !chat.joined || document.visibilityState !== 'visible' || !document.hasFocus()) return;
+    if (!box || !lastSeq || !chat.joined || !inFront()) return;
     // The foot of what is drawn is the conversation's end only when the end is drawn.
     if (winNow.current?.to === null && box.scrollHeight - box.scrollTop - box.clientHeight < 40) one?.read(chat.id, lastSeq);
   };

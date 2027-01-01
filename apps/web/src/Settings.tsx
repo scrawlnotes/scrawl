@@ -20,14 +20,14 @@ const Agents = lazy(() => import('./Agents').then((m) => ({ default: m.Agents })
 import { LogsSection } from './Logs';
 import { checkForUpdates, downloadUpdate, releasePage, useAppVersion, useDesktopUpdate } from './desktopUpdate';
 import { APP_VERSION, checkForWebUpdate, PUBLISHED, subscribeUpdate, webUpdatesOn, webUpdateStatus } from './pwa';
-import { type AskOneDrive, isDesktop, type OneDriveAnswer, openUrlOnDesktop } from './storage';
+import { type AskOneDrive, isDesktop, isIosApp, type OneDriveAnswer, openUrlOnDesktop } from './storage';
 import { readAutostart, setAutostart, setBackground, useAutostart, useBackground } from './tray';
 import { store as chatStore } from './chatStore';
 import { type PictureCut, setMyPicture, usePicture } from './pictures';
 import { PictureCrop } from './PictureCrop';
 import { ActionSheet } from './sheets';
 import { faceText, PictureOr } from './ChatFaces';
-import { macRefuses, notifySnapshot, openMacSettings, sendTest, turnOff, turnOn, useNotify } from './notify';
+import { macRefuses, notifySnapshot, openSystemSettings, sendTest, turnOff, turnOn, useNotify } from './notify';
 import type { CalendarState } from './calendarAccount';
 import { CALENDAR_ACCOUNTS, useCalendarAccounts } from './calendars';
 import { removeScrawlCalendar, run as runCalendarSync, syncTarget, useCalendarSync } from './calendarSync';
@@ -395,7 +395,7 @@ function Notifications() {
   };
   let note: MessageKey;
   if (isDesktop) note = /Windows/.test(navigator.userAgent) ? 'notify.showNoteWindows' : /Mac/.test(navigator.userAgent) ? 'notify.showNoteMac' : 'notify.showNote';
-  else if (notify.state === 'blocked') note = 'notify.blocked';
+  else if (notify.state === 'blocked') note = isIosApp ? 'notify.iosBlocked' : 'notify.blocked';
   else if (notify.state === 'homeScreen') note = 'notify.homeScreen';
   else if (notify.state === 'unsupported') note = 'notify.unsupported';
   else note = isPhone() ? 'notify.deviceNotePhone' : 'notify.deviceNote';
@@ -410,7 +410,7 @@ function Notifications() {
           <span>
             {t(isDesktop ? 'notify.show' : isPhone() ? 'notify.phone' : 'notify.device')}
             <small>{t(note)}</small>
-            {failed && <small className="st-bad">{t('notify.failed')}</small>}
+            {failed && <small className="st-bad">{t(isIosApp ? 'notify.iosFailed' : 'notify.failed')}</small>}
             {on && refused && (
               <small className="st-bad" role="status">
                 {t('notify.macRefused')}
@@ -418,10 +418,10 @@ function Notifications() {
             )}
           </span>
         </label>
-        {on && refused && (
+        {((on && refused) || (isIosApp && notify.state === 'blocked')) && (
           <div className="st-test">
-            <button type="button" className="st-btn" onClick={() => void openMacSettings()}>
-              {t('notify.openMacSettings')}
+            <button type="button" className="st-btn" onClick={() => void openSystemSettings()}>
+              {t(isIosApp ? 'notify.openIosSettings' : 'notify.openMacSettings')}
             </button>
           </div>
         )}

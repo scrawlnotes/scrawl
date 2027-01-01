@@ -1393,7 +1393,7 @@ export class Chats {
    * where unless it is a direct message of two; its first 140 characters without Markdown's marks,
    * or what kind of file it is.
    */
-  pushContent(messageId: string, account: string): { title: string; body: string; direct: boolean } | null {
+  pushContent(messageId: string, account: string): { title: string; body: string; direct: boolean; seq: number } | null {
     const row = this.messageRow(messageId);
     if (!row || row.deleted_at !== null) return null;
     const chat = this.row(row.chat_id);
@@ -1410,7 +1410,7 @@ export class Chats {
       else if (file?.type.startsWith('audio/')) body = file.duration !== undefined ? `Voice message · ${Math.floor(file.duration / 60)}:${String(Math.floor(file.duration % 60)).padStart(2, '0')}` : 'Voice message';
       else if (file) body = `File: ${file.name}`;
     }
-    return { title, body: body.length > 140 ? `${body.slice(0, 139)}…` : body, direct: chat.kind === 'direct' };
+    return { title, body: body.length > 140 ? `${body.slice(0, 139)}…` : body, direct: chat.kind === 'direct', seq: row.seq };
   }
 
   /** The name of the space a room is in; none for a direct message or a meeting's. */

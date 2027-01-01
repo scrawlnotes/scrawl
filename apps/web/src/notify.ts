@@ -21,6 +21,10 @@ import { isDesktop, isIosApp } from './storage';
 const CHOICE = 'scrawl.notify';
 /** The chat lists' "Get notified" closed with ×: it does not come back on this device. */
 const BANNER = 'scrawl.notifyBanner';
+/** The iPhone app's "Remove that one" closed with ×. */
+const OLD = 'scrawl.notifyOld';
+/** The iPhone app's address the servers were given, to take back when notifications are turned off. */
+const ENDPOINT = 'scrawl.notifyEndpoint';
 /** How long a message waits while Scrawl is in use on another of the person's devices (design/chat.md, 6.3). */
 const ELSEWHERE_MS = 60_000;
 
@@ -34,6 +38,8 @@ export interface NotifySnapshot {
   state: NotifyState;
   /** Whether the chat lists say "Get notified of new messages": off here, and not closed. */
   banner: boolean;
+  /** Whether the chat lists say to remove the web app from the Home Screen: on in the iPhone app, and not closed. */
+  old: boolean;
   /** Turning them on or off, which asks the browser and the servers. */
   busy: boolean;
 }
@@ -55,14 +61,23 @@ const write = (key: string, value: string) => {
 
 const canPush = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
+/** The iPhone app's own notifications (design/mobile.md 4; gen/apple/Push/ScrawlPush.swift). */
+const onPhone = <T = null>(what: string, input?: unknown) => invoke<T>('notifications_ask', { what, input });
+/** Whether the iPhone lets the app show notifications, as it last said. */
+let phoneSays: 'on' | 'off' | 'blocked' = 'off';
+async function askPhone() {
+  if (!isIosApp) return;
+  phoneSays = await onPhone<typeof phoneSays>('state').catch(() => phoneSays);
+  changed();
+}
+
 let busy = false;
-let snapshot: NotifySnapshot = { state: 'off', banner: false, busy: false };
+let snapshot: NotifySnapshot = { state: 'off', banner: false, old: false, busy: false };
 const listeners = new Set<() => void>();
 
 function stateNow(): NotifyState {
   if (isDesktop) return read(CHOICE) === 'off' ? 'off' : 'on';
-  // Push to the iOS app goes through Apple, design/mobile.md 4: it is not there yet.
-  if (isIosApp) return 'unsupported';
+  if (isIosApp) return phoneSays === 'on' && read(CHOICE) !== 'on' ? 'off' : phoneSays;
   if (onIos() && !standalone()) return 'homeScreen';
   if (!canPush()) return 'unsupported';
   if (Notification.permission === 'denied') return 'blocked';
@@ -72,8 +87,10 @@ function stateNow(): NotifyState {
 function changed() {
   const state = stateNow();
   const banner = (state === 'off' || state === 'homeScreen') && read(BANNER) !== 'closed';
-  if (state === snapshot.state && banner === snapshot.banner && busy === snapshot.busy) return;
-  snapshot = { state, banner, busy };
+  // Its notifications would come beside this app's (design/mobile.md 4.1).
+  const old = isIosApp && state === 'on' && read(OLD) !== 'closed';
+  if (state === snapshot.state && banner === snapshot.banner && old === snapshot.old && busy === snapshot.busy) return;
+  snapshot = { state, banner, old, busy };
   for (const listener of listeners) listener();
 }
 
@@ -90,7 +107,7 @@ export const useNotify = () => useSyncExternalStore(subscribe, notifySnapshot);
 
 /** The chat lists' banner closed: not again on this device. */
 export function closeBanner() {
-  write(BANNER, 'closed');
+  write(snapshot.old ? OLD : BANNER, 'closed');
   changed();
 }
 
@@ -133,6 +150,15 @@ const given = new Set<string>();
 async function subscribeTo(url: string) {
   const one = store.server(url);
   if (!one) return;
+  if (isIosApp) {
+    // To the server the phone is a browser whose push service is Scrawl's relay to Apple (apps/push).
+    const phone = await onPhone<{ endpoint: string; p256dh: string; auth: string } | null>('subscribe');
+    if (!phone) throw new Error('Not allowed');
+    await one.client.subscribePush({ endpoint: phone.endpoint, keys: { p256dh: phone.p256dh, auth: phone.auth } });
+    write(ENDPOINT, phone.endpoint);
+    given.add(url);
+    return;
+  }
   const registration = await active(await navigator.serviceWorker.register('/push-sw.js', { scope: scopeOf(url) }));
   // register() keeps the worker it has, and no page of the app is in its scope to bring a new one:
   // without this a worker from before cards' and tasks' notices opened the app at its start for them.
@@ -172,7 +198,13 @@ export async function turnOn(): Promise<'on' | 'off' | 'blocked' | 'failed'> {
   busy = true;
   changed();
   try {
-    const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (isIosApp) {
+      // The iPhone asks with its own window, the first time only.
+      const phone = await onPhone('subscribe');
+      await askPhone();
+      if (!phone) return phoneSays === 'blocked' ? 'blocked' : 'off';
+    }
+    const permission = isIosApp || Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     if (permission !== 'granted') return permission === 'denied' ? 'blocked' : 'off';
     write(CHOICE, 'on');
     const results = await Promise.allSettled(pushServers().map((server) => subscribeTo(server.url)));
@@ -198,6 +230,11 @@ export async function turnOff() {
   busy = true;
   changed();
   try {
+    if (isIosApp) {
+      const endpoint = read(ENDPOINT);
+      if (endpoint) await Promise.all(pushServers().map((server) => store.server(server.url)?.client.unsubscribePush(endpoint).catch(() => undefined)));
+      await onPhone('off').catch(() => undefined);
+    }
     for (const { registration, url } of await registrations()) {
       const subscription = await registration.pushManager.getSubscription().catch(() => null);
       if (subscription && url) await store.server(url)?.client.unsubscribePush(subscription.endpoint).catch(() => undefined);
@@ -214,8 +251,8 @@ export async function turnOff() {
 /** Whether macOS keeps the desktop app's notifications from showing: they are sent all the same, and nobody sees them. */
 export const macRefuses = (): Promise<boolean> => (isDesktop ? invoke<boolean>('alerts_refused').catch(() => false) : Promise.resolve(false));
 
-/** Opens Scrawl's page in macOS's notification settings. */
-export const openMacSettings = () => invoke('alerts_settings');
+/** Opens Scrawl's page in the notification settings of macOS or of the iPhone. */
+export const openSystemSettings = () => (isIosApp ? onPhone('settings') : invoke('alerts_settings'));
 
 /** Sends a test notification here: on a computer the app shows it; in a browser the first server sends it. Whether it went. */
 export async function sendTest(): Promise<boolean> {
@@ -357,6 +394,7 @@ function heardNotice(url: string, notice: ChatNoticeEvent) {
     return;
   }
   if (!store.inUse()) return;
+  if (isIosApp) return void onPhone('show', { title: notice.title, body: notice.body, server: url, href: notice.href, tag: notice.tag, space: notice.space, item: notice.item }).catch(() => undefined);
   void registrations()
     .then((found) => {
       const registration = found.find((each) => each.url === url)?.registration;
@@ -384,6 +422,7 @@ export function callAlert(url: string, call: string, chat: string, title: string
 /** A call's notification goes: answered, said no to, or over. */
 export function callAlertGone(url: string, call: string) {
   if (isDesktop) return void invoke('chat_unnotify', { tag: `call:${call}`, group: groupOf(url) }).catch(() => undefined);
+  if (isIosApp) return void takeAwayOnPhone((data) => data.server === url && data.call === call);
   // A phone's, from its server's push, where Scrawl hears of it.
   void registrations()
     .then(async (found) => {
@@ -413,6 +452,12 @@ function heardOpened(url: string, opened: ChatOpenedEvent) {
     }
     return;
   }
+  if (isIosApp) {
+    return void takeAwayOnPhone((data, shownAt) => {
+      const at = data.server === url && data.space && data.item ? when(data.space, data.item) : null;
+      return at !== null && shownAt <= at;
+    });
+  }
   void registrations()
     .then(async (found) => {
       const registration = found.find((each) => each.url === url)?.registration;
@@ -424,6 +469,16 @@ function heardOpened(url: string, opened: ChatOpenedEvent) {
       }
     })
     .catch(() => undefined);
+}
+
+/** What a server's push says of a notification, as the iPhone keeps it (apps/server/src/push.ts). */
+type OnPhone = { server?: string; chat?: string; reaction?: boolean; call?: string; space?: string; item?: string };
+
+/** Takes away those of the iPhone app's notifications that `goes` says, given when each was shown. */
+async function takeAwayOnPhone(goes: (data: OnPhone, shown: number) => boolean) {
+  const shown = await onPhone<{ id: string; data: OnPhone; at: number }[]>('shown').catch(() => []);
+  const gone = shown.filter((each) => goes(each.data, each.at)).map((each) => each.id);
+  if (gone.length > 0) await onPhone('remove', gone).catch(() => undefined);
 }
 
 /** The notifications of conversations read, here or on another device, go. */
@@ -440,6 +495,12 @@ function takeAwayRead() {
   }
   // A phone hears nothing of what was read elsewhere until Scrawl is open on it: it is then.
   if (document.visibilityState !== 'visible') return;
+  if (isIosApp) {
+    return void takeAwayOnPhone((data) => {
+      const chat = data.reaction ? undefined : servers.find((each) => each.url === data.server)?.chats.find((each) => each.id === data.chat);
+      return !!chat && chat.alerts === 0;
+    });
+  }
   void registrations()
     .then((found) =>
       Promise.all(
@@ -466,6 +527,10 @@ let badged = -1;
 async function badge(count: number) {
   try {
     // Set each time: the push worker changes it too, unseen by this page (it said 2 after both were read on the computer).
+    if (isIosApp) {
+      await onPhone('badge', count);
+      return;
+    }
     if (!isDesktop) {
       if ('setAppBadge' in navigator) await (count > 0 ? navigator.setAppBadge(count) : navigator.clearAppBadge());
       return;
@@ -552,6 +617,8 @@ export function startNotifications() {
   });
   document.addEventListener('visibilitychange', () => {
     changed();
+    // Allowed or blocked in the iPhone's Settings meanwhile.
+    void askPhone().then(keepSubscribed);
     void badge(store.read().alerts);
     takeAwayRead();
   });
@@ -563,4 +630,5 @@ export function startNotifications() {
     .then((status) => status.addEventListener('change', changed))
     .catch(() => undefined);
   changed();
+  void askPhone().then(keepSubscribed);
 }

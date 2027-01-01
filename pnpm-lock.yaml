@@ -44,6 +44,21 @@ importers:
         specifier: ^5.0.3
         version: 5.0.3(@types/node@24.19.2)(vite@8.3.2(@types/node@24.19.2)(esbuild@0.28.1)(yaml@2.8.1))
 
+  apps/push:
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.2
+        version: 24.19.2
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.0.3
+        version: 5.0.3(@types/node@24.19.2)(vite@8.3.2(@types/node@24.19.2)(esbuild@0.28.1)(yaml@2.8.1))
+      wrangler:
+        specifier: 4.143.1
+        version: 4.143.1(@types/node@24.19.2)
+
   apps/server:
     dependencies:
       '@hono/node-server':

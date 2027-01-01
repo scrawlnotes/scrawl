@@ -165,7 +165,7 @@ APNs'in anahtarı uygulamayı yayınlayanda durur, ekiplerin sunucusu tutamaz. B
 - Ayrı bir Worker'dır; `app.scrawlwork.com`'un Worker'ına dokunmaz. Ücretsiz planda günde 100.000 istek ve istek başına 10 ms işlemci; Apple'ı beklerken geçen süre sayılmaz. Sınır aşılırsa fatura çıkmaz, o günün kalanı hata alır (Error 1027).
 - Hiçbir şey yazmaz; yalnız Apple'ın giriş anahtarını (JWT) KV'de tutar. Apple anahtarın 20 dakikadan sık yenilenmesini reddediyor; Worker'ın kopyaları ayrı yaşadığı için ortak yer KV'dir. 50 dakikada bir yenilenir, günde 30 kadar yazma (ücretsiz sınır 1.000).
 - Gizli anahtarlar Worker'ın secret'larında: `APNS_KEY` (.p8), `APNS_KEY_ID`, `APNS_TEAM_ID`; Android gelince `FCM_SERVICE_ACCOUNT`. Repoya girmez.
-- Workers'tan Apple'a HTTP/2 gönderimini henüz denemedim; Workers için yazılmış bir kütüphane düz `fetch()` kullanıyor. Bu, 1. dilimle birlikte denenir: Worker'dan Apple'ın sandbox'ına tek push (kullanıcının Apple hesabından bir push anahtarı, `.p8`, gerekir). Olmazsa aktarıcı bizim sunucuda (İlkbyte, Coolify) küçük bir container olur.
+- Kodu `apps/push`. Dışarıya bir Web Push servisi gibi görünür: telefonun adresi `https://push.scrawlwork.com/apns/<production|sandbox>/<token>`, gövde zaten şifreli gelir, olduğu gibi Apple'a geçer (4.4). Workers'tan Apple'a düz `fetch()` yeter; 1 Ocak 2027'de gerçek bir push'la denendi.
 
 ### 4.3 Şifreleme
 
@@ -177,10 +177,17 @@ APNs'in anahtarı uygulamayı yayınlayanda durur, ekiplerin sunucusu tutamaz. B
 
 ### 4.4 Sunucuda
 
-- Yeni tablo `push_devices`: `token` (anahtar), `platform` (`apns`, `fcm`), `kind` (`alert`, `voip`), `env` (`production`, `sandbox`), `account_id`, `device_id`, `p256dh`, `auth`, `created_at`, `failed_at`. Web aboneliği `push_subscriptions`'ta kalır.
-- `POST /api/v1/push/native`: telefon numaralarını ve açık anahtarını verir; `DELETE` ile çıkar. Cihaz iptal edilince satırları gider.
-- `Push.sender` ikiye ayrılır: web aboneliği `web-push`'la, native cihaz aktarıcıyla. Aktarıcı 410 derse satır silinir (bugünkü 404/410 gibi).
-- `SCRAWL_PUSH_RELAY` ayarı, varsayılanı `https://push.scrawlwork.com`. README ve Help › Server setup bir cümleyle söyler: iPhone ve Android bildirimleri Scrawl'ın aktarıcısından şifreli geçer.
+- Göndermek için değişiklik yok: iPhone uygulaması sunucuya sıradan bir Web Push aboneliği verir (`POST /api/v1/push/subscriptions`), adresi aktarıcınındır. Sunucu bugünkü gibi `web-push` ile şifreler ve yollar; aktarıcı 410 derse abonelik silinir. Ayrı tablo, ayrı yol ve ayar yoktur, eski sunucular da gönderir.
+- Mesaj bildirimine `seq` eklendi (mesajın konuşmadaki sırası): Mark as read oraya kadar okundu der. Eski sunucunun bildiriminde Mark as read bir şeyi okundu yapmaz.
+- VoIP push'un adresi 3. dilimde aynı yolla eklenir.
+- Sunucunun README'si ve gizlilik sayfası bir cümleyle söyler: iPhone uygulamasının bildirimleri Scrawl'ın aktarıcısından şifreli geçer.
+
+### 4.5 Uygulamada
+
+- Swift tarafı `gen/apple/Push` ve `gen/apple/Notify`; Rust onu adıyla bulur (`notifications_ask`).
+- Gönderilemeyen cevap kaybolmaz: "Your reply was not sent" bildirimi metniyle kalır.
+- iOS'a bir bildirimin işlendiği ana thread'de söylenir, yoksa UIKit uygulamayı kapatır.
+- WebView'in sayfası ilk dokunuşa kadar odakta olmadığını söyler (`document.hasFocus()`); önde olup olmadığı `inFront()` ile sorulur.
 
 ## 5. Dışarıdan Scrawl'a
 
@@ -236,7 +243,7 @@ Aynı Tauri projesine Android eklenir; çoğu iş aynıdır. Farklar: bildirim F
 ## 10. Dilimler
 
 1. **Temel:** Tauri iOS, App Group klasörü, Keychain, `isTauri`/`isDesktop` ayrımı, linkler, girişler (2.6), klavye çubuğu, saat şeridi, titreşim, eski sürüm uyarısı (2.7), hesap silme, TestFlight ve CI; aktarıcının tek push denemesi (4.2). Biten (29 Aralık): iskelet, App Group klasörü, Keychain, ayrım, klavye çubuğu, saat şeridinin rengi; simülatörde denendi. Hesap silme 12 Aralık'ta bitti.
-2. **Bildirimler:** aktarıcı Worker'ı, sunucu (`push_devices`, `/push/native`, şifreleme, `SCRAWL_PUSH_RELAY`, ayrı sunucu sürümü), bildirim servisi, Reply ve Mark as read, gruplama; şikâyet ve engelleme (2.9).
+2. **Bildirimler:** aktarıcı Worker'ı, sunucuda `seq` (4.4), bildirim servisi, Reply ve Mark as read, gruplama; şikâyet ve engelleme (2.9).
 3. **Aramalar:** LiveKit Swift SDK, native arama ekranı, ses çıkışı ve ahize, CallKit, VoIP push, başka cihazda açılınca susma. Sonunda ilk App Store başvurusu: gizlilik etiketi, ekran görüntüleri, deneme hesabı (7).
 4. **Dışarıdan giriş:** paylaşma, Siri ve Kısayollar, Action button.
 5. **Uygulama kapalıyken:** widget'lar, Spotlight, arka planda sync denemesi.

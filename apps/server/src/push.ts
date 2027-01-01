@@ -38,6 +38,8 @@ export interface PushPayload {
   server: string;
   chat: string;
   message: string;
+  /** The message's place in its conversation: Mark as read on a phone reads up to it (design/mobile.md 4.1). */
+  seq?: number;
   /** One notification a conversation: the next replaces it. */
   tag: string;
   /** A reaction's: it stays when its conversation is read. */
@@ -274,7 +276,7 @@ export class Push {
     const badge = chats.reduce((sum, each) => sum + each.alerts, 0);
     // A missed call is not unread (design/calls.md 2.6), yet it is one.
     const count = chats.find((each) => each.id === chat)?.alerts || 1;
-    const payload: PushPayload = { title: content.title, body: content.body, badge, count, server: this.server, chat, message, tag: chat };
+    const payload: PushPayload = { title: content.title, body: content.body, badge, count, server: this.server, chat, message, seq: content.seq, tag: chat };
     // The device in use hears it on the live channel.
     const rows = this.subscriptionsOf(account).filter((row) => !this.live.isDeviceActive(row.device_id));
     await Promise.all(rows.map((row) => this.deliver(row, payload, still.mention || content.direct ? 'high' : 'normal')));

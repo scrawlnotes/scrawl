@@ -8,6 +8,8 @@ import { TauriFs } from './tauriFs';
 export const isTauri = '__TAURI_INTERNALS__' in window;
 /** True inside the iOS app (design/mobile.md). An iPad's web view says it is a Mac; no Mac has a touch screen. */
 export const isIosApp = isTauri && (/iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+/** Whether Scrawl is on screen and in front. The iPhone app's page says it has no focus until it is touched, and has only the one window. */
+export const inFront = () => document.visibilityState === 'visible' && (isIosApp || document.hasFocus());
 /** True inside the desktop app: the tray, updates of its own, folders the person chooses. */
 export const isDesktop = isTauri && !isIosApp;
 

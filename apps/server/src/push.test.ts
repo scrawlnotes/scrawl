@@ -96,7 +96,7 @@ describe('push', () => {
     await s.say(s.kaan, general.id, `[@Mert](scrawl:person/${MERT}) can you **look**?`);
     await s.settle();
     expect(s.sent).toHaveLength(1);
-    expect(s.sent[0]).toMatchObject({ endpoint: 'https://push.example.com/mert', urgency: 'high', payload: { title: '💬 #general · Acme · Kaan Arslan', body: '@Mert can you look?', badge: 1, server: URL, chat: general.id, tag: general.id } });
+    expect(s.sent[0]).toMatchObject({ endpoint: 'https://push.example.com/mert', urgency: 'high', payload: { title: '💬 #general · Acme · Kaan Arslan', body: '@Mert can you look?', badge: 1, server: URL, chat: general.id, seq: 2, tag: general.id } });
 
     const dm = (await s.call(s.kaan, 'POST', '/chat/direct', { people: [ELIF] })).body;
     await s.say(s.kaan, dm.id, 'Have you got a minute?');

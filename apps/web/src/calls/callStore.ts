@@ -6,6 +6,7 @@ import { isPhone } from '../device';
 import { callAlert, callAlertGone } from '../notify';
 import { takeAccepted } from '../notificationClicks';
 import { knownServers } from '../servers';
+import { inFront } from '../storage';
 import { historyChanged } from './callHistory';
 import { begin, callSnapshot, connect, ended, isTurn, set, setCall, showCall } from './room';
 
@@ -116,7 +117,7 @@ export function heard(url: string, event: CallEvent) {
     stopRinging();
     set({ ring: { url, call: event.call, chat: event.chat, from: event.from, video: event.video } });
     ringOn();
-    if (!document.hasFocus()) callAlert(url, event.call, event.chat, nameIn(url, event.from), t(event.video ? 'call.incomingVideo' : 'call.incoming'));
+    if (!inFront()) callAlert(url, event.call, event.chat, nameIn(url, event.from), t(event.video ? 'call.incomingVideo' : 'call.incoming'));
   } else if (event.type === 'ring-stop') {
     if (snapshot().ring?.call === event.call) stopRinging(event.why);
   } else {

@@ -24,6 +24,7 @@ import { useSyncExternalStore } from 'react';
 import { measure } from './chatMedia';
 import { seeRoom } from './chatOpened';
 import { knownServers, onServersChanged, serverKey } from './servers';
+import { inFront } from './storage';
 
 // Messaging on this device (design/chat.md, 11.5): for every server it is signed in to that has
 // messaging, the conversations and their latest messages, kept on the device so that Chat opens
@@ -1091,12 +1092,12 @@ class ChatStore {
 
   /** Whether a conversation is on screen here, the window in front. */
   onScreen(url: string, chat: string): boolean {
-    return this.viewing?.url === url && this.viewing.chat === chat && document.visibilityState === 'visible' && document.hasFocus();
+    return this.viewing?.url === url && this.viewing.chat === chat && inFront();
   }
 
   /** Whether Scrawl is in use on this device now: on screen, in front, touched lately. */
   inUse(): boolean {
-    return document.visibilityState === 'visible' && document.hasFocus() && Date.now() - this.lastTouch < IN_USE_MS;
+    return inFront() && Date.now() - this.lastTouch < IN_USE_MS;
   }
 
   viewingNow() {

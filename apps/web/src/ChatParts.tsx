@@ -10,7 +10,7 @@ import { isMarkdownFile, openMarkdownFile } from './markdownFiles';
 import { FIT, kept, placeOf, TAP_ZOOM, type Zoom, zoomedAt } from './photoZoom';
 import { askHome } from './homeScreen';
 import { closeBanner, turnOn, useNotify } from './notify';
-import { copyPicture, isTauri, saveFile } from './storage';
+import { copyPicture, isIosApp, isTauri, saveFile } from './storage';
 
 // A message's files as its conversation shows them (design/chat.md, 4; design/mockups.html,
 // Messaging): photos in a grid that opens large, a video that plays where it is, a recording with
@@ -905,14 +905,14 @@ export function ForwardDialog({ server, message, face, from, titleOf, leadOf, on
 export function NotifyBanner({ phone }: { phone?: boolean }) {
   const notify = useNotify();
   const [failed, setFailed] = useState(false);
-  if (!notify.banner) return null;
+  if (!notify.banner && !notify.old) return null;
   const home = notify.state === 'homeScreen';
   return (
     <div className={phone ? 'ch-ban phone' : 'ch-ban'}>
       <Icon name="bell" />
-      <span className="tx">{t(failed ? 'notify.failed' : home ? 'notify.bannerHomeScreen' : 'notify.banner')}</span>
+      <span className="tx">{t(notify.old ? 'notify.removeOld' : failed ? (isIosApp ? 'notify.iosFailed' : 'notify.failed') : home ? 'notify.bannerHomeScreen' : 'notify.banner')}</span>
       {/* In Safari on an iPhone or an iPad: the steps that put Scrawl on the Home Screen. */}
-      {home ? (
+      {notify.old ? null : home ? (
         <button type="button" className="go" onClick={askHome}>
           {t('notify.showMe')}
         </button>
