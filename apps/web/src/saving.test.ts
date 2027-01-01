@@ -1,5 +1,5 @@
 import { addCard, FAVORITES_FILE, LABELS_FILE, MemoryFs, MultiFs, newBoard, parseBoard, parseFavorites, parseLabels, saveFavorites, serializeBoard } from '@scrawlnotes/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 // Session reads `window` and `localStorage` as it is imported; nothing here draws.
 const store = new Map<string, string>();
@@ -9,6 +9,9 @@ Object.assign(globalThis, {
   removeEventListener: () => {},
   localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) },
 });
+
+// A space's copy in the browser's storage, made a moment later as there.
+vi.mock('./opfsFs', async (real) => ({ ...(await real<object>()), openBrowserVaultAt: () => new Promise((made) => setTimeout(() => made(new MemoryFs()))) }));
 
 const { Session } = await import('./session');
 const { UPCOMING } = await import('./items');
@@ -206,5 +209,16 @@ describe('opening', () => {
     read('Plan');
     await first;
     expect(s.getSnapshot()).toMatchObject({ active: UPCOMING, tabs: ['Plan.md', UPCOMING] });
+  });
+});
+
+describe('adding a space', () => {
+  it('adds one once when a sign-in and the personal space’s list bring it at the same time', async () => {
+    const s = new Session() as any;
+    s.reloadSpaces = async () => {};
+    const source = (space: string) => ({ provider: 'server', account: 'mert@scrawl.test', place: { url: 'https://acme.test', space } });
+    const add = (id: string) => s.addSpace('Acme', source(id), id, true);
+    expect(await Promise.all([add('sp-acme0001'), add('sp-acme0001'), add('sp-north001')])).toEqual(['sp-acme0001', 'sp-acme0001', 'sp-north001']);
+    expect(JSON.parse(store.get('scrawl.spaces')!).map((each: { id: string }) => each.id)).toEqual(['sp-acme0001', 'sp-north001']);
   });
 });

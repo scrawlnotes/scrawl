@@ -1089,6 +1089,8 @@ export class Session {
   private taskWrites: Promise<void> = Promise.resolve();
   /** Identifies the current start; a start that was disposed while loading must not finish. */
   private run = 0;
+  /** The space being added, for the next to wait for. */
+  private adding: Promise<unknown> = Promise.resolve();
   private parent: HTMLElement | null = null;
   /** A tab asked for before the app was open, as Chat by a notification: the first on screen once it is. */
   private askedFirst: string | null = null;
@@ -1904,8 +1906,17 @@ export class Session {
    * (`existing`) comes with its own name, which its sync brings; only a new one has `name`
    * written in it. Returns the space's id.
    */
-  async addSpace(name: string, source: SpaceSource, id?: string, existing = false): Promise<string> {
+  addSpace(name: string, source: SpaceSource, id?: string, existing = false): Promise<string> {
+    // One at a time: a sign-in and what the personal space carries may bring the same space at once.
+    const added = this.adding.then(() => this.addOne(name, source, id, existing));
+    this.adding = added.catch(() => undefined);
+    return added;
+  }
+
+  private async addOne(name: string, source: SpaceSource, id: string | undefined, existing: boolean): Promise<string> {
     const entries = spaceEntries();
+    const there = existing && entries.find((each) => each.id === id && canonical(each.source?.place) === canonical(source.place));
+    if (there) return there.id;
     const kept = isSpaceId(id) && !entries.some((each) => each.id === id) ? id : newSpaceId();
     markSpaceRemoved(kept, false);
     const made = await newSpaceFolder(kept, name.trim());

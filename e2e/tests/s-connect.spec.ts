@@ -143,6 +143,49 @@ test('a code signs another device in with every space, once', async ({ app, seco
   await expect(third.getByRole('textbox', { name: 'Link from your other device' })).toBeVisible();
 });
 
+// A code brings every space its window names: one removed from the device before too, and one not
+// there though the device is signed in, as after a sign-in cut short.
+test('a code brings the spaces removed from the device before, signed in to it or not', async ({ app, second, phone }) => {
+  const space = await spaceWithInvite('Acme');
+  const other = await spaceWithInvite('Northwind');
+  const mert = person('Mert');
+  await joinSpace(app, space.link, mert, phone);
+  await joinByLink(other.link, mert);
+  const entries = () => second.evaluate(() => (JSON.parse(localStorage.getItem('scrawl.spaces') ?? '[]') as { id: string }[]).map((each) => each.id).sort());
+  const both = [space.id, other.id].sort();
+  const ask = second.getByRole('dialog', { name: /^Sign in on this/ });
+
+  await second.evaluate((ids) => localStorage.setItem('scrawl.spacesRemoved', JSON.stringify(ids)), both);
+  await second.goto(await deviceLink(app, phone));
+  await ask.getByRole('button', { name: 'Sign in as Mert' }).click();
+  await expect.poll(entries, { timeout: 20_000 }).toEqual(both);
+  await expect(ask).toHaveCount(0);
+
+  if (phone) await phoneSettings(second);
+  else await second.getByRole('button', { name: 'Settings', exact: true }).click();
+  await second.getByRole('button', { name: /^Spaces/ }).first().click();
+  await second.getByRole('button').filter({ hasText: other.name }).filter({ visible: true }).last().click();
+  if (phone) await second.getByRole('button', { name: 'More' }).click();
+  await second.getByRole(phone ? 'menuitem' : 'button', { name: phone ? 'Remove from this phone' : 'Remove from this device' }).click();
+  await second.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect.poll(entries).toEqual([space.id]);
+
+  await app.reload();
+  const link = await deviceLink(app, phone);
+  await second.goto(link);
+  await expect(ask.getByText(`Not here yet: ${other.name}.`)).toBeVisible();
+  await ask.getByRole('button', { name: 'Add here' }).click();
+  await expect.poll(entries, { timeout: 20_000 }).toEqual(both);
+  await expect(ask).toHaveCount(0);
+  await browse(second, phone);
+  await expect(row(second, other.name)).toBeVisible({ timeout: 20_000 });
+
+  // With all of them here there is nothing left to do.
+  await second.goto(link);
+  await expect(ask.getByText('This device is signed in as Mert already.')).toBeVisible();
+  await expect(ask.getByRole('button', { name: 'Add here' })).toHaveCount(0);
+});
+
 test('a device signed in as someone else is left as it is', async ({ app, second, phone }) => {
   const space = await spaceWithInvite('Acme');
   await joinSpace(app, space.link, person('Mert'), phone);

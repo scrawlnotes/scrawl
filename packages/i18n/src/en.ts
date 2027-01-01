@@ -528,6 +528,8 @@ export const en = {
   'connect.otherCode': 'Use another code',
   'connect.other': 'This device is signed in to {host} as {email}. Sign out there first to use another account.',
   'connect.here': 'This device is signed in as {name} already.',
+  'connect.notHere': 'Not here yet: {spaces}.',
+  'connect.addHere': 'Add here',
   'connect.ask': 'Sign in on this computer',
   'connect.askPhone': 'Sign in on this phone',
   'connect.signInAs': 'Sign in as {name}',

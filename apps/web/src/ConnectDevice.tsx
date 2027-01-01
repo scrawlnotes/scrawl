@@ -1,4 +1,4 @@
-import { type Me, readServerInput, RemoteOffline, ServerError, type ServerDeviceCode, type ServerSpace } from '@scrawlnotes/core';
+import { type Me, readServerInput, RemoteOffline, RemoteSignedOut, ServerError, type ServerDeviceCode, type ServerSpace } from '@scrawlnotes/core';
 import { t } from '@scrawlnotes/i18n';
 import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { encode } from 'uqr';
@@ -191,14 +191,17 @@ export function ConnectDevice({ at, me, sync, service, onOneDrive, onSyncPersona
     again.current = () => void signedIn(servers, space);
     setFailed(null);
     setStep('coming');
+    // One server's trouble does not keep the others' spaces away.
+    let trouble: string | null = null;
     for (const server of servers) {
       try {
         service.signedInToServer(server, space?.id);
         await service.bringSpaces(server, space?.id);
       } catch (failure) {
-        return setFailed(serverFailure(failure, hostOf(server.url)));
+        trouble ??= serverFailure(failure, hostOf(server.url));
       }
     }
+    if (trouble) return setFailed(trouble);
     if (!space || !first) return onClose();
     setJoined(space.name);
     setStep('add');
@@ -208,6 +211,7 @@ export function ConnectDevice({ at, me, sync, service, onOneDrive, onSyncPersona
     return (
       <HomeFirst
         link={link}
+        service={service}
         onStay={() => {
           clearAddress();
           setStep(linkStep(link));
@@ -420,9 +424,10 @@ type Asked =
   | { state: 'no'; text: string }
   /** `here`: this device is signed in with this account already, with nothing left to do. */
   | { state: 'here'; who: ServerDeviceCode }
-  | { state: 'yes'; who: ServerDeviceCode; codes: DeviceCode[]; spaces: string[]; personal: boolean };
+  /** `codes` of the servers to sign in to; `servers`, signed in to already, have spaces that are not here. */
+  | { state: 'yes'; who: ServerDeviceCode; codes: DeviceCode[]; servers: KnownServer[]; spaces: string[]; personal: boolean };
 
-async function askCodes(link: string): Promise<Asked> {
+async function askCodes(link: string, service: SyncService): Promise<Asked> {
   const asked = await Promise.all(
     readDeviceLink(link).map(async (each) => {
       try {
@@ -437,15 +442,29 @@ async function askCodes(link: string): Promise<Asked> {
     const [none] = asked;
     return { state: 'no', text: none && 'failure' in none ? codeFailure(none.failure, none.url) : t('connect.badLink') };
   }
-  // A server this device is signed in to already: as the same person it is left as it is, as another it is not taken over.
+  // A server this device is signed in to already: as the same person only the spaces not here come, as another it is not taken over.
   const fresh: typeof good = [];
+  const servers: KnownServer[] = [];
+  const missing: string[] = [];
   for (const each of good) {
     const here = knownServers().find((server) => server.url === each.url);
-    if (!here || !(await serverKey(each.url))) fresh.push(each);
-    else if (here.email.toLowerCase() !== each.who.email.toLowerCase()) return { state: 'no', text: t('connect.other', { host: hostOf(each.url), email: here.email }) };
+    if (!here || !(await serverKey(each.url))) {
+      fresh.push(each);
+      continue;
+    }
+    if (here.email.toLowerCase() !== each.who.email.toLowerCase()) return { state: 'no', text: t('connect.other', { host: hostOf(each.url), email: here.email }) };
+    try {
+      const names = await service.missingSpaces(each.url);
+      if (names.length > 0) servers.push(here);
+      missing.push(...names);
+    } catch (failure) {
+      // Its key here works no more: the code gives a new one.
+      if (!(failure instanceof RemoteSignedOut)) return { state: 'no', text: serverFailure(failure, hostOf(each.url)) };
+      fresh.push(each);
+    }
   }
-  if (!fresh[0]) return { state: 'here', who: good[0].who };
-  return { state: 'yes', who: fresh[0].who, codes: fresh, spaces: fresh.flatMap((each) => each.who.spaces), personal: fresh.some((each) => each.who.personal) };
+  if (!fresh[0] && !servers[0]) return { state: 'here', who: good[0].who };
+  return { state: 'yes', who: (fresh[0] ?? good[0]).who, codes: fresh, servers, spaces: [...fresh.flatMap((each) => each.who.spaces), ...missing], personal: fresh.some((each) => each.who.personal) };
 }
 
 /** A code from another device, before it signs this one in: whose it is and what comes, as a link may be someone else's. */
@@ -462,11 +481,11 @@ function AskSignIn({ link, device, service, onDone, onOther, onClose }: {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
-    void askCodes(link).then((answer) => live && setAsked(answer));
+    void askCodes(link, service).then((answer) => live && setAsked(answer));
     return () => {
       live = false;
     };
-  }, [link]);
+  }, [link, service]);
   const title = t(isPhone() ? 'connect.askPhone' : 'connect.ask');
   const cancel = { title, back: t('dialog.cancel'), onBack: onClose };
   if (asked.state === 'looking')
@@ -492,7 +511,7 @@ function AskSignIn({ link, device, service, onDone, onOther, onClose }: {
     );
   const signIn = async () => {
     setBusy(true);
-    const servers: KnownServer[] = [];
+    const servers = [...asked.servers];
     let failure: string | null = null;
     for (const { url, code } of asked.codes) {
       try {
@@ -509,20 +528,22 @@ function AskSignIn({ link, device, service, onDone, onOther, onClose }: {
   };
   const first = who.name.trim().split(/\s+/)[0] || who.email;
   const [one, two] = asked.spaces;
-  const comes = !one ? '' : t(asked.spaces.length === 1 ? 'connect.comesOne' : asked.spaces.length === 2 ? 'connect.comesTwo' : 'connect.comesMany', { one, two: two ?? '', count: asked.spaces.length });
+  // Signed in everywhere already, only the spaces come.
+  const adding = asked.codes.length === 0;
+  const comes = adding ? t('connect.notHere', { spaces: asked.spaces.join(', ') }) : !one ? '' : t(asked.spaces.length === 1 ? 'connect.comesOne' : asked.spaces.length === 2 ? 'connect.comesTwo' : 'connect.comesMany', { one, two: two ?? '', count: asked.spaces.length });
   return (
-    <Win key="yes" {...cancel} go={{ label: t('connect.signInAs', { name: first }), run: () => void signIn(), off: busy, inside: true }}>
+    <Win key="yes" {...cancel} go={{ label: adding ? t('connect.addHere') : t('connect.signInAs', { name: first }), run: () => void signIn(), off: busy, inside: true }}>
       <div className="jo-who">
         <span className="av" aria-hidden="true">
           {(who.name.trim()[0] ?? who.email[0] ?? '?').toUpperCase()}
         </span>
         <span>
           <b>{who.name || who.email}</b>
-          <small>{[who.email, ...asked.codes.map(({ url }) => hostOf(url))].join(' · ')}</small>
+          <small>{[who.email, ...[...asked.codes, ...asked.servers].map(({ url }) => hostOf(url))].join(' · ')}</small>
         </span>
       </div>
       <p className={noteClass()}>
-        {comes} {t('connect.notYou')}
+        {comes} {!adding && t('connect.notYou')}
         {asked.personal && !service.takesPersonal() && ` ${t('connect.personalStays')}`}
       </p>
     </Win>
@@ -773,15 +794,15 @@ const onThis = () => t(isPhone() ? 'connect.onPhone' : 'connect.onDevice');
  * In an iPhone's browser with a link: Scrawl goes on the Home Screen first, as what is signed in to
  * here would stay in the browser. The app there opens with the link (index.html's manifest).
  */
-function HomeFirst({ link, onStay }: { link: string; onStay: () => void }) {
+function HomeFirst({ link, service, onStay }: { link: string; service: SyncService; onStay: () => void }) {
   const [words, setWords] = useState<{ title: string; text: string; dead?: boolean }>({ title: onThis(), text: t('server.looking') });
   useEffect(() => {
     let live = true;
-    void linkWords(link).then((told) => live && setWords(told));
+    void linkWords(link, service).then((told) => live && setWords(told));
     return () => {
       live = false;
     };
-  }, [link]);
+  }, [link, service]);
   return (
     <div className="jo-home home-steps" role="dialog" aria-modal="true" aria-label={words.title}>
       <h1>{words.title}</h1>
@@ -795,10 +816,10 @@ function HomeFirst({ link, onStay }: { link: string; onStay: () => void }) {
 }
 
 /** What a link is for, as the page before the Home Screen says it. */
-async function linkWords(link: string): Promise<{ title: string; text: string; dead?: boolean }> {
+async function linkWords(link: string, service: SyncService): Promise<{ title: string; text: string; dead?: boolean }> {
   const title = onThis();
   if (readDeviceLink(link).length > 0) {
-    const asked = await askCodes(link);
+    const asked = await askCodes(link, service);
     return asked.state === 'yes' || asked.state === 'here' ? { title, text: t('connect.onPhoneText', { name: asked.who.name || asked.who.email }) } : { title, text: asked.state === 'no' ? asked.text : '', dead: true };
   }
   const read = readServerInput(link);

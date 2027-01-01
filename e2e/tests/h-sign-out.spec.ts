@@ -35,7 +35,7 @@ async function askSignOut(page: Page, phone: boolean) {
 }
 
 // Signing out of a server asks whether its spaces here leave too (design/server.md 6): they do,
-// with their files, and signing in again brings them back; one removed by itself stays away.
+// with their files, and signing in again brings them back, one removed by itself before too.
 test('signing out of a server takes its spaces along, and signing in brings them back', async ({ app, phone }) => {
   const [one, two] = [await spaceWithInvite('First'), await spaceWithInvite('Second')];
   const ada = person('Ada');
@@ -95,7 +95,7 @@ test('signing out of a server takes its spaces along, and signing in brings them
   await expect.poll(entries, { timeout: 20_000 }).toEqual([one.id, two.id]);
   await expect.poll(() => vaultFile(app, 'Plan.md'), { timeout: 20_000 }).toBe('Sent later');
 
-  // One removed by itself is not among those that leave, and does not come back with them.
+  // One removed by itself is not among those that leave; signing in brings it too, last.
   await openSpaces(app, phone);
   await app.getByRole('button').filter({ hasText: two.name }).filter({ visible: true }).last().click();
   if (phone) await app.getByRole('button', { name: 'More' }).click();
@@ -107,7 +107,7 @@ test('signing out of a server takes its spaces along, and signing in brings them
   await ask.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect.poll(entries).toEqual([]);
   await signIn();
-  await expect.poll(entries, { timeout: 20_000 }).toEqual([one.id]);
+  await expect.poll(entries, { timeout: 20_000 }).toEqual([one.id, two.id]);
   await app.reload();
   await browse(app, phone);
   await expect(app.getByText(one.name, { exact: true }).first()).toBeVisible();

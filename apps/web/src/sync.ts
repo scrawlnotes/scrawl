@@ -1008,9 +1008,9 @@ export class SyncService {
   }
 
   /**
-   * After `signedInToServer`: the spaces the person is in there come to this device, but for one
-   * they removed from it; `joined`, which an invite brought them into, comes either way. Their
-   * Personal there comes too while this device's syncs nowhere and nothing is written in it: what
+   * After `signedInToServer`: the spaces the person is in there come to this device, those they
+   * once removed from it too. With an invite, `joined` is the space it brought them into, and one
+   * removed stays away: they may have been signed in there all along. Their Personal there comes too while this device's syncs nowhere and nothing is written in it: what
    * is written here goes to a server only when Sync Personal is asked for. The spaces that came, by id.
    */
   async bringSpaces(server: KnownServer, joined?: string): Promise<string[]> {
@@ -1019,7 +1019,7 @@ export class SyncService {
     const spaces = await serverAccount(server.url).spaces();
     const came: string[] = [];
     for (const { id, name, personal: own } of spaces) {
-      if (own || (id !== joined && removedSpaces().has(id)) || spaceEntries().some((entry) => entry.id === id)) continue;
+      if (own || (joined && id !== joined && removedSpaces().has(id)) || spaceEntries().some((entry) => entry.id === id)) continue;
       const source: SpaceSource = { provider: 'server', account: server.email, place: { url: server.url, space: id } };
       came.push(await this.session.addSpace(name || t('settings.unnamed'), source, id, true));
     }
@@ -1027,6 +1027,14 @@ export class SyncService {
     const mine = spaces.find((space) => space.personal);
     if (mine && this.takesPersonal()) await this.connectServer(server.url, server.email, mine.id);
     return came;
+  }
+
+  /** The spaces of the person's on a server they are signed in to here that are not on this device, by name: removed, or their coming was cut short. */
+  async missingSpaces(url: string): Promise<string[]> {
+    const spaces = await serverAccount(url).spaces();
+    return spaces
+      .filter((space) => (space.personal ? this.takesPersonal() : !spaceEntries().some((entry) => entry.id === space.id)))
+      .map((space) => (space.personal ? t('settings.personal') : space.name || t('settings.unnamed')));
   }
 
   /** Whether the person's Personal on a server comes here with a sign-in: this one syncs nowhere, and nothing is written in it. */

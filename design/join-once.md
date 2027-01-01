@@ -28,7 +28,7 @@ Cihazda hiçbir şey sync olmuyorken ve hiçbir sunucuya giriş yokken görünü
 
 ## 5. Giriş yapınca gelenler
 
-Kişinin o sunucuda olduğu bütün space'ler cihaza gelir; bu cihazdan kendisinin kaldırdıkları gelmez. Sunucudan çıkarken birlikte gidenler (`design/server.md` 6, Çıkış) önce ve eski sıralarında gelir, kalanlar onlardan sonra. Personal, sunucuda varsa ve bu cihazdaki Personal boşsa ve hiçbir yere sync olmuyorsa bağlanır; doluysa olduğu gibi kalır.
+Kişinin o sunucuda olduğu bütün space'ler cihaza gelir, bu cihazdan daha önce kaldırdıkları da (1 Ocak). Zaten giriş yapılmış bir sunucuda davetle bir space'e katılınca kaldırılanlar gelmez. Cihaz o sunucuya aynı hesapla bağlıysa kod, burada olmayan space'leri ekler. Sunucudan çıkarken birlikte gidenler (`design/server.md` 6, Çıkış) önce ve eski sıralarında gelir, kalanlar onlardan sonra. Personal, sunucuda varsa ve bu cihazdaki Personal boşsa ve hiçbir yere sync olmuyorsa bağlanır; doluysa olduğu gibi kalır.
 
 ## 6. iPhone
 
