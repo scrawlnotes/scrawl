@@ -1214,12 +1214,12 @@ export function Media({ url, items, nameOf, answers, onJump }: { url: string; it
       {viewing !== null && !isPhone() && (
         <Lightbox
           url={url}
-          images={images.map((each) => each.file)}
+          photos={images.map((each) => ({ file: each.file, message: each.message }))}
           at={viewing}
           onClose={() => setViewing(null)}
-          onShow={(index) => {
+          onShow={(message) => {
             setViewing(null);
-            onJump(images[index]!.message);
+            onJump(message);
           }}
         />
       )}

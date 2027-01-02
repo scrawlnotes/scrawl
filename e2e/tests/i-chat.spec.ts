@@ -196,6 +196,42 @@ test('Chat’s box finds someone never written to, and a room, by name', async (
   await expect(app.getByRole('textbox', { name: 'Message #general' })).toBeVisible();
 });
 
+test('on a computer a photo opened goes on to the chat’s others, Show in chat goes to its message, and Escape closes it wherever the keyboard is', async ({ app, phone }) => {
+  test.skip(phone, 'A phone’s has its own, in m-phone.');
+  const space = await spaceWithInvite('Album');
+  await joinSpace(app, space.link, person('Ada'), phone);
+  await openChat(app, phone);
+  for (const name of ['one.png', 'two.png', 'three.png']) {
+    const picking = app.waitForEvent('filechooser');
+    await app.getByRole('button', { name: 'Add', exact: true }).last().click();
+    await app.getByRole('menuitem', { name: 'Photos and files' }).click();
+    await (await picking).setFiles({ name, mimeType: 'image/png', buffer: PNG });
+    await app.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(app.locator('.ch-m[data-id]').getByRole('button', { name })).toBeVisible({ timeout: 20_000 });
+  }
+  const view = app.locator('.ch-view');
+  const shown = view.locator('img');
+  await app.getByRole('button', { name: 'two.png' }).click();
+  await expect(view.getByText('2 of 3')).toBeVisible();
+  // The keyboard on nothing, as back from another window.
+  await app.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await app.keyboard.press('ArrowRight');
+  await expect(shown).toHaveAttribute('alt', 'three.png');
+  await expect(view.getByRole('button', { name: 'Next' })).toHaveCount(0);
+  await app.keyboard.press('ArrowRight');
+  await expect(shown).toHaveAttribute('alt', 'three.png');
+  await view.getByRole('button', { name: 'Previous' }).click();
+  await app.keyboard.press('ArrowLeft');
+  await expect(shown).toHaveAttribute('alt', 'one.png');
+  await app.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await app.keyboard.press('Escape');
+  await expect(view).toHaveCount(0);
+  await app.getByRole('button', { name: 'one.png' }).click();
+  await view.getByRole('button', { name: 'Show in chat' }).click();
+  await expect(view).toHaveCount(0);
+  await expect(app.getByRole('button', { name: 'one.png' })).toBeInViewport();
+});
+
 test('a message’s menu copies it as it reads or as Markdown, and Copy copies what is selected', async ({ app, phone }) => {
   test.skip(phone, 'A phone selects no words in a message; its menu has Copy message.');
   const space = await spaceWithInvite('Chat');

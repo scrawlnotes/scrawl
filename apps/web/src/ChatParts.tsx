@@ -8,7 +8,7 @@ import { untilOf } from './ChatFaces';
 import { Icon } from './Icon';
 import { isMarkdownFile, openMarkdownFile } from './markdownFiles';
 import { FIT, kept, placeOf, TAP_ZOOM, type Zoom, zoomedAt } from './photoZoom';
-import { PhonePhotos } from './PhonePhotos';
+import { keysOf, type Photo, PhonePhotos } from './PhonePhotos';
 import { askHome } from './homeScreen';
 import { closeBanner, turnOn, useNotify } from './notify';
 import { isPhone } from './device';
@@ -73,9 +73,10 @@ export const isVideo = (file: { type: string }) => file.type.startsWith('video/'
 export const isAudio = (file: { type: string }) => file.type.startsWith('audio/');
 
 /** A message's files, each kind as it shows: photos first, in a grid of four at most. */
-export function Attachments({ url, files, onPhoto }: { url: string; files: ChatFile[]; /** A phone opens a photo among its conversation's. */ onPhoto?: (index: number) => void }) {
+export function Attachments({ url, files, onPhoto }: { url: string; files: ChatFile[]; /** A conversation opens a photo among all of its own. */ onPhoto?: (index: number) => void }) {
   const [viewing, setViewing] = useState<number | null>(null);
   const images = files.filter(isImage);
+  const photos = images.map((file) => ({ file }));
   const grid = images.slice(0, 4);
   return (
     <div className="ch-files">
@@ -99,9 +100,9 @@ export function Attachments({ url, files, onPhoto }: { url: string; files: ChatF
         ))}
       {viewing !== null &&
         (isPhone() ? (
-          <PhonePhotos url={url} photos={images.map((file) => ({ file }))} at={viewing} onClose={() => setViewing(null)} />
+          <PhonePhotos url={url} photos={photos} at={viewing} onClose={() => setViewing(null)} />
         ) : (
-          <Lightbox url={url} images={images} at={viewing} onClose={() => setViewing(null)} />
+          <Lightbox url={url} photos={photos} at={viewing} onClose={() => setViewing(null)} />
         ))}
     </div>
   );
@@ -121,18 +122,20 @@ function ImageThumb({ url, file, one, more, onOpen }: { url: string; file: ChatF
 }
 
 /**
- * A photo large on a computer, over everything (a phone has PhonePhotos); the arrows go through the message's photos, or a conversation's
- * in its Info window, where Show in chat goes to the message it came in.
+ * A photo large on a computer, over everything (a phone has PhonePhotos); the arrows go through the conversation's photos,
+ * and Show in chat goes to the message it came in.
  */
-export function Lightbox({ url, images, at, onClose, onShow }: { url: string; images: ChatFile[]; at: number; onClose: () => void; onShow?: (index: number) => void }) {
-  const [index, setIndex] = useState(at);
-  const file = images[index]!;
+export function Lightbox({ url, photos, at, onClose, onShow }: { url: string; photos: Photo[]; at: number; onClose: () => void; onShow?: (message: string) => void }) {
+  const keys = keysOf(photos);
+  const [key, setKey] = useState(keys[at]!);
+  const index = Math.max(0, keys.indexOf(key));
+  const { file, message } = photos[index]!;
   const shown = useFileUrl(url, file.hash, file.type);
   // The photo drawn: until then it turns, a large photo being read and then drawn.
   const [drawn, setDrawn] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus(), []);
-  const step = (by: number) => setIndex((index + by + images.length) % images.length);
+  const step = (by: 1 | -1) => setKey(keys[index + by] ?? key);
   // What is done with the photo, in the bar.
   const acts: MenuItem[] = [
     { label: t('chat.copyImage'), icon: 'copy', run: () => void copyImage(url, file).then(() => setSaid(t('chat.copied')), () => setSaid(t('chat.imageNotCopied'))) },
@@ -154,7 +157,7 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
   useEffect(() => {
     zoomNow.current = FIT;
     setZoom(FIT);
-  }, [index]);
+  }, [key]);
   // Under fingers or a pressed mouse: it follows at once rather than easing.
   const [held, setHeld] = useState(false);
   const photo = useRef<HTMLImageElement>(null);
@@ -265,14 +268,19 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
       toggleAt(event.clientX, event.clientY);
     } else lastTap.current = { at: event.timeStamp, x: event.clientX, y: event.clientY };
   };
-  const onKey = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') onClose();
-    else if (event.key === 'ArrowRight' && images.length > 1) step(1);
-    else if (event.key === 'ArrowLeft' && images.length > 1) step(-1);
-    else return;
-    event.preventDefault();
-    event.stopPropagation();
-  };
+  // Heard wherever the keyboard is: back from another window, it may be on nothing of the viewer.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+      else if (event.key === 'ArrowRight') step(1);
+      else if (event.key === 'ArrowLeft') step(-1);
+      else return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  });
   return (
     <div
       className={['ch-view', zoom.scale > 1 && 'zoomed', held && 'held'].filter(Boolean).join(' ')}
@@ -280,7 +288,6 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
       tabIndex={-1}
       role="dialog"
       aria-label={file.name || t('chat.photo')}
-      onKeyDown={onKey}
       onContextMenu={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
       onPointerDown={down}
@@ -292,9 +299,9 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
         <span className="nm" role="status">
           {said || file.name}
         </span>
-        {images.length > 1 && <span className="ct">{t('chat.photoOf', { at: index + 1, count: images.length })}</span>}
-        {onShow && (
-          <button type="button" aria-label={t('chat.showInChat')} onClick={() => onShow(index)}>
+        {photos.length > 1 && <span className="ct">{t('chat.photoOf', { at: index + 1, count: photos.length })}</span>}
+        {onShow && message !== undefined && (
+          <button type="button" aria-label={t('chat.showInChat')} onClick={() => onShow(message)}>
             <Icon name="chat" />
             <span>{t('chat.showInChat')}</span>
           </button>
@@ -329,15 +336,15 @@ export function Lightbox({ url, images, at, onClose, onShow }: { url: string; im
         />
       )}
       {drawn !== file.hash && <span className="ch-wait big" role="status" aria-label={t('opening.loading')} />}
-      {images.length > 1 && (
-        <>
-          <button type="button" className="go prev" aria-label={t('chat.previous')} onClick={() => step(-1)}>
-            <Icon name="back" />
-          </button>
-          <button type="button" className="go next" aria-label={t('chat.next')} onClick={() => step(1)}>
-            <Icon name="chevron" />
-          </button>
-        </>
+      {index > 0 && (
+        <button type="button" className="go prev" aria-label={t('chat.previous')} onClick={() => step(-1)}>
+          <Icon name="back" />
+        </button>
+      )}
+      {index < photos.length - 1 && (
+        <button type="button" className="go next" aria-label={t('chat.next')} onClick={() => step(1)}>
+          <Icon name="chevron" />
+        </button>
       )}
     </div>
   );

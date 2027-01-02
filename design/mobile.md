@@ -124,7 +124,7 @@ Apple, insanların içerik paylaştığı uygulamada dört şey ister (App Revie
 - Mesajın menüsünde Report, kişide Block (29 Aralık, kullanıcı onayladı). Şikâyet sunucunun Owner ve Admin'ine gider.
 - Süzme, sunucunun Owner ya da Admin'inin yazdığı Words not allowed listesidir; boş gelir (1 Ocak'ta onaylandı, `design/chat.md` 37). Apple'ın boş listeyi yeterli sayacağı kesin değil.
 - İletişim adresi Help'te, Settings sayfasının About bölümünde.
-- 3. dilimden önce biter, çünkü ilk başvuru 3. dilimin sonundadır (10).
+- 3. dilimden önce bitti (10).
 
 ## 3. Aramalar
 
@@ -224,7 +224,7 @@ iOS uygulamayı ara ara arka planda uyandırır (`BGAppRefreshTask`); ne zaman v
 ## 7. App Store
 
 - **İnceleme:** kişisel space sunucusuz çalıştığı için inceleyen hesapsız deneyebilir. Chat ve arama için bizim sunucuda (`scrawl.kaanarslan.dev`) bir deneme hesabı verilir.
-- **Paketlenmiş web sitesi (4.2):** Apple uygulamanın bir web sitesinden öteye geçmesini ister; kararı inceleyen kişi verir, garantisi yoktur. Karşılığımız: gerçek dosyalar, internetsiz ve hesapsız çalışma, CallKit'li native arama, bildirimde cevap. İlk başvuru bu yüzden 3. dilimin sonunda; onaylanınca yayın elle başlatılır. Reddedilirse takılınan ekran native yapılır (ilk adaylar alt menü, görev listesi, sohbet).
+- **Paketlenmiş web sitesi (4.2):** Apple uygulamanın bir web sitesinden öteye geçmesini ister; kararı inceleyen kişi verir, garantisi yoktur. Karşılığımız: gerçek dosyalar, internetsiz ve hesapsız çalışma, CallKit'li native arama, bildirimde cevap. İlk başvuru 5. dilimden ve TestFlight'ta bir süre denendikten sonra (2 Ocak); paylaşma, widget ve Siri bu itiraza da karşılıktır. Onaylanınca yayın elle başlatılır. Reddedilirse takılınan ekran native yapılır (ilk adaylar alt menü, görev listesi, sohbet).
 - **Kurallar:** 2.8'deki hesap silme; 2.9'daki şikâyet ve engelleme; gizlilik dosyası (`PrivacyInfo.xcprivacy`) ve App Store'daki gizlilik etiketi (başvurudan önce koda bakılarak doldurulur; aktarıcı yalnız iletir); şifreleme beyanı (yalnız standart şifreleme).
 - **Para:** uygulamada satış yok; lisans sunucudadır (PLAN 5.5). App Store'un ödeme kuralına girmez.
 - **Dağıtım:** `ios-v*` etiketi GitHub Actions'ta macOS runner'da derler, App Store Connect API anahtarıyla TestFlight'a yükler. Dahili test (100 kişiye kadar) incelemesiz; App Store'a gönderim elle. Repo açık olduğu için macOS runner ücretsiz.
@@ -246,10 +246,10 @@ Aynı Tauri projesine Android eklenir; çoğu iş aynıdır. Farklar: bildirim F
 
 1. **Temel:** Tauri iOS, App Group klasörü, Keychain, `isTauri`/`isDesktop` ayrımı, linkler, girişler (2.6), klavye çubuğu, saat şeridi, titreşim, eski sürüm uyarısı (2.7), hesap silme, TestFlight ve CI; aktarıcının tek push denemesi (4.2). Biten (29 Aralık): iskelet, App Group klasörü, Keychain, ayrım, klavye çubuğu, saat şeridinin rengi; simülatörde denendi. Hesap silme 12 Aralık'ta bitti.
 2. **Bildirimler:** aktarıcı Worker'ı, sunucuda `seq` (4.4), bildirim servisi, Reply ve Mark as read, gruplama; şikâyet ve engelleme (2.9).
-3. **Aramalar:** LiveKit Swift SDK, native arama ekranı, ses çıkışı ve ahize, CallKit, VoIP push, başka cihazda açılınca susma. Sonunda ilk App Store başvurusu: gizlilik etiketi, ekran görüntüleri, deneme hesabı (7).
+3. **Aramalar:** LiveKit Swift SDK, native arama ekranı, ses çıkışı ve ahize, CallKit, VoIP push, başka cihazda açılınca susma.
 4. **Dışarıdan giriş:** paylaşma, Siri ve Kısayollar, Action button.
 5. **Uygulama kapalıyken:** widget'lar, Spotlight, arka planda sync denemesi.
-6. **Yayın:** Help (iPhone uygulaması, bildirimlerin aktarıcıdan geçtiği), son özelliklerle güncel App Store sayfası.
+6. **Yayın:** TestFlight'ta bir süre deneme, sonra ilk App Store başvurusu: gizlilik etiketi, ekran görüntüleri, deneme hesabı (7); Help (iPhone uygulaması, bildirimlerin aktarıcıdan geçtiği).
 
 Bitti sayılır: App Store'dan kurulan Scrawl'da ekran kilitliyken arama sürüyor ve Speaker seçiliyor; uygulama kapalıyken gelen arama kilit ekranında çalıyor; mesaj bildiriminde Reply ile cevap gidiyor; Safari'den paylaşılan link Quick note oluyor; widget'ta bugünün görevi tiklenince bitiyor ve öbür cihazlarda da bitmiş görünüyor.
 
@@ -273,7 +273,7 @@ Sohbette numaralı liste olarak sunulur; kullanıcı onaylayınca buraya "onayl�
 14. Native ilk açılışta bir kez "Remove Scrawl from your Home Screen" der (iki kez bildirim gelmesin).
 15. Onaylı (12 Aralık): iOS uygulamasının sürüm numarası masaüstüyle aynı.
 16. Onaylı (29 Aralık): ekranlar WebView'de kalır; React Native ya da tamamen Swift seçilmedi. Bir ekran telefonda yetmezse ya da Apple takılırsa yalnız o ekran native yapılır.
-17. Onaylı (29 Aralık): ilk App Store başvurusu 3. dilimin sonunda (7).
+17. Değişti (2 Ocak 2027): ilk App Store başvurusu 3. dilimin sonunda değil, paylaşma, widget ve Siri bittikten ve uygulama TestFlight'ta bir süre denendikten sonra. Acelesi yok; App Store incelemeleri uzun sürüyor, sık güncelleme çıkılamaz.
 18. Onaylı (29 Aralık): mesajda Report, kişide Block, 3. dilimden önce (2.9).
 19. Onaylı (1 Ocak): room aramaları ve toplantılar da CallKit'ten geçer, ekran kilitlenince sürer; yalnız kişi aramaları çalar.
 20. Onaylı (1 Ocak): gelen arama Chat'te Turn on'a basılmamış olsa da çalar; iPhone'un sessizi ve Focus'u geçerli kalır.

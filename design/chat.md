@@ -142,9 +142,9 @@ Chat sekmesi bütün sunucuları birlikte gösterir: önce her sunucunun space'l
 
 ## 4. Ekler
 
-- Yazma kutusunun + menüsü: Photos and files, Code block, Note, task or card. Telefonda Photo library, Camera, File. Masaüstünde dosya sürüklenir ya da yapıştırılır (ekran görüntüsü dahil).
+- Yazma kutusunun + menüsü: Photos and files, Code block, Note, task or card. Telefonda Photo library, Camera, File; iPhone'da + doğrudan iPhone'un kendi menüsünü açar (2 Ocak 2027). Masaüstünde dosya sürüklenir ya da yapıştırılır (ekran görüntüsü dahil).
 - Gönderilmeden önce ekler yazma kutusunun üstünde küçük resim ya da satır olarak durur, × ile çıkar. Mesaj başına en çok 10 ek.
-- **Resim:** mesajda küçük resim olarak durur. Dörde kadar ızgaradır, fazlası "+3". Tıklayınca ortada büyük açılır; oklarla aynı mesajın diğer resimlerine geçilir; Download.
+- **Resim:** mesajda küçük resim olarak durur. Dörde kadar ızgaradır, fazlası "+3". Tıklayınca ortada büyük açılır; oklarla sohbetin diğer resimlerine geçilir; Show in chat, Download.
 - **Video:** ilk karesiyle durur, mesajın içinde oynatılır.
 - **Dosya:** simge, ad, boyut ve tür; Open ve Download, telefonda Share.
 - **Ses:** masaüstünde mikrofon düğmesi kaydı başlatır. Yazma kutusunun yerinde kayıt çubuğu açılır: kırmızı nokta, süre, dalga, Cancel ve Send. Telefonda basılı tutunca kaydeder, bırakınca gönderir. Sola kaydırınca vazgeçer, yukarı kaydırınca kayıt kilitlenir ve Send'e basılana kadar sürer. Kayıt en çok 15 dakikadır. Oynatıcıda oynat düğmesi, dalganın üstünde sürüklenen ilerleme, süre ve hız (1x, 1.5x, 2x) vardır. Kayıt nottaki kaydedicinin biçimindedir: `audio/webm;codecs=opus`, Safari'de `audio/mp4`.
@@ -536,7 +536,7 @@ Kodda netleşenler:
 
 Kodda netleşenler:
 
-- **Resimler:** tek resim kendi oranında, en çok 360 × 260; telefonda Slack'teki gibi mesajın bütün genişliğinde, en çok 400 yüksekliğinde (daha uzun dikey resim kırpılmaz, daralır); iki ve dört resim 150 piksellik kareler; üçte ilki iki sütun boyunca; dörtten fazlasında dördüncünün üstünde "+3". Dar konuşmada ızgara küçülür. Işık kutusu mesajın bütün resimlerini dolaşır: oklar, ok tuşları, Download, Esc.
+- **Resimler:** tek resim kendi oranında, en çok 360 × 260; telefonda Slack'teki gibi mesajın bütün genişliğinde, en çok 400 yüksekliğinde (daha uzun dikey resim kırpılmaz, daralır); iki ve dört resim 150 piksellik kareler; üçte ilki iki sütun boyunca; dörtten fazlasında dördüncünün üstünde "+3". Dar konuşmada ızgara küçülür. Işık kutusu sohbetin bütün resimlerini dolaşır (2 Ocak 2027'ye kadar yalnız mesajın): oklar, ok tuşları, Show in chat, Download, Esc.
 - **Küçük resim:** 1280 pikselden büyük resmin (8 Kasım'a kadar 640; telefonda tek resim bütün genişliğe çıkınca bulanıktı) ve videonun ilk karesinin küçüğü ayrı bir dosya olarak yüklenir, mesajda onunla görünür; büyüğü tıklayınca iner. Video yarım saniyedeki karesiyle durur, tıklayınca yerinde oynar.
 - **Ses oynatıcısı:** dalga çubukları kaydın sesinden değil, dosyanın özetinden çıkar: aynı kayıt her yerde aynı görünür, ama sesin gerçek dalgası değildir. Çubuklarda sürüklemek ve ok tuşları ileri geri götürür. Hız 1x, 1.5x, 2x.
 - **Ses kaydı:** mikrofon düğmesi kaydı başlatır, kayıt çubuğu yazma kutusunun yerine geçer; Send klavyeyi alır, Esc vazgeçer. 15 dakikada durur, Send'i bekler. Dosyanın adı "Voice message 2026-10-24 16.26.webm". Mikrofon kullanılamazsa çubuk bunu söyler, Cancel ile kapanır.
@@ -586,7 +586,7 @@ Kodda netleşenler:
 - **Konuşma sayfası:** altında tab bar yoktur; yazma kutusu oradadır. Üst çubukta geri, ortada ad ve kişi sayısı (DM'de Active), sağda ⓘ; ada dokunmak da Info'yu açar.
 - **Basılı tutmak:** mesaj 450 ms sonra öne çıkar, cihaz titreşimi destekliyorsa kısa titrer. Üstte altı tepki ve + (tam liste), altta Reply, Forward, Copy message, Copy message as Markdown, To task, To card, (kendininkinde) Edit ve Delete. Parmağı kaldırınca gelen dokunuş altındakini açmaz. Mesajlarda yazı seçilmez; kopyalamak Copy message'la.
 - **Sağa çekmek:** 56 pikselden sonra bırakınca cevaplar; çekilirken solda cevap oku belirir. Yukarı aşağı kaydırma çekmeyi bırakır.
-- **Yazma kutusu:** solda + (Photo library, Camera, File…), ortada yazı, sağda yazı ya da ek varken Send, yokken mikrofon. Return alt satıra geçer. Mention listesi bilgisayardaki gibi; Aa, @ ve emoji düğmeleri yoktur (klavyede var). Not, görev ve kart çipi telefonda eklenmez (+ menüsü tasarımdaki gibi).
+- **Yazma kutusu:** solda + (Photo library, Camera, File…; iPhone'da iPhone'un kendi menüsü), ortada yazı, sağda yazı ya da ek varken Send, yokken mikrofon. Return alt satıra geçer. Mention listesi bilgisayardaki gibi; Aa, @ ve emoji düğmeleri yoktur (klavyede var). Not, görev ve kart çipi telefonda eklenmez (+ menüsü tasarımdaki gibi).
 - **Basılı tutarak ses kaydı:** kırmızı nokta, süre, "Slide to cancel" ve parmağın altında büyük mikrofon; üstte kilit. 110 piksel sola çekmek vazgeçer, 80 piksel yukarı çekmek kilitler ve bilgisayardaki kayıt çubuğu (Cancel, Send) açılır; bırakınca gider. 0,6 saniyeden kısa dokunuş göndermez, "Hold to record a voice message" der.
 - **Info sayfası:** taslaktaki gibi; room'da ilk satır Settings, sonra Notifications ve People. People, Settings, Media (See all), Files, Voice ve Links birer sayfa açar; bölümlerde kimin ne zaman paylaştığına dokunmak konuşmaya, o mesaja döner. Leave room kırmızı ve en altta.
 - **Mesaj linki:** bir notta ya da açıklamada Chat sekmesini o konuşmada, mesajda açar; bir mesajın içindeki mesaj linki yeni konuşmayı öncekinin üstüne açar.
@@ -1008,7 +1008,7 @@ Apple, insanların yazıştığı uygulamada şikâyet, engelleme, süzme ve gö
 
 ## 38. Telefonda açılan resim (1 Ocak 2027)
 
-Onaylı taslak: `design/mockups.html`, Messaging, Telefon resim. Örnek WhatsApp. Yalnız telefonda (uygulama ve tarayıcı); bilgisayardaki ekran aynı kaldı.
+Onaylı taslak: `design/mockups.html`, Messaging, Telefon resim. Örnek WhatsApp. Yalnız telefonda (uygulama ve tarayıcı); bilgisayarda ışık kutusu kaldı, 2 Ocak'tan beri o da sohbetin bütün resimlerini gezer.
 
 - Resim bütün ekrandadır. Üstte geri, gönderen ve zamanı, `···`; altta sohbetin küçük resimleri, Share, Copy, Reply, Forward. Basılı tutmak da `···`'ın listesini açar; orada Show in chat de vardır.
 - Bir dokunuş yalnız düğmeleri gizler ya da geri getirir, iki dokunuş ve iki parmak büyütür. Yana kaydırınca sohbetin öteki resimleri gelir, aşağı çekince kapanır.

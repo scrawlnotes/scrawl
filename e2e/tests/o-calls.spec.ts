@@ -627,6 +627,9 @@ test('Calls rings someone at one click; the missed call is in both lists, and Ca
   await ring.getByRole('button', { name: 'Decline' }).click();
   await expect(app.locator(phone ? '.vc-pcall' : '.tab.vc-tab')).toHaveCount(0, { timeout: 20_000 });
 
+  // Touched, the phone on his card is not left green once the call is over: no mouse is on it.
+  if (phone) await expect(app.locator('.cl-p', { hasText: 'Ben' }).getByRole('button', { name: 'Call Ben', exact: true })).not.toHaveCSS('background-color', 'rgb(46, 160, 67)');
+
   // Missed in red for Ben, called out by Ada.
   const missed = callRow(second, 'Ada');
   await expect(missed).toHaveClass(/missed/, { timeout: 20_000 });

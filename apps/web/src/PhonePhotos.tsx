@@ -28,6 +28,10 @@ export const photosOf = (files: ChatShared['files'], whoOf: (each: ChatShared['f
     .sort((a, b) => a.at - b.at)
     .map((each) => ({ file: each.file, message: each.message, who: whoOf(each), at: each.at }));
 
+/** What each photo is known by as the list grows around it: the same file may have been sent twice, so its message too. */
+export const keysOf = (photos: Photo[]) =>
+  photos.map((each, i) => `${each.message ?? ''} ${each.file.hash} ${photos.slice(0, i).filter((other) => other.message === each.message && other.file.hash === each.file.hash).length}`);
+
 /** The space between two photos as one goes and the other comes. */
 const GAP = 20;
 const SLOP = 8;
@@ -47,8 +51,7 @@ export function PhonePhotos({ url, photos, at, answers: answerable = true, onClo
   onClose: () => void;
   onAct?: (act: PhotoAct, message: string) => void;
 }) {
-  // The same file may have been sent twice: a photo is known by its message too. The list grows around it.
-  const keys = photos.map((each, i) => `${each.message ?? ''} ${each.file.hash} ${photos.slice(0, i).filter((other) => other.message === each.message && other.file.hash === each.file.hash).length}`);
+  const keys = keysOf(photos);
   const [key, setKey] = useState(keys[at]!);
   const index = Math.max(0, keys.indexOf(key));
   const photo = photos[index]!;

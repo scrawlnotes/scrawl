@@ -23,7 +23,7 @@ import { locale, type MessageKey, t } from '@scrawlnotes/i18n';
 import { type CSSProperties, type DragEvent, Fragment, type KeyboardEvent, memo, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type TouchEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { clock, measure, Recording } from './chatMedia';
-import { Attachments, copyImage, ForwardDialog, type Going, isImage, LinkCard, NotifyBanner, NotifyBell, RecorderBar, saveChatFile, Tray, Uploads } from './ChatParts';
+import { Attachments, copyImage, ForwardDialog, type Going, isImage, Lightbox, LinkCard, NotifyBanner, NotifyBell, RecorderBar, saveChatFile, Tray, Uploads } from './ChatParts';
 import { canOpen, type ChatServer, type ChatSnapshot, draftOf, fromBlocked, keepDraft, keepOpen, lastOpen, type Pending, store, wordRefused, type Woke } from './chatStore';
 import { ConfirmDialog, type MenuItem, selectionIn } from './dialogs';
 import { isChunkError, reportChunkError } from './LazyBoundary';
@@ -788,7 +788,7 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
   /** On a phone: the message whose reactions are shown with who put them on. */
   const [reacted, setReacted] = useState<ChatMessage | null>(null);
   const [lifted, setLifted] = useState<{ message: ChatMessage; html: string; top: number; image?: ChatFile } | null>(null);
-  // On a phone, a photo opened: its message's at first, then all of the conversation's around it.
+  // A photo opened: its message's at first, then all of the conversation's around it.
   const [photos, setPhotos] = useState<{ of: string; at: number; list: Photo[] } | null>(null);
   // Files dragged over the conversation go in the box to write in.
   const [dropping, setDropping] = useState(false);
@@ -1440,11 +1440,11 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
                     chipState={links.stateOf}
                     onLink={(href) => acts.current.onLink(href)}
                     seen={!phone && message.id === seenAt}
+                    onPhoto={(index) => void openPhotos(message, index)}
                     {...(phone && {
                       onHold: (row: HTMLElement, target: EventTarget | null) =>
                         target instanceof Element && target.closest('.ch-rx button') ? setReacted(message) : !message.deleted && setLifted({ message, html: row.outerHTML, top: row.getBoundingClientRect().top, image: imageAt(message, target) ?? onlyImage(message) }),
                       onSwipe: () => !message.deleted && setReplyTo(message),
-                      onPhoto: (index: number) => void openPhotos(message, index),
                     })}
                   />
                   {phone && message.id === seenAt && <div className="ch-seen">{t('chat.seen')}</div>}
@@ -1517,7 +1517,19 @@ export function Conversation({ server, chat, menu, links, target, settingsAt, on
           onClose={() => setLifted(null)}
         />
       )}
-      {photos && <PhonePhotos url={server.url} photos={photos.list} at={photos.at} answers={chat.archived === null && chat.joined && !goneAll && !blocked && !deaf} onClose={() => setPhotos(null)} onAct={(act, id) => void actOn(act, id)} />}
+      {photos && !phone && (
+        <Lightbox
+          url={server.url}
+          photos={photos.list}
+          at={photos.at}
+          onClose={() => setPhotos(null)}
+          onShow={(id) => {
+            setPhotos(null);
+            void jump(id);
+          }}
+        />
+      )}
+      {photos && phone && <PhonePhotos url={server.url} photos={photos.list} at={photos.at} answers={chat.archived === null && chat.joined && !goneAll && !blocked && !deaf} onClose={() => setPhotos(null)} onAct={(act, id) => void actOn(act, id)} />}
       {reacted && <ReactedSheet reactions={(messages.find((each) => each.id === reacted.id) ?? reacted).reactions} me={server.me} nameOf={nameOf} onClose={() => setReacted(null)} />}
       {reporting && <ReportDialog server={server} message={reporting} nameOf={nameOf} say={links.say} onClose={() => setReporting(null)} />}
       {forwarding && (
@@ -2384,7 +2396,8 @@ export function Composer({ server, chat, replyTo, nameOf, menu, links, dropping,
   };
 
   const plusMenu = (event: MouseEvent) =>
-    menu(
+    // An iPhone's own picker asks the same three, over the button: not asked twice.
+    phone && onIos() ? pickHere() : menu(
       event,
       phone
         ? [

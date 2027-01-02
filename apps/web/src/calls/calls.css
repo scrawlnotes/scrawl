@@ -1132,9 +1132,17 @@ button.r:hover {
   color: var(--sl-dim);
 }
 
-.cl-p .bs button:hover {
+.cl-p .bs button:active {
   background: #2ea043;
   color: #fff;
+}
+
+/* A mouse's alone: on a phone the button touched stays hovered, green after its call is over. */
+@media (hover: hover) {
+  .cl-p .bs button:hover {
+    background: #2ea043;
+    color: #fff;
+  }
 }
 
 .cl-p .bs .icon {

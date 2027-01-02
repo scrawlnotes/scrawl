@@ -3759,6 +3759,82 @@ p { margin: 0; max-width: 68ch; }
 .br-page.vc-full { height: 572px; min-height: 0; padding: 0; align-items: stretch; }
 .vc-full > .vc-stage { flex: 1; min-height: 0; }
 /* on a phone: the call is the whole screen */
+/* Jan 2, a draft: the iPhone app from outside it: the share sheet, the widgets, Siri (design/mobile.md 5 and 6) */
+.ix { position: absolute; inset: 0; z-index: 0; overflow: hidden; color: #fff; }
+.ix.web { background: #f7f6f3; color: #222; }
+.ix.web .pg { padding: 62px 20px 0; }
+.ix.web h3 { margin: 14px 0 10px; font: 700 24px/1.2 var(--m-ui); color: #222; }
+.ix.web .pw { height: 150px; border-radius: 10px; background: linear-gradient(135deg, #9db8cf, #2f5d8a); }
+.ix.web i { display: block; height: 10px; margin-top: 12px; border-radius: 4px; background: #d9d6cf; }
+.ix.wall { background: linear-gradient(170deg, #31456b 0%, #6a5a86 48%, #c98f7c 100%); }
+.ix-sheet .ix-h { display: grid; grid-template-columns: 80px 1fr 80px; align-items: center; height: 52px; padding: 0 16px; font-size: 16px; }
+.ix-sheet .ix-h b { text-align: center; font-weight: 600; }
+.ix-sheet .ix-h .go { justify-self: end; color: var(--m-accent); font-weight: 600; }
+.ix-sheet .ix-h .go.off { color: var(--m-faint); }
+.ix-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; margin: 4px 16px 14px; padding: 3px; border-radius: 10px; background: color-mix(in srgb, var(--m-fg) 9%, transparent); }
+.ix-seg span { display: flex; align-items: center; justify-content: center; gap: 7px; height: 38px; border-radius: 8px; color: var(--m-dim); font-size: 14.5px; font-weight: 500; }
+.ix-seg .on { background: color-mix(in srgb, var(--m-fg) 16%, var(--m-bg)); color: var(--m-fg); font-weight: 600; }
+.mock .ix-seg svg { width: 16px; height: 16px; }
+.ix-in { box-sizing: border-box; min-height: 46px; margin: 0 16px 12px; padding: 12px 14px; border: 1px solid var(--m-line); border-radius: 10px; background: var(--m-bg); font-size: 16px; line-height: 1.35; }
+.ix-in.ph { display: block; white-space: normal; color: var(--m-faint); }
+.ix-it { display: flex; align-items: center; gap: 12px; margin: 0 16px 12px; padding: 10px; border: 1px solid var(--m-line); border-radius: 10px; }
+.ix-it .tm { flex: none; width: 46px; height: 46px; border-radius: 7px; background: linear-gradient(135deg, #9db8cf, #2f5d8a); }
+.ix-it b { display: block; font-size: 15px; font-weight: 600; }
+.ix-it small { color: var(--m-faint); font-size: 13px; }
+.ix-ph { display: flex; gap: 8px; margin: 0 16px 12px; }
+.ix-ph i { flex: 1; height: 96px; border-radius: 9px; }
+.ix-r { display: flex; align-items: center; gap: 12px; min-height: 50px; margin: 0 16px; border-top: 1px solid var(--m-line); font-size: 15.5px; }
+.mock .ix-r > svg { width: 18px; height: 18px; color: var(--m-dim); }
+.ix-r .v { margin-left: auto; color: var(--m-dim); }
+.ix-r.c { min-height: 52px; }
+.ix-r.c small { margin-left: auto; color: var(--m-faint); font-size: 13px; }
+.ix-r.c .ck { color: var(--m-accent); font-weight: 700; }
+.ix-note { margin: 10px 16px 6px; color: var(--m-faint); font-size: 13px; line-height: 1.4; }
+.ix-done { position: absolute; left: 50%; top: 42%; z-index: 9; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 190px; padding: 22px 12px; transform: translateX(-50%); border-radius: 18px; background: rgb(30 33 40 / .94); color: #fff; text-align: center; font-size: 15px; font-weight: 600; }
+.ix-done small { color: #b9bfca; font-size: 13px; font-weight: 400; }
+.ix-done .ok { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #2ea043; font-size: 24px; }
+.ix-home { padding: 62px 26px 0; }
+.ix-row { display: flex; justify-content: space-between; margin-bottom: 20px; }
+.ix-w { box-sizing: border-box; padding: 14px 15px; border-radius: 22px; background: #1e2229; color: #e6e9ef; font-size: 14px; }
+.ix-w.s { width: 152px; height: 152px; }
+.ix-w.m { width: 323px; height: 152px; }
+.ix-w.l { width: 323px; height: 338px; }
+.ix-w.lt { background: #fff; color: #22262d; }
+.ix-w .hd { display: flex; align-items: baseline; gap: 7px; margin-bottom: 8px; font-weight: 600; }
+.ix-w .hd .n { color: #e3a84c; }
+.ix-w .hd .pl { margin-left: auto; color: #e3a84c; font-size: 21px; line-height: 14px; font-weight: 400; }
+.ix-w .big { font-size: 34px; font-weight: 700; line-height: 1; }
+.ix-w .tk { display: flex; align-items: center; gap: 9px; height: 26px; white-space: nowrap; }
+.ix-w.l .tk { height: 27px; }
+.ix-w .tk i { flex: none; width: 15px; height: 15px; border: 1.5px solid #8a93a3; border-radius: 50%; }
+.ix-w .tk.ok i { border-color: #e3a84c; background: #e3a84c; }
+.ix-w .tk.ok span { color: #8a93a3; text-decoration: line-through; }
+.ix-w .tk span { overflow: hidden; text-overflow: ellipsis; }
+.ix-w .tk em { margin-left: auto; color: #8a93a3; font-size: 12.5px; font-style: normal; }
+.ix-w .tk em.late { color: #f0776b; }
+.ix-w .sc { margin: 6px 0 1px; color: #8a93a3; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; }
+.ix-w .no { display: flex; flex-direction: column; justify-content: center; height: 88px; color: #8a93a3; line-height: 1.35; }
+.ix-apps { display: grid; grid-template-columns: repeat(4, 60px); justify-content: space-between; row-gap: 20px; }
+.ix-apps i { width: 60px; height: 60px; border-radius: 14px; background: rgb(255 255 255 / .2); }
+.ix-lock { padding-top: 84px; text-align: center; }
+.ix-lock .d { font-size: 18px; font-weight: 500; }
+.ix-lock .t { font-size: 84px; font-weight: 600; line-height: 1.05; }
+.ix-lock .ws { display: flex; justify-content: center; gap: 14px; margin-top: 14px; text-align: left; }
+.ix-lock .ci { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 62px; height: 62px; border-radius: 50%; background: rgb(0 0 0 / .25); font-size: 22px; font-weight: 700; line-height: 1.05; }
+.ix-lock .ci small { font-size: 10px; font-weight: 500; }
+.ix-lock .re { box-sizing: border-box; width: 172px; height: 62px; padding: 5px 2px; font-size: 14px; line-height: 1.3; white-space: nowrap; }
+.ix-lock .re b { display: block; }
+.ix-lock .re div { overflow: hidden; text-overflow: ellipsis; }
+.ix-siri { position: absolute; right: 14px; bottom: 120px; left: 14px; display: flex; flex-direction: column; gap: 10px; }
+.ix-siri .me { align-self: flex-end; max-width: 270px; font-size: 20px; font-weight: 500; text-align: right; text-shadow: 0 1px 4px rgb(0 0 0 / .4); }
+.ix-siri .sy { padding: 14px 16px; border-radius: 20px; background: rgb(28 31 38 / .92); font-size: 17px; }
+.ix-siri .sy .k { display: flex; align-items: center; gap: 10px; margin-top: 11px; padding-top: 11px; border-top: 1px solid rgb(255 255 255 / .14); font-size: 16px; }
+.ix-siri .sy .k i { flex: none; width: 17px; height: 17px; border: 1.5px solid #8a93a3; border-radius: 50%; }
+.ix-siri .sy small { display: block; color: #aab1bd; font-size: 13.5px; }
+.ix-orb { position: absolute; bottom: 42px; left: 50%; width: 58px; height: 58px; transform: translateX(-50%); border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff, #7cc4ff 30%, #7a5cf0 65%, #e0559a); }
+.ix-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 6px 16px; }
+.ix-tiles span { display: flex; flex-direction: column; justify-content: space-between; height: 92px; padding: 13px; border-radius: 18px; background: #b8862f; color: #fff; font-size: 15px; font-weight: 600; }
+.mock .ix-tiles svg { width: 22px; height: 22px; }
 /* Jan 2, a draft: the sidebar's two halves, Work and Chat, each with the whole of it */
 .chm .side.two { width: 264px; }
 .tw { flex: none; display: grid; margin-bottom: 10px; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 9px; background: color-mix(in srgb, var(--m-fg) 8%, transparent); }
@@ -6829,6 +6905,10 @@ p { margin: 0; max-width: 68ch; }
         <button type="button" data-chview="chphone8">Telefon link</button>
         <button type="button" data-chview="chphone9">Telefon space</button>
         <button type="button" data-chview="chphone18">Telefon resim</button>
+        <button type="button" data-chview="chphone19">iPhone: paylaşma</button>
+        <button type="button" data-chview="chphone20">iPhone: resim paylaşma</button>
+        <button type="button" data-chview="chphone21">iPhone: widget</button>
+        <button type="button" data-chview="chphone22">iPhone: Siri</button>
         <button type="button" data-chview="sgnote">Ayrı grup: notta</button>
         <button type="button" data-chview="sgchat">Ayrı grup: Chat</button>
         <button type="button" data-chview="sgfind">Ayrı grup: birini ararken</button>
@@ -16452,6 +16532,53 @@ p { margin: 0; max-width: 68ch; }
       one('Bir kez dokununca: yalnız resim', wide, '', '') +
       one('Basılı tutunca ya da ···', wide, '', over('Deniz Aydın', 'Yesterday, 18:40'), acts);
   }
+  // The iPhone app from outside it (design/mobile.md 5 and 6).
+  function ixPhone(label, back, over) { return mbPhone(label, '', back + (over || '')).replace('<div class="mb-status"', '<div class="mb-status" style="position:relative;z-index:1' + (back.indexOf('ix web') > 0 ? ';color:#222' : ';color:#fff') + '"'); }
+  var IX_WEB = '<div class="ix web"><div class="pg"><div class="pw"></div><h3>How we cut our build time in half</h3><i></i><i></i><i style="width:80%"></i></div></div>';
+  var IX_WALL = '<div class="ix wall"></div>';
+  function ixSheet(on, go, body, tabs) {
+    function s(id, icon, label) { return '<span' + (id === on ? ' class="on"' : '') + '>' + icon + label + '</span>'; }
+    return MB_DIM + '<div class="mb-sheet ix-sheet"><span class="grab"></span><div class="ix-h"><span>Cancel</span><b>Scrawl</b><span class="go' + (go[0] === '-' ? ' off' : '') + '">' + go.replace('-', '') + '</span></div>' +
+      (tabs === 2 ? '<div class="ix-seg" style="grid-template-columns:1fr 1fr">' + s('note', ICON.notes, 'Quick note') + s('task', ICON.tasks, 'Task') : '<div class="ix-seg">' + s('chat', CI.chat, 'Chat') + s('note', ICON.notes, 'Quick note') + s('task', ICON.tasks, 'Task')) + '</div>' + body + '</div>';
+  }
+  var IX_LINK = '<div class="ix-it"><span class="tm"></span><span><b>How we cut our build time in half</b><small>engineering.example.com</small></span></div>';
+  function ixTo(list) { return list.map(function (x) { return '<div class="ix-r c">' + (x.ini ? chF(x.ini, { sz: 'md' }) : '<span class="ch-hash">#</span>') + '<span>' + (x.ini ? CH_P[x.ini].name : x.name) + '</span><small>' + (x.on ? '<span class="ck">✓</span>' : x.sub || '') + '</small></div>'; }).join(''); }
+  function ixShare() {
+    return ixPhone('Chat: kişi ya da oda seçilir, hemen gider', IX_WEB, ixSheet('chat', 'Send', IX_LINK + '<div class="ix-in">Worth reading before Monday</div>' +
+        '<div class="ix-in ph" style="margin-bottom:4px">Find a person or room</div>' + ixTo([{ ini: 'E', on: true }, { name: 'dev', sub: 'Scrawl' }, { ini: 'M' }, { name: 'design', sub: 'Scrawl' }]))) +
+      ixPhone('Quick note: yalnız link ya da bir satırla', IX_WEB, ixSheet('note', 'Save', IX_LINK + '<div class="ix-in ph" style="min-height:96px">Write something…</div>')) +
+      ixPhone('Task: adı sayfadan gelir, yazınca tarih anlaşılır', IX_WEB, ixSheet('task', 'Add', '<div class="ix-in">Read “How we cut our build time in half” <span class="lk">tomorrow 9:00</span></div>' + IX_LINK +
+        '<div class="ix-r">' + ICON.day + 'Date<span class="v">Tomorrow, 9:00</span></div><div class="ix-r">' + ICON.tasks + 'List<span class="v">Inbox</span></div>')) +
+      ixPhone('Gönderince: Safari’de kalınır', IX_WEB, '<div class="ix-done"><span class="ok">✓</span>Sent<small>to Elif Demir</small></div>');
+  }
+  function ixPhotos() {
+    var pics = '<div class="ix-ph"><i style="background:linear-gradient(140deg,#f2b27a,#7a5a78)"></i><i style="background:linear-gradient(140deg,#9db8cf,#2f5d8a)"></i><i style="background:linear-gradient(140deg,#a8c3a0,#3f6b52)"></i></div>';
+    var wall = '<div class="ix" style="background:#111"></div>';
+    return ixPhone('Fotoğraflar’dan üç resim', wall, ixSheet('chat', 'Send', pics + '<div class="ix-in ph">Add a message</div><div class="ix-in ph" style="margin-bottom:4px">Find a person or room</div>' + ixTo([{ name: 'design', on: true }, { ini: 'E' }, { ini: 'M' }]))) +
+      ixPhone('Henüz kimse seçilmedi: Send sönük', wall, ixSheet('chat', '-Send', pics + '<div class="ix-in ph">Add a message</div><div class="ix-in ph" style="margin-bottom:4px">Find a person or room</div>' + ixTo([{ name: 'design', sub: 'Scrawl' }, { ini: 'E' }, { ini: 'M' }]))) +
+      ixPhone('Sunucusu olmayan: Chat yok', wall, ixSheet('note', 'Save', pics + '<div class="ix-in ph" style="min-height:96px">Write something…</div>', 2)) +
+      ixPhone('İnternet yok: mesaj bekler, söylenir', wall, '<div class="ix-done"><span class="ok" style="background:#8a6a2c">↑</span>Not sent yet<small>It goes when you open Scrawl with a connection</small></div>');
+  }
+  function ixT(name, when, o) { o = o || {}; return '<div class="tk' + (o.ok ? ' ok' : '') + '"><i></i><span>' + name + '</span>' + (when ? '<em' + (o.late ? ' class="late"' : '') + '>' + when + '</em>' : '') + '</div>'; }
+  function ixWidgets() {
+    var apps = '<div class="ix-apps">' + Array(9).join('<i></i>') + '</div>';
+    var hd = '<div class="hd">Today <span class="n">5</span><span class="pl">+</span></div>';
+    var small = '<div class="ix-w s"><div class="hd">Today<span class="pl">+</span></div><div class="big">5</div><div style="margin-top:9px">' + ixT('Call the bank') + ixT('Send the offer') + '</div></div>';
+    var mid = '<div class="ix-w m">' + hd + ixT('Call the bank', 'Yesterday', { late: true }) + ixT('Send the offer', '11:00') + ixT('Pick up the package', '', { ok: true }) + ixT('Review the contract', '16:30') + '</div>';
+    var large = '<div class="ix-w l">' + hd + '<div class="sc">Overdue</div>' + ixT('Call the bank', 'Yesterday', { late: true }) + '<div class="sc">Today</div>' + ixT('Send the offer', '11:00') + ixT('Review the contract', '16:30') + ixT('Water the plants') + ixT('Book the flights') + '<div class="sc">Tomorrow</div>' + ixT('Dentist', '9:30') + ixT('Team lunch', '12:30') + '</div>';
+    return ixPhone('Küçük ve orta: yuvarlağa dokununca biter', '<div class="ix wall"><div class="ix-home"><div class="ix-row">' + small + '<div class="ix-apps" style="width:140px;grid-template-columns:60px 60px"><i></i><i></i><i></i><i></i></div></div><div class="ix-row">' + mid + '</div>' + apps + '</div></div>') +
+      ixPhone('Büyük: gecikenler, bugün, yarın', '<div class="ix wall"><div class="ix-home"><div class="ix-row">' + large + '</div>' + apps + '</div></div>') +
+      ixPhone('Boş gün, açık tema', '<div class="ix wall"><div class="ix-home"><div class="ix-row"><div class="ix-w s lt"><div class="hd">Today<span class="pl">+</span></div><div class="no">Nothing due today</div></div><div class="ix-apps" style="width:140px;grid-template-columns:60px 60px"><i></i><i></i><i></i><i></i></div></div><div class="ix-row"><div class="ix-w m lt"><div class="hd">Today<span class="pl">+</span></div><div class="no">Nothing due today.<br>Next: Dentist, tomorrow 9:30</div></div></div>' + apps + '</div></div>') +
+      ixPhone('Kilit ekranı: sayı ve sıradaki görev', '<div class="ix wall"><div class="ix-lock"><div class="d">Saturday, January 2</div><div class="t">9:41</div><div class="ws"><div class="ci">5<small>today</small></div><div class="re"><b>11:00</b><div>Send the offer</div><div style="opacity:.75">4 more today</div></div></div></div></div>');
+  }
+  function ixSiri() {
+    function talk(rows) { return IX_WALL + '<div class="ix-siri">' + rows + '</div><span class="ix-orb"></span>'; }
+    var add = '<div class="ix-tiles"><span>' + ICON.tasks + 'Add a task</span><span>' + ICON.notes + 'New quick note</span></div>';
+    return ixPhone('Söylenir, Siri görevi sorar', talk('<div class="me">Add a task in Scrawl</div><div class="sy">What’s the task?</div>')) +
+      ixPhone('Tarih ve saat anlaşılır, Türkçe de', talk('<div class="me">Yarın dokuzda bankayı ara</div><div class="sy">Added to Inbox<div class="k"><i></i><span>Bankayı ara<small>Tomorrow, 9:00</small></span></div></div>')) +
+      ixPhone('Not da aynı yolla', talk('<div class="me">New quick note in Scrawl</div><div class="sy">What should it say?</div><div class="me">The gate code is on the blue card</div><div class="sy">Saved in Quick notes</div>')) +
+      mbPhone('Kısayollar’da ve Action button’da hazır', mbHead('Scrawl', 'Shortcuts', true) + add + '<div class="ix-note">The Action button offers the same two: one press, then say or type it.</div>');
+  }
   function chPhone9() {
     var o = CHP_ONE;
     var all = o.founders + o.elif + o.dev + o.releases + o.design + o.mert + o.klinitra + o.game;
@@ -17035,7 +17162,7 @@ p { margin: 0; max-width: 68ch; }
     mock.dataset.mode = document.documentElement.dataset.theme || 'dark';
     if (/^chphone\d*$/.test(view)) {
       mock.className = 'mock dir-a phones mbs chm four';
-      mock.innerHTML = { chphone: chPhone, chphone2: chPhone2, chphone3: chPhone3, chphone4: chPhone4, chphone5: chPhone5, chphone6: chPhone6, chphone7: chPhone7, chphone8: chPhone8, chphone9: chPhone9, chphone18: chPhone18, chphone10: chPhone10, chphone11: chPhone11, chphone12: chPhone12, chphone13: chPhone13, chphone14: chPhone14, chphone15: chPhone15, chphone16: chPhone16, chphone17: chPhone17 }[view]();
+      mock.innerHTML = { chphone: chPhone, chphone2: chPhone2, chphone3: chPhone3, chphone4: chPhone4, chphone5: chPhone5, chphone6: chPhone6, chphone7: chPhone7, chphone8: chPhone8, chphone9: chPhone9, chphone18: chPhone18, chphone19: ixShare, chphone20: ixPhotos, chphone21: ixWidgets, chphone22: ixSiri, chphone10: chPhone10, chphone11: chPhone11, chphone12: chPhone12, chphone13: chPhone13, chphone14: chPhone14, chphone15: chPhone15, chphone16: chPhone16, chphone17: chPhone17 }[view]();
     } else {
       mock.className = XAP_WEBS.indexOf(view) >= 0 ? 'mock dir-a srv-web' : 'mock dir-a wider chm';
       mock.innerHTML = CH_VIEWS[view]();

@@ -177,9 +177,14 @@ function handKeyboard(view: EditorView) {
   handing.delete(view);
 }
 
+/** Where the page was last pressed. */
+let pressed = { x: 0, y: 0 };
+globalThis.addEventListener?.('pointerdown', (event) => (pressed = { x: (event as PointerEvent).clientX, y: (event as PointerEvent).clientY }), true);
+
 /**
  * The device's own picker for files; `picked` gets what was chosen. The field stays in the page,
- * unseen, while the picker is open: an iPhone does not tell a field that is in no page what was picked.
+ * unseen, while the picker is open: an iPhone does not tell a field that is in no page what was picked,
+ * and opens its menu where the field is: where the page was pressed.
  */
 export function pickFiles({ accept = '', many = false, camera = false }: { accept?: string; many?: boolean; camera?: boolean }, picked: (files: File[]) => void) {
   const input = document.createElement('input');
@@ -189,7 +194,7 @@ export function pickFiles({ accept = '', many = false, camera = false }: { accep
   if (camera) input.setAttribute('capture', 'environment');
   input.setAttribute('aria-hidden', 'true');
   input.tabIndex = -1;
-  Object.assign(input.style, { position: 'fixed', top: '0', left: '0', width: '1px', height: '1px', opacity: '0', pointerEvents: 'none' });
+  Object.assign(input.style, { position: 'fixed', top: `${pressed.y}px`, left: `${pressed.x}px`, width: '1px', height: '1px', opacity: '0', pointerEvents: 'none' });
   document.body.append(input);
   input.addEventListener('change', () => {
     const files = [...(input.files ?? [])];
